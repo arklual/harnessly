@@ -157,6 +157,41 @@ func (v *View) Wait(ctx context.Context, spaceID, project string, since int64) (
 	}
 }
 
+// WaitLibrary returns the newest revision of the space's library (every project and the shelves) once it is past
+// since, or as it is when ctx ends first: the page's long poll instead of reading the library on a timer (HRN-1418).
+func (v *View) WaitLibrary(ctx context.Context, spaceID string, since int64) (int64, error) {
+	if strings.ContainsAny(spaceID, "/\\.") || spaceID == "" {
+		return 0, ErrMissing
+	}
+	room, err := v.o.Rooms(ctx, spaceID)
+	if err != nil {
+		return 0, err
+	}
+	t := time.NewTicker(v.o.Poll)
+	defer t.Stop()
+	var head int64
+	for {
+		es, err := room.HistoryUnder(ctx, "", 1)
+		if err != nil {
+			if ctx.Err() != nil {
+				return head, nil
+			}
+			return 0, err
+		}
+		if len(es) > 0 {
+			head = es[0].Rev
+		}
+		if head > since {
+			return head, nil
+		}
+		select {
+		case <-ctx.Done():
+			return head, nil
+		case <-t.C:
+		}
+	}
+}
+
 // Serve answers a public read of the project as it was at revision at (design.API.ServeSnapshot): segs are the path
 // under the project (none for its board list), pages limits the boards (nil: all), pinned says the version on the
 // answer as a pinned read does.

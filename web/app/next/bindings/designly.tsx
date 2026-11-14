@@ -33,8 +33,8 @@ import { useHomeVitals } from '@/next/features/designly/web-vitals';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
 import { bindDesignConv } from '@/next/bindings/design-conv';
-import { startQuietPoll } from '@/next/bindings/quiet-poll';
 import { designKey } from '@/next/features/designly/design-conv';
+import { watchLibrary } from '@/next/features/designly/library-watch';
 import type { Conversation, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { toast } from '@/next/ui/toast';
@@ -182,8 +182,9 @@ const useDesignLibrary = (machine: MachineId, withAppDocs = false) => {
   const drawing = designs?.some((d) => isDrawing(d, working)) ?? false;
   useEffect(() => {
     if (!drawing) return;
-    return startQuietPoll(load, DRAWING_POLL_MS);
-  }, [drawing, load]);
+    // The hub says when the library changed (HRN-1418); without it, the timer as before.
+    return watchLibrary(machine, load, DRAWING_POLL_MS);
+  }, [drawing, load, machine]);
 
   const forget = useCallback((ids: string[]) => {
     const gone = new Set(ids);

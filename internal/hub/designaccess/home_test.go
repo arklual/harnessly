@@ -95,3 +95,53 @@ func TestHomeFromTheMachineOrTheStore(t *testing.T) {
 		t.Fatalf("neither: %d %s", w.Code, w.Body.String())
 	}
 }
+
+type waitingLibrary struct {
+	fakeLibrary
+	head  int64
+	space string
+}
+
+func (f *waitingLibrary) WaitLibrary(ctx context.Context, spaceID string, since int64) (int64, error) {
+	f.space = spaceID
+	if f.head > since {
+		return f.head, nil
+	}
+	<-ctx.Done()
+	return f.head, nil
+}
+
+// HRN-1418: the page's long poll of the library answers the newest revision at once when it is past since, holds the
+// ask until the wait ends otherwise, and is behind hub-design-home.
+func TestLibraryChangesLongPoll(t *testing.T) {
+	old := libraryWait
+	libraryWait = 50 * time.Millisecond
+	t.Cleanup(func() { libraryWait = old })
+
+	r := newSpaceRig(t, true)
+	lib := &waitingLibrary{head: 7}
+	r.svc.UseView(lib)
+	ask := func(since string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/m/"+r.owner.ID+"/api/platform/design/store-library/changes?since="+since, nil)
+		w := httptest.NewRecorder()
+		if !r.svc.ServeMachine(w, req, r.ownerU, r.owner) {
+			t.Fatal("the hub left the long poll to the machine")
+		}
+		return w
+	}
+	if w := ask("0"); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "home_off") {
+		t.Fatalf("switch off: %d %s", w.Code, w.Body.String())
+	}
+	r.svc.homeOn = func(context.Context, string, string) bool { return true }
+	if w := ask("0"); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"rev":7}` || lib.space != r.owner.SpaceID {
+		t.Fatalf("past since: %d %s, space %q", w.Code, w.Body.String(), lib.space)
+	}
+	start := time.Now()
+	if w := ask("7"); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"rev":7}` {
+		t.Fatalf("nothing new: %d %s", w.Code, w.Body.String())
+	}
+	if time.Since(start) < 40*time.Millisecond {
+		t.Fatal("the hub did not hold the ask")
+	}
+}

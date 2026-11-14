@@ -165,3 +165,27 @@ func TestKeptBlobTimeIsMadeOfItsContents(t *testing.T) {
 		t.Fatalf("two hubs keep the same blob with different times: %v", times)
 	}
 }
+
+// HRN-1418: the long poll of the library answers at once when the space has a revision past since and holds the ask
+// until the wait ends otherwise.
+func TestWaitLibraryAnswersANewRevision(t *testing.T) {
+	room := newMemRoom()
+	room.commit(map[string]string{"artifact.json": `{"title":"Лендинг"}`})
+	v := New(Options{Rooms: func(context.Context, string) (Room, error) { return room, nil }, Dir: t.TempDir(), Poll: time.Millisecond})
+	head, err := v.WaitLibrary(context.Background(), "s1", 0)
+	if err != nil || head != 1 {
+		t.Fatalf("past since: %d %v", head, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if got, err := v.WaitLibrary(ctx, "s1", head); err != nil || got != head {
+		t.Fatalf("nothing new: %d %v", got, err)
+	}
+	room.commit(map[string]string{"artifact.json": `{"title":"Лендинг 2"}`})
+	if got, err := v.WaitLibrary(context.Background(), "s1", head); err != nil || got <= head {
+		t.Fatalf("new revision: %d %v", got, err)
+	}
+	if _, err := v.WaitLibrary(context.Background(), "../x", 0); err == nil {
+		t.Fatal("a bad space was waited on")
+	}
+}
