@@ -95,6 +95,11 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 			if !ok || !servedSegment(segs[0]) {
 				return fail("not_found", "Файл не найден")
 			}
+			if isStylesheet(segs) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+				return serveSheet(isolated(w, r), r, segs, func(w http.ResponseWriter, r *http.Request, segs []string) error {
+					return s.view.Serve(w, r, m.SpaceID, project, head, segs, nil, false)
+				})
+			}
 			return s.view.Serve(isolated(w, r), r, m.SpaceID, project, head, segs, nil, false)
 		}
 		return fail("not_found", "Маршрут не найден")
