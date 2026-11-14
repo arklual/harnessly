@@ -1,0 +1,154 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/agents"
+	"github.com/ly-solutions/harnessly/internal/design"
+	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/sameorigin"
+	"github.com/ly-solutions/harnessly/internal/sidechat"
+	"github.com/ly-solutions/harnessly/internal/voice/quickedit"
+)
+
+// The voice's quick edits (internal/voice/quickedit, HRN-1466): a small change said out loud over an open board, slide
+// or file is made by one short run of a fast model on that file only, in seconds, not by the chat's agent in a turn.
+// Only the person's own page gets in.
+//
+//	POST <platform>/voice/edit        {file, selection?, ask, chat?} -> {said, changed, ms}
+//	POST <platform>/voice/edit/undo   {file}                         -> {changed}
+
+// The fast way is one answer of the ChatGPT plan's lightest model (RUNTIME_VOICE_EDIT_GPT names another), applied
+// here; without a ChatGPT sign-in, or when its answer does not apply, Claude Code with Read and Edit makes the edit.
+
+// voiceEditModel is the fast model of the quick edits; RUNTIME_VOICE_EDIT_MODEL names another.
+func voiceEditModel() string {
+	if m := strings.TrimSpace(os.Getenv("RUNTIME_VOICE_EDIT_MODEL")); m != "" && agents.ModelIDRe.MatchString(m) {
+		return m
+	}
+	return "haiku"
+}
+
+// voiceEditRunner runs Claude Code once with Read and Edit only, no hooks, MCP servers or session kept.
+func voiceEditRunner(d deps) quickedit.Runner {
+	return func(ctx context.Context, dir, prompt string) (string, error) {
+		rt := sidechat.ReadRuntime(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG"))
+		cmd := exec.CommandContext(ctx, rt.Binary, "--print", "--model", voiceEditModel(), "--tools", "Read,Edit",
+			"--permission-mode", "acceptEdits", "--strict-mcp-config", "--disable-slash-commands",
+			"--settings", `{"disableAllHooks":true}`, "--no-session-persistence")
+		cmd.Env = sidechat.Env(withAgentEnv(os.Environ(), agentEnvDir(d.DataDir), agents.Claude), rt)
+		cmd.Stdin = strings.NewReader(prompt)
+		cmd.Dir = dir
+		out, err := cmd.Output()
+		return string(out), err
+	}
+}
+
+// voiceEditHolder names another chat that holds a board of the design library; "" for anything else.
+func voiceEditHolder(lib *design.Library) func(file, chat string) string {
+	return func(file, chat string) string {
+		root, err := filepath.EvalSymlinks(lib.Root())
+		if err != nil || root == "" {
+			return ""
+		}
+		rel, err := filepath.Rel(root, file)
+		if err != nil || strings.HasPrefix(rel, "..") {
+			return ""
+		}
+		parts := strings.Split(filepath.ToSlash(rel), "/")
+		name, ok := strings.CutSuffix(parts[len(parts)-1], ".dc.html")
+		if len(parts) < 2 || !ok {
+			return ""
+		}
+		project := parts[0]
+		key, err := design.ResolveBoardKey(lib.ReadArtifact(project), name)
+		if err != nil {
+			key = name
+		}
+		for _, c := range lib.LiveClaims(project, time.Now().UnixMilli()) {
+			if (c.Board == key || c.Board == name) && c.Owner.TabID != chat {
+				if c.Owner.ChatTitle != "" {
+					return "«" + c.Owner.ChatTitle + "»"
+				}
+				return c.Owner.User
+			}
+		}
+		return ""
+	}
+}
+
+var (
+	voiceEditMu  sync.Mutex
+	voiceEditFor = map[string]*quickedit.Service{}
+)
+
+func voiceEditService(d deps) *quickedit.Service {
+	voiceEditMu.Lock()
+	defer voiceEditMu.Unlock()
+	if s := voiceEditFor[d.DataDir]; s != nil {
+		return s
+	}
+	lib := designAPI(d).L
+	roots := []string{d.Home}
+	if r := lib.Root(); r != "" {
+		roots = append(roots, r)
+	}
+	gpt := chatgptService(d)
+	plan := func(ctx context.Context, prompt string) (string, error) {
+		return gpt.Complete(ctx, strings.TrimSpace(os.Getenv("RUNTIME_VOICE_EDIT_GPT")), "", prompt)
+	}
+	s := quickedit.New(quickedit.Config{Roots: roots, Plan: plan, Run: voiceEditRunner(d), Holder: voiceEditHolder(lib)})
+	voiceEditFor[d.DataDir] = s
+	return s
+}
+
+func voiceEditRoutes(d deps) []gate.Route {
+	var routes []gate.Route
+	for _, base := range []string{platformAPI + "/voice/edit", "/agents" + platformAPI + "/voice/edit"} {
+		base := base
+		routes = append(routes, gate.Route{
+			Match: func(r *http.Request) bool { return r.URL.Path == base || r.URL.Path == base+"/undo" },
+			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if sameorigin.Refuse(w, r) {
+					return
+				}
+				if !d.SessionOK(r) {
+					secretJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
+					return
+				}
+				if r.Method != http.MethodPost {
+					secretJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST"})
+					return
+				}
+				var req quickedit.Request
+				if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+					secretJSON(w, http.StatusBadRequest, map[string]string{"code": quickedit.CodeBadRequest})
+					return
+				}
+				s := voiceEditService(d)
+				var res quickedit.Result
+				var err error
+				if strings.HasSuffix(r.URL.Path, "/undo") {
+					res, err = s.Undo(req.File)
+				} else {
+					res, err = s.Edit(r.Context(), req)
+				}
+				if err != nil {
+					status, body := quickedit.Describe(err)
+					secretJSON(w, status, body)
+					return
+				}
+				secretJSON(w, http.StatusOK, res)
+			}),
+		})
+	}
+	return routes
+}

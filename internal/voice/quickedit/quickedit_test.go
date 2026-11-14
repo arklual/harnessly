@@ -1,0 +1,87 @@
+package quickedit
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func setup(t *testing.T, run Runner) (*Service, string) {
+	root := t.TempDir()
+	file := filepath.Join(root, "Главная.dc.html")
+	if err := os.WriteFile(file, []byte(`<h1 style="font-size: 24px">Привет</h1>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return New(Config{Roots: []string{root}, Run: run}), file
+}
+
+func TestEditChangesTheFileAndUndoPutsItBack(t *testing.T) {
+	var prompt string
+	s, file := setup(t, func(_ context.Context, dir, p string) (string, error) {
+		prompt = p
+		target := filepath.Join(dir, "Главная.dc.html")
+		raw, _ := os.ReadFile(target)
+		return "думаю…\nЗаголовок стал крупнее", os.WriteFile(target, []byte(strings.Replace(string(raw), "24px", "40px", 1)), 0o644)
+	})
+	res, err := s.Edit(context.Background(), Request{File: file, Ask: "сделай заголовок крупнее", Selection: "<h1>Привет</h1>"})
+	if err != nil || !res.Changed || res.Said != "Заголовок стал крупнее" {
+		t.Fatalf("edit %+v %v", res, err)
+	}
+	if !strings.Contains(prompt, "сделай заголовок крупнее") || !strings.Contains(prompt, "<h1>Привет</h1>") ||
+		!strings.Contains(prompt, "font-size: 24px") {
+		t.Fatalf("prompt %s", prompt)
+	}
+	if _, err := s.Undo(file); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(file); !strings.Contains(string(raw), "24px") {
+		t.Fatalf("undo left %s", raw)
+	}
+	if _, err := s.Undo(file); err == nil {
+		t.Fatal("a second undo")
+	}
+}
+
+func TestOutsideTakenAndEmpty(t *testing.T) {
+	s, file := setup(t, func(context.Context, string, string) (string, error) { return "", nil })
+	var e *Error
+	if _, err := s.Edit(context.Background(), Request{File: "/etc/hostname", Ask: "x"}); !errors.As(err, &e) || e.Code != CodeOutside {
+		t.Fatalf("outside %v", err)
+	}
+	s.cfg.Holder = func(string, string) string { return "чат «Другой»" }
+	if _, err := s.Edit(context.Background(), Request{File: file, Ask: "x"}); !errors.As(err, &e) || e.Code != CodeTaken {
+		t.Fatalf("taken %v", err)
+	}
+	if _, err := s.Edit(context.Background(), Request{File: file, Ask: "  "}); !errors.As(err, &e) || e.Code != CodeBadRequest {
+		t.Fatalf("empty %v", err)
+	}
+}
+
+func TestPlannedEditIsAppliedHere(t *testing.T) {
+	s, file := setup(t, nil)
+	s.cfg.Plan = func(_ context.Context, p string) (string, error) {
+		if !strings.Contains(p, "font-size: 24px") {
+			t.Fatalf("prompt %s", p)
+		}
+		return "```json\n{\"said\":\"Крупнее\",\"edits\":[{\"old\":\"font-size: 24px\",\"new\":\"font-size: 40px\"}]}\n```", nil
+	}
+	res, err := s.Edit(context.Background(), Request{File: file, Ask: "крупнее"})
+	if err != nil || !res.Changed || res.Said != "Крупнее" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if raw, _ := os.ReadFile(file); !strings.Contains(string(raw), "40px") {
+		t.Fatalf("file %s", raw)
+	}
+	// A piece that is not in the file once hands over to the agent run.
+	ran := false
+	s.cfg.Plan = func(context.Context, string) (string, error) {
+		return `{"said":"x","edits":[{"old":"nope","new":"y"}]}`, nil
+	}
+	s.cfg.Run = func(context.Context, string, string) (string, error) { ran = true; return "ok", nil }
+	if _, err := s.Edit(context.Background(), Request{File: file, Ask: "ещё"}); err != nil || !ran {
+		t.Fatalf("fallback %v %v", ran, err)
+	}
+}

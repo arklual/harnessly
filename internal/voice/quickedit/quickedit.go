@@ -1,0 +1,350 @@
+// Package quickedit makes the voice's small edits fast (HRN-1466): «сделай заголовок крупнее» on the open board, slide
+// or file goes not to the chat's agent, which takes a turn of minutes, but to one short run of a fast model whose whole
+// context is the file, what is picked in it and the words said. The run may only read and edit that file. The last
+// edit of each file is kept so that «верни» puts it back.
+package quickedit
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Request is one spoken edit.
+type Request struct {
+	// File is the absolute path of what is open: a board, a slide, a file of the right pane.
+	File string `json:"file"`
+	// Selection is what the person picked in it (an element's HTML, a text range); "" for none.
+	Selection string `json:"selection,omitempty"`
+	// Ask is what the person said.
+	Ask string `json:"ask"`
+	// Chat is the chat the voice speaks in: a board another chat holds is not edited.
+	Chat string `json:"chat,omitempty"`
+}
+
+// Result is how the edit went.
+type Result struct {
+	// Said is the model's one line on what it changed.
+	Said string `json:"said"`
+	// Changed says the file is not what it was.
+	Changed bool `json:"changed"`
+	// Ms is how long the run took, from the ask to the file written.
+	Ms int64 `json:"ms"`
+}
+
+// Error is a refusal with the code the page shows.
+type Error struct {
+	Code   string `json:"code"`
+	Status int    `json:"-"`
+	Detail string `json:"detail,omitempty"`
+}
+
+func (e *Error) Error() string { return e.Code + ": " + e.Detail }
+
+const (
+	CodeBadRequest = "edit_bad_request"
+	CodeOutside    = "edit_outside"
+	CodeTaken      = "edit_taken"
+	CodeFailed     = "edit_failed"
+	CodeNothing    = "edit_nothing_to_undo"
+)
+
+// Runner runs the model once in dir with the prompt; it answers the model's last words.
+type Runner func(ctx context.Context, dir, prompt string) (string, error)
+
+// Planner asks a model, without tools, for the edit as replacements (PlanPrompt): no CLI to start, so it takes
+// seconds. It answers the model's words.
+type Planner func(ctx context.Context, prompt string) (string, error)
+
+// Config sets a Service up.
+type Config struct {
+	// Roots are the folders an edit may touch (the design library, the person's home).
+	Roots []string
+	// Plan is the fast way; Run, an agent with Read and Edit, is taken when Plan is absent or fails to answer.
+	Plan Planner
+	Run  Runner
+	// Holder names who else holds the file (another chat's claim of a board); "" when nobody does.
+	Holder func(file, chat string) string
+	// Timeout bounds one run; 90 s when zero.
+	Timeout time.Duration
+	Now     func() time.Time
+}
+
+// Service makes the edits and keeps the last one of each file for «верни».
+type Service struct {
+	cfg  Config
+	mu   sync.Mutex
+	last map[string]undo
+	// one run at a time per file: two edits said one after another go in that order.
+	files map[string]*sync.Mutex
+}
+
+type undo struct{ before, after []byte }
+
+const (
+	fileMax   = 1 << 20
+	inlineMax = 160 << 10
+	askMax    = 2000
+	pickMax   = 8000
+)
+
+func New(cfg Config) *Service {
+	if cfg.Timeout == 0 {
+		cfg.Timeout = 90 * time.Second
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Service{cfg: cfg, last: map[string]undo{}, files: map[string]*sync.Mutex{}}
+}
+
+// within says the path lies in one of the roots, symlinks resolved.
+func (s *Service) within(path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "the file is named by its full path"}
+	}
+	real, err := filepath.EvalSymlinks(filepath.Clean(path))
+	if err != nil {
+		return "", &Error{Code: CodeBadRequest, Status: http.StatusNotFound, Detail: "no such file"}
+	}
+	for _, root := range s.cfg.Roots {
+		r, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(r, real); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+			info, err := os.Stat(real)
+			if err != nil || !info.Mode().IsRegular() || info.Size() > fileMax {
+				return "", &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "not a file it edits"}
+			}
+			return real, nil
+		}
+	}
+	return "", &Error{Code: CodeOutside, Status: http.StatusForbidden, Detail: "the file is outside the places the voice edits"}
+}
+
+func (s *Service) lockOf(file string) *sync.Mutex {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.files[file]
+	if m == nil {
+		m = &sync.Mutex{}
+		s.files[file] = m
+	}
+	return m
+}
+
+// Prompt is what the fast model is told: the one file, what is picked, the words; nothing else of the machine.
+func Prompt(file string, content []byte, selection, ask string) string {
+	var b strings.Builder
+	b.WriteString("You make one small edit, fast, to one file, as a person asked out loud while looking at it.\n")
+	b.WriteString("Edit only " + file + ", with the Edit tool, in place. Change exactly what was asked and nothing else: ")
+	b.WriteString("keep the structure, the scripts, the styles you were not asked about. Do not run anything, do not ")
+	b.WriteString("create files. Words like \"this\", \"here\", \"it\" mean the picked element when there is one.\n")
+	b.WriteString("When done, answer with one short sentence in the person's language saying what you changed ")
+	b.WriteString("(for example: «Заголовок стал крупнее»). If the ask is not an edit of this file, change nothing and say so.\n\n")
+	b.WriteString("The person said: «" + ask + "»\n")
+	if selection != "" {
+		b.WriteString("\nPicked in the file:\n" + selection + "\n")
+	}
+	if len(content) <= inlineMax {
+		b.WriteString("\nThe file as it is now (no need to Read it):\n<file>\n")
+		b.Write(content)
+		b.WriteString("\n</file>\n")
+	}
+	return b.String()
+}
+
+// Edit runs the fast model on the file and says how it went.
+func (s *Service) Edit(ctx context.Context, req Request) (Result, error) {
+	ask := strings.TrimSpace(req.Ask)
+	if ask == "" || len(ask) > askMax || len(req.Selection) > pickMax {
+		return Result{}, &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "say what to change"}
+	}
+	file, err := s.within(req.File)
+	if err != nil {
+		return Result{}, err
+	}
+	if s.cfg.Holder != nil {
+		if who := s.cfg.Holder(file, req.Chat); who != "" {
+			return Result{}, &Error{Code: CodeTaken, Status: http.StatusConflict, Detail: who}
+		}
+	}
+	m := s.lockOf(file)
+	m.Lock()
+	defer m.Unlock()
+	before, err := os.ReadFile(file)
+	if err != nil {
+		return Result{}, err
+	}
+	start := s.cfg.Now()
+	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
+	defer cancel()
+	if s.cfg.Plan != nil && len(before) <= inlineMax {
+		if res, ok := s.planned(ctx, file, before, req.Selection, ask, start); ok {
+			return res, nil
+		}
+	}
+	if s.cfg.Run == nil {
+		return Result{}, &Error{Code: CodeFailed, Status: http.StatusBadGateway, Detail: "no model answered"}
+	}
+	said, runErr := s.cfg.Run(ctx, filepath.Dir(file), Prompt(file, before, req.Selection, ask))
+	after, err := os.ReadFile(file)
+	if err != nil {
+		return Result{}, err
+	}
+	res := Result{Said: lastLine(said), Changed: !bytes.Equal(before, after), Ms: s.cfg.Now().Sub(start).Milliseconds()}
+	if res.Changed {
+		s.mu.Lock()
+		s.last[file] = undo{before: before, after: after}
+		s.mu.Unlock()
+	}
+	if runErr != nil && !res.Changed {
+		detail := runErr.Error()
+		if errors.Is(runErr, context.DeadlineExceeded) {
+			detail = "the edit took too long"
+		}
+		return res, &Error{Code: CodeFailed, Status: http.StatusBadGateway, Detail: clip(detail, 300)}
+	}
+	return res, nil
+}
+
+// PlanPrompt asks for the edit as exact replacements, which the runtime applies itself.
+func PlanPrompt(content []byte, selection, ask string) string {
+	var b strings.Builder
+	b.WriteString("A person looks at the file below and asked out loud for one small change. Make exactly that change ")
+	b.WriteString("and nothing else. Words like \"this\", \"here\", \"it\" mean the picked part when there is one.\n")
+	b.WriteString("Answer with JSON only, no prose and no code fence: {\"said\": one short sentence in the person's ")
+	b.WriteString("language on what changed, \"edits\": [{\"old\": an exact piece of the file that occurs once, short but ")
+	b.WriteString("unique, \"new\": what replaces it}]}. If the ask is not an edit of this file: {\"said\": why, \"edits\": []}.\n\n")
+	b.WriteString("The person said: «" + ask + "»\n")
+	if selection != "" {
+		b.WriteString("\nPicked in the file:\n" + selection + "\n")
+	}
+	b.WriteString("\n<file>\n")
+	b.Write(content)
+	b.WriteString("\n</file>\n")
+	return b.String()
+}
+
+type plan struct {
+	Said  string `json:"said"`
+	Edits []struct {
+		Old string `json:"old"`
+		New string `json:"new"`
+	} `json:"edits"`
+}
+
+// Apply makes the replacements of a plan on content; false when one of them does not stand exactly once.
+func Apply(content []byte, answer string) ([]byte, string, bool) {
+	answer = strings.TrimSpace(answer)
+	answer = strings.TrimPrefix(strings.TrimPrefix(answer, "```json"), "```")
+	answer = strings.TrimSuffix(strings.TrimSpace(answer), "```")
+	var p plan
+	if json.Unmarshal([]byte(answer), &p) != nil {
+		return nil, "", false
+	}
+	out := string(content)
+	for _, e := range p.Edits {
+		if e.Old == "" || strings.Count(out, e.Old) != 1 {
+			return nil, "", false
+		}
+		out = strings.Replace(out, e.Old, e.New, 1)
+	}
+	return []byte(out), clip(strings.TrimSpace(p.Said), 300), true
+}
+
+// planned is the fast way: one answer of a model without tools, applied here. ok false hands over to Run.
+func (s *Service) planned(ctx context.Context, file string, before []byte, selection, ask string, start time.Time) (Result, bool) {
+	answer, err := s.cfg.Plan(ctx, PlanPrompt(before, selection, ask))
+	if err != nil {
+		return Result{}, false
+	}
+	after, said, ok := Apply(before, answer)
+	if !ok {
+		return Result{}, false
+	}
+	res := Result{Said: said, Changed: !bytes.Equal(before, after)}
+	if res.Changed {
+		info, err := os.Stat(file)
+		if err != nil || os.WriteFile(file, after, info.Mode().Perm()) != nil {
+			return Result{}, false
+		}
+		s.mu.Lock()
+		s.last[file] = undo{before: before, after: after}
+		s.mu.Unlock()
+	}
+	res.Ms = s.cfg.Now().Sub(start).Milliseconds()
+	return res, true
+}
+
+// Undo puts the file back as it was before its last edit, if nothing changed it since.
+func (s *Service) Undo(path string) (Result, error) {
+	file, err := s.within(path)
+	if err != nil {
+		return Result{}, err
+	}
+	m := s.lockOf(file)
+	m.Lock()
+	defer m.Unlock()
+	s.mu.Lock()
+	u, ok := s.last[file]
+	s.mu.Unlock()
+	if !ok {
+		return Result{}, &Error{Code: CodeNothing, Status: http.StatusConflict}
+	}
+	now, err := os.ReadFile(file)
+	if err != nil {
+		return Result{}, err
+	}
+	if !bytes.Equal(now, u.after) {
+		return Result{}, &Error{Code: CodeNothing, Status: http.StatusConflict, Detail: "the file changed since"}
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		return Result{}, err
+	}
+	if err := os.WriteFile(file, u.before, info.Mode().Perm()); err != nil {
+		return Result{}, err
+	}
+	s.mu.Lock()
+	delete(s.last, file)
+	s.mu.Unlock()
+	return Result{Changed: true}, nil
+}
+
+func lastLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		s = strings.TrimSpace(s[i+1:])
+	}
+	return clip(s, 300)
+}
+
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	cut := n
+	for cut > 0 && (s[cut]&0xC0) == 0x80 {
+		cut--
+	}
+	return s[:cut] + "…"
+}
+
+// Describe is a refusal as the page reads it.
+func Describe(err error) (int, any) {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Status, e
+	}
+	return http.StatusInternalServerError, &Error{Code: CodeFailed, Detail: fmt.Sprint(clip(err.Error(), 300))}
+}
