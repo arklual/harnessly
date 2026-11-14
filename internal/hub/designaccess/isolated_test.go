@@ -6,18 +6,25 @@ import (
 	"testing"
 )
 
-// A board served from the hub's snapshot is a sandbox of an opaque origin: its own support.js and styles are
-// cross-origin to it, so the header must let them load (HRN-1386).
-func TestIsolatedLetsTheSandboxLoadItsOwnFiles(t *testing.T) {
-	rec := httptest.NewRecorder()
-	w := isolated(rec)
-	w.Header().Set("Content-Type", "text/javascript")
-	w.WriteHeader(200)
-	h := rec.Header()
-	if got := h.Get("Cross-Origin-Resource-Policy"); got != "cross-origin" {
-		t.Fatalf("Cross-Origin-Resource-Policy = %q, want cross-origin", got)
-	}
-	if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") || strings.Contains(csp, "allow-same-origin") {
-		t.Fatalf("the sandbox must stay without allow-same-origin, got %q", csp)
+// A board served from the hub's snapshot is a sandbox of an opaque origin: its own support.js and styles come as
+// «cross-site» requests and must load; a sibling host of the same site, which carries the session, keeps
+// «same-origin» (HRN-1386).
+func TestIsolatedLetsOnlyTheSandboxLoadItsOwnFiles(t *testing.T) {
+	for site, want := range map[string]string{"cross-site": "cross-origin", "same-site": "same-origin", "same-origin": "same-origin", "": "same-origin"} {
+		req := httptest.NewRequest("GET", "/support.js", nil)
+		if site != "" {
+			req.Header.Set("Sec-Fetch-Site", site)
+		}
+		rec := httptest.NewRecorder()
+		w := isolated(rec, req)
+		w.Header().Set("Content-Type", "text/javascript")
+		w.WriteHeader(200)
+		h := rec.Header()
+		if got := h.Get("Cross-Origin-Resource-Policy"); got != want {
+			t.Errorf("Sec-Fetch-Site %q: Cross-Origin-Resource-Policy = %q, want %q", site, got, want)
+		}
+		if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") || strings.Contains(csp, "allow-same-origin") {
+			t.Errorf("the sandbox must stay without allow-same-origin, got %q", csp)
+		}
 	}
 }

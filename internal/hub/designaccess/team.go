@@ -89,13 +89,13 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 			if file != "" {
 				return fail("not_found", "Маршрут не найден")
 			}
-			return s.view.Serve(isolated(w), r, m.SpaceID, project, head, nil, nil, false)
+			return s.view.Serve(isolated(w, r), r, m.SpaceID, project, head, nil, nil, false)
 		case "f":
 			segs, ok := segments(file)
 			if !ok || !servedSegment(segs[0]) {
 				return fail("not_found", "Файл не найден")
 			}
-			return s.view.Serve(isolated(w), r, m.SpaceID, project, head, segs, nil, false)
+			return s.view.Serve(isolated(w, r), r, m.SpaceID, project, head, segs, nil, false)
 		}
 		return fail("not_found", "Маршрут не найден")
 	}
@@ -154,16 +154,25 @@ func (s *Service) storeWrite(w http.ResponseWriter, r *http.Request, u store.Use
 // isolated answers a file of the store on the hub's own origin as an inert one: a board's scripts run, if at all, in
 // a sandbox of an opaque origin (no cookies, no storage, no calls with the person's session), and nothing is sniffed
 // into another type.
-// sandboxCORP lets a sandboxed document load its own files: its origin is opaque (null), so to the browser every file it
-// asks for, its support.js and its styles too, is cross-origin, and «same-origin» would block them. Who may read a file
-// is the hub's check before it, not this header.
-const sandboxCORP = "cross-origin"
+// sandboxCORP lets a sandboxed document load its own files. Its origin is opaque (null), so the browser asks for its
+// support.js and styles as «cross-site», and «same-origin» would block them. Only such a request gets «cross-origin»:
+// a page of another site gets no session cookie (it is SameSite=Lax) and is refused before this, while a page of a
+// sibling host of the same site, which does carry the cookie, asks as «same-site» and keeps «same-origin» (HRN-1386).
+func sandboxCORP(r *http.Request) string {
+	if r != nil && r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		return "cross-origin"
+	}
+	return "same-origin"
+}
 
-func isolated(w http.ResponseWriter) http.ResponseWriter { return &isolatedWriter{ResponseWriter: w} }
+func isolated(w http.ResponseWriter, r *http.Request) http.ResponseWriter {
+	return &isolatedWriter{ResponseWriter: w, corp: sandboxCORP(r)}
+}
 
 type isolatedWriter struct {
 	http.ResponseWriter
 	done bool
+	corp string
 }
 
 func (i *isolatedWriter) WriteHeader(code int) {
@@ -173,7 +182,7 @@ func (i *isolatedWriter) WriteHeader(code int) {
 		h.Set("Content-Type", safeType(h.Get("Content-Type")))
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-forms allow-modals; frame-ancestors 'self'")
-		h.Set("Cross-Origin-Resource-Policy", sandboxCORP)
+		h.Set("Cross-Origin-Resource-Policy", i.corp)
 		if h.Get("Cache-Control") == "" {
 			h.Set("Cache-Control", "private, no-cache")
 		}
