@@ -18,6 +18,7 @@ type fakeRegistry struct {
 	sums      string
 	files     []pkgFile
 	tagCommit string
+	branch    bool
 	gets      int
 }
 
@@ -47,6 +48,8 @@ func (f *fakeRegistry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]pkg{{ID: 9, Name: "web-old", Version: "9.9.9"}, {ID: 5, Name: PackageName, Version: "1.2.3"}})
 	case p == "/api/packages/5/package_files":
 		_ = json.NewEncoder(w).Encode(f.files)
+	case strings.HasPrefix(p, "/api/pipelines/"):
+		_ = json.NewEncoder(w).Encode(map[string]any{"tag": !f.branch, "ref": "v1.2.3", "sha": "abc"})
 	case p == "/api/repository/tags/v1.2.3":
 		_, _ = w.Write([]byte(`{"commit":{"id":"` + f.tagCommit + `"}}`))
 	case p == "/api/packages/generic/web/1.2.3/"+Sums:
@@ -87,7 +90,7 @@ func TestSyncTakesAVerifiedPage(t *testing.T) {
 	if _, changed, err := s.Sync(context.Background(), dir); err != nil || changed {
 		t.Fatalf("second Sync changed=%v err=%v", changed, err)
 	}
-	if f.gets != before+1 {
+	if f.gets != before+1 { // the listing only
 		t.Fatalf("second Sync made %d requests, want only the listing", f.gets-before)
 	}
 }
@@ -98,6 +101,7 @@ func TestSyncRefuses(t *testing.T) {
 			f.files[0].Pipelines = append(f.files[0].Pipelines, pipeline{ID: 8, Ref: "feature", SHA: "abc"})
 		},
 		"a pipeline at another commit": func(f *fakeRegistry) { f.tagCommit = "other" },
+		"a branch named like the tag":  func(f *fakeRegistry) { f.branch = true },
 		"a file without a pipeline":    func(f *fakeRegistry) { f.files[1].Pipelines = nil },
 		"no sums":                      func(f *fakeRegistry) { f.files = f.files[:1] },
 		"sums that disagree":           func(f *fakeRegistry) { f.sums = strings.Repeat("0", 64) + "  " + Archive + "\n" },
@@ -126,5 +130,26 @@ func TestSyncRefuses(t *testing.T) {
 func TestCurrentWithoutAPage(t *testing.T) {
 	if p, err := Current(t.TempDir()); err != nil || p.Version != "" {
 		t.Fatalf("Current = %+v %v", p, err)
+	}
+}
+
+func TestTokenStaysOnTheRegistryHost(t *testing.T) {
+	var leaked string
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = r.Header.Get("PRIVATE-TOKEN")
+		_, _ = w.Write([]byte("ok"))
+	}))
+	t.Cleanup(storage.Close)
+	reg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, storage.URL+"/blob", http.StatusFound)
+	}))
+	t.Cleanup(reg.Close)
+	res, err := Source{API: reg.URL, Token: "t"}.get(context.Background(), "/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if leaked != "" {
+		t.Fatalf("the token reached another host: %q", leaked)
 	}
 }

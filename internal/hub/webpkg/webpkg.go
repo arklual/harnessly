@@ -69,7 +69,21 @@ func (s Source) client() *http.Client {
 	if s.Client != nil {
 		return s.Client
 	}
-	return &http.Client{Timeout: 10 * time.Minute, Transport: &http.Transport{Proxy: http.ProxyFromEnvironment}}
+	return &http.Client{
+		Timeout: 10 * time.Minute, Transport: &http.Transport{Proxy: http.ProxyFromEnvironment},
+		CheckRedirect: keepTokenHome,
+	}
+}
+
+// keepTokenHome drops the registry's token on a redirect to another host (a download may be sent to object storage).
+func keepTokenHome(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("too many redirects")
+	}
+	if req.URL.Host != via[0].URL.Host {
+		req.Header.Del("PRIVATE-TOKEN")
+	}
+	return nil
 }
 
 func (s Source) get(ctx context.Context, path string) (*http.Response, error) {
@@ -154,7 +168,32 @@ func (s Source) verified(ctx context.Context, p pkg) (pkgFile, int64, error) {
 	if err := s.getJSON(ctx, "/repository/tags/"+url.PathEscape(ref), &tag); err != nil {
 		return pkgFile{}, 0, fmt.Errorf("tag %s: %w", ref, err)
 	}
-	return checkFiles(files, ref, tag.Commit.ID)
+	archive, by, err := checkFiles(files, ref, tag.Commit.ID)
+	if err != nil {
+		return pkgFile{}, 0, err
+	}
+	// A branch may be named like the tag: each pipeline must be the tag's own.
+	seen := map[int64]bool{}
+	for _, f := range files {
+		for _, pl := range f.Pipelines {
+			if seen[pl.ID] {
+				continue
+			}
+			seen[pl.ID] = true
+			var full struct {
+				Tag bool   `json:"tag"`
+				Ref string `json:"ref"`
+				SHA string `json:"sha"`
+			}
+			if err := s.getJSON(ctx, fmt.Sprintf("/pipelines/%d", pl.ID), &full); err != nil {
+				return pkgFile{}, 0, fmt.Errorf("pipeline %d: %w", pl.ID, err)
+			}
+			if !full.Tag || full.Ref != ref || full.SHA != tag.Commit.ID {
+				return pkgFile{}, 0, fmt.Errorf("pipeline %d that wrote the page is not a pipeline of tag %s", pl.ID, ref)
+			}
+		}
+	}
+	return archive, by, nil
 }
 
 // checkFiles is the provenance rule: every file of the package was written only by pipelines of ref at commit sha,
