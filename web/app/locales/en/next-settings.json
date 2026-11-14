@@ -22,7 +22,6 @@
   "next.settings.lead.design": "What new designs are built on, on this machine",
   "next.settings.title": "Settings",
   "next.settings.nav": "Settings sections",
-  "next.settings.menu": "Menu",
   "next.settings.back": "All settings",
   "next.settings.section.general": "General",
   "next.settings.section.accounts": "Providers",
@@ -619,11 +618,10 @@
   "next.settings.agentIsle.failed": "Could not answer. Write again.",
   "next.settings.agentIsle.noModel": "The window's assistant has no model.",
   "next.settings.agentIsle.pickModel": "Choose a model",
+  "next.settings.agentIsle.quickModel": "Quick model",
   "next.settings.agentIsle.apply": "Change",
   "next.settings.agentIsle.reject": "Don't",
   "next.settings.agentIsle.notChanged": "The setting did not change. Try again.",
   "next.settings.agentIsle.undone": "Put back as it was.",
-  "next.settings.agentIsle.suggest1": "Write notification summaries with a cheaper model",
-  "next.settings.agentIsle.suggest2": "Turn off the next step hints",
   "next.settings.agentIsle.mapIntro": "Where things are in harnessly (a place — its address). When asked for something you do not change yourself, or where something is, answer with a Markdown link to the place, e.g. [Settings → Connections](/settings/connections): the person goes there in one click. Search across chats and the whole window is ⌘K."
 }
