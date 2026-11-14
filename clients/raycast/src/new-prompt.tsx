@@ -19,7 +19,7 @@ import {
 } from "@raycast/api";
 import { useCachedPromise } from "@raycast/utils";
 import { useEffect, useRef, useState } from "react";
-import { createChat, describeError, getChat, listProjects, Project, stopChat } from "./api";
+import { createChat, describeError, getChat, listAgents, listProjects, MachineAgent, Project, stopChat } from "./api";
 import { connOf, Instance, loadInstances } from "./instances";
 import { ReplyForm } from "./reply";
 
@@ -49,18 +49,25 @@ const projectName = (r: Row) => r.project.name || r.project.cwd.split("/").pop()
 
 const PROJECT_KEY = "ask.project";
 const PROVIDER_KEY = "ask.provider";
+const AGENT_KEY = "ask.agent";
+
+/** The agent a new chat runs: the CLI and its model ("" = the CLI's default). */
+type Agent = { provider: string; model: string };
+
+const machineKey = (r: Row) => `${r.instance.id}|${r.project.machineId}`;
 
 type Sent = { row: Row; prompt: string; chatId?: string; url?: string; queued: boolean };
 
 type Options = { worktree?: boolean; browser?: boolean };
 
-async function send(row: Row, text: string, provider: string, opts: Options): Promise<Sent | undefined> {
+async function send(row: Row, text: string, agent: Agent, opts: Options): Promise<Sent | undefined> {
   const toast = await showToast({ style: Toast.Style.Animated, title: `Asking ${projectName(row)}...` });
   try {
     const r = await createChat(connOf(row.instance), {
       machineId: row.project.machineId,
       ...(row.project.projectId ? { projectId: row.project.projectId } : { cwd: row.project.cwd }),
-      provider: provider || undefined,
+      provider: agent.provider || undefined,
+      model: agent.model || undefined,
       worktree: opts.worktree || undefined,
       text,
     });
@@ -92,19 +99,25 @@ export function AskView(props: { prompt?: string; instanceId?: string; machineId
   const { data, isLoading } = useCachedPromise(loadAll);
   const [text, setText] = useState(props.prompt ?? "");
   const [key, setKey] = useState<string | undefined>();
-  const [provider, setProvider] = useState("claude");
+  const [agent, setAgent] = useState<Agent>({ provider: "claude", model: "" });
   const [sent, setSent] = useState<Sent | undefined>();
   const [sending, setSending] = useState(false);
   const autoSent = useRef(false);
 
   useEffect(() => {
     void (async () => {
-      const [p, v] = await Promise.all([
+      const [p, v, a] = await Promise.all([
         LocalStorage.getItem<string>(PROJECT_KEY),
         LocalStorage.getItem<string>(PROVIDER_KEY),
+        LocalStorage.getItem<string>(AGENT_KEY),
       ]);
       if (p && !props.instanceId) setKey((k) => k ?? p);
-      if (v) setProvider(v);
+      try {
+        if (a) setAgent(JSON.parse(a) as Agent);
+        else if (v) setAgent({ provider: v, model: "" });
+      } catch {
+        // a broken value: keep the default agent
+      }
     })();
   }, []);
 
@@ -119,14 +132,42 @@ export function AskView(props: { prompt?: string; instanceId?: string; machineId
       )
     : undefined;
   const current = rows.find((r) => rowKey(r) === key) ?? preselected ?? rows[0];
-  const providers = current?.project.providers?.length ? current.project.providers : ["claude", "codex"];
   const others = rows.filter((r) => r !== current).slice(0, 8);
+
+  // The CLIs and models of the chosen machine, as the machine reports them; an offline machine says nothing.
+  const agents = useCachedPromise(
+    async (inst: Instance | undefined, machineId: string | undefined) =>
+      inst && machineId ? (await listAgents(connOf(inst), machineId)).agents : [],
+    [current?.instance, current?.project.machineId],
+    { execute: !!current?.project.online, keepPreviousData: false, onError: () => undefined },
+  );
+  const offered: MachineAgent[] = (agents.data ?? []).filter((a) => a.status !== "missing");
+  const fallback = (current?.project.providers?.length ? current.project.providers : ["claude", "codex"]).map(
+    (provider) => ({ provider, status: "", models: [] }) as MachineAgent,
+  );
+  const menu = offered.length ? offered : fallback;
+  // A model the machine does not have falls back to its default.
+  const machineAgent = menu.find((a) => a.provider === agent.provider);
+  const effective: Agent =
+    machineAgent && agent.model && machineAgent.models.length && !machineAgent.models.some((m) => m.id === agent.model)
+      ? { provider: agent.provider, model: "" }
+      : agent;
+  const modelLabel = (a: Agent) => {
+    const m = menu.find((x) => x.provider === a.provider)?.models.find((x) => x.id === a.model);
+    return a.model ? `${a.provider} · ${m?.label || a.model}` : a.provider;
+  };
+
+  // One entry per machine: switching keeps the project when the machine has a folder of the same name.
+  const machines: Row[] = [];
+  for (const r of rows) if (!machines.some((m) => machineKey(m) === machineKey(r))) machines.push(r);
+  const onMachine = (m: Row): Row =>
+    (current && rows.find((r) => machineKey(r) === machineKey(m) && projectName(r) === projectName(current))) || m;
 
   async function ask(row: Row | undefined, opts: Options = {}, prompt = text) {
     const q = prompt.trim();
     if (!row || !q || sending) return;
     setSending(true);
-    const s = await send(row, q, provider, opts);
+    const s = await send(row, q, row === current ? effective : { provider: agent.provider, model: "" }, opts);
     setSending(false);
     if (s && !opts.browser) setSent(s);
   }
@@ -140,9 +181,13 @@ export function AskView(props: { prompt?: string; instanceId?: string; machineId
 
   if (sent) return <AnswerView sent={sent} />;
 
-  const chooseProvider = async (p: string) => {
-    setProvider(p);
-    await LocalStorage.setItem(PROVIDER_KEY, p);
+  const chooseAgent = async (a: Agent) => {
+    setAgent(a);
+    await LocalStorage.setItem(AGENT_KEY, JSON.stringify(a));
+  };
+  const chooseProject = (r: Row) => {
+    setKey(rowKey(r));
+    void LocalStorage.setItem(PROJECT_KEY, rowKey(r));
   };
 
   const actionsFor = (row: Row) => (
@@ -168,16 +213,47 @@ export function AskView(props: { prompt?: string; instanceId?: string; machineId
           target={<LongPrompt row={row} text={text} onSend={(t, o) => ask(row, o, t)} />}
         />
       </ActionPanel.Section>
-      <ActionPanel.Submenu title="Agent" icon={Icon.Person} shortcut={{ modifiers: ["cmd", "shift"], key: "a" }}>
-        {providers.map((p) => (
-          <Action
-            key={p}
-            title={p}
-            icon={p === provider ? Icon.CheckCircle : Icon.Circle}
-            onAction={() => void chooseProvider(p)}
-          />
-        ))}
-      </ActionPanel.Submenu>
+      <ActionPanel.Section>
+        <ActionPanel.Submenu
+          title="Choose Model"
+          icon={Icon.Stars}
+          shortcut={{ modifiers: ["cmd", "shift"], key: "m" }}
+          isLoading={agents.isLoading}
+        >
+          {menu.map((a) => (
+            <ActionPanel.Section key={a.provider} title={a.provider}>
+              {[{ id: "", label: "Default model", hint: "" }, ...a.models].map((m) => (
+                <Action
+                  key={`${a.provider}:${m.id}`}
+                  title={m.id ? m.label || m.id : `${a.provider} · default`}
+                  icon={effective.provider === a.provider && effective.model === m.id ? Icon.CheckCircle : Icon.Circle}
+                  onAction={() => void chooseAgent({ provider: a.provider, model: m.id })}
+                />
+              ))}
+            </ActionPanel.Section>
+          ))}
+        </ActionPanel.Submenu>
+        <ActionPanel.Submenu
+          title="Choose Machine"
+          icon={Icon.Desktop}
+          shortcut={{ modifiers: ["cmd", "shift"], key: "t" }}
+        >
+          {machines.map((m) => (
+            <Action
+              key={machineKey(m)}
+              title={`${multi ? `${m.instance.name} / ` : ""}${m.project.machineName}`}
+              icon={
+                current && machineKey(current) === machineKey(m)
+                  ? Icon.CheckCircle
+                  : m.project.online
+                    ? Icon.Desktop
+                    : Icon.WifiDisabled
+              }
+              onAction={() => chooseProject(onMachine(m))}
+            />
+          ))}
+        </ActionPanel.Submenu>
+      </ActionPanel.Section>
     </ActionPanel>
   );
 
@@ -190,7 +266,11 @@ export function AskView(props: { prompt?: string; instanceId?: string; machineId
       filtering={false}
       searchText={text}
       onSearchTextChange={setText}
-      searchBarPlaceholder={current ? `Ask the agent in ${projectName(current)}...` : "Ask the agent..."}
+      searchBarPlaceholder={
+        current
+          ? `Ask ${modelLabel(effective)} in ${projectName(current)} on ${current.project.machineName}...`
+          : "Ask the agent..."
+      }
       searchBarAccessory={
         <List.Dropdown
           tooltip="Project"
@@ -200,14 +280,23 @@ export function AskView(props: { prompt?: string; instanceId?: string; machineId
             void LocalStorage.setItem(PROJECT_KEY, v);
           }}
         >
-          {rows.map((r) => (
-            <List.Dropdown.Item
-              key={rowKey(r)}
-              value={rowKey(r)}
-              title={`${multi ? `${r.instance.name} / ` : ""}${projectName(r)}`}
-              icon={r.project.online ? "🟢" : "⚪️"}
-              keywords={[r.project.machineName, r.project.cwd]}
-            />
+          {machines.map((m) => (
+            <List.Dropdown.Section
+              key={machineKey(m)}
+              title={`${m.project.online ? "🟢" : "⚪️"} ${multi ? `${m.instance.name} / ` : ""}${m.project.machineName}`}
+            >
+              {rows
+                .filter((r) => machineKey(r) === machineKey(m))
+                .map((r) => (
+                  <List.Dropdown.Item
+                    key={rowKey(r)}
+                    value={rowKey(r)}
+                    title={projectName(r)}
+                    icon={Icon.Folder}
+                    keywords={[r.project.machineName, r.project.cwd]}
+                  />
+                ))}
+            </List.Dropdown.Section>
           ))}
         </List.Dropdown>
       }
@@ -217,11 +306,15 @@ export function AskView(props: { prompt?: string; instanceId?: string; machineId
       ) : !text.trim() ? (
         <List.EmptyView
           icon={Icon.Bubble}
-          title={current ? `Ask the agent in ${projectName(current)}` : "Ask the agent"}
+          title={
+            current
+              ? `${modelLabel(effective)} · ${projectName(current)} · ${current.project.machineName}`
+              : "Ask the agent"
+          }
           description={
             (data?.errors.length ? `${data.errors.join("\n")}\n\n` : "") +
             "Type the prompt and press ↵. ⌘↵ opens the chat in the browser, ⌘⇧↵ works in a separate worktree, " +
-            "⌘L for a longer prompt, ⌘⇧A to choose the agent."
+            "⌘L for a longer prompt, ⌘⇧M to choose the model, ⌘⇧T to choose the machine."
           }
         />
       ) : (
@@ -231,7 +324,7 @@ export function AskView(props: { prompt?: string; instanceId?: string; machineId
               icon={{ source: Icon.ArrowRight, tintColor: Color.Blue }}
               title={text.trim()}
               subtitle={`→ ${projectName(current)}`}
-              accessories={[{ text: where(current) }, { tag: provider }]}
+              accessories={[{ text: where(current), icon: Icon.Desktop }, { tag: modelLabel(effective) }]}
               actions={actionsFor(current)}
             />
           ) : null}

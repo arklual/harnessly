@@ -24,9 +24,9 @@
     },
     {
       "name": "new-prompt",
-      "title": "Ask Agent",
-      "subtitle": "Harnessly",
-      "description": "Type a prompt and press Enter: a new chat starts in the remembered project and its answer shows right in Raycast.",
+      "title": "Harnessly",
+      "subtitle": "Ask the agent",
+      "description": "Type a prompt and press Enter: a new chat starts on the chosen machine, project and model, and its answer shows right in Raycast.",
       "mode": "view",
       "arguments": [
         {

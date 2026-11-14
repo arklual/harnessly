@@ -87,6 +87,9 @@ export type Project = {
   chats: number;
 };
 export type ProjectsResponse = { projects: Project[] };
+export type AgentModel = { id: string; label: string; hint: string };
+export type MachineAgent = { provider: string; status: string; models: AgentModel[] };
+export type AgentsResponse = { machineId: string; agents: MachineAgent[] };
 
 export type DeviceStart = {
   deviceCode: string;
@@ -228,6 +231,10 @@ export function markChatRead(c: Conn, id: string): Promise<void> {
 
 export function listProjects(c: Conn): Promise<ProjectsResponse> {
   return call<ProjectsResponse>(c.url, `${v1}/projects`, { token: c.token });
+}
+
+export function listAgents(c: Conn, machineId: string): Promise<AgentsResponse> {
+  return call<AgentsResponse>(c.url, `${v1}/machines/${encodeURIComponent(machineId)}/agents`, { token: c.token });
 }
 
 export function newClientId(): string {
