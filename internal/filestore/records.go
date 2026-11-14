@@ -19,10 +19,12 @@ const (
 	KindVideos = "videos"
 	// KindDecks are the slide decks.
 	KindDecks = "decks"
+	// KindProjects are the other projects of the library: a site, an app document (a kit is its own collection).
+	KindProjects = "projects"
 )
 
 // RecordKinds are the collections of entity records, in a stable order.
-var RecordKinds = []string{KindSystems, KindVideos, KindDecks}
+var RecordKinds = []string{KindSystems, KindVideos, KindDecks, KindProjects}
 
 // IsRecordKind tells whether a collection kind holds entity records.
 func IsRecordKind(kind string) bool {

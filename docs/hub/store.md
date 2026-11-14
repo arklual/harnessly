@@ -20,7 +20,7 @@ Every space has its own collections; a machine reaches only the ones of the spac
 | `handoff` | what one machine passes to another |
 | `resume` | one room per person (`resume-<user id>`), not per space: each machine's sealed snapshots of its chats, read only by the person's own machines, 403 to anyone else ([resume.md](resume.md)) |
 | `apps` | the files of a space's apps: their storage areas under `storage/` (HRN-898, docs/apps.md); a machine sees only its own person's user and chat areas; the team's apps (`team/`), the guest links (`guests/<person>/`) and their packages (`bundles/`) |
-| `systems`, `videos`, `decks` | the records of a library's entities (HRN-1419): one small JSON file `<project id>.json` per design system, video or deck, `{id, title, kind, preview, kit, machine, at}`. They follow the access of the project they name: a person's machine sees and writes only the records of projects open to them. With the switch `hub-design-owner` the hub also takes each committed record into the project's row (`design_projects`: title, kind, preview, kit, working-copy machine) unless the hub has a newer edit of its own. The files of the entity stay in `design`. The runtime keeps the same records in its own store, with or without a hub (see «Who owns a design entity») |
+| `projects`, `systems`, `videos`, `decks` | the records of a library's entities (HRN-1419): one small JSON file `<project id>.json` per project (`projects`: a site or anything not named below), design system, video or deck, `{id, title, kind, preview, kit, machine, at}`. They follow the access of the project they name: a person's machine sees and writes only the records of projects open to them. With the switch `hub-design-owner` the hub also takes each committed record into the project's row (`design_projects`: title, kind, preview, kit, working-copy machine) unless the hub has a newer edit of its own. The files of the entity stay in `design`. The runtime keeps the same records in its own store, with or without a hub (see «Who owns a design entity») |
 
 `design` takes only the files of a library (no executables, no tool configuration). The others take any relative path.
 A collection is a room of the store named `<collection>-<space id>`.
@@ -227,3 +227,12 @@ edit made in the hub. With the switch on, the library of the hub (`GET <platform
 project whether or not its machine is on and whether or not the store has its files. With it off the library lists
 what the store has files of, as before. A runtime without a hub keeps the records in its embedded store (SQLite or
 Postgres, `RUNTIME_STORE_DB`) and always serves them.
+
+### The runtime writes the records (HRN-1419)
+
+A runtime puts a record of every library entity into the store once the store is ready: all of them at connect, then a few
+seconds after each change of the library and every five minutes (an entity whose record has not changed is skipped).
+It does so with a hub and without one, whatever the switch `hub-design-owner` says; the switch only decides whether
+the hub's library reads the rows the records fill. After the first push the runtime checks that the store has as many
+as the machine and logs the answer (`design records: …`). `GET /api/platform/design/records-check` on the runtime gives the same check
+at any time: `{OK, Counts, Missing, Extra}`, where `OK` means nothing the machine has is missing in the store.

@@ -98,6 +98,12 @@ func (s *Service) RecordMeta(ctx context.Context, m store.Machine, project strin
 			title, kind, preview, kit, by, meta.At, t.key(project), project); err != nil {
 			return err
 		}
+		// A machine that wrote the facts is the one whose folder holds the working copy.
+		if by == MetaByMachine {
+			if _, err := t.q.Exec(ctx, `UPDATE design_projects SET work_machine_id = ? WHERE machine_id = ? AND project_id = ?`, m.ID, t.key(project), project); err != nil {
+				return err
+			}
+		}
 		changed = true
 		return nil
 	})

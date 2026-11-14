@@ -103,7 +103,17 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 	stopAppsCenter := startAppsCenter(ctx, f.store, cfg.DataDir)
 	stopProfile := startProfileSync(ctx, f.store, cfg.DataDir)
 	stopMove := f.startMove(ctx, f.store, cfg.DataDir)
+	recDone := make(chan struct{})
+	recCtx, recStop := context.WithCancel(ctx)
+	go func() {
+		defer close(recDone)
+		if f.records != nil {
+			startRecords(recCtx, f.store, f.records, f.watch)
+		}
+	}()
 	stopApps := func() {
+		recStop()
+		<-recDone
 		stopMove()
 		stopProfile()
 		stopAppsCenter()

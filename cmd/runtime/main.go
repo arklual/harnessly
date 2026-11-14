@@ -27,6 +27,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/envsetup"
 	"github.com/ly-solutions/harnessly/internal/extproviders"
+	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/integrations"
 	"github.com/ly-solutions/harnessly/internal/journal"
@@ -144,7 +145,10 @@ type runtimeGate struct {
 	revisions func(design.Revisions)
 	// pusher gives the library the way to put a project into the store at once (HRN-1308).
 	pusher func(design.StorePusher)
-	store  *storelink.Link
+	// records is what the library says of its entities, watch calls fn on each change of it (HRN-1419).
+	records func() []filestore.Record
+	watch   func(func()) func()
+	store   *storelink.Link
 }
 
 // configFileOf is the runtime's config (the pair's secret, the person's settings).
@@ -513,6 +517,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	}
 	f.Add(designHomeRoutes(f)...)
 	f.Add(indexSearchRoutes(d, f)...)
+	f.Add(designRecordsRoutes()...)
 	settingsStore := stateSettings(d) // the one writer of the settings files in this process
 	f.Add(f.AsRoutes(stateRoutes(d, settingsStore, ref.c.agents.ValidateLaunch)...)...)
 	f.Add(f.AsRoutes(ref.c.stateCoreRoutes(d)...)...)
@@ -572,7 +577,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		envSetup: setupRunners, library: func() string { return designAPI(d).L.Root() },
 		kits:      func() string { return designAPI(d).L.KitsDir() },
 		revisions: func(r design.Revisions) { designAPI(d).L.UseRevisions(r) },
-		pusher:    func(p design.StorePusher) { designAPI(d).L.UseStorePusher(p) }}
+		pusher:    func(p design.StorePusher) { designAPI(d).L.UseStorePusher(p) },
+		records:   func() []filestore.Record { return libraryRecords(d) }, watch: watchLibrary(d)}
 	if checkOn {
 		rg.update = checker
 	}

@@ -115,7 +115,7 @@ const (
 // (KindSystems, KindVideos and KindDecks, the entity records, are in records.go.)
 
 // Kinds are the collection kinds a hub serves, in a stable order.
-var Kinds = []string{KindDesign, KindUploads, KindFiles, KindHandoff, KindApps, KindKits, KindProfile, KindResume, KindSystems, KindVideos, KindDecks}
+var Kinds = []string{KindDesign, KindUploads, KindFiles, KindHandoff, KindApps, KindKits, KindProfile, KindResume, KindSystems, KindVideos, KindDecks, KindProjects}
 
 // KnownKind tells whether a collection kind is one the hub serves.
 func KnownKind(kind string) bool {
