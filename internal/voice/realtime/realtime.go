@@ -1,0 +1,637 @@
+package realtime
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/coder/websocket"
+)
+
+// Token is what a call is made with. It is never logged or answered to the page.
+type Token struct {
+	Access  string
+	Account string
+}
+
+// TokenSource gives the token of the subscription route: the runtime reads the machine's Codex sign-in each time, so a
+// token Codex refreshed is picked up and nothing is rotated here. ok is false when there is no ChatGPT sign-in.
+type TokenSource interface {
+	Token() (Token, bool)
+}
+
+// TokenFunc adapts a function to TokenSource.
+type TokenFunc func() (Token, bool)
+
+// Token implements TokenSource.
+func (f TokenFunc) Token() (Token, bool) { return f() }
+
+// Endpoints are where the subscription route's call and control socket go.
+type Endpoints struct {
+	Call string // base of the call endpoint, …/backend-api/codex
+	Live string // base of the control socket, wss://…/v1/live
+}
+
+// DefaultEndpoints are OpenAI's own.
+func DefaultEndpoints() Endpoints {
+	return Endpoints{Call: "https://chatgpt.com/backend-api/codex", Live: "wss://api.openai.com/v1/live"}
+}
+
+// Config of a Service.
+type Config struct {
+	Dir       string // where the settings live
+	Tokens    TokenSource
+	Endpoints Endpoints
+	Client    *http.Client
+}
+
+// Mode says what the voice does with a request.
+const (
+	ModeAgent = "agent" // hands work over to the chat's agent as tasks
+	ModeChat  = "chat"  // a plain conversation, answered by the voice itself
+)
+
+// Model of the subscription route.
+const Model = "gpt-live-1.1-codex"
+
+// Voices the subscription route speaks with; the first is the default.
+var Voices = []string{"cove", "marin", "cedar", "sage", "verse", "coral", "ash", "ballad", "alloy", "echo", "shimmer"}
+
+// Errors answered to the page by code.
+const (
+	CodeOff        = "voice_off"          // the subscription route is turned off in Settings
+	CodeNoLogin    = "voice_no_login"     // the machine has no Codex sign-in with ChatGPT
+	CodeRefused    = "voice_refused"      // OpenAI refused the call
+	CodeUnreached  = "voice_unreached"    // OpenAI did not answer
+	CodeNoCall     = "voice_no_call"      // no such call (ended or never made)
+	CodeBadRequest = "voice_bad_request"  // the page sent something malformed
+	CodeEnded      = "voice_call_ended"   // the call is over
+	CodeStore      = "voice_store_failed" // the settings could not be written
+)
+
+// Error carries a code for the page and the HTTP status it goes with.
+type Error struct {
+	Code   string
+	Status int
+	Detail string
+}
+
+func (e *Error) Error() string { return e.Code + ": " + e.Detail }
+
+// Settings the person keeps.
+type Settings struct {
+	Subscription bool   `json:"subscription"` // the unofficial subscription route is on
+	Voice        string `json:"voice,omitempty"`
+}
+
+// State is what Settings and the voice button show.
+type State struct {
+	Subscription bool     `json:"subscription"`
+	SignedIn     bool     `json:"signedIn"` // Codex is signed in with ChatGPT on this machine
+	Ready        bool     `json:"ready"`
+	Voice        string   `json:"voice"`
+	Voices       []string `json:"voices"`
+	Model        string   `json:"model"`
+}
+
+// Service makes calls and keeps their control sockets.
+type Service struct {
+	cfg Config
+
+	mu    sync.Mutex
+	calls map[string]*Call
+}
+
+// New makes a Service.
+func New(cfg Config) *Service {
+	if cfg.Client == nil {
+		cfg.Client = &http.Client{Timeout: 30 * time.Second}
+	}
+	if cfg.Endpoints.Call == "" || cfg.Endpoints.Live == "" {
+		cfg.Endpoints = DefaultEndpoints()
+	}
+	return &Service{cfg: cfg, calls: map[string]*Call{}}
+}
+
+func (s *Service) settingsPath() string { return filepath.Join(s.cfg.Dir, "settings.json") }
+
+// Settings read from the disk; the route is off when nothing was saved.
+func (s *Service) Settings() Settings {
+	var st Settings
+	if raw, err := os.ReadFile(s.settingsPath()); err == nil {
+		_ = json.Unmarshal(raw, &st)
+	}
+	if !knownVoice(st.Voice) {
+		st.Voice = Voices[0]
+	}
+	return st
+}
+
+// SaveSettings writes the settings.
+func (s *Service) SaveSettings(st Settings) error {
+	if !knownVoice(st.Voice) {
+		st.Voice = Voices[0]
+	}
+	raw, _ := json.Marshal(st)
+	if err := os.MkdirAll(s.cfg.Dir, 0o700); err != nil {
+		return &Error{Code: CodeStore, Status: http.StatusInternalServerError, Detail: err.Error()}
+	}
+	tmp := s.settingsPath() + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return &Error{Code: CodeStore, Status: http.StatusInternalServerError, Detail: err.Error()}
+	}
+	if err := os.Rename(tmp, s.settingsPath()); err != nil {
+		return &Error{Code: CodeStore, Status: http.StatusInternalServerError, Detail: err.Error()}
+	}
+	return nil
+}
+
+// State of the voice mode.
+func (s *Service) State() State {
+	st := s.Settings()
+	signed := false
+	if s.cfg.Tokens != nil {
+		_, signed = s.cfg.Tokens.Token()
+	}
+	return State{
+		Subscription: st.Subscription, SignedIn: signed, Ready: st.Subscription && signed,
+		Voice: st.Voice, Voices: Voices, Model: Model,
+	}
+}
+
+func knownVoice(v string) bool {
+	for _, k := range Voices {
+		if v == k {
+			return true
+		}
+	}
+	return false
+}
+
+// CallInput is what the page brings to start a call.
+type CallInput struct {
+	SDP   string `json:"sdp"`
+	Mode  string `json:"mode"`
+	Voice string `json:"voice"`
+	// Context is a few lines about where the voice was opened (the chat's title, the open design), for the voice to
+	// know what "this" means.
+	Context string `json:"context"`
+}
+
+// Started is the answer to a call: the page applies the SDP to its peer connection.
+type Started struct {
+	ID  string `json:"id"`
+	SDP string `json:"sdp"`
+}
+
+var callIDRe = regexp.MustCompile(`^(rtc_[A-Za-z0-9_-]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
+
+const maxSDP = 48 << 10
+
+// Start makes the call with the page's offer and joins its control socket.
+func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
+	st := s.Settings()
+	if !st.Subscription {
+		return nil, &Error{Code: CodeOff, Status: http.StatusConflict, Detail: "the subscription route is off"}
+	}
+	tok, ok := Token{}, false
+	if s.cfg.Tokens != nil {
+		tok, ok = s.cfg.Tokens.Token()
+	}
+	if !ok {
+		return nil, &Error{Code: CodeNoLogin, Status: http.StatusConflict, Detail: "no Codex sign-in with ChatGPT"}
+	}
+	if !strings.HasPrefix(in.SDP, "v=0") || len(in.SDP) > maxSDP {
+		return nil, &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "bad offer"}
+	}
+	voice := in.Voice
+	if !knownVoice(voice) {
+		voice = st.Voice
+	}
+	mode := in.Mode
+	if mode != ModeChat {
+		mode = ModeAgent
+	}
+	body, _ := json.Marshal(map[string]any{
+		"sdp": in.SDP,
+		"session": map[string]any{
+			"instructions": Instructions(mode, in.Context),
+			"audio":        map[string]any{"output": map[string]any{"voice": voice}},
+			"delegation":   map[string]any{"type": "client"},
+			"model":        Model,
+		},
+	})
+	session := newID()
+	u := strings.TrimRight(s.cfg.Endpoints.Call, "/") + "/realtime/calls?intent=quicksilver&architecture=avas"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(string(body)))
+	if err != nil {
+		return nil, &Error{Code: CodeUnreached, Status: http.StatusBadGateway, Detail: err.Error()}
+	}
+	req.Header.Set("Content-Type", "application/json")
+	setHeaders(req.Header, tok, session)
+	resp, err := s.cfg.Client.Do(req)
+	if err != nil {
+		return nil, &Error{Code: CodeUnreached, Status: http.StatusBadGateway, Detail: "call: " + scrub(err.Error())}
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxSDP*2))
+	if resp.StatusCode/100 != 2 {
+		return nil, &Error{Code: CodeRefused, Status: http.StatusBadGateway,
+			Detail: fmt.Sprintf("call: %d %s", resp.StatusCode, scrub(short(string(raw))))}
+	}
+	id := callID(resp.Header.Get("Location"))
+	if id == "" {
+		return nil, &Error{Code: CodeRefused, Status: http.StatusBadGateway, Detail: "call: no call id in Location"}
+	}
+	c := &Call{id: id, mode: mode, started: time.Now(), wake: make(chan struct{})}
+	c.ctx, c.cancel = context.WithTimeout(context.Background(), maxCall)
+	s.mu.Lock()
+	for _, old := range s.calls {
+		old.end("replaced")
+	}
+	s.calls = map[string]*Call{id: c}
+	s.mu.Unlock()
+	go c.run(s, tok, session)
+	return &Started{ID: id, SDP: string(raw)}, nil
+}
+
+func setHeaders(h http.Header, tok Token, session string) {
+	h.Set("Authorization", "Bearer "+tok.Access)
+	if tok.Account != "" {
+		h.Set("chatgpt-account-id", tok.Account)
+	}
+	h.Set("openai-alpha", "quicksilver=v2")
+	h.Set("originator", "codex_cli_rs")
+	h.Set("x-session-id", session)
+	h.Set("session-id", session)
+	h.Set("thread-id", session)
+}
+
+// callID is the last rtc_… or UUID segment of the call's Location.
+func callID(loc string) string {
+	if u, err := url.Parse(loc); err == nil {
+		loc = u.Path
+	}
+	parts := strings.Split(strings.Trim(loc, "/"), "/")
+	for i := len(parts) - 1; i >= 0; i-- {
+		if callIDRe.MatchString(parts[i]) {
+			return parts[i]
+		}
+	}
+	return ""
+}
+
+// Call returns a live call.
+func (s *Service) Call(id string) (*Call, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.calls[id]; c != nil {
+		return c, nil
+	}
+	return nil, &Error{Code: CodeNoCall, Status: http.StatusNotFound, Detail: "no such call"}
+}
+
+// Hang ends a call's control socket; the page closes the peer connection itself.
+func (s *Service) Hang(id string) {
+	s.mu.Lock()
+	c := s.calls[id]
+	delete(s.calls, id)
+	s.mu.Unlock()
+	if c != nil {
+		c.end("hung up")
+	}
+}
+
+const (
+	maxCall    = 30 * time.Minute
+	maxEvents  = 4000
+	chunkBytes = 500
+)
+
+// Event is what the page sees of the control socket.
+type Event struct {
+	Seq     int    `json:"seq"`
+	Type    string `json:"type"` // ready, user, assistant, turn, task, error, ended
+	Role    string `json:"role,omitempty"`
+	Text    string `json:"text,omitempty"`
+	ID      string `json:"id,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+// Call is one call's control socket and what came over it.
+type Call struct {
+	id      string
+	mode    string
+	started time.Time
+	ctx     context.Context
+	cancel  context.CancelFunc
+
+	mu     sync.Mutex
+	events []Event
+	wake   chan struct{}
+	conn   *websocket.Conn
+	done   bool
+	queue  [][]byte // frames written before the socket joined
+}
+
+// ID of the call.
+func (c *Call) ID() string { return c.id }
+
+func (c *Call) push(e Event) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.done && e.Type != "ended" {
+		return
+	}
+	e.Seq = len(c.events) + 1
+	if len(c.events) < maxEvents || e.Type == "ended" {
+		c.events = append(c.events, e)
+	}
+	close(c.wake)
+	c.wake = make(chan struct{})
+}
+
+// Events since seq (exclusive), a channel closed on the next one, and whether the call is over.
+func (c *Call) Events(since int) ([]Event, <-chan struct{}, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []Event
+	if since < len(c.events) {
+		out = append(out, c.events[since:]...)
+	}
+	return out, c.wake, c.done
+}
+
+func (c *Call) end(why string) {
+	c.mu.Lock()
+	if c.done {
+		c.mu.Unlock()
+		return
+	}
+	conn := c.conn
+	c.mu.Unlock()
+	c.push(Event{Type: "ended", Message: why})
+	c.mu.Lock()
+	c.done = true
+	c.mu.Unlock()
+	c.cancel()
+	if conn != nil {
+		_ = conn.Close(websocket.StatusNormalClosure, "")
+	}
+}
+
+// run joins the control socket and relays it until the call ends; it rejoins a dropped socket.
+func (c *Call) run(s *Service, tok Token, session string) {
+	defer func() {
+		s.mu.Lock()
+		if s.calls[c.id] == c {
+			delete(s.calls, c.id)
+		}
+		s.mu.Unlock()
+	}()
+	u := strings.TrimRight(s.cfg.Endpoints.Live, "/") + "/" + c.id
+	backoff := 200 * time.Millisecond
+	for attempt := 0; c.ctx.Err() == nil; attempt++ {
+		conn, status, err := c.dial(u, tok, session)
+		if err != nil {
+			if status == http.StatusGone || status == http.StatusNotFound && attempt >= 3 {
+				c.end("call ended")
+				return
+			}
+			if status == http.StatusUnauthorized || status == http.StatusForbidden || attempt > 8 {
+				c.push(Event{Type: "error", Message: fmt.Sprintf("control socket: %d %s", status, scrub(err.Error()))})
+				c.end("control socket refused")
+				return
+			}
+			wait := []time.Duration{100, 300, 800}
+			d := backoff
+			if status == http.StatusNotFound && attempt < len(wait) {
+				d = wait[attempt] * time.Millisecond
+			} else {
+				backoff = min(backoff*2, 5*time.Second)
+			}
+			select {
+			case <-time.After(d):
+			case <-c.ctx.Done():
+			}
+			continue
+		}
+		joined := time.Now()
+		c.mu.Lock()
+		c.conn = conn
+		queue := c.queue
+		c.queue = nil
+		c.mu.Unlock()
+		for _, f := range queue {
+			_ = conn.Write(c.ctx, websocket.MessageText, f)
+		}
+		err = c.read(conn)
+		c.mu.Lock()
+		c.conn = nil
+		c.mu.Unlock()
+		if c.ctx.Err() != nil {
+			return
+		}
+		if websocket.CloseStatus(err) == websocket.StatusNormalClosure {
+			c.end("call ended")
+			return
+		}
+		if time.Since(joined) > 30*time.Second {
+			backoff = 200 * time.Millisecond
+			attempt = 0
+		}
+	}
+	c.end("call over")
+}
+
+func (c *Call) dial(u string, tok Token, session string) (*websocket.Conn, int, error) {
+	h := http.Header{}
+	setHeaders(h, tok, session)
+	ctx, cancel := context.WithTimeout(c.ctx, 15*time.Second)
+	defer cancel()
+	conn, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: h})
+	status := 0
+	if resp != nil {
+		status = resp.StatusCode
+	}
+	if err != nil {
+		return nil, status, err
+	}
+	conn.SetReadLimit(4 << 20)
+	return conn, status, nil
+}
+
+func (c *Call) read(conn *websocket.Conn) error {
+	for {
+		typ, raw, err := conn.Read(c.ctx)
+		if err != nil {
+			return err
+		}
+		if typ != websocket.MessageText {
+			continue
+		}
+		if e, ok := parse(raw); ok {
+			c.push(e)
+		}
+	}
+}
+
+// parse turns a control-socket frame into what the page sees; audio and unknown frames are dropped.
+func parse(raw []byte) (Event, bool) {
+	var f struct {
+		Type    string          `json:"type"`
+		Message string          `json:"message"`
+		Error   json.RawMessage `json:"error"`
+		Item    struct {
+			Type    string `json:"type"`
+			ID      string `json:"id"`
+			Target  string `json:"target"`
+			Text    string `json:"text"`
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"item"`
+		Turn struct {
+			Role       string `json:"role"`
+			Transcript string `json:"transcript"`
+		} `json:"turn"`
+	}
+	if json.Unmarshal(raw, &f) != nil {
+		return Event{}, false
+	}
+	switch f.Type {
+	case "session.started":
+		return Event{Type: "ready"}, true
+	case "input_transcript.added":
+		return Event{Type: "user", Text: f.Item.Text}, f.Item.Text != ""
+	case "output_transcript.added":
+		return Event{Type: "assistant", Text: f.Item.Text}, f.Item.Text != ""
+	case "turn.done":
+		return Event{Type: "turn", Role: f.Turn.Role, Text: f.Turn.Transcript}, f.Turn.Role != ""
+	case "delegation.created":
+		if f.Item.Type != "delegation" || f.Item.Target != "client" || f.Item.ID == "" {
+			return Event{}, false
+		}
+		var b strings.Builder
+		for _, p := range f.Item.Content {
+			if p.Type == "input_text" {
+				b.WriteString(p.Text)
+			}
+		}
+		return Event{Type: "task", ID: f.Item.ID, Text: b.String()}, true
+	case "error":
+		msg := f.Message
+		if msg == "" && len(f.Error) > 0 {
+			var e struct {
+				Message string `json:"message"`
+			}
+			if json.Unmarshal(f.Error, &e) == nil && e.Message != "" {
+				msg = e.Message
+			} else {
+				msg = string(f.Error)
+			}
+		}
+		return Event{Type: "error", Message: short(msg)}, true
+	}
+	return Event{}, false
+}
+
+// Say gives the voice something to say or know: a task's result (with the task's id) or a note on what is going on.
+// speak false puts it on the quiet channel: the voice knows it but does not read it out.
+func (c *Call) Say(text, task string, speak bool) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "empty text"}
+	}
+	channel := "speakable"
+	if !speak {
+		channel = "commentary"
+	}
+	var frames [][]byte
+	for _, part := range chunks(text, chunkBytes) {
+		msg := map[string]any{"channel": channel, "content": []map[string]string{{"type": "input_text", "text": part}}}
+		if task != "" {
+			msg["type"] = "delegation.context.append"
+			msg["delegation_item_id"] = task
+		} else {
+			msg["type"] = "session.context.append"
+		}
+		raw, _ := json.Marshal(msg)
+		frames = append(frames, raw)
+	}
+	c.mu.Lock()
+	if c.done {
+		c.mu.Unlock()
+		return &Error{Code: CodeEnded, Status: http.StatusConflict, Detail: "the call is over"}
+	}
+	conn := c.conn
+	if conn == nil {
+		c.queue = append(c.queue, frames...)
+		c.mu.Unlock()
+		return nil
+	}
+	c.mu.Unlock()
+	for _, f := range frames {
+		if err := conn.Write(c.ctx, websocket.MessageText, f); err != nil {
+			return &Error{Code: CodeUnreached, Status: http.StatusBadGateway, Detail: scrub(err.Error())}
+		}
+	}
+	return nil
+}
+
+// chunks splits text into pieces of at most n bytes on rune boundaries.
+func chunks(text string, n int) []string {
+	var out []string
+	for len(text) > n {
+		cut := n
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		out = append(out, text[:cut])
+		text = text[cut:]
+	}
+	return append(out, text)
+}
+
+func newID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := hex.EncodeToString(b[:])
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+func short(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > 300 {
+		s = s[:300] + "…"
+	}
+	return s
+}
+
+var bearerRe = regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._~+/=-]+|eyJ[A-Za-z0-9._-]{20,}`)
+
+// scrub takes anything that looks like a token out of a message before it is shown or logged.
+func scrub(s string) string { return bearerRe.ReplaceAllString(s, "[token]") }
+
+// ErrorOf is err as an *Error.
+func ErrorOf(err error) (*Error, bool) {
+	var e *Error
+	ok := errors.As(err, &e)
+	return e, ok
+}
