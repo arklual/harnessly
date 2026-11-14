@@ -68,10 +68,16 @@ func TestAProviderWithASubscriptionsTokenIsNoProfile(t *testing.T) {
 // OpenAI-compatible provider by its alias.
 func TestExtProfileModelsCarryTheirEfforts(t *testing.T) {
 	p := extproviders.Provider{ID: "ds", Name: "DeepSeek", BaseURL: "https://api.deepseek.com/v1", API: extproviders.APIOpenAI,
-		Models: []extproviders.Model{{ID: "deepseek-reasoner", Label: "R1", Efforts: []string{"low", "high"}, DefaultEffort: "high"}, {ID: "deepseek-chat"}}}
+		Models: []extproviders.Model{{ID: "deepseek-reasoner", Label: "R1", Efforts: []string{"low", "high"}, DefaultEffort: "high", Window: 131072}, {ID: "deepseek-chat"}}}
 	pr, ok := extProfile(p)
 	if !ok || len(pr.Models) != 2 {
 		t.Fatalf("profile: %+v", pr)
+	}
+	if pr.Models[0].Window != 131072 || pr.ClaudeEnv(pr.Models[0])["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] != "131072" {
+		t.Fatalf("the window does not reach Claude Code: %+v", pr.Models[0])
+	}
+	if _, set := pr.ClaudeEnv(pr.Models[1])["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]; set {
+		t.Fatal("an unknown window is set")
 	}
 	m := pr.AgentModels()[0]
 	if m.ID != "ds--deepseek-reasoner" || m.Label != "R1" || len(m.Efforts) != 2 || m.Efforts[1] != wire.EffortHigh || m.DefaultEffort == nil || *m.DefaultEffort != wire.EffortHigh {

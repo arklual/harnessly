@@ -48,6 +48,8 @@ const (
 	MaxKey       = 4096
 	MaxModels    = 500
 	MaxModelID   = 200
+	// MaxWindow bounds a model's context window (tokens).
+	MaxWindow = 100 << 20
 )
 
 // Reasons of a refusal, as the page is told them.
@@ -98,6 +100,9 @@ type Model struct {
 	Efforts []string `json:"efforts,omitempty"`
 	// DefaultEffort is the one of Efforts a chat starts on; "" is the model's own.
 	DefaultEffort string `json:"defaultEffort,omitempty"`
+	// Window is the model's context window in tokens, as the provider lists it or the person typed it; 0: unknown
+	// (Claude Code then keeps its own and compacts the chat late on a smaller window).
+	Window int `json:"window,omitempty"`
 	// Manual: the person added the model; a refresh from the provider keeps it even when the provider does not list it.
 	Manual bool `json:"manual,omitempty"`
 	// Edited: the person gave the model its name or efforts; a refresh keeps what they gave.
@@ -106,7 +111,7 @@ type Model struct {
 
 // Equal says whether two models are the same in every field.
 func (m Model) Equal(o Model) bool {
-	return m.ID == o.ID && m.Label == o.Label && slices.Equal(m.Efforts, o.Efforts) && m.DefaultEffort == o.DefaultEffort &&
+	return m.ID == o.ID && m.Label == o.Label && slices.Equal(m.Efforts, o.Efforts) && m.DefaultEffort == o.DefaultEffort && m.Window == o.Window &&
 		m.Manual == o.Manual && m.Edited == o.Edited
 }
 
@@ -126,6 +131,10 @@ func MergeModels(kept, fresh []Model) []Model {
 		if k, ok := byID[f.ID]; ok && (k.Edited || k.Manual) {
 			k.Manual = false
 			k.Edited = true
+			if k.Window == 0 {
+				// The provider says the window the person did not give.
+				k.Window = f.Window
+			}
 			f = k
 		}
 		seen[f.ID] = true
@@ -348,6 +357,9 @@ func cleanModels(in []Model) ([]Model, error) {
 			return nil, refuse(ReasonBadModel)
 		}
 		m.Efforts = efforts
+		if m.Window < 0 || m.Window > MaxWindow {
+			return nil, refuse(ReasonBadModel)
+		}
 		if seen[m.ID] {
 			continue
 		}

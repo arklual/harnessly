@@ -23,6 +23,8 @@ export interface IExtModel {
   efforts?: readonly TExtEffort[];
   /** The one a chat starts on; '' is the model's own. */
   defaultEffort?: TExtEffort | '';
+  /** The context window in tokens; 0 or absent: unknown. */
+  window?: number;
   /** The person added it; a refresh keeps it. */
   manual?: boolean;
   /** The person named it or gave it its levels; a refresh keeps what they gave. */
@@ -104,11 +106,13 @@ const readModel = (v: unknown): IExtModel => {
   const id = str(o.id, 'model.id');
   const efforts = Array.isArray(o.efforts) ? o.efforts.filter(isEffort) : [];
   const defaultEffort = isEffort(o.defaultEffort) ? o.defaultEffort : '';
+  const window = typeof o.window === 'number' && o.window > 0 ? o.window : 0;
   return {
     id,
     label: opt(o.label) || id,
     efforts,
     defaultEffort,
+    window,
     manual: o.manual === true,
     edited: o.edited === true,
   };

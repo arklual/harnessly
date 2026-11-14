@@ -67,7 +67,7 @@ const actions = () => ({
 describe('the answer of the registry', () => {
   it('reads the providers without a key in them and names a model by its id when it has no label', () => {
     const read = registry();
-    const plain = { efforts: [], defaultEffort: '', manual: false, edited: false };
+    const plain = { efforts: [], defaultEffort: '', window: 0, manual: false, edited: false };
     expect(read.providers[0]?.models).toEqual([
       { id: 'deepseek-chat', label: 'deepseek-chat', ...plain },
       { id: 'deepseek-reasoner', label: 'Reasoner', ...plain },

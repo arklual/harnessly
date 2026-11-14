@@ -54,7 +54,7 @@ func extProfile(p extproviders.Provider) (providers.Preset, bool) {
 		if label == "" {
 			label = m.ID
 		}
-		pm := providers.Model{ID: id, Label: label}
+		pm := providers.Model{ID: id, Label: label, Window: m.Window}
 		for _, e := range m.Efforts {
 			pm.Efforts = append(pm.Efforts, wire.Effort(e))
 		}

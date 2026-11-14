@@ -102,5 +102,9 @@
   "next.extProviders.effort.high": "High",
   "next.extProviders.effort.xhigh": "Extra high",
   "next.extProviders.effort.max": "Max",
-  "next.extProviders.effort.ultra": "Ultra"
+  "next.extProviders.effort.ultra": "Ultra",
+  "next.extProviders.model.window": "Context window",
+  "next.extProviders.model.windowPlaceholder": "e.g. 128K",
+  "next.extProviders.model.default": "By default",
+  "next.extProviders.model.defaultOwn": "the model's own"
 }

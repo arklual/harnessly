@@ -104,5 +104,9 @@
   "next.extProviders.effort.high": "Высокое",
   "next.extProviders.effort.xhigh": "Очень высокое",
   "next.extProviders.effort.max": "Максимум",
-  "next.extProviders.effort.ultra": "Ультра"
+  "next.extProviders.effort.ultra": "Ультра",
+  "next.extProviders.model.window": "Окно контекста",
+  "next.extProviders.model.windowPlaceholder": "напр. 128K",
+  "next.extProviders.model.default": "По умолчанию",
+  "next.extProviders.model.defaultOwn": "как у модели"
 }

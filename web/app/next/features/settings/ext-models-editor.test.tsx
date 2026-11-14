@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import ExtModelsEditor, {
   modelRowsOf,
+  parseWindow,
   modelsDirty,
   modelsOf,
   type IModelRow,
@@ -15,7 +16,9 @@ import { pinLocale } from '@/next/i18n';
 beforeAll(() => pinLocale('en'));
 afterEach(cleanup);
 
-const kept: IExtModel[] = [{ id: 'deepseek-chat', label: 'deepseek-chat', efforts: [], defaultEffort: '' }];
+const kept: IExtModel[] = [
+  { id: 'deepseek-chat', label: 'deepseek-chat', efforts: [], defaultEffort: '', window: 131072 },
+];
 
 const Harness = ({ onRows }: { onRows: (rows: readonly IModelRow[]) => void }) => {
   const [rows, setRows] = useState(modelRowsOf(kept));
@@ -41,20 +44,39 @@ describe('the models of a provider', () => {
     fireEvent.change(screen.getByLabelText('Model id'), { target: { value: 'deepseek reasoner' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'High' })[1]);
     fireEvent.click(screen.getAllByRole('button', { name: 'Low' })[1]);
+    // Two levels: one of them is the default.
+    fireEvent.click(screen.getByRole('radio', { name: 'High' }));
+    expect(screen.getAllByLabelText('Context window')[0]).toHaveProperty('value', '128K');
     const models = modelsOf(rows);
     expect(models).toEqual([
-      { id: 'deepseek-chat', label: 'DeepSeek V4', efforts: [], defaultEffort: '', edited: true },
+      {
+        id: 'deepseek-chat',
+        label: 'DeepSeek V4',
+        efforts: [],
+        defaultEffort: '',
+        window: 131072,
+        edited: true,
+      },
       {
         id: 'deepseekreasoner',
         label: 'deepseekreasoner',
         efforts: ['low', 'high'],
-        defaultEffort: '',
+        defaultEffort: 'high',
+        window: 0,
         manual: true,
         edited: false,
       },
     ]);
     expect(modelsDirty(rows, kept)).toBe(true);
     expect(modelsDirty(modelRowsOf(kept), kept)).toBe(false);
+  });
+
+  it('reads a window as the person types it', () => {
+    expect(parseWindow('128k')).toBe(131072);
+    expect(parseWindow('1M')).toBe(1048576);
+    expect(parseWindow('64000')).toBe(64000);
+    expect(parseWindow('')).toBe(0);
+    expect(parseWindow('много')).toBeNull();
   });
 
   it('offers a model of a smart feature at each of its levels', () => {

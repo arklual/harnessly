@@ -315,3 +315,18 @@ func TestACheckKeepsTheModelsThePersonTyped(t *testing.T) {
 		t.Fatalf("models: %+v", p.Models)
 	}
 }
+
+// The window of a model comes in the vendors' own words; a refresh gives it to a model the person named without one.
+func TestTheModelsWindowIsReadFromTheList(t *testing.T) {
+	got, ok := parseModels([]byte(`{"data":[{"id":"a","context_length":131072},{"id":"b","context_window":32768},{"id":"c","top_provider":{"context_length":200000}},{"id":"d"}]}`))
+	if !ok || got[0].Window != 131072 || got[1].Window != 32768 || got[2].Window != 200000 || got[3].Window != 0 {
+		t.Fatalf("%+v", got)
+	}
+	merged := MergeModels([]Model{{ID: "a", Label: "Мой", Edited: true}, {ID: "b", Window: 16000, Edited: true}}, got)
+	if merged[0].Window != 131072 || merged[1].Window != 16000 {
+		t.Fatalf("merged: %+v", merged)
+	}
+	if _, err := cleanModels([]Model{{ID: "x", Window: -1}}); ReasonOf(err) != ReasonBadModel {
+		t.Fatal("a negative window")
+	}
+}
