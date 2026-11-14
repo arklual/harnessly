@@ -65,7 +65,7 @@ import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import Swap from '@/next/ui/swap';
 import { HSCROLL_DIR, useHScroll } from '@/next/ui/use-h-scroll';
 import type { IDesignSystem } from '@/next/features/designly/api';
-import KitShelf, { type IKitShelf } from '@/next/features/designly/kit/kit-shelf';
+import KitShelf, { KitsFolderTile, type IKitShelf } from '@/next/features/designly/kit/kit-shelf';
 import {
   DESIGN_SCOPE,
   DESIGN_SCOPES,
@@ -174,7 +174,8 @@ export interface IDesignlyHomeProps {
   /** Where a project is started; null is the library alone (the right pane's: its chat is the field). */
   compose: IDesignlyCompose | null;
   /** What the machine lacks for designs, with the command that fixes it; null when nothing is missing. */
-  /** The installed kits (HRN-897), shown above the library's root; absent where kits are not offered. */
+  /** The installed kits (HRN-897) in the folder «UI-киты», first at the library's root (HRN-1435); absent where kits are
+   * not offered. */
   kits?: IKitShelf;
   /** Moving projects with their kits as one file (HRN-1021); absent where the machine cannot. */
   pack?: IPackTransfer;
@@ -267,6 +268,9 @@ const emptyKey = (scope: TDesignScope, searching: boolean) => {
 };
 
 /** Six cards of the grid's size, so the cards take their places without the page moving. */
+/** The kits' folder in the crumbs (HRN-1435): not an id the machine gives a folder of the person's. */
+const KITS_FOLDER = ':kits';
+
 const LibrarySkeleton = () => (
   <div className="hx-dl__grid hx-dl__grid--sk" role="status" aria-label={t('next.designly.loading')}>
     {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -782,6 +786,8 @@ const DesignlyHome = ({
   const [filters, setFilters] = useState<ILibraryFilters>(NO_FILTERS);
   // The folder open ('' is the library itself), the trash, the selection and the dialogs (HRN-860).
   const [folder, setFolder] = useState('');
+  // The kits' folder open (HRN-1435): it is the library's own, not one of the person's folders.
+  const [kitsOpen, setKitsOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -853,7 +859,9 @@ const DesignlyHome = ({
     return sortCards(list, filters.sort);
   }, [cards, scope, q, filters, now, searching, organizer, here]);
   const systems = useMemo(() => systemsOf(cards ?? []), [cards]);
-  const subfolders = !searching && !trashOpen ? childrenOf(folders, here) : [];
+  const inKits = kits !== undefined && kitsOpen && !searching && !trashOpen;
+  const subfolders = !searching && !trashOpen && !inKits ? childrenOf(folders, here) : [];
+  const kitsTile = kits !== undefined && !searching && !trashOpen && !inKits && here === '';
   const projectIds = useMemo(
     () => new Set((cards ?? []).filter((c) => !c.appKind).map((c) => c.id)),
     [cards],
@@ -874,6 +882,7 @@ const DesignlyHome = ({
         setScope(DESIGN_SCOPE.all);
         setTrashOpen(false);
         setFolder('');
+        setKitsOpen(false);
         setSelecting(false);
         setSelected(new Set());
       },
@@ -883,6 +892,7 @@ const DesignlyHome = ({
         setScope(DESIGN_SCOPE.all);
         setTrashOpen(false);
         setFolder('');
+        setKitsOpen(false);
         await restoreNow();
       },
     });
@@ -997,6 +1007,11 @@ const DesignlyHome = ({
   });
   const openFolder = (id: string) => {
     setFolder(id);
+    setKitsOpen(false);
+    stopSelecting();
+  };
+  const openKits = () => {
+    setKitsOpen(true);
     stopSelecting();
   };
   const newFolder = () => {
@@ -1080,25 +1095,36 @@ const DesignlyHome = ({
           />
         )}
 
-        {!trashOpen && kits && !searching && here === '' && <KitShelf {...kits} />}
-        {!trashOpen && organizer && !searching && here !== '' && (
+        {inKits && (
+          <Crumbs
+            folders={[{ id: KITS_FOLDER, name: t('next.kit.card.section'), parent: '' }]}
+            current={KITS_FOLDER}
+            onOpen={(id) => {
+              if (id !== KITS_FOLDER) openFolder(id);
+            }}
+            drops={false}
+          />
+        )}
+        {inKits && kits && <KitShelf {...kits} />}
+        {!trashOpen && !inKits && organizer && !searching && here !== '' && (
           <Crumbs folders={folders} current={here} onOpen={openFolder} />
         )}
-        {!trashOpen && organizer && subfolders.length > 0 && (
+        {(kitsTile || (organizer && subfolders.length > 0)) && (
           <FolderTiles
-            folders={subfolders}
+            lead={kitsTile ? <KitsFolderTile onOpen={openKits} /> : undefined}
+            folders={organizer ? subfolders : []}
             onOpen={openFolder}
             onRename={(f) => setFolderForm({ folder: f, parent: f.parent })}
             onDelete={setFolderDelete}
           />
         )}
 
-        {!trashOpen && notice !== null && cards !== null && (
+        {!trashOpen && !inKits && notice !== null && cards !== null && (
           <p className="hx-dl__notice" role="status">
             {notice}
           </p>
         )}
-        {!trashOpen && cards === null && error !== null && (
+        {!trashOpen && !inKits && cards === null && error !== null && (
           <LoadFailed
             size={LOAD_FAILED_SIZE.page}
             title={t('next.designly.failed')}
@@ -1106,7 +1132,7 @@ const DesignlyHome = ({
             onRetry={onRetry}
           />
         )}
-        {!trashOpen && (cards !== null || error === null) && (
+        {!trashOpen && !inKits && (cards !== null || error === null) && (
           <Swap ready={shown !== null} skeleton={<LibrarySkeleton />}>
             {shown && shown.length > 0 && (
               <div
@@ -1139,7 +1165,7 @@ const DesignlyHome = ({
             )}
           </Swap>
         )}
-        {!trashOpen && shown && shown.length === 0 && (
+        {!trashOpen && !inKits && shown && shown.length === 0 && (
           <div className="hx-dl__empty">
             {t(
               here !== '' && !searching
@@ -1151,6 +1177,7 @@ const DesignlyHome = ({
         {compose &&
           cards !== null &&
           !trashOpen &&
+          !inKits &&
           !searching &&
           here === '' &&
           scope === DESIGN_SCOPE.all && (
@@ -1166,6 +1193,7 @@ const DesignlyHome = ({
         {onRestoreDemo &&
           cards !== null &&
           !trashOpen &&
+          !inKits &&
           !searching &&
           here === '' &&
           scope === DESIGN_SCOPE.all &&

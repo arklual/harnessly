@@ -330,7 +330,7 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
     return () => abort.abort();
   }, [machine, restored, kitsAdded]);
 
-  // The installed kits for the library's row; without them the row is simply not there.
+  // The installed kits for the folder «UI-киты»; a failed read leaves the folder empty.
   const [kitCards, setKitCards] = useState<IKitCard[] | null>(null);
   useEffect(() => {
     const abort = new AbortController();
@@ -441,15 +441,12 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
             setKitsAdded((n) => n + 1);
           },
         }}
-        kits={
-          kitCards
-            ? {
-                cards: shelfCards(kitCards),
-                cover: (k) => kitCover(machine, { id: k.kit, version: k.version, cover: k.cover }),
-                onOpen: (k) => goTo({ kind: ROUTE.kit, id: k.kit, ...(k.theme ? { theme: k.theme } : {}) }),
-              }
-            : undefined
-        }
+        kits={{
+          // The folder «UI-киты» is on the home before the kits are read (HRN-1435): null draws its skeleton inside.
+          cards: kitCards ? shelfCards(kitCards) : null,
+          cover: (k) => kitCover(machine, { id: k.kit, version: k.version, cover: k.cover }),
+          onOpen: (k) => goTo({ kind: ROUTE.kit, id: k.kit, ...(k.theme ? { theme: k.theme } : {}) }),
+        }}
         compose={{
           machine,
           initialKind,
