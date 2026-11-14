@@ -305,7 +305,7 @@ export function AskView(props: { prompt?: string; instanceId?: string; machineId
         <List.EmptyView icon={Icon.Plug} title="No hub connected" description="Run Connect Hub first." />
       ) : !text.trim() ? (
         <List.EmptyView
-          icon={Icon.Bubble}
+          icon="icon.png"
           title={
             current
               ? `${modelLabel(effective)} · ${projectName(current)} · ${current.project.machineName}`

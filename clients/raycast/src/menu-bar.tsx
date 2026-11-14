@@ -17,7 +17,7 @@ export default function Command() {
   return (
     <MenuBarExtra
       isLoading={isLoading}
-      icon={{ source: Icon.Bubble, tintColor: count > 0 ? Color.Orange : undefined }}
+      icon={{ source: { light: "menubar.png", dark: "menubar@dark.png" } }}
       title={count > 0 ? String(count) : undefined}
       tooltip="Harnessly chats"
     >
