@@ -46,6 +46,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 	"github.com/ly-solutions/harnessly/internal/hub/migration"
 	"github.com/ly-solutions/harnessly/internal/hub/mrsource"
+	"github.com/ly-solutions/harnessly/internal/hub/noticehub"
 	"github.com/ly-solutions/harnessly/internal/hub/orgs"
 	"github.com/ly-solutions/harnessly/internal/hub/provider"
 	"github.com/ly-solutions/harnessly/internal/hub/proxy"
@@ -153,7 +154,9 @@ type Hub struct {
 	// Automations is the rules and runs of the installation (HUB_AUTOMATIONS).
 	Automations *automations.Service
 	// Design is who may see and change a machine's designs, and the guest links to them.
-	Design   *designaccess.Service
+	Design *designaccess.Service
+	// Notices keeps the person's notices in the hub's database, behind the switch hub-notices (HRN-1421).
+	Notices  *noticehub.Service
 	Dist     *dist.Handler
 	SSH      *sshinstall.Service
 	Dialer   *link.Dialer
@@ -448,7 +451,12 @@ func New(o Options) (*Hub, error) {
 	}
 	h.Analytics.UseFeatures(h.Features)
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
-	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: h.Design, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet, Switches: h.Switches, SlotKey: slotKey})
+	// The person's notices from the hub's database (HRN-1421), before the design access: behind the switch hub-notices.
+	h.Notices = noticehub.New(db, func(r *http.Request, email, machineID string) bool {
+		return h.Switches != nil && h.Switches.On(r.Context(), noticehub.Switch, email, machineID)
+	})
+	h.Notices.Notices.Now = o.Now
+	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: noticehub.Chain{h.Notices, h.Design}, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet, Switches: h.Switches, SlotKey: slotKey})
 	// A person whose sessions were all ended at once holds nothing open: neither the live streams of their spaces nor
 	// what they had open on the machines.
 	h.Auth.OnSessionsEnded(func(userID string) {
