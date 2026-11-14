@@ -22,6 +22,7 @@ import {
 } from 'react';
 import { isStashKey, KEY_ACTION, keyAction } from '@/next/features/composer/keys';
 import LimitsChip from '@/next/features/limits/limits-chip';
+import { useHeld } from '@/next/ui/use-held';
 import type { LimitsView } from '@/next/features/limits/model';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
 import type { IPlusApps } from '@/next/features/composer/apps-pane';
@@ -204,6 +205,14 @@ export { RecordingTime, RecordingWave };
 /** The pastes a field has taken. */
 const pasted = new WeakSet<Event>();
 
+/** What the bar's pill, limits and ring mean, for holding them over a change of chat (ui/use-held.ts). */
+const pickerKey = (p: IModelPickerProps): string => JSON.stringify(p.value);
+const limitsKey = (view: LimitsView): string =>
+  view.state === 'ready'
+    ? JSON.stringify([view.provider, view.profile, view.limits, view.spend])
+    : view.state;
+const ringKey = (ring: IContextRingProps): string => `${ring.used}/${ring.limit}/${ring.compacting === true}`;
+
 const LIFT_MS = 200;
 const LIFT_PX = 10;
 const Composer = (props: IComposerProps) => {
@@ -228,6 +237,11 @@ const Composer = (props: IComposerProps) => {
   const stop = usePending<'stop'>();
   // The recording bar leaves with an animation and keeps what it showed meanwhile.
   const { value: bar, state: barState } = usePresence(recording, REC_EXIT_MS);
+  // Over a change of chat or screen the bar's pill, limits and ring keep what they showed until the next one's come
+  // (ui/use-held.ts): nothing vanishes for a frame. A held pill is the last chat's: it takes no click meanwhile.
+  const shownPicker = useHeld(picker, pickerKey);
+  const shownLimits = useHeld(props.limits ?? null, limitsKey);
+  const shownRing = useHeld(props.contextRing ?? null, ringKey);
   // The controls come back with a soft entrance once a recording has ended; on the page's first draw they just stand.
   const [recorded, setRecorded] = useState(false);
   if (bar && !recorded) setRecorded(true);
@@ -715,10 +729,14 @@ const Composer = (props: IComposerProps) => {
                 apps={props.apps}
               />
             )}
-            {picker && <ModelPicker {...picker} />}
-            {props.limits && <LimitsChip view={props.limits} />}
+            {shownPicker.value && (
+              <span className="hx-composer__held" inert={shownPicker.held || undefined}>
+                <ModelPicker {...shownPicker.value} />
+              </span>
+            )}
+            {shownLimits.value && <LimitsChip view={shownLimits.value} />}
             <span className="hx-spacer" />
-            {props.contextRing && <ContextRing {...props.contextRing} />}
+            {shownRing.value && <ContextRing {...shownRing.value} />}
             {props.tools}
             {props.onMic && (
               <RoundButton

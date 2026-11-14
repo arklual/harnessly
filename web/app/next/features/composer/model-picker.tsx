@@ -36,6 +36,7 @@ import {
 import Icon from '@/next/ui/icon';
 import Tooltip from '@/next/ui/tooltip';
 import { usePresentFlag } from '@/next/ui/presence';
+import { useGlide } from '@/next/ui/use-glide';
 import type { IMachineChoice } from '@/next/features/sidebar/types';
 import { t } from '@/next/i18n';
 import { useCoverField } from '@/next/stores/field-cover';
@@ -130,6 +131,7 @@ const ModelPicker = ({
   const [browse, setBrowse] = useState(choiceAgentKey(value));
   const { mounted, state } = usePresentFlag(open, EXIT_MS);
   const anchorRef = useRef<HTMLDivElement>(null);
+  const [pill, setPill] = useState<HTMLButtonElement | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const sliderRef = useRef<HTMLDivElement>(null);
   const segRef = useRef<HTMLDivElement>(null);
@@ -283,6 +285,15 @@ const ModelPicker = ({
   const more = multi ? multi.chosen.length - 1 : 0;
   const startsOn = machine?.choices.find((c) => c.id === machine.current) ?? null;
 
+  // Another chat's model (or depth) changes the pill's words: they fade in (keyed, styles/composer.css) and the pill
+  // eases to its new width instead of jumping.
+  const name = modelName(agent, value.model);
+  useGlide(
+    pill,
+    [name, effort ?? '', more, agent.vendor ?? value.provider, ultracode, fast].join('|'),
+    'width',
+  );
+
   const hint = (): string => {
     if (blocked) return blocked;
     if (stops.length === 0) return t('next.picker.effortNone');
@@ -292,6 +303,7 @@ const ModelPicker = ({
   return (
     <div className="hx-picker-anchor" ref={anchorRef}>
       <button
+        ref={setPill}
         type="button"
         className="hx-model hx-tipped"
         data-ultracode={ultracode || undefined}
@@ -320,8 +332,14 @@ const ModelPicker = ({
             aria-label={t('next.picker.fast')}
           />
         )}
-        <span className="hx-model__name">{modelName(agent, value.model)}</span>
-        {effort && <span className="hx-model__effort">{effortLabel(effort)}</span>}
+        <span key={name} className="hx-model__name hx-model__swap">
+          {name}
+        </span>
+        {effort && (
+          <span key={effort} className="hx-model__effort hx-model__swap">
+            {effortLabel(effort)}
+          </span>
+        )}
         {more > 0 && <span className="hx-model__more">{`+${more}`}</span>}
         <Icon name="chevron-down" size="sm" className="hx-model__chev" />
       </button>

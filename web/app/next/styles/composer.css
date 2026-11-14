@@ -2883,3 +2883,20 @@ span.hx-takes__act {
     transition: none;
   }
 }
+
+/* The pill held over a change of chat (composer.tsx): a box of no layout of its own, only there to take no click. */
+.hx-composer__held {
+  display: contents;
+}
+
+/* Another chat's model or depth: the pill's new words fade in (they are keyed, model-picker.tsx) while the pill eases
+   to its width (ui/use-glide.ts). Only opacity and transform. */
+.hx-model__swap {
+  animation: hx-model-swap 150ms var(--hx-ease-out) backwards;
+}
+@keyframes hx-model-swap {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
