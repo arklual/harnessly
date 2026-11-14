@@ -113,6 +113,8 @@ export interface IInstalledApp {
   locked?: boolean;
   /** The person turned the environment's app off for themselves. */
   muted?: boolean;
+  /** When this version was put on the machine (unix ms): a new one starts its views anew (HRN-1478). */
+  updatedAt?: number;
   /** The app has settings or secrets: «О приложении» draws their form. */
   setup?: boolean;
   /** The required secrets without a value: the app is «ждёт секрет». */

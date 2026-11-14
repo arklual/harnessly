@@ -89,7 +89,15 @@ import { toast } from '@/next/ui/toast';
 import { usePresence } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
 import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
-import { MACHINE, browserAt, placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
+import {
+  MACHINE,
+  browserAt,
+  placeAppObject,
+  placeRequest,
+  type IPaneTabs,
+  type TTab,
+} from '@/next/features/pane/pane-tabs';
+import { boardPlaceOf } from '@/next/features/pane/board-link';
 import {
   liftedTitle,
   requestOf,
@@ -1107,6 +1115,7 @@ const PaneBody = (props: IPaneBodyProps) => {
           conversation={conv.id}
           app={tab.app}
           view={tab.view}
+          object={tab.object ?? null}
           inspect={inspecting.has(tab.id)}
         />
       )}
@@ -1198,6 +1207,8 @@ export const useRightPane = (
   const side = useSideChat(conv?.machineId ?? null, conv?.id ?? null);
   const convId = conv?.id ?? null;
   const machineId = conv?.machineId ?? null;
+  // The machine's apps: a board link opens in the boards app when it is there (HRN-1478).
+  const apps = useInstalledApps(machineId ?? ('' as MachineId), 0, machineId !== null);
   // The chat's pane is read as the chat is: the first frame of another chat already draws its own pane.
   const state = useChatPane(convId);
   // Beside a design the pane opens at its side, never over it: the chat's own «wide» is for the chat's page (a pane
@@ -1638,6 +1649,20 @@ export const useRightPane = (
   // fits several places opens the best; a merge request chip asks the person first (its own list, before this).
   const openRef = (ref: string) => {
     if (!conv) return;
+    // A board opens in the boards app's view of the pane, on the board (HRN-1478).
+    const board = boardPlaceOf(ref, apps.list?.apps);
+    if (board) {
+      setOpen(true);
+      setState((s) => {
+        const placed = placeAppObject(s, board.app, board.view, board.slug, {
+          busy: false,
+          cwd: conv.cwd,
+          nextId,
+        });
+        return { ...s, ...placed.next };
+      });
+      return;
+    }
     const forConv = conv.id;
     const forMachine = conv.machineId;
     void loadOpenTarget(conv.machineId, conv.id, ref).then((res) => {

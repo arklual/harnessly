@@ -120,6 +120,8 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("POST "+p+"/_board-events", http.HandlerFunc(s.boardEvents))
 	mux.Handle("GET "+p+"/people", s.guard(s.peopleRoute))
 	mux.Handle("GET "+p+"/{slug}", s.guard(s.detail))
+	mux.Handle("GET "+p+"/{slug}/card", s.guard(s.card))
+	mux.Handle("GET "+p+"/{slug}/preview", s.guard(s.preview))
 	mux.Handle("POST "+p+"/{slug}/threads", s.guard(s.newThread))
 	mux.Handle("POST "+p+"/{slug}/threads/{id}/comments", s.guard(s.reply))
 	mux.Handle("POST "+p+"/{slug}/threads/{id}/status", s.guard(s.threadStatus))
@@ -188,6 +190,8 @@ type board struct {
 	URL       string `json:"url"`
 	Author    string `json:"author"`
 	UpdatedAt any    `json:"updatedAt"`
+	// Preview is the board's thumbnail on the boards service (with its key), "" when it has none.
+	Preview string `json:"preview"`
 }
 
 func (s *Service) boards(ctx context.Context) ([]board, error) {

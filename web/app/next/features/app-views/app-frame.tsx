@@ -2,6 +2,7 @@
 // page's, and the preview's DevTools see it), and talked to only through the bridge (bridge.ts).
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { slotLeases } from '@/next/features/pane/slot-lease';
+import { appStamp, watchAppUpdate } from '@/next/features/app-views/app-updates';
 import { openPreview } from '@/next/core/net/preview';
 import {
   callFiles,
@@ -266,7 +267,8 @@ const AppFrame = ({
   // An app that waits (for permission, a secret…) has no view to start: the card says so at once, and the key changes
   // when it stops waiting, so the view then starts anew.
   const waits = app.state === APP_STATE.waiting;
-  const key = `${machine}|${app.id}|${view.id}|${viewPort}|${reload}|${reloadToken}|${waits ? 'w' : ''}`;
+  // A new version of the app (HRN-1478) starts the view anew; it reopens what it had open from `data`.
+  const key = `${machine}|${app.id}|${appStamp(app)}|${view.id}|${viewPort}|${reload}|${reloadToken}|${waits ? 'w' : ''}`;
   const state: TFrameState = health.key === key ? health.state : LOADING;
   // The frame's key, by a name the bridge's effect does not shadow.
   const frameKey = key;
@@ -431,6 +433,14 @@ const AppFrame = ({
     chat,
     doc,
   ]);
+
+  // A new version of the app reaches the machine by itself: while the view is up, the page looks for it.
+  const stamp = appStamp(app);
+  const latestApp = useRef(app);
+  useEffect(() => {
+    latestApp.current = app;
+  });
+  useEffect(() => watchAppUpdate(machine, { ...latestApp.current }), [machine, app.id, stamp]);
 
   // The slot went to a page used less recently: ask again, and get another.
   useEffect(

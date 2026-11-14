@@ -1335,6 +1335,18 @@
   flex: none;
   margin: var(--hx-space-3) 0;
 }
+/* A board's picture in place of the icon (HRN-1478): the hub draws it, the card keeps its size. */
+.hx-file__ico.hx-linkcard__thumb {
+  width: 56px;
+  overflow: hidden;
+  background: var(--hx-bg-raised);
+}
+.hx-file__ico.hx-linkcard__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
 
 /* A code block: dark in both themes, folds after 14 lines. */
 .hx-code {

@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Boards and documents through the hub (HRN-1478): a link to one of the installation's boards or documents in a chat
+  shows as a card with its name, who made it and when it changed, and a board's picture; the hub answers it
+  (`GET <platform api>/docs/{slug}/card`, `…/{slug}/preview`) only to a person who may read it, and the board's key
+  never reaches the browser. A click on a board link opens the «Доски» app in the right pane on that board, signed in by
+  the app's view itself; without the app it opens as before.
+- Apps of the environment follow their branch (HRN-1478): a machine looks at the branch of each `app` item of a
+  repository outside the list every ten minutes and installs a new commit by itself; the run's step says the app's
+  `version`, «Окружение» shows the version and when it came, and a view on screen starts anew on a new version with
+  the board or document it had open.
 - `harnessly eval` (HRN-1473, docs/agent-evals.md): checks that harnessly by itself makes an agent behave. Scenarios are
   YAML in `evals/agent/`, each run gets a disposable stand (its own home, runtime, port and workspace, no memory, no
   plugins), and the run is judged by its facts: tool calls from the transcript, the right pane's intents, picture jobs,
