@@ -29,6 +29,7 @@ import {
 import { useLibraryOrganizer } from '@/next/bindings/use-library-organizer';
 import type { ILibraryLayout } from '@/next/features/designly/api';
 import { primeHome } from '@/next/features/designly/home';
+import { useHomeVitals } from '@/next/features/designly/web-vitals';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
 import { bindDesignConv } from '@/next/bindings/design-conv';
@@ -195,6 +196,7 @@ const useDesignLibrary = (machine: MachineId, withAppDocs = false) => {
     if (designs === null) return null;
     return [...designs.map((design) => cardOf(machine, design, working, layout)), ...appDocs.map(appDocCard)];
   }, [designs, appDocs, machine, working, layout]);
+  useHomeVitals(cards !== null);
   const appDocIds = useMemo(() => new Set(appDocs.map((d) => d.document)), [appDocs]);
 
   const onPin = async (id: string, pinned: boolean) => {

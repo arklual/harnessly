@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/webvitals"
 )
 
 // Prefix starts every name the hub exposes.
@@ -276,6 +278,40 @@ func ObserveLatency(path, method string, status int, d time.Duration) {
 	l.micros.Add(d.Microseconds())
 }
 
+// HRN-1417. How long the page took to show what a person waits for (internal/webvitals): the page reports it, the hub
+// counts it. The names are the closed set of webvitals.Names; anything else is dropped before it is a label.
+var webVitalBuckets = [...]float64{0.25, 0.5, 1, 1.5, 2, 2.5, 4, 6, 10, 30}
+
+type vital struct {
+	buckets [len(webVitalBuckets)]atomic.Int64
+	count   atomic.Int64
+	micros  atomic.Int64
+}
+
+var webVitals [len(webvitals.Names)]vital
+
+// ObserveWebVital records a number of the page; a name outside the set or a time that cannot be one is ignored.
+func ObserveWebVital(name string, seconds float64) {
+	s := webvitals.Sample{Name: name, Seconds: seconds}
+	if !s.Valid() {
+		return
+	}
+	for i, n := range webvitals.Names {
+		if n != name {
+			continue
+		}
+		l := &webVitals[i]
+		for j, le := range webVitalBuckets {
+			if seconds <= le {
+				l.buckets[j].Add(1)
+				break
+			}
+		}
+		l.count.Add(1)
+		l.micros.Add(int64(seconds * 1e6))
+	}
+}
+
 // Writer writes samples in the text format. The samples of one name must be written one after another; the name's
 // HELP and TYPE lines go before the first of them.
 type Writer struct {
@@ -377,6 +413,23 @@ func Write(out io.Writer, collectors ...Collector) error {
 			w.sample(durName+"_sum", durHelp, "histogram", float64(l.micros.Load())/1e6, labels, durName)
 			w.sample(durName+"_count", durHelp, "histogram", float64(n), labels, durName)
 		}
+	}
+	const vitalName, vitalHelp = "web_vital_seconds", "How long the page took to show what a person waits for (sinopia_home_full: from opening Sinopia's home to every card drawn; lcp: largest contentful paint), as the page reported it."
+	for i := range webVitals {
+		l := &webVitals[i]
+		n := l.count.Load()
+		if n == 0 {
+			continue
+		}
+		labels := []string{"name", webvitals.Names[i]}
+		var cum int64
+		for j, le := range webVitalBuckets {
+			cum += l.buckets[j].Load()
+			w.sample(vitalName+"_bucket", vitalHelp, "histogram", float64(cum), append(labels, "le", strconv.FormatFloat(le, 'g', -1, 64)), vitalName)
+		}
+		w.sample(vitalName+"_bucket", vitalHelp, "histogram", float64(n), append(labels, "le", "+Inf"), vitalName)
+		w.sample(vitalName+"_sum", vitalHelp, "histogram", float64(l.micros.Load())/1e6, labels, vitalName)
+		w.sample(vitalName+"_count", vitalHelp, "histogram", float64(n), labels, vitalName)
 	}
 	for k := range dataMisses {
 		for i, reason := range missReasons {

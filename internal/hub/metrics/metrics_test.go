@@ -184,3 +184,27 @@ func TestLatencyIsAHistogramByArea(t *testing.T) {
 		t.Fatalf("a stream was timed:\n%s", out)
 	}
 }
+
+func TestWebVitalHistogram(t *testing.T) {
+	ObserveWebVital("lcp", 1.2)
+	ObserveWebVital("lcp", 3)
+	ObserveWebVital("fcp", 1)  // not in the set
+	ObserveWebVital("lcp", -1) // not a time
+	var b strings.Builder
+	if err := Write(&b); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{
+		`harnessly_hub_web_vital_seconds_bucket{name="lcp",le="1.5"} 1`,
+		`harnessly_hub_web_vital_seconds_bucket{name="lcp",le="4"} 2`,
+		`harnessly_hub_web_vital_seconds_count{name="lcp"} 2`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, `name="fcp"`) {
+		t.Error("a name outside the set became a label")
+	}
+}
