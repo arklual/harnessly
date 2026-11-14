@@ -190,6 +190,44 @@ describe('a steered message in the strip over the field', () => {
   });
 });
 
+// HRN-1470: the runtime's word on the message came while the page did not hear it (a socket dropped, the runtime started
+// over). The snapshot of the reconnect is the truth: the strip is taken from it, never kept from what the page held.
+describe('a steered message in the strip, by the snapshot of a reconnect', () => {
+  /** Gone after the reconnect, its closing animation over within it. */
+  async function gone() {
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(rows()).toHaveLength(0);
+    expect(connectionStore.get(machine)?.k).toBe('live');
+  }
+
+  async function reconnect() {
+    rt.restart();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(settle);
+  }
+
+  it('leaves when the snapshot says the agent read it in its turn', async () => {
+    await steerInStrip();
+    rt.convs.get(CONV)!.messages = [record({ state: { k: 'in-turn', turnId: TURN }, rev: 9 })];
+    await reconnect();
+    await gone();
+  });
+
+  it('leaves when the snapshot no longer lists it: it ended while the page was away', async () => {
+    await steerInStrip();
+    rt.convs.get(CONV)!.messages = [];
+    await reconnect();
+    await gone();
+  });
+
+  it('stays when the snapshot still has it in the agent’s queue', async () => {
+    await steerInStrip();
+    rt.convs.get(CONV)!.messages = [record()];
+    await reconnect();
+    expect(standing()?.textContent).toContain(t('next.message.handed'));
+  });
+});
+
 describe('what stands in the strip, by the runtime’s state of the message', () => {
   const wait = () => ({ slowAt: machineNow(machine) + 3000, deadlineAt: machineNow(machine) + 30_000 });
   const cases: [string, () => Partial<Message>, string | null][] = [
