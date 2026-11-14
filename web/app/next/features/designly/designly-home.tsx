@@ -377,6 +377,7 @@ const Hero = ({
       <div className="hx-dock hx-dl__composer" data-screen ref={setBox} data-creating={busy || undefined}>
         <input ref={templatePicker} type="file" accept=".pptx" hidden tabIndex={-1} onChange={pickFiles} />
         <ScreenField
+          glideOut="site"
           value={brief}
           onChange={onBrief}
           onSubmit={send}

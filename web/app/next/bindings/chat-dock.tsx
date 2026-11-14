@@ -175,7 +175,7 @@ const modelBlocked = (agent: IPickerAgent): string | null =>
 /** The chat's field with its text: the one part of the dock that renders on a key (HRN-1402). */
 const DockField = ({ draftKey, ...props }: Omit<IComposerProps, 'value'> & { draftKey: ConvId }) => {
   const value = useDraftText(draftKey);
-  return <ScreenField {...props} value={value} />;
+  return <ScreenField {...props} value={value} glideIn="chat" />;
 };
 
 const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProps) => {

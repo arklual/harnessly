@@ -700,18 +700,21 @@ const Shell = ({ owner }: IShellProps) => {
   // Switching chats, the open one leaves first (its thread fades up, 180 ms), then the next one comes in.
   const stageId = useLeaving(currentId, CHAT_LEAVE_MS);
   const leaving = stageId !== currentId;
-  // A chat that opens from the start page: its field comes down from under the greeting, as in the design.
-  const [arrival, setArrival] = useState<{ id: string | null; fromHome: boolean }>({
-    id: stageId,
-    fromHome: false,
-  });
-  if (arrival.id !== stageId) setArrival({ id: stageId, fromHome: arrival.id === null });
   // The start page's field rises from the chat's place only when a chat was the screen before it.
   const [screens, setScreens] = useState<{ now: TRoute['kind']; before: TRoute['kind'] | null }>({
     now: route.kind,
     before: null,
   });
+  const screenBefore = screens.now !== route.kind ? screens.now : screens.before;
   if (screens.now !== route.kind) setScreens({ now: route.kind, before: screens.now });
+  // A chat that opens from the start page: its field comes down from under the greeting, as in the design. From
+  // Sinopia, settings or any other screen the field stands at the bottom from the first frame.
+  const [arrival, setArrival] = useState<{ id: string | null; fromHome: boolean }>({
+    id: stageId,
+    fromHome: false,
+  });
+  if (arrival.id !== stageId)
+    setArrival({ id: stageId, fromHome: arrival.id === null && screenBefore === ROUTE.home });
   const record = useConversation(stageId && isConvId(stageId) ? stageId : null);
   const feed = useFeed(stageId && isConvId(stageId) ? stageId : null);
   const chatMachine = record?.machineId ?? feed?.machineId ?? null;
