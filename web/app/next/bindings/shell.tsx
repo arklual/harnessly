@@ -524,6 +524,56 @@ const legacyChatId = (search: string): string | null => {
 
 const isConvId = (id: string): id is ConvId => id.startsWith('tab-');
 
+/** How many chats stay mounted after they are left (HRN-1449): enough for going back and forth between a few. */
+const KEPT_CHATS_MAX = 3;
+
+interface IKeptChat {
+  id: ConvId;
+  machine: MachineId;
+  /** When it was on the stage last, in the order of opening: the one seen longest ago leaves first. */
+  seen: number;
+}
+
+/** The kept chats with this one on the stage. Their order stays: moving a hidden chat's node lays it out anew. */
+const keepChat = (
+  kept: readonly IKeptChat[],
+  chat: { id: ConvId; machine: MachineId },
+  seen: number,
+): readonly IKeptChat[] => {
+  const now = { ...chat, seen };
+  if (kept.some((k) => k.id === chat.id)) return kept.map((k) => (k.id === chat.id ? now : k));
+  if (kept.length < KEPT_CHATS_MAX) return [...kept, now];
+  const oldest = kept.reduce((old, k) => (k.seen < old.seen ? k : old));
+  return kept.map((k) => (k === oldest ? now : k));
+};
+
+interface IChatCalls {
+  openFile: ComponentProps<typeof ChatView>['onOpenFile'];
+  openOutput: ComponentProps<typeof ChatView>['onOpenOutput'];
+  openRef: ComponentProps<typeof ChatView>['onOpenRef'];
+  showBackground: ComponentProps<typeof ChatView>['onShowBackground'];
+  openTerminal: ComponentProps<typeof ChatView>['onOpenTerminal'];
+}
+
+/** One kept chat: its props do not change while it waits hidden, so the shell drawing again leaves it be. */
+const KeptChat = memo(
+  ({ conv, machine, calls }: { conv: ConvId; machine: MachineId; calls: { current: IChatCalls | null } }) => (
+    <ChatView
+      conv={conv}
+      machine={machine}
+      onOpenFile={(...args) => calls.current?.openFile?.(...args)}
+      onOpenOutput={(...args) => calls.current?.openOutput?.(...args)}
+      onOpenRef={(...args) => calls.current?.openRef?.(...args)}
+      onShowBackground={(...args) => calls.current?.showBackground?.(...args)}
+      onOpenTerminal={() => calls.current?.openTerminal?.()}
+      onRetryLoad={() => {
+        // The channel is asked again: the feed's own error is cleared by the next snapshot.
+        hub.client(machine)?.reconnectNow();
+      }}
+    />
+  ),
+);
+
 /** The chat whose right pane is beside the screen: the open chat, or the open design's chat. */
 const paneConvOf = (
   route: TRoute,
@@ -747,6 +797,22 @@ const Shell = ({ owner }: IShellProps) => {
   const term = useAgentTerminal(route.kind === ROUTE.chat ? (record ?? null) : (designRecord ?? null));
   const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now, openChat);
   const present = stageId !== null && chatMachine !== null;
+  // The last chats opened stay mounted, hidden (<Activity>): back to one of them, its feed and field are already drawn
+  // and only show again (HRN-1449).
+  const [keptChats, setKeptChats] = useState<readonly IKeptChat[]>([]);
+  const keptSeen = keptChats.reduce((most, kept) => Math.max(most, kept.seen), 0);
+  const onStage =
+    route.kind === ROUTE.chat && queuedOpen === null && stageId !== null && isConvId(stageId) && chatMachine
+      ? { id: stageId, machine: chatMachine }
+      : null;
+  if (onStage) {
+    const was = keptChats.find((kept) => kept.id === onStage.id);
+    const last = was !== undefined && was.seen === keptSeen;
+    if (!last || was.machine !== onStage.machine)
+      setKeptChats(keepChat(keptChats, onStage, last ? keptSeen : keptSeen + 1));
+  }
+  // What a kept chat calls, read when called: a new function each shell render would draw every hidden chat again.
+  const chatCalls = useRef<IChatCalls | null>(null);
 
   // The machine of the open chat holds the open conversation's channel. With the one list of every machine,
   // the start page is the machine the person works on again, so a new chat starts there and not on the last one opened.
@@ -773,6 +839,7 @@ const Shell = ({ owner }: IShellProps) => {
   // (the list the browser kept draws at once, but only the machine's own answer says a chat is not in it)
   const listed = useConvsAnswered(model.active);
   const [missing, setMissing] = useState<string | null>(null);
+  const chatMissing = missing === currentId && !present && queuedOpen === null;
   useEffect(() => {
     if (!currentId || present || !listed) return;
     const timer = setTimeout(() => setMissing(currentId), CHAT_WAIT_MS);
@@ -998,6 +1065,15 @@ const Shell = ({ owner }: IShellProps) => {
     route.kind === ROUTE.site || route.kind === ROUTE.app,
     route.kind === ROUTE.site ? route.id : null,
   );
+  useLayoutEffect(() => {
+    chatCalls.current = {
+      openFile: pane.openFile,
+      openOutput: pane.openOutput,
+      openRef: pane.openRef,
+      showBackground: bg.show,
+      openTerminal: term.reveal,
+    };
+  });
   // A full-screen design has no chat page around it: its chat opens links, files and cards in the pane beside it.
   const designOpeners = {
     onOpenRef: pane.openRef,
@@ -1547,28 +1623,15 @@ const Shell = ({ owner }: IShellProps) => {
           fromHome={arrival.fromHome}
           side={bg.panel}
           paneOpen={pane.open}
-          missing={
-            missing === currentId && !present && queuedOpen === null ? { onHome: () => goTo(HOME) } : null
-          }
+          missing={chatMissing ? { onHome: () => goTo(HOME) } : null}
         >
           {queuedOpen !== null && <QueuedChatScreen itemId={queuedOpen} />}
-          {queuedOpen === null && present && isConvId(stageId) && chatMachine ? (
-            <ChatView
-              conv={stageId}
-              machine={chatMachine}
-              onOpenFile={pane.openFile}
-              onOpenOutput={pane.openOutput}
-              onOpenRef={pane.openRef}
-              onShowBackground={bg.show}
-              onOpenTerminal={term.reveal}
-              onRetryLoad={() => {
-                // The channel is asked again: the feed's own error is cleared by the next snapshot.
-                hub.client(chatMachine)?.reconnectNow();
-              }}
-            />
-          ) : (
-            queuedOpen === null && <QuietChat />
-          )}
+          {keptChats.map((kept) => (
+            <Activity key={kept.id} mode={kept.id === onStage?.id ? 'visible' : 'hidden'}>
+              <KeptChat conv={kept.id} machine={kept.machine} calls={chatCalls} />
+            </Activity>
+          ))}
+          {queuedOpen === null && !onStage && !chatMissing && <QuietChat />}
         </ChatStage>
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && term.panel}
