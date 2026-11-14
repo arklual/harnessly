@@ -296,9 +296,28 @@ const AppFrame = ({
   const chat = on ? conversation : null;
   const work = useHostHandlers(machine, conversation, app, on);
 
+  // What the frame was last opened for, and on which slot: a view shown again after waiting out of sight (a kept screen
+  // under Activity, HRN-1404) runs the effect below again, and must not open a new session and load the view anew
+  // while the one it shows is still its own.
+  const openedFor = useRef<{ sign: string; slot: number | null } | null>(null);
+  const openedNow = useRef(opened);
+  useEffect(() => {
+    openedNow.current = opened;
+  });
   // Each app holds a slot of its own: a slot is one origin, and two apps on one would share it.
   useEffect(() => {
     let live = true;
+    const sign = [key, view.url, view.path, lease, target, chat, doc, waits].join('|');
+    const was = openedFor.current;
+    if (
+      openedNow.current?.key === key &&
+      openedNow.current.src !== null &&
+      was?.sign === sign &&
+      (was.slot === null || slotLeases.slotOf(lease) === was.slot)
+    )
+      return () => {
+        live = false;
+      };
     const fail = (failure: IFailure) => {
       if (live) send({ k: 'session-failed', failure });
     };
@@ -351,7 +370,9 @@ const AppFrame = ({
       // The nonce is the page's own here: it only ties the bridge to the document this frame was given.
       const pageNonce = (newTrace('n') + newTrace('')).replace(/[^A-Za-z0-9_-]/g, '');
       queueMicrotask(() => {
-        if (live) setOpened({ key, src: withNonce(direct, pageNonce), session: null, nonce: pageNonce });
+        if (!live) return;
+        openedFor.current = { sign, slot: null };
+        setOpened({ key, src: withNonce(direct, pageNonce), session: null, nonce: pageNonce });
       });
       return () => {
         live = false;
@@ -379,13 +400,14 @@ const AppFrame = ({
             slow,
           );
           // The address carries the mount's trace: a gateway in front of the machine logs a refusal with it.
-          if (live)
-            setOpened({
-              key,
-              src: withTraceParam(o.enterUrl, mount.trace),
-              session: made.session,
-              nonce: made.nonce,
-            });
+          if (!live) return;
+          openedFor.current = { sign, slot };
+          setOpened({
+            key,
+            src: withTraceParam(o.enterUrl, mount.trace),
+            session: made.session,
+            nonce: made.nonce,
+          });
         })
         .catch(failError);
     } else failText(t('next.appview.noEntry'));
