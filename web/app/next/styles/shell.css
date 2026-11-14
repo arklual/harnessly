@@ -272,11 +272,15 @@ html:has(.hx-app) body {
 .hx-app[data-side='closed'] .hx-user {
   padding-left: 1px;
 }
-/* On the rail the bell stands under the avatar: the notifications stay one click away (HRN-843). */
+/* On the rail the bell stands over the avatar, in the footer's own column (HRN-843): the footer grows by its row, so
+   the list of chats ends above it and never scrolls under it (HRN-1433), and bell and avatar share one axis. */
+.hx-app[data-side='closed'] .hx-user {
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: var(--hx-space-1);
+}
 .hx-app[data-side='closed'] .hx-user__bell {
-  position: absolute;
-  bottom: calc(100% + 2px);
-  left: 9px;
+  margin-left: 0;
   animation: hx-bell-to-rail var(--hx-side-dur) var(--hx-side-ease) 80ms backwards;
 }
 /* The bell jumps between the footer row and the rail, so it fades over the move instead of snapping:
