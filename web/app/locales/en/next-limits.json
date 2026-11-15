@@ -82,7 +82,8 @@
   "next.limits.brief.five": "5 h",
   "next.limits.brief.week": "week",
   "next.limits.brief.month": "month",
-  "next.limits.brief.reset": "Resets {at}",
-  "next.limits.brief.lastsTo": "lasts until {at}",
-  "next.limits.brief.aria": "{provider}: {left}% left"
+  "next.limits.brief.lastsTo": "Lasts until {at}",
+  "next.limits.brief.aria": "{provider}, {window}: {left}% left",
+  "next.limits.brief.noData": "no data",
+  "next.limits.mini.tip": "{provider} limits: {windows}"
 }

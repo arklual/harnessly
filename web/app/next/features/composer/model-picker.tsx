@@ -41,10 +41,9 @@ import {
   type PermissionMode,
 } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
-import PillRing from '@/next/features/composer/pill-ring';
 import { useNow } from '@/next/features/limits/limits-chip';
 import LimitsBrief from '@/next/features/limits/limits-brief';
-import { leftOf, ringOf, windowShort, windowsOf, type LimitsView } from '@/next/features/limits/model';
+import { leftOf, windowShort, windowsOf, type LimitsView } from '@/next/features/limits/model';
 import Tooltip from '@/next/ui/tooltip';
 import { usePresentFlag } from '@/next/ui/presence';
 import { useGlide } from '@/next/ui/use-glide';
@@ -248,10 +247,7 @@ const ModelPicker = ({
   const permission = value.permission ?? agent.defaultPermission ?? 'ask';
   const permissionWaits = permissionAsked !== null && permissionAsked !== permission ? permissionAsked : null;
   const permissionShown = permissionWaits ?? permission;
-  const permissionHint =
-    permissionWaits === null
-      ? t(`next.picker.permissionHint.${permission}`)
-      : t('next.picker.permissionWaits');
+  const permissionHint = t('next.picker.permissionWaits');
   // What a change sends keeps the asks of the other modes that still wait: a turn of one control does not take them back.
   const keep = {
     ...(fastWaits !== null ? { fast: fastWaits } : {}),
@@ -378,9 +374,8 @@ const ModelPicker = ({
     'width',
   );
 
-  // The limit on the pill: its outline.
+  // The limits in the pill's hint (the bars by the context ring show them in the field).
   const nowSec = useNow() / 1000;
-  const ring = ringOf(limits, nowSec);
   const limitsTip =
     limits?.state === 'ready'
       ? windowsOf(limits.limits, nowSec)
@@ -401,7 +396,6 @@ const ModelPicker = ({
         type="button"
         className="hx-model hx-tipped"
         data-ultracode={ultracode || undefined}
-        data-ring={ring ? ring.level : undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-busy={busy || undefined}
@@ -412,7 +406,6 @@ const ModelPicker = ({
             {limitsTip ? `${t('next.composer.modelTip')} · ${limitsTip}` : t('next.composer.modelTip')}
           </span>
         )}
-        {ring && <PillRing host={pill} used={ring.used} level={ring.level} />}
         <i className="hx-agent" data-agent={agent.vendor ?? value.provider} aria-hidden="true" />
         {ultracode && (
           <i
@@ -462,9 +455,6 @@ const ModelPicker = ({
                     setView(VIEW.models);
                   }}
                 >
-                  <span className="hx-picker__effort">
-                    {effort ? effortLabel(effort) : t('next.picker.effortUnknown')}
-                  </span>
                   <span className="hx-picker__model">
                     <i className="hx-agent" data-agent={agent.vendor ?? value.provider} aria-hidden="true" />
                     <span className="hx-picker__model-text">{modelLine(agent, value.model)}</span>
@@ -487,6 +477,7 @@ const ModelPicker = ({
                     aria-valuenow={step < 0 ? undefined : step}
                     aria-valuetext={effort ? effortLabel(effort) : t('next.picker.effortUnknown')}
                     aria-disabled={frozen || undefined}
+                    title={hint()}
                     onPointerDown={onSliderDown}
                     onPointerMove={onSliderMove}
                   >
@@ -522,7 +513,8 @@ const ModelPicker = ({
                   </div>
                 </>
               )}
-              <div className="hx-picker__hint">{hint()}</div>
+              {/* The depth's words are the slider's hint; a line stays only where there is no slider to hover. */}
+              {(blocked || stops.length < 2) && <div className="hx-picker__hint">{hint()}</div>}
               <div className="hx-perm" data-frozen={frozen || undefined}>
                 <div
                   className="hx-perm__seg"
@@ -541,6 +533,7 @@ const ModelPicker = ({
                       className="hx-perm__item"
                       aria-checked={mode === permissionShown}
                       data-mode={mode}
+                      title={t(`next.picker.permissionHint.${mode}`)}
                       disabled={frozen}
                       onClick={() => {
                         if (mode !== permissionShown) onChange({ ...value, ...keep, permission: mode });
@@ -551,9 +544,12 @@ const ModelPicker = ({
                     </button>
                   ))}
                 </div>
-                <div className="hx-perm__hint" data-pending={permissionWaits !== null || undefined}>
-                  {permissionHint}
-                </div>
+                {/* What a mode does is its hint; a line only while a change waits for the agent. */}
+                {permissionWaits !== null && (
+                  <div className="hx-perm__hint" data-pending>
+                    {permissionHint}
+                  </div>
+                )}
               </div>
               {(fastOffered || ultracodeOffered) && (
                 <div className="hx-picker__chips">

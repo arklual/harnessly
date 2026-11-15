@@ -3,7 +3,7 @@
 // card of both windows. ?five=<left %>&week=<left %> set the windows, ?theme=light|dark&lang=en|ru the look; ?alerts
 // tells the steps reached at the top (the memory is cleared first); ?working shows the field in a turn (stop, the
 // context ring), ?fc a weekly forecast that runs out before the reset; ?kind=task|talk the «Задача | Разговор» segment
-// over the field, ?full the popover with everything (ChatGPT, the machine, a long name) for its fit in a low window. Never part of a production path.
+// over the field, ?stale a five-hour reading of a window that has reset, ?full the popover with everything (ChatGPT, the machine, a long name) for its fit in a low window. Never part of a production path.
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
 import '@/next/styles/shell.css';
@@ -68,12 +68,17 @@ const LimitringGallery = () => {
   });
   const talk = kind === CHAT_KIND.talk;
   const runsOut = query.fc !== undefined;
+  const stale = query.stale !== undefined;
   const limits = useMemo<LimitsView>(
     () => ({
       state: 'ready',
       provider: 'claude',
       limits: {
-        fiveHour: { usedPct: 100 - five, resetsAt: now + 2 * 3600 + 25 * 60, forecast: null },
+        fiveHour: {
+          usedPct: 100 - five,
+          resetsAt: stale ? now - 60 * 3600 : now + 2 * 3600 + 25 * 60,
+          forecast: null,
+        },
         sevenDay: {
           usedPct: 100 - week,
           resetsAt: now + 3 * 86400 + 5 * 3600,
@@ -121,7 +126,7 @@ const LimitringGallery = () => {
         },
       ],
     }),
-    [five, week, now, runsOut],
+    [five, week, now, runsOut, stale],
   );
   const alerts = query.alerts !== undefined;
   const [cleared] = useState(() => {

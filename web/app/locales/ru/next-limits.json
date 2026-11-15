@@ -86,7 +86,8 @@
   "next.limits.brief.five": "5 ч",
   "next.limits.brief.week": "неделя",
   "next.limits.brief.month": "месяц",
-  "next.limits.brief.reset": "Сброс {at}",
-  "next.limits.brief.lastsTo": "хватит до {at}",
-  "next.limits.brief.aria": "{provider}: осталось {left}%"
+  "next.limits.brief.lastsTo": "Хватит до {at}",
+  "next.limits.brief.aria": "{provider}, {window}: осталось {left}%",
+  "next.limits.brief.noData": "нет данных",
+  "next.limits.mini.tip": "Лимиты {provider}: {windows}"
 }

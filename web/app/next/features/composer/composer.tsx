@@ -22,6 +22,7 @@ import {
 } from 'react';
 import { isStashKey, KEY_ACTION, keyAction } from '@/next/features/composer/keys';
 import LimitsChip, { paysBySpend } from '@/next/features/limits/limits-chip';
+import LimitsMini from '@/next/features/limits/limits-mini';
 import { useHeld } from '@/next/ui/use-held';
 import type { LimitsView } from '@/next/features/limits/model';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
@@ -778,12 +779,16 @@ const Composer = (props: IComposerProps) => {
                 />
               </span>
             )}
-            {/* The limit is the pill's outline and its popover's card (HRN-1496); a chip of its own only for a machine
-                that pays by the API (the day's spend), or where no pill stands. */}
+            {/* The limit is the bars by the context ring and the pill popover's card (HRN-1496); a chip of its own
+                only for a machine that pays by the API (the day's spend), or where no pill stands. */}
             {shownLimits.value && (!shownPicker.value || paysBySpend(shownLimits.value)) && (
               <LimitsChip view={shownLimits.value} />
             )}
             <span className="hx-spacer" />
+            {/* The chat's limits in the field itself (HRN-1496): the five hours and the week, quiet bars. */}
+            {shownLimits.value && shownPicker.value && !paysBySpend(shownLimits.value) && (
+              <LimitsMini view={shownLimits.value} />
+            )}
             {shownRing.value && <ContextRing {...shownRing.value} />}
             {props.tools}
             {/* Dictation (the mic) always stays; the live voice is its own button beside it (the wave). Only during a
