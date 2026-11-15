@@ -829,7 +829,8 @@ const Shell = ({ owner }: IShellProps) => {
       // During a talk ⌥ Space goes back to its chat (it belongs to the chat it was started in).
       const talk = voiceNow();
       if (talk?.conv) {
-        if (!talk.host) navigate({ kind: ROUTE.chat, id: talk.conv });
+        if (!talk.host || talk.host.getClientRects().length === 0)
+          navigate({ kind: ROUTE.chat, id: talk.conv });
         return;
       }
       startVoice(false);
@@ -1632,6 +1633,7 @@ const Shell = ({ owner }: IShellProps) => {
         <VoiceBar
           titleOf={(id) => model.conversations?.find((c) => c.id === id)?.title ?? null}
           onBack={(id) => navigate({ kind: ROUTE.chat, id })}
+          at={JSON.stringify(route)}
         />
       </Suspense>
       {home && (

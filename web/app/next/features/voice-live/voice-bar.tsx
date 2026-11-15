@@ -23,11 +23,13 @@ interface IVoiceBarProps {
   titleOf: (conv: ConvId) => string | null;
   /** «Вернуться»: the talk's chat opens. */
   onBack: (conv: ConvId) => void;
+  /** Where the person is (the route, as a key): the bar checks again whether the talk's field is on screen. */
+  at: string;
 }
 
-const VoiceBar = ({ titleOf, onBack }: IVoiceBarProps) => {
+const VoiceBar = ({ titleOf, onBack, at }: IVoiceBarProps) => {
   const now = useVoiceNow();
-  const docked = useVoiceDocked(now?.conv ?? null);
+  const docked = useVoiceDocked(now?.conv ?? null, at);
   const away = now?.conv && !docked ? now : null;
   const { value: voice, state } = usePresence<IVoiceField>(away, EXIT_MS);
   if (!voice?.conv) return null;

@@ -1270,7 +1270,7 @@ const GalleryVoice = ({
   }, []);
   return (
     <Suspense fallback={null}>
-      <VoiceBar titleOf={(id) => titleOf(id)} onBack={(id) => onBack(id)} />
+      <VoiceBar titleOf={(id) => titleOf(id)} onBack={(id) => onBack(id)} at="gallery" />
     </Suspense>
   );
 };

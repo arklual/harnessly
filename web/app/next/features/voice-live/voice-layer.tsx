@@ -70,15 +70,25 @@ export const VoiceSlot = ({
 };
 
 /** The chat's field on screen now, if one is: the last place it lent that is shown. */
-const shownDock = (list: readonly IDock[], conv: ConvId): IDock | null =>
-  list.findLast((d) => d.conv === conv && d.slot.isConnected) ?? null;
+const shown = (slot: HTMLElement) => slot.getClientRects().length > 0;
+/** A kept screen (a design behind another tab) keeps its field, hidden: a field on screen comes first. */
+const shownDock = (list: readonly IDock[], conv: ConvId): IDock | null => {
+  const mine = list.filter((d) => d.conv === conv && d.slot.isConnected);
+  return mine.findLast((d) => shown(d.slot)) ?? mine.at(-1) ?? null;
+};
 
-/** True while the chat's field is on screen (the voice of that chat needs no bar). */
-export const useVoiceDocked = (conv: ConvId | null): boolean => {
+/** True while the chat's field is on screen (the voice of that chat needs no bar). `at` is where the person is (the
+ *  route): a kept screen hides without leaving the list, so the check runs again when it changes, after paint. */
+export const useVoiceDocked = (conv: ConvId | null, at: string): boolean => {
   const list = useDocks();
-  if (!conv) return false;
-  const dock = shownDock(list, conv);
-  return dock !== null && dock.slot.getClientRects().length > 0;
+  // Read again a frame later: a kept screen is hidden in the same commit that changes the route.
+  const [, setFrame] = useState(0);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setFrame((n) => n + 1));
+    return () => window.cancelAnimationFrame(frame);
+  }, [list, conv, at]);
+  const dock = conv ? shownDock(list, conv) : null;
+  return dock !== null && shown(dock.slot);
 };
 
 interface IVoiceEntry {
