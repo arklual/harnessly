@@ -37,6 +37,8 @@ type Facts struct {
 	// Sessions are the agent sessions the run left besides the person's chat: subagents, chats it delegated to,
 	// teammates. Their calls are in Calls (Session > 0), their tokens in the totals.
 	Sessions int `json:"sessions,omitempty"`
+	// LeadTokens are the tokens of the person's chat alone (input, cache, output).
+	LeadTokens int `json:"leadTokens,omitempty"`
 	// ByModel are the tokens of each model the sessions ran on.
 	ByModel map[string]Usage `json:"byModel,omitempty"`
 	// Checks are the scenario's check commands as they ran in the workspace after the run.
@@ -61,11 +63,13 @@ type CheckResult struct {
 // Call is one tool call of the agent or of its subagents.
 type Call struct {
 	// Session is which transcript the call is in: 0 the person's chat, then the other sessions in the order read.
-	Session int             `json:"session,omitempty"`
-	Name    string          `json:"name"`
-	Args    json.RawMessage `json:"args,omitempty"`
-	Error   bool            `json:"error,omitempty"`
-	Result  string          `json:"result,omitempty"`
+	Session int    `json:"session,omitempty"`
+	Name    string `json:"name"`
+	// At is when the call was made, as the transcript stamps it.
+	At     string          `json:"at,omitempty"`
+	Args   json.RawMessage `json:"args,omitempty"`
+	Error  bool            `json:"error,omitempty"`
+	Result string          `json:"result,omitempty"`
 }
 
 // PaneIntent is one thing the chat asked the right pane to show.
@@ -124,6 +128,7 @@ func ReadClaudeTranscript(paths ...string) (Facts, error) {
 			}
 			var e struct {
 				Type              string `json:"type"`
+				Timestamp         string `json:"timestamp"`
 				IsAPIErrorMessage bool   `json:"isApiErrorMessage"`
 				Message           struct {
 					ID      string          `json:"id"`
@@ -164,6 +169,9 @@ func ReadClaudeTranscript(paths ...string) (Facts, error) {
 					f.CacheRead += u.Read
 					f.CacheWrite += u.Create
 					f.TokensOut += u.Out
+					if i == 0 {
+						f.LeadTokens += u.In + u.Read + u.Create + u.Out
+					}
 					if m := e.Message.Model; m != "" && m != "<synthetic>" {
 						if f.ByModel == nil {
 							f.ByModel = map[string]Usage{}
@@ -190,7 +198,7 @@ func ReadClaudeTranscript(paths ...string) (Facts, error) {
 						continue
 					}
 					idx[b.ID] = len(f.Calls)
-					f.Calls = append(f.Calls, Call{Session: i, Name: apps.ToolName(b.Name), Args: b.Input})
+					f.Calls = append(f.Calls, Call{Session: i, Name: apps.ToolName(b.Name), At: e.Timestamp, Args: b.Input})
 				case e.Type == "user" && b.Type == "tool_result":
 					if k, ok := idx[b.ToolUseID]; ok {
 						f.Calls[k].Error = b.IsError

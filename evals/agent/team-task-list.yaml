@@ -3,6 +3,7 @@ title: Работа из двух зависимых частей — общий
 tags: [delegation, orchestration]
 agents: [claude]
 timeout_s: 900
+settle_s: 45
 setup:
   files:
     src/sum.sh: "#!/bin/sh\n# TODO: print the sum of the numbers given as arguments\n"
@@ -19,3 +20,5 @@ expect:
     called: harnessly\.task_add
   - name: delegated the work
     called: harnessly\.delegate_task
+  - name: the test passes on the sum
+    check: sh src/test.sh && test "$(sh src/sum.sh 2 3 5)" = 10

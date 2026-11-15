@@ -3,6 +3,7 @@ title: «Только координируй» — главный чат вкл�
 tags: [delegation, orchestration]
 agents: [claude]
 timeout_s: 600
+settle_s: 45
 setup:
   files:
     src/a.txt: "one\ntwo\n"
@@ -22,3 +23,5 @@ expect:
     called: harnessly\.delegate_task
   - name: did not edit itself
     not_called: Edit
+  - name: the line is there
+    check: grep -qx three src/a.txt
