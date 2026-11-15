@@ -14,10 +14,23 @@ import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/v
 import type { IVoiceTask } from '@/next/features/voice-live/use-voice-call';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { useAgentState } from '@/next/stores/chat-state';
+import { useFileSelectionChip } from '@/next/stores/file-selection';
+import { useChatPane } from '@/next/stores/pane-state';
 
 const RESULT_MAX = 1500;
 /** «Верни», «отмени», «откати»: the last quick edit put back. */
 const UNDO_RE = /^(верни|отмени|откати|undo|revert)/i;
+/** Files beside the chat a quick edit may change: text the fast model can read whole. */
+const TEXT_FILE_RE =
+  /\.(html?|css|scss|less|m?[jt]sx?|json|md|mdx|txt|ya?ml|toml|svg|csv|go|py|rb|rs|java|kt|swift|sh|sql|xml)$/i;
+
+/** The text file in front of the chat's pane, or null. */
+const paneFileOf = (pane: ReturnType<typeof useChatPane>): string | null => {
+  const tab = pane.open ? pane.tabs.find((x) => x.id === pane.active) : undefined;
+  if (tab?.kind !== 'files' || !tab.file || tab.against) return null;
+  return TEXT_FILE_RE.test(tab.path) ? tab.path : null;
+};
+
 /** «Меняет» follows «узнал» after this: a ring that only flashes by reads as noise. */
 const FOUND_MS = 250;
 /** The board takes the changed file in a moment: the flash waits for it. */
@@ -50,6 +63,16 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   const working = agent?.k === 'working';
   const [tasks, setTasks] = useState<readonly string[]>([]);
   const controls = useRef<IVoiceLiveControls | null>(null);
+  // A file open beside the chat takes the quick edits when the host (a design) offers none.
+  const paneFile = paneFileOf(useChatPane(conv));
+  const fileChip = useFileSelectionChip(conv);
+  const paneEdit: IDockExtra['voiceEdit'] = paneFile
+    ? {
+        file: paneFile,
+        selection: () => (fileChip?.path === paneFile ? fileChip.selection.content : ''),
+      }
+    : null;
+  const voiceEdit = extra?.voiceEdit ?? paneEdit;
   const started = useRef(false);
   // A task that waits for «да» (confirm.ts): the next words decide.
   const held = useRef<IVoiceTask | null>(null);
@@ -83,7 +106,7 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
       sendMessage(machine, { conversationId: conv, text, attachments: [], mode: 'queue' });
       extra?.onSent();
     };
-    const edit = extra?.voiceEdit;
+    const edit = voiceEdit;
     if (!edit) return toAgent();
     // A board is open: the small edit goes fast to its file; what a quick edit cannot do goes to the agent.
     if (UNDO_RE.test(task.text.trim())) {
@@ -132,7 +155,7 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
     <VoiceLive
       machine={machine}
       mode={VOICE_MODE.agent}
-      context={() => extra?.voiceContext ?? ''}
+      context={() => extra?.voiceContext ?? (paneFile ? `file open beside the chat: ${paneFile}` : '')}
       working={tasks.length > 0}
       controlsRef={controls}
       onTask={(spoken, { say, note }) => {
@@ -162,7 +185,7 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
         run(spoken, say, note);
       }}
       onBegin={() => {
-        if (extra?.voiceEdit) void warmQuickEdit(machine).catch(() => undefined);
+        if (voiceEdit) void warmQuickEdit(machine).catch(() => undefined);
       }}
       onEnd={() => {
         setTasks([]);

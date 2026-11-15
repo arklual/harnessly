@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // Request is one spoken edit.
@@ -51,6 +52,7 @@ func (e *Error) Error() string { return e.Code + ": " + e.Detail }
 
 const (
 	CodeBadRequest = "edit_bad_request"
+	CodeNotText    = "edit_not_text"
 	CodeOutside    = "edit_outside"
 	CodeTaken      = "edit_taken"
 	CodeFailed     = "edit_failed"
@@ -214,6 +216,10 @@ func (s *Service) Edit(ctx context.Context, req Request) (Result, error) {
 	before, err := os.ReadFile(file)
 	if err != nil {
 		return Result{}, err
+	}
+	// A picture, a binary: not something a model edits by its words.
+	if !utf8.Valid(before) || bytes.IndexByte(before, 0) >= 0 {
+		return Result{}, &Error{Code: CodeNotText, Status: http.StatusUnprocessableEntity, Detail: "not a text file"}
 	}
 	start := s.cfg.Now()
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)

@@ -834,7 +834,11 @@ export const useSiteStage = ({
       .filter(Boolean)
       .join('; '),
     voiceEdit: boardPath
-      ? { file: boardPath, selection: () => wrap(''), tpl: () => notes.at(-1)?.picked.id ?? null }
+      ? {
+          file: boardPath,
+          selection: () => wrap(''),
+          tpl: () => deckCtx?.tpl ?? notes.at(-1)?.picked.id ?? null,
+        }
       : null,
   };
 
