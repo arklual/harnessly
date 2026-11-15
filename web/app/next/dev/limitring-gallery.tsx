@@ -162,7 +162,7 @@ const LimitringGallery = () => {
                         choices: [
                           {
                             id: 'vm',
-                            name: 'ticksly-dev-department-long-machine',
+                            name: 'dev-department-very-long-machine',
                             health: 'ok',
                             note: '',
                             off: false,

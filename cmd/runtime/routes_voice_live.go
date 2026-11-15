@@ -112,7 +112,6 @@ func voiceLiveRoutes(d deps) []gate.Route {
 	}
 	var routes []gate.Route
 	for _, base := range []string{platformAPI + "/voice/live", "/agents" + platformAPI + "/voice/live"} {
-		base := base
 		var h http.Handler
 		var once sync.Once
 		routes = append(routes, gate.Route{

@@ -665,10 +665,10 @@ func (c *Call) run(s *Service) {
 				c.end("control socket refused")
 				return
 			}
-			wait := []time.Duration{100, 300, 800}
+			wait := []time.Duration{100 * time.Millisecond, 300 * time.Millisecond, 800 * time.Millisecond}
 			d := backoff
 			if status == http.StatusNotFound && attempt < len(wait) {
-				d = wait[attempt] * time.Millisecond
+				d = wait[attempt]
 			} else {
 				backoff = min(backoff*2, 5*time.Second)
 			}
