@@ -22,4 +22,10 @@ describe('recentChats', () => {
     expect(list[0].id).toBe('old');
     expect(list).toHaveLength(30);
   });
+
+  it('leaves out chats an agent delegated, unless one is open', () => {
+    const sub = { ...chat('s', 'Подчат', 9), parentId: 'b' } as ISidebarChat;
+    expect(recentChats([...chats, sub], '', null).map((c) => c.id)).toEqual(['b', 'c', 'a']);
+    expect(recentChats([...chats, sub], '', 's').map((c) => c.id)).toEqual(['s', 'b', 'c', 'a']);
+  });
 });

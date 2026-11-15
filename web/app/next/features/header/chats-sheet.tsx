@@ -19,7 +19,7 @@ export interface IChatsSheetProps {
   onOpen: (id: string) => void;
 }
 
-/** The chats a query finds, newest first by the person's last message; the open one always among them. */
+/** The person's own chats (not delegated ones) a query finds, newest first by the person's last message; the open one always among them. */
 export const recentChats = (
   chats: readonly ISidebarChat[],
   query: string,
@@ -27,6 +27,8 @@ export const recentChats = (
 ): ISidebarChat[] => {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = chats
+    // A chat an agent delegated lives under its parent in the sidebar: the sheet lists the person's own chats.
+    .filter((chat) => chat.parentId === undefined || chat.id === currentId)
     .filter((chat) => words.every((word) => chat.title.toLowerCase().includes(word)))
     .sort((a, b) => b.lastPromptAt - a.lastPromptAt);
   const top = found.slice(0, RECENT);
