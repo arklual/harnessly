@@ -16,6 +16,26 @@
     opacity 360ms var(--hx-ease-out),
     transform 360ms var(--hx-ease-out);
 }
+/* No room beside the chat: a compact popover at the header's button, over the feed's edge (the feed does not move). */
+.hx-wgs-wrap[data-pop] {
+  margin-left: auto;
+  width: 288px;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--hx-bg-raised);
+  box-shadow:
+    0 0 0 1px var(--hx-border),
+    var(--hx-shadow-overlay);
+  transform-origin: top right;
+  transform: translateY(-6px) scale(0.97);
+}
+.hx-wgs-wrap[data-pop][data-shown='true'] {
+  transform: none;
+}
+.hx-wgs-wrap[data-pop] .hx-wgs__list {
+  max-height: min(520px, calc(100dvh - 220px));
+  border-radius: 14px;
+}
 .hx-side-below > * + .hx-wgs-wrap {
   margin-top: 8px;
 }

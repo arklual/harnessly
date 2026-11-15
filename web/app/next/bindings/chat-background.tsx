@@ -4,7 +4,7 @@
 // The pane opening always takes it away, even when the person had opened it; the pane shutting gives back what the room
 // says. The header's button shows it or folds it, and a fold stays until the chat is changed. A stop goes to the
 // runtime as bg.stop and waits for it.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCodeAsks } from '@/next/bindings/code-asks';
 import { settled } from '@/next/bindings/outcome';
 import { stopBackground } from '@/next/commands';
@@ -121,6 +121,28 @@ export const useChatBackground = (
   // A chat with nothing for the column but the widgets: the header's button folds and unfolds them.
   const open = has ? shown : widgetsShown;
   const widgetsMounted = usePresentFlag(widgetsShown, SIDE_EXIT_MS).mounted;
+  // Where the column has no room beside the chat, the widgets the button opened are a popover at the button over the
+  // feed's edge, not a column: nothing of the feed moves, and a click away or Esc shuts them.
+  const widgetsPop = widgetsShown && !room;
+  useEffect(() => {
+    if (!widgetsPop) return;
+    const shut = () => setAsked(null);
+    const away = (event: PointerEvent) => {
+      const el = event.target instanceof Element ? event.target : null;
+      // The cards' menus and the gallery stand in portals: a click there is a click in the popover.
+      if (el?.closest('.hx-wgs-wrap, .hx-bg-btn, [role="menu"], [role="dialog"]')) return;
+      shut();
+    };
+    const esc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) shut();
+    };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [widgetsPop]);
 
   // What the button asks for: what the room already says is no ask at all, so the column keeps following the room.
   const toggle = () => {
@@ -201,7 +223,7 @@ export const useChatBackground = (
                 />
               )}
               {widgetsMounted && machine && (
-                <div className="hx-wgs-wrap" data-shown={widgetsShown}>
+                <div className="hx-wgs-wrap" data-shown={widgetsShown} data-pop={widgetsPop || undefined}>
                   <SideWidgetsBinding machine={machine} onOpenChat={onOpenChat} />
                 </div>
               )}
