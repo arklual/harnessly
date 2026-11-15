@@ -777,7 +777,8 @@ const Composer = (props: IComposerProps) => {
             <span className="hx-spacer" />
             {shownRing.value && <ContextRing {...shownRing.value} />}
             {props.tools}
-            {/* In a live voice call the voice's own buttons stand here (mute, end): dictation would be a third mic. */}
+            {/* Dictation (the mic) always stays; the live voice is its own button beside it (the wave). Only during a
+                call the call's own mic (mute) stands here instead, so the field never shows two mics. */}
             {props.onMic && !voice && (
               <RoundButton
                 className="hx-dictate-btn"

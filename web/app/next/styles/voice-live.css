@@ -478,8 +478,3 @@
     animation: none;
   }
 }
-
-/* One mic in the field: where the voice can talk, its button is the mic, and dictation stays on its keys (⌃ Space). */
-.hx-composer:has(.hx-voice-btn) .hx-dictate-btn {
-  display: none;
-}

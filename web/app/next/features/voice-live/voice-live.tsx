@@ -170,7 +170,7 @@ const VoiceLive = ({
       toast(t(failKey(st.subscription ? VOICE_FAIL.noLogin : VOICE_FAIL.off)), {
         tone: 'warning',
         action: {
-          label: t('next.chatgpt.voice.settings'),
+          label: t(st.subscription ? 'next.chatgpt.voice.signIn' : 'next.chatgpt.voice.settings'),
           onClick: () => goTo({ kind: ROUTE.settings, section: 'accounts' }),
         },
       });
@@ -319,6 +319,10 @@ const VoiceLive = ({
   }, [on]);
 
   if (!state?.ready && !state?.subscription && !on) return null;
+  // Without the Codex sign-in the button stays and says what to do; a click opens the sign-in.
+  let buttonLabel = 'next.chatgpt.voice.button';
+  if (on) buttonLabel = 'next.chatgpt.voice.close';
+  else if (state && !state.ready) buttonLabel = 'next.chatgpt.voice.noLogin';
   const quiet =
     notesAt && notes.length > 0 && !voiceOnly
       ? createPortal(
@@ -349,9 +353,9 @@ const VoiceLive = ({
         />
       )}
       <RoundButton
-        icon={on ? 'audio-lines' : 'mic'}
+        icon="audio-lines"
         className="hx-voice-btn"
-        label={t(on ? 'next.chatgpt.voice.close' : 'next.chatgpt.voice.button')}
+        label={t(buttonLabel)}
         keys={on ? ['Esc'] : ['⌥', 'Space']}
         aria-pressed={on}
         onClick={() => (on ? end() : void begin())}

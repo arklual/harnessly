@@ -81,14 +81,16 @@ describe('VoiceLive', () => {
     }
   });
 
-  it('says a Codex sign-in is needed and leads to Settings', async () => {
+  it('stays without a Codex sign-in, says to sign in with ChatGPT and leads there', async () => {
     state.current = { ...base, signedIn: false, route: '', ready: false };
     await mount();
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'next.chatgpt.voice.button' })));
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'next.chatgpt.voice.noLogin' })),
+    );
     // Nothing grows over the screen: the reason and the way out come in a toast, the field stays as it is.
     expect(toasts.list.at(-1)).toEqual({
       text: 'next.chatgpt.voice.fail.noLogin',
-      action: 'next.chatgpt.voice.settings',
+      action: 'next.chatgpt.voice.signIn',
     });
     expect(document.querySelector('.hx-voice')).toBeNull();
   });
