@@ -39,6 +39,38 @@ type PersonSettings struct {
 	// Nav is how the person laid out the sidebar's menu: the order of its items, the hidden ones, the apps raised to the
 	// top level and the order of the apps under «Приложения». Empty lists are the default layout.
 	Nav NavSettings `json:"nav"`
+	// Prefs are the person's choices a page keeps in its browser too (the theme, Beta, the feed's cards, the
+	// notices…), so every device has the same: the browser's own value of each, by its key.
+	Prefs PrefsSettings `json:"prefs"`
+}
+
+// PrefsSettings are the browser-kept choices of the person (PersonSettings.Prefs). Synced says a page has put its
+// browser's values here once: until then the first page the person opens moves its own ones in.
+type PrefsSettings struct {
+	Synced bool              `json:"synced"`
+	Values map[string]string `json:"values"`
+}
+
+// PrefKeys are the choices Prefs may hold: the browser's storage key of each (voice.lang is the dictation's language
+// out of the voice's record, whose microphone stays the device's).
+var PrefKeys = []string{
+	"hl-theme", "hl-palette", "hl:beta", "hl:feed-kinds", "hl:pane-auto-open", "hl:browser-agent",
+	"hx-show-test-chats", "voice.lang", "hx-next-new-chat-choice", "hx.next.quickPrompts", "hx-top-tabs",
+}
+
+// Limit of one value of Prefs.
+const MaxPrefLen = 32 << 10
+
+func validPrefs(p PrefsSettings) bool {
+	if p.Values == nil {
+		return false
+	}
+	for k, v := range p.Values {
+		if !slices.Contains(PrefKeys, k) || len(v) > MaxPrefLen {
+			return false
+		}
+	}
+	return true
 }
 
 // NavSettings are the sidebar menu's layout (PersonSettings.Nav). A key is an item of the menu («newChat», «search»,
@@ -155,7 +187,8 @@ func DefaultSettings() PersonSettings {
 	return PersonSettings{UIVersion: "next", Locale: "ru", Density: "compact", TextSize: "m", NoticeColor: NoticeColorContrast, VoiceMascot: VoiceMascotH, EnterSends: true,
 		Notify:       NotifySettings{Types: []string{"turn-finished", "question", "permission"}},
 		QuickPrompts: []string{}, Keys: map[string][]string{}, Voice: VoiceSettings{Engine: VoiceEngineLocal, Words: []VoiceWord{}},
-		DayStartHour: DefaultDayStartHour, Nav: NavSettings{Order: []string{}, Hidden: []string{}, Apps: []string{}}}
+		DayStartHour: DefaultDayStartHour, Nav: NavSettings{Order: []string{}, Hidden: []string{}, Apps: []string{}},
+		Prefs: PrefsSettings{Values: map[string]string{}}}
 }
 
 // Limits of the settings a page may write.
@@ -267,6 +300,9 @@ func NormalizeSettings(st *PersonSettings) {
 		st.Keys = map[string][]string{}
 	}
 	// A record from before the menu's layout: the default one.
+	if st.Prefs.Values == nil {
+		st.Prefs.Values = map[string]string{}
+	}
 	if st.Nav.Order == nil {
 		st.Nav.Order = []string{}
 	}
@@ -364,6 +400,10 @@ func applySettingsPatch(cur PersonSettings, patch json.RawMessage) (PersonSettin
 			var n NavSettings
 			ok = one(raw, &n) && validNav(n)
 			next.Nav = n
+		case "prefs":
+			var p PrefsSettings
+			ok = one(raw, &p) && validPrefs(p)
+			next.Prefs = p
 		}
 		if !ok {
 			return cur, ErrMeBadPatch

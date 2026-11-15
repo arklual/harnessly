@@ -54,6 +54,14 @@ export interface PersonSettings {
   dayStartHour: number;
   /** The sidebar menu's layout (features/sidebar/nav-layout): empty lists are the default one. */
   nav: NavSettings;
+  /** The choices a page keeps in its browser too, for every device (stores/synced-prefs.ts). */
+  prefs: PrefsSettings;
+}
+
+/** The browser-kept choices: the browser's own value of each by its key; `synced` once a page moved its ones in. */
+export interface PrefsSettings {
+  synced: boolean;
+  values: Record<string, string>;
 }
 
 /** The sidebar menu's layout: a key is an item («newChat», «search», «designly», «apps») or an app («app:<id>»). */
@@ -97,6 +105,7 @@ export const DEFAULT_SETTINGS: PersonSettings = {
   voice: { engine: 'local', words: [] },
   dayStartHour: 3,
   nav: { order: [], hidden: [], apps: [] },
+  prefs: { synced: false, values: {} },
 };
 
 export type PatchResult =

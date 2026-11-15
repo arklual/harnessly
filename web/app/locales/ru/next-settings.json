@@ -646,5 +646,6 @@
   "next.settings.nav.hide": "Скрыть",
   "next.settings.nav.foot": "Перетащите строку, чтобы поменять порядок; на телефоне — подержите её пальцем. Меню одинаковое на всех ваших устройствах.",
   "next.settings.nav.reset": "Вернуть как было",
-  "next.settings.nav.newChat": "Новый чат"
+  "next.settings.nav.newChat": "Новый чат",
+  "next.prefs.saveFailed": "Настройка не сохранилась для других устройств"
 }

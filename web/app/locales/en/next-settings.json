@@ -642,5 +642,6 @@
   "next.settings.nav.hide": "Hide",
   "next.settings.nav.foot": "Drag a row to change the order; on a phone, hold it with a finger. The menu is the same on all your devices.",
   "next.settings.nav.reset": "Reset",
-  "next.settings.nav.newChat": "New chat"
+  "next.settings.nav.newChat": "New chat",
+  "next.prefs.saveFailed": "The setting was not saved for your other devices"
 }
