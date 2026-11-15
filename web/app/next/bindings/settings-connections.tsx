@@ -97,25 +97,6 @@ const McpPart = ({ machine }: { machine: MachineId }) => {
     setAttempt((n) => n + 1);
   }, []);
 
-  // While a connection waits for a step of the person (a bot's pairing link), the list is read again every few
-  // seconds: the step goes away by itself once the bot got the code. «Check» stays the way to do it at once.
-  const stepOpen = state.k === 'ready' && state.list.connections.some((c) => c.next !== null);
-  useEffect(() => {
-    if (!stepOpen) return undefined;
-    let live = true;
-    const timer = window.setInterval(() => {
-      void loadConnectors(machine).then((res) => {
-        if (!live) return;
-        const got = connectorOutcome(res);
-        if ('value' in got) setState({ k: 'ready', list: got.value });
-      });
-    }, STEP_POLL_MS);
-    return () => {
-      live = false;
-      window.clearInterval(timer);
-    };
-  }, [machine, stepOpen]);
-
   /** Reads the list again in place: a failed read keeps what the page shows. */
   const refresh = useCallback(async () => {
     const got = mcpOutcome(await loadMcp(machine));
@@ -238,6 +219,25 @@ const ConnectorsPart = ({ machine }: { machine: MachineId }) => {
     setState({ k: 'loading' });
     setAttempt((n) => n + 1);
   }, []);
+
+  // While a connection waits for a step of the person (a bot's pairing link), the list is read again every few
+  // seconds: the step goes away by itself once the bot got the code. «Check» stays the way to do it at once.
+  const stepOpen = state.k === 'ready' && state.list.connections.some((c) => c.next !== null);
+  useEffect(() => {
+    if (!stepOpen) return undefined;
+    let live = true;
+    const timer = window.setInterval(() => {
+      void loadConnectors(machine).then((res) => {
+        if (!live) return;
+        const got = connectorOutcome(res);
+        if ('value' in got) setState({ k: 'ready', list: got.value });
+      });
+    }, STEP_POLL_MS);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [machine, stepOpen]);
 
   const change = (next: (conns: readonly IConnectorConn[]) => readonly IConnectorConn[]) =>
     setState((cur) =>
