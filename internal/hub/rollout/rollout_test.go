@@ -13,7 +13,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
-const token = "0123456789abcdef0123456789abcdef"
+const token = "0123456789abcdef0123456789abcdef" // gitleaks:allow (a test value, not a secret)
 
 func openDB(t *testing.T) *store.DB {
 	t.Helper()
