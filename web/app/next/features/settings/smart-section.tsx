@@ -55,16 +55,19 @@ export const smartChoices = (
 ): { choices: IChoice[]; byValue: ReadonlyMap<string, ISmartChoice> } => {
   const byValue = new Map<string, ISmartChoice>();
   const choices: IChoice[] = [{ value: null, label: t('next.smart.asNow'), sub: null }];
-  const add = (choice: ISmartChoice, label: string) => {
+  const add = (choice: ISmartChoice, label: string, sub: string | null = null) => {
     byValue.set(valueOf(choice), choice);
-    choices.push({ value: valueOf(choice), label, sub: null });
+    choices.push({ value: valueOf(choice), label, sub });
   };
-  if (feature.agents) {
-    add({ provider: SMART_OFF, model: '' }, t('next.smart.off'));
+  if (feature.offable) add({ provider: SMART_OFF, model: '' }, t('next.smart.off'));
+  if (feature.agents)
     for (const agent of SMART_AGENTS)
       for (const model of agentModels[agent])
-        add({ provider: agent, model: model.id }, `${t(`next.settings.section.${agent}`)} · ${model.label}`);
-  }
+        add(
+          { provider: agent, model: model.id },
+          `${t(`next.settings.section.${agent}`)} · ${model.label}`,
+          t('next.smart.agentSub'),
+        );
   for (const provider of providers)
     for (const model of provider.models) {
       add({ provider: provider.id, model: model.id }, `${provider.name} · ${model.label}`);
