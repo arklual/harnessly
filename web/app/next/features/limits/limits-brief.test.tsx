@@ -31,7 +31,7 @@ describe('the quiet limits card (HRN-1496)', () => {
     expect(runsOutLine([{ kind: 'seven_day', window: lasts }])).toBeNull();
   });
 
-  it("keeps an agent's five hours as a dash when the reading is of a window that has reset", () => {
+  it("shows only the windows the plan has, a model's own week after the plan's (HRN-1538)", () => {
     const limits = {
       fiveHour: win(11, -60 * 3600),
       sevenDay: win(45, 5 * 86400),
@@ -43,13 +43,13 @@ describe('the quiet limits card (HRN-1496)', () => {
       plan: null,
       error: null,
       rejected: false,
+      extra: [{ id: 'seven_day_model_fable', title: 'Fable', window: win(20, 5 * 86400) }],
     };
-    const slots = slotsOf(limits, now, true);
-    expect(slots.map((s) => [s.kind, s.left])).toEqual([
-      ['five_hour', null],
-      ['seven_day', 55],
+    const slots = slotsOf(limits, now);
+    expect(slots.map((s) => [s.key, s.label, s.left])).toEqual([
+      ['seven_day', 'week', 55],
+      ['seven_day_model_fable', 'Fable · week', 80],
     ]);
-    expect(slotsOf(limits, now, false).map((s) => s.kind)).toEqual(['seven_day']);
   });
 
   it('draws a line a subscription, colour only on a low number, no confidence words', () => {

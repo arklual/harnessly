@@ -786,7 +786,7 @@ const Composer = (props: IComposerProps) => {
             <span className="hx-spacer" />
             {/* The chat's limits in the field itself (HRN-1496): the five hours and the week, quiet bars. */}
             {shownLimits.value && shownPicker.value && !paysBySpend(shownLimits.value) && (
-              <LimitsMini view={shownLimits.value} />
+              <LimitsMini view={shownLimits.value} model={shownPicker.value.value.model ?? null} />
             )}
             {shownRing.value && <ContextRing {...shownRing.value} />}
             {props.tools}

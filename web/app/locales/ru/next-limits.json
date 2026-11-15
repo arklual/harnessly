@@ -88,6 +88,6 @@
   "next.limits.brief.month": "месяц",
   "next.limits.brief.lastsTo": "Хватит до {at}",
   "next.limits.brief.aria": "{provider}, {window}: осталось {left}%",
-  "next.limits.brief.noData": "нет данных",
-  "next.limits.mini.tip": "Лимиты {provider}: {windows}"
+  "next.limits.mini.tip": "Лимиты {provider}: {windows}",
+  "next.limits.brief.model": "{model} · неделя"
 }

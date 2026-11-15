@@ -1,7 +1,7 @@
 // The limits in the model pill's popover, quiet (HRN-1496): a subscription's name, then a line a window — «5 ч ▬▬── 89%
 // 21:00», «неделя ▬▬▬─ 45% сб 14:00» — and one grey line only when the machine's forecast says the limit runs out
-// before its reset («Хватит до ср 09:00»). An agent's five hours and week always stand, a dash when the machine has no
-// fresh reading of the window: unknown is not hidden and not zero. Colour is only on a number that runs low.
+// before its reset («Хватит до ср 09:00»). Only the windows the plan has stand (HRN-1538): a model's own week
+// («Fable · неделя») follows the plan's week. Colour is only on a number that runs low.
 import { useLayoutEffect, useRef } from 'react';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import {
@@ -36,31 +36,48 @@ const ROUND_SEC: Record<WindowKind, number> = { five_hour: 5 * 60, seven_day: 36
 
 type Shown = { kind: WindowKind; window: LimitWindow };
 
-/** One window as the card and the field's meter tell it: what is left and its level, or null when there is no fresh
- *  reading (the machine never had one, or the one it had is of a window that has reset since). */
+/** One window as the card and the field's meter tell it: its key and name, what is left and its level. */
 export interface ISlot {
+  key: string;
   kind: WindowKind;
-  window: LimitWindow | null;
-  left: number | null;
-  level: Level | null;
+  label: string;
+  window: LimitWindow;
+  left: number;
+  level: Level;
+  /** The model a model's own limit is of («Fable»); null for the plan's windows. */
+  model: string | null;
 }
 
-/** The windows to show: an agent's five hours and week always (a slot without a reading says so), a month when there
- *  is one; another vendor's only the windows it reports. */
-export const slotsOf = (limits: ProviderLimits | null, nowSec: number, agent: boolean): ISlot[] => {
+const slotOf = (
+  key: string,
+  kind: WindowKind,
+  label: string,
+  window: LimitWindow,
+  model: string | null,
+): ISlot => {
+  const left = leftOf(window);
+  return { key, kind, label, window, left, level: levelOf(left), model };
+};
+
+/** The windows the plan has now (HRN-1538): one the machine does not report, or whose reading is of a window that has
+ *  reset since, is not shown at all; a model's own week («Fable · неделя») follows the plan's week. */
+export const slotsOf = (limits: ProviderLimits | null, nowSec: number): ISlot[] => {
   if (!limits) return [];
-  const all = [
-    { kind: WINDOW.fiveHour, window: limits.fiveHour },
-    { kind: WINDOW.sevenDay, window: limits.sevenDay },
-    { kind: WINDOW.month, window: limits.month },
-  ];
-  return all.flatMap(({ kind, window }) => {
-    const fresh = window && window.resetsAt > nowSec ? window : null;
-    const always = agent && kind !== WINDOW.month;
-    if (!fresh && !always) return [];
-    const left = fresh ? leftOf(fresh) : null;
-    return [{ kind, window: fresh, left, level: left === null ? null : levelOf(left) }];
-  });
+  const fresh = (w: LimitWindow | null): w is LimitWindow => w !== null && w.resetsAt > nowSec;
+  const out: ISlot[] = [];
+  if (fresh(limits.fiveHour))
+    out.push(slotOf(WINDOW.fiveHour, WINDOW.fiveHour, briefName(WINDOW.fiveHour), limits.fiveHour, null));
+  if (fresh(limits.sevenDay))
+    out.push(slotOf(WINDOW.sevenDay, WINDOW.sevenDay, briefName(WINDOW.sevenDay), limits.sevenDay, null));
+  for (const e of limits.extra ?? []) {
+    if (fresh(e.window))
+      out.push(
+        slotOf(e.id, WINDOW.sevenDay, t('next.limits.brief.model', { model: e.title }), e.window, e.title),
+      );
+  }
+  if (fresh(limits.month))
+    out.push(slotOf(WINDOW.month, WINDOW.month, briefName(WINDOW.month), limits.month, null));
+  return out;
 };
 
 /** When the limit runs out before its reset, as the line tells it; null when it lasts or the machine does not say. */
@@ -80,47 +97,29 @@ export const runsOutLine = (windows: readonly Shown[]): string | null => {
 const Win = ({ slot, provider }: { slot: ISlot; provider: string }) => {
   const barRef = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    barRef.current?.style.setProperty('--fill', `${slot.left ?? 0}%`);
+    barRef.current?.style.setProperty('--fill', `${slot.left}%`);
   }, [slot.left]);
-  const name = briefName(slot.kind);
   return (
-    <div
-      className="hx-limb__win"
-      data-level={slot.level ?? undefined}
-      data-none={slot.window ? undefined : true}
-    >
-      <span className="hx-limb__wname">{name}</span>
+    <div className="hx-limb__win" data-level={slot.level}>
+      <span className="hx-limb__wname">{slot.label}</span>
       <span
         ref={barRef}
         className="hx-limb__bar"
         role="meter"
-        aria-label={t('next.limits.brief.aria', { provider, window: name, left: slot.left ?? 0 })}
+        aria-label={t('next.limits.brief.aria', { provider, window: slot.label, left: slot.left })}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={slot.left ?? undefined}
+        aria-valuenow={slot.left}
       />
-      <span className="hx-limb__pct">{slot.left === null ? '—' : `${slot.left}%`}</span>
-      <span className="hx-limb__reset">
-        {slot.window ? resetClock(slot.kind, slot.window.resetsAt) : t('next.limits.brief.noData')}
-      </span>
+      <span className="hx-limb__pct">{`${slot.left}%`}</span>
+      <span className="hx-limb__reset">{resetClock(slot.kind, slot.window.resetsAt)}</span>
     </div>
   );
 };
 
-const Row = ({
-  name,
-  limits,
-  now,
-  agent,
-}: {
-  name: string;
-  limits: ProviderLimits | null;
-  now: number;
-  agent: boolean;
-}) => {
-  const slots = slotsOf(limits, now / 1000, agent);
-  const fresh = slots.flatMap((s) => (s.window ? [{ kind: s.kind, window: s.window }] : []));
-  const forecast = runsOutLine(fresh);
+const Row = ({ name, limits, now }: { name: string; limits: ProviderLimits | null; now: number }) => {
+  const slots = slotsOf(limits, now / 1000);
+  const forecast = runsOutLine(slots.filter((s) => s.model === null));
   if (slots.length === 0 && !limits?.balance) return null;
   return (
     <div className="hx-limb">
@@ -131,7 +130,7 @@ const Row = ({
         )}
       </div>
       {slots.map((slot) => (
-        <Win key={slot.kind} slot={slot} provider={name} />
+        <Win key={slot.key} slot={slot} provider={name} />
       ))}
       {forecast && <p className="hx-limb__fc">{forecast}</p>}
     </div>
@@ -154,13 +153,11 @@ const LimitsBrief = ({ view }: { view: LimitsView }) => {
       <p className="hx-limb__fc">{t('next.limits.failed')}</p>
     );
   }
-  const own =
-    view.limits !== null &&
-    (slotsOf(view.limits, now / 1000, !view.profile).length > 0 || view.limits.balance);
+  const own = view.limits !== null && (slotsOf(view.limits, now / 1000).length > 0 || view.limits.balance);
   return (
     <div className="hx-limbs">
       {own ? (
-        <Row name={name} limits={view.limits} now={now} agent={!view.profile} />
+        <Row name={name} limits={view.limits} now={now} />
       ) : (
         <p className="hx-limb__fc">{view.limits?.error ?? t('next.limits.none', { provider: name })}</p>
       )}
@@ -170,7 +167,6 @@ const LimitsBrief = ({ view }: { view: LimitsView }) => {
           name={o.name ?? t(`next.agent.${o.provider ?? view.provider}`)}
           limits={o.limits}
           now={now}
-          agent={o.provider !== null}
         />
       ))}
     </div>

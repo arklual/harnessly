@@ -345,9 +345,6 @@
 .hx-limb__win[data-level='out'] .hx-limb__pct {
   color: var(--hx-danger);
 }
-.hx-limb__win[data-none] .hx-limb__pct {
-  color: var(--hx-fg-3);
-}
 .hx-limb__bar {
   position: relative;
   height: 2px;
