@@ -1424,12 +1424,15 @@ const SiteView = ({
           },
         }
       : null,
-    qr && {
-      id: 'phone',
-      icon: 'qr-code',
-      label: t('next.site.phone'),
-      pick: () => pop.open(POP.phone),
-    },
+    // A QR to open the page on a phone means nothing on the phone itself (HRN-1491).
+    qr && !phone
+      ? {
+          id: 'phone',
+          icon: 'qr-code',
+          label: t('next.site.phone'),
+          pick: () => pop.open(POP.phone),
+        }
+      : null,
     // The zoom pill hidden from its own menu comes back from here.
     pillHidden && !pane && !phone
       ? {
