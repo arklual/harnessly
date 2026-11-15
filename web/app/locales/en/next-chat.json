@@ -233,7 +233,6 @@
   "next.tool.search": "Searched",
   "next.tool.showAll": "Show all",
   "next.tool.showAllFailed": "Did not open — try again",
-  "next.tool.truncated": "Showing {shown} of {total}",
   "next.tool.web": "Opened",
   "next.turnEnd.actionFailed": "did not work, try again",
   "next.turnEnd.agentExited": "the agent exited",
@@ -680,5 +679,12 @@
   },
   "next.ref.chat": "Chat",
   "next.ref.chatOpen": "Open the chat",
-  "next.ref.chatGone": "The chat was deleted"
+  "next.ref.chatGone": "The chat was deleted",
+  "next.tool.shownLines": {
+    "one": "Showing {shown} of {n} line",
+    "other": "Showing {shown} of {n} lines"
+  },
+  "next.tool.firstBytes": "First {shown} of {total}",
+  "next.size.kb": "{n} KB",
+  "next.size.mb": "{n} MB"
 }

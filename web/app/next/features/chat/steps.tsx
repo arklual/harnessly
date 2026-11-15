@@ -36,6 +36,7 @@ import { groupLabel, type IStepLine, stepLine, stepMeta, stepPreview } from '@/n
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { useSeen } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
+import { cutBySize } from '@/next/i18n/format';
 
 /** How a tool reads in the feed: an icon and a verb, by the tool's name in the agent (Claude and Codex). */
 const TOOL_KINDS = [
@@ -276,15 +277,12 @@ const ToolStep = memo(({ entry }: { entry: ToolEntry }) => {
                       ))}
                     {cutLines !== null && (
                       <div className="hx-cmd__ln" data-tone="dim">
-                        {t('next.tool.truncated', { shown: shownLines, total: cutLines })}
+                        {plural(cutLines, 'next.tool.shownLines', { shown: shownLines })}
                       </div>
                     )}
                     {entry.output?.truncated && (
                       <div className="hx-cmd__ln" data-tone="dim">
-                        {t('next.tool.truncated', {
-                          shown: entry.output.truncated.shown,
-                          total: entry.output.truncated.total,
-                        })}
+                        {cutBySize(entry.output.truncated.shown, entry.output.truncated.total)}
                       </div>
                     )}
                     {entry.output?.truncated && !denial && <WholeOutput entry={entry} />}

@@ -235,7 +235,6 @@
   "next.tool.search": "Искал",
   "next.tool.showAll": "Показать всё",
   "next.tool.showAllFailed": "Не открылось — ещё раз",
-  "next.tool.truncated": "Показано {shown} из {total}",
   "next.tool.web": "Открыл",
   "next.turnEnd.actionFailed": "не получилось, попробуйте ещё раз",
   "next.turnEnd.agentExited": "агент завершился",
@@ -708,5 +707,14 @@
   },
   "next.ref.chat": "Чат",
   "next.ref.chatOpen": "Открыть чат",
-  "next.ref.chatGone": "Чат удалён"
+  "next.ref.chatGone": "Чат удалён",
+  "next.tool.shownLines": {
+    "one": "Показано {shown} из {n} строки",
+    "few": "Показано {shown} из {n} строк",
+    "many": "Показано {shown} из {n} строк",
+    "other": "Показано {shown} из {n} строк"
+  },
+  "next.tool.firstBytes": "Первые {shown} из {total}",
+  "next.size.kb": "{n} КБ",
+  "next.size.mb": "{n} МБ"
 }
