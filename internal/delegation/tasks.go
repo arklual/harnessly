@@ -247,7 +247,7 @@ func (s *Service) ClaimTask(callerID, id, for_ string) (TeamTask, error) {
 			err = refuse("busy", "%s already holds task %s «%s»; finish it with task_done (or task_release) first", owner.ID, b.Tasks[i].ID, b.Tasks[i].Title)
 			return false
 		}
-		i := -1
+		var i int
 		if id != "" {
 			if i = b.find(id); i < 0 {
 				err = refuse("not-found", "no task %s on the team's list", id)

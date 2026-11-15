@@ -258,8 +258,12 @@ func TestSlowCheckComesAsMessage(t *testing.T) {
 	}
 	a := r.delegate("tab-root", nil)
 	r.svc.Permission = func(string) wire.PermissionMode { return wire.PermissionBypass }
-	r.svc.AddTask("tab-root", NewTask{Title: "Slow", Check: "make e2e"})
-	r.svc.ClaimTask(a, "t1", "")
+	if _, err := r.svc.AddTask("tab-root", NewTask{Title: "Slow", Check: "make e2e"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.ClaimTask(a, "t1", ""); err != nil {
+		t.Fatal(err)
+	}
 	o, err := r.svc.DoneTask(context.Background(), a, "t1", "", 10*time.Millisecond)
 	if err != nil || !o.Pending {
 		t.Fatalf("slow check: %+v %v", o, err)
