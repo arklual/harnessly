@@ -3,6 +3,7 @@
 // stored the same way and applied as `data-palette` (styles/palettes.css). A change made from a click spreads from
 // that point as a circle (a view transition) where the browser can and the person did not ask for less motion.
 import { notePrefWrite } from '@/next/core/pref-write';
+import { flushSync } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 type TTheme = 'light' | 'dark' | 'system';
@@ -28,7 +29,7 @@ interface IThemeContext {
 
 const KEY = 'hl-theme';
 const PALETTE_KEY = 'hl-palette';
-/** As long as hx-look-in in styles/palettes.css. */
+/** How long the circle spreads. */
 const SPREAD_MS = 620;
 const media = () =>
   typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -59,41 +60,71 @@ const keep = (key: string, value: string) => {
   notePrefWrite(key);
 };
 
+/** Writes only what differs: a write of the same value still invalidated the whole document's styles. */
 const paint = (mode: 'light' | 'dark', palette: TPalette) => {
   const root = document.documentElement;
-  root.classList.toggle('dark', mode === 'dark');
-  root.dataset.theme = mode;
-  root.dataset.palette = palette;
-  root.style.colorScheme = mode;
+  if (root.classList.contains('dark') !== (mode === 'dark')) root.classList.toggle('dark', mode === 'dark');
+  if (root.dataset.theme !== mode) root.dataset.theme = mode;
+  if (root.dataset.palette !== palette) root.dataset.palette = palette;
+  if (root.style.colorScheme !== mode) root.style.colorScheme = mode;
 };
 
-type TViewTransition = { finished: Promise<void> };
+type TViewTransition = { finished: Promise<void>; ready: Promise<void> };
 type TTransitionDocument = Document & { startViewTransition?: (change: () => void) => TViewTransition };
 
 /** Repaints with the circle spreading from `from` over the old look; at once without a point, the browser's support,
- *  or when the person asked the system for less motion. */
+ *  or when the person asked the system for less motion.
+ *
+ *  The look is the same as before, only cheaper (HRN-1503): while it changes, html[data-look-switch] turns every CSS
+ *  transition off (palettes.css). Without that the new tokens started a colour transition on each of the page's
+ *  thousand-odd elements, and every frame of the circle recalculated their styles on the main thread (≈ 60–80 ms a
+ *  frame at CPU ×4). React's render of the new look is flushed inside the change, so the browser takes its one new
+ *  snapshot after all the work and the circle itself runs on the compositor. */
 const repaint = (change: () => void, from: IChangeOrigin | undefined) => {
   const doc = document as TTransitionDocument;
+  const root = document.documentElement;
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Set in the same style pass as the new tokens: the transitions are off for the change itself, at no extra pass.
+  const apply = () => {
+    root.dataset.lookSwitch = '';
+    flushSync(change);
+  };
   if (!from || !doc.startViewTransition || still) {
-    change();
+    apply();
+    // Two frames on, so the styles without transitions are the ones the change was painted with.
+    requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.lookSwitch));
     return;
   }
-  const root = document.documentElement;
   const reach = Math.hypot(
     Math.max(from.x, window.innerWidth - from.x),
     Math.max(from.y, window.innerHeight - from.y),
   );
-  root.style.setProperty('--hx-look-x', `${from.x}px`);
-  root.style.setProperty('--hx-look-y', `${from.y}px`);
-  root.style.setProperty('--hx-look-r', `${Math.ceil(reach)}px`);
-  root.dataset.look = 'spread';
-  const done = () => delete root.dataset.look;
-  const timer = window.setTimeout(done, SPREAD_MS + 200);
-  void doc.startViewTransition(change).finished.finally(() => {
-    window.clearTimeout(timer);
-    done();
-  });
+  // The circle is animated on the new snapshot itself (the Web Animations API on the pseudo-element): no style of the
+  // document changes for it, where a custom property on <html> or a <style> added for it recalculated every element.
+  const circle = (r: number) => `circle(${r}px at ${from.x}px ${from.y}px)`;
+  const ended = { on: false };
+  const done = () => {
+    if (ended.on) return;
+    ended.on = true;
+    // The transitions come back when the page is idle: that pass touches every element, after the circle.
+    const back = () => delete root.dataset.lookSwitch;
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(back, { timeout: 1000 });
+    else setTimeout(back, 200);
+  };
+  const transition = doc.startViewTransition(apply);
+  void transition.ready
+    .then(() => {
+      root.animate(
+        { clipPath: [circle(0), circle(Math.ceil(reach))] },
+        {
+          duration: SPREAD_MS,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          pseudoElement: '::view-transition-new(root)',
+        },
+      );
+    })
+    .catch(() => undefined);
+  void transition.finished.finally(done);
 };
 
 const Ctx = createContext<IThemeContext | null>(null);
