@@ -35,7 +35,7 @@ describe('frame retry', () => {
 });
 
 // The board's frame of Sinopia: an agent shows another board (show_board), then reloads it (reload_board); the frame
-// gets the hub's page instead of the board (HRN-1482, «hub.ticksly.ru refused to connect» at 11:03).
+// gets the hub's page instead of the board (HRN-1482, «hub refused to connect» at 11:03).
 describe('the board frame after show_board → reload_board', () => {
   const SLOT = 'https://hub.example/m/abc/__pv/1-0123456789abcdef0123456789abcdef';
   const frameWindow = {} as Window;
