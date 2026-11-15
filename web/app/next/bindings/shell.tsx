@@ -1739,6 +1739,7 @@ const Shell = ({ owner }: IShellProps) => {
               open: notifications !== null,
               onToggle: (anchor) => toggleNotifications(anchor, 'bottom'),
             }}
+            chats={{ list: shownChats, onOpen: openChat }}
           />
         )}
       {(boot.k === 'failed' || noV2) && <BootNotice kind={boot.k === 'failed' ? 'failed' : 'no-v2'} />}

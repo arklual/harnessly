@@ -1732,5 +1732,12 @@
   "next.made.stand": "Стенд",
   "next.made.commit": "Коммит",
   "next.made.file": "Файл",
-  "next.files.toChatFolder": "К папке чата"
+  "next.files.toChatFolder": "К папке чата",
+  "next.header.chats": "Чаты",
+  "next.header.chatsSearch": "Найти чат",
+  "next.header.chatsEmpty": "Ничего не нашлось",
+  "next.header.switchChat": "Переключить чат",
+  "next.header.machine": "Машина",
+  "next.header.paneShort": "Правая панель",
+  "next.header.layers": "Слои"
 }

@@ -11,6 +11,16 @@ const NO_GROUPS: readonly { id: string; name: string }[] = [];
 const VIEW = { root: 'root', move: 'move', favorite: 'favorite', remove: 'remove', stop: 'stop' } as const;
 type TView = (typeof VIEW)[keyof typeof VIEW];
 
+/** An item the phone's header moves into «⋯» (the machine, the right pane, «Слои»): drawn after the chat's own ones. */
+export interface IChatMenuExtra {
+  key: string;
+  icon: string;
+  label: string;
+  onClick: () => void;
+}
+
+const NO_EXTRAS: readonly IChatMenuExtra[] = [];
+
 export interface IChatMenuProps {
   /** The element that opens the menu: «…» of a row or of the header. */
   trigger: ReactElement;
@@ -54,6 +64,8 @@ export interface IChatMenuProps {
   onGoal?: () => void;
   /** «Поделиться…» (beta «chatShare»): the header's menu opens the sharing dialog. */
   onShare?: () => void;
+  /** The header's own buttons on a narrow phone, where only the bell and «⋯» stay. */
+  extras?: readonly IChatMenuExtra[];
   onOpenChange?: (open: boolean) => void;
   /** Mounted already open: a row mounts its menu on the first press of «…». */
   defaultOpen?: boolean;
@@ -95,6 +107,7 @@ const ChatMenu = ({
   machine,
   onGoal,
   onShare,
+  extras = NO_EXTRAS,
   onRetitle,
   onOpenChange,
   defaultOpen = false,
@@ -246,6 +259,13 @@ const ChatMenu = ({
                 <span className="hx-cmenu__txt">{t('next.rowMenu.copyLink')}</span>
               </Menu.Item>
             )}
+            {extras.length > 0 && <Menu.Separator className="hx-cmenu__sep" />}
+            {extras.map((extra) => (
+              <Menu.Item key={extra.key} className="hx-cmenu__item" onClick={extra.onClick}>
+                <Icon name={extra.icon} size="sm" />
+                <span className="hx-cmenu__txt">{extra.label}</span>
+              </Menu.Item>
+            ))}
             {(actions.onDelete || onStopTerminal) && <Menu.Separator className="hx-cmenu__sep" />}
             {onStopTerminal && (
               <Menu.Item

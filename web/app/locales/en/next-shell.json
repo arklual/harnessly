@@ -1668,5 +1668,12 @@
   "next.made.stand": "Stand",
   "next.made.commit": "Commit",
   "next.made.file": "File",
-  "next.files.toChatFolder": "To the chat's folder"
+  "next.files.toChatFolder": "To the chat's folder",
+  "next.header.chats": "Chats",
+  "next.header.chatsSearch": "Find a chat",
+  "next.header.chatsEmpty": "Nothing found",
+  "next.header.switchChat": "Switch chat",
+  "next.header.machine": "Machine",
+  "next.header.paneShort": "Right pane",
+  "next.header.layers": "Layers"
 }
