@@ -3,7 +3,8 @@
 import type { TVoiceLook } from '@/next/features/voice-live/field';
 import '@/next/styles/voice-layer.css';
 
-const MiniWave = ({ look }: { look: TVoiceLook }) => (
+/** `idle`: held still and dimmed (a paused reading). */
+const MiniWave = ({ look }: { look: TVoiceLook | 'idle' }) => (
   <span className="hx-mini-wave" data-s={look} aria-hidden="true">
     <i />
     <i />

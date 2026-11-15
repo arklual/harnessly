@@ -7,6 +7,7 @@
 //   &theme=light|dark&lang=ru|en
 import { useEffect, useRef } from 'react';
 import { Group } from '@/next/features/settings/rows';
+import DigestListen, { DIGEST_VOICE } from '@/next/features/voice-live/digest-listen';
 import FieldHead from '@/next/features/voice-live/field-head';
 import MascotPick from '@/next/features/voice-live/mascot-pick';
 import MiniWave from '@/next/features/voice-live/mini-wave';
@@ -89,6 +90,17 @@ const Gallery = () => {
           <MiniWave look={VOICE_LOOK.speak} />
           <MiniWave look={VOICE_LOOK.listen} />
           <MiniWave look={VOICE_LOOK.think} />
+        </section>
+        <section className="hx-voice-gallery__row">
+          {Object.values(DIGEST_VOICE).map((st) => (
+            <DigestListen
+              key={st}
+              state={st}
+              onPlay={() => undefined}
+              onPause={() => undefined}
+              onEnd={() => undefined}
+            />
+          ))}
         </section>
         <section className="hx-voice-gallery__set">
           <Group title={LANG === 'ru' ? 'Голос' : 'Voice'}>
