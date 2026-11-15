@@ -452,6 +452,9 @@ func (c *cli) hook(args []string) error {
 	if len(args) == 5 && args[0] == "app-validate" && args[1] == "--policy" && args[3] == "--event" {
 		return c.appValidateHook(args[2], args[4])
 	}
+	if len(args) == 1 && args[0] == "role-guard" {
+		return c.roleGuard()
+	}
 	if len(args) == 1 && args[0] == "voice-guard" {
 		return c.voiceGuard(false)
 	}

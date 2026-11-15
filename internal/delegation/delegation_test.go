@@ -358,10 +358,11 @@ func TestDelegationLimits(t *testing.T) {
 		t.Fatalf("grandchild: %s", text)
 	}
 	r.convs.add(wire.Conversation{ID: "tab-other", Title: "The person's own", Provider: wire.ProviderClaude})
-	for _, target := range []string{"tab-root", "tab-other"} {
-		if text, isErr := r.call(child, "send_to_conversation", map[string]any{"id": target, "text": "hi"}); !isErr || !strings.Contains(text, "not-allowed") {
-			t.Fatalf("send to %s: %s", target, text)
-		}
+	if text, isErr := r.call(grandchild, "send_to_conversation", map[string]any{"id": "tab-root", "text": "hi"}); !isErr || !strings.Contains(text, "not-allowed") {
+		t.Fatalf("grandchild to root: %s", text)
+	}
+	if text, isErr := r.call(child, "send_to_conversation", map[string]any{"id": "tab-other", "text": "hi"}); !isErr || !strings.Contains(text, "not-allowed") {
+		t.Fatalf("send to a stranger: %s", text)
 	}
 	r.svc.Settings = func() wire.DelegationSettings { return wire.DelegationSettings{MaxChildren: 2, AnyChat: true} }
 	if text, isErr := r.call(child, "send_to_conversation", map[string]any{"id": "tab-other", "text": "hi"}); isErr {

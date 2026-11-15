@@ -92,6 +92,15 @@ func voiceGuardCommand() string {
 	return ""
 }
 
+// roleGuardCommand is the role hook of every Codex chat (`harnessly hook role-guard`, internal/chatrole); "" adds none.
+// A Claude Code chat has it inside its voice guard.
+func roleGuardCommand() string {
+	if bin := appCLIBin(); bin != "" {
+		return agents.ShellQuote(bin) + " hook role-guard"
+	}
+	return ""
+}
+
 // besideRuntime is the harnessly CLI in the runtime's own folder, "" when there is none. The folder is the one the
 // runtime was started from (arg0, as a deployment's `current` link names it, so a chat outlives a release swap), or
 // its resolved executable when arg0 is not a path.

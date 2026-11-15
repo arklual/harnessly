@@ -73,6 +73,24 @@ harnessly tab close <tab id>
   the file you asked it to write. Do not wait in a tight loop; do your own work in between.
 - Tell the person which tabs you started and what each is doing. Close the ones you no longer need.
 
+### A team of delegated chats
+
+The chats you delegate (the `delegate_task` tool of the `harnessly` MCP server) work as a team:
+
+- **Task list.** For a job of several parts, put the parts on the team's list with `task_add` — `after` for the order
+  («UI after API»), `check` for a command that must pass (`go test ./internal/x`). The chats take tasks themselves with
+  `task_claim` (a claim is a lock: nothing is done twice), report with `task_done` (a failed check gives the task back
+  with its output) and give back what they cannot do with `task_release`. A chat that finishes empty-handed gets the
+  next free task by itself. The person sees the list in this chat's plan.
+- **Messages mid-turn.** A delegated chat writes to its parent (`send_to_conversation`, id `parent`) and to the chats
+  beside it (`list_children` names them); the message reaches them at their next step. Messages are paced: no back
+  and forth.
+- **Broadcast.** `broadcast_children` tells every running chat at once («stop, main is frozen»; `deliver: now`).
+- **Plan first.** `delegate_task` with `plan_first: true`: the chat may not edit until you approve its plan with
+  `approve_plan` (or send it back with feedback).
+- **Coordinator.** When the person asks this chat only to coordinate, call `coordinate_mode` (`on: true`): edits,
+  builds and test suites here are refused, and the work goes to delegated chats.
+
 ## Boards and documents
 
 Make a diagram with the `boards` skill and publish a write-up with the `artifacts` skill; both print links. Then

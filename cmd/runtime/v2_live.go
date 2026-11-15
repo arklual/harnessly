@@ -283,7 +283,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.GitSide = v2f.ServeGitSide
 	v.srv.FindText = v2f.ServeSearch
 	v.srv.EntryOp = v2f.ServeEntryOp
-	v.srv.Tasks = v.rt.Tasks
+	v.srv.Tasks = v.planTasks
 	if terminals != nil {
 		v.srv.Rewind = v.rt
 	}

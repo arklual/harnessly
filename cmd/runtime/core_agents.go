@@ -188,7 +188,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 		launcherScript: launcherScriptConfig(c),
 		codexArgs: codex.LaunchConfig{
 			Hooks: &codex.HookConfig{Script: filepath.Join(c.DataDir, "codex-hook.sh"), UserConfig: filepath.Join(c.Home, ".codex", "config.toml"),
-				BudgetScript: budgetScript(c.DataDir)},
+				BudgetScript: budgetScript(c.DataDir), RoleGuard: roleGuardCommand()},
 			MCP:      codexMCP(c),
 			ExtraMCP: mcpCodexServers(mcpEnabled, codexMCP(c), c.Port),
 			WorkspacePrompt: withNotifyBots(bots, shared, promptDir,

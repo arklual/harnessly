@@ -1,0 +1,199 @@
+package delegation
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/convo"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// A team is a chat and the chats it delegated (HRN-1526): besides the parent writing to its chats, a delegated chat
+// writes to its parent and to the chats delegated beside it, in the middle of its turn, and the message reaches the
+// other agent at its next step. A chat that writes to its team is held to a pace, so two agents that answer each other
+// do not spin: TeamPairMax messages to one chat and TeamSenderMax to all of them in TeamWindow.
+const (
+	TeamWindow    = 10 * time.Minute
+	TeamPairMax   = 6
+	TeamSenderMax = 20
+	// ParentAlias is the id a delegated chat names its parent by.
+	ParentAlias = "parent"
+)
+
+// pace keeps the times of the messages each chat sent to its team.
+type pace struct {
+	mu   sync.Mutex
+	sent map[string][]teamSend // by sender
+}
+
+type teamSend struct {
+	to string
+	at time.Time
+}
+
+// take records a message from → to at now unless the pace is spent; it says why it is when it is.
+func (p *pace) take(from, to string, now time.Time) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.sent == nil {
+		p.sent = map[string][]teamSend{}
+	}
+	kept := p.sent[from][:0]
+	pair := 0
+	for _, s := range p.sent[from] {
+		if now.Sub(s.at) < TeamWindow {
+			kept = append(kept, s)
+			if s.to == to {
+				pair++
+			}
+		}
+	}
+	p.sent[from] = kept
+	if pair >= TeamPairMax {
+		return refuse("too-often", "this chat sent %s %d messages in the last %d minutes; finish the work in hand instead of answering back and forth, or say it in your final answer", to, pair, int(TeamWindow/time.Minute))
+	}
+	if len(kept) >= TeamSenderMax {
+		return refuse("too-often", "this chat sent %d messages to its team in the last %d minutes; say the rest in your final answer", len(kept), int(TeamWindow/time.Minute))
+	}
+	p.sent[from] = append(kept, teamSend{to: to, at: now})
+	return nil
+}
+
+// teammate is a chat the caller may write to as a member of its team: its parent, or a chat delegated by the same
+// parent. ok is false for any other.
+func (s *Service) teammate(caller wire.Conversation, id string) (wire.Conversation, bool) {
+	if caller.ParentID == nil {
+		return wire.Conversation{}, false
+	}
+	if id == ParentAlias {
+		id = *caller.ParentID
+	}
+	rec, found := s.Convs.Record(id)
+	if !found || rec.ID == caller.ID {
+		return wire.Conversation{}, false
+	}
+	if rec.ID == *caller.ParentID || rec.ParentID != nil && *rec.ParentID == *caller.ParentID {
+		return rec, true
+	}
+	return wire.Conversation{}, false
+}
+
+// replyHint is what a message from a delegated chat to its team ends with: who wrote it, so the other agent can answer.
+func replyHint(from wire.Conversation) string {
+	return fmt.Sprintf("\n\n(from chat %s; answer it with send_to_conversation id %q only if it asks you something)", from.ID, from.ID)
+}
+
+// Team is the caller's team as list_children shows a delegated chat: its parent and the chats beside it.
+type Team struct {
+	Parent   *wire.Conversation
+	Siblings []wire.Conversation
+}
+
+// TeamOf is the parent and the siblings of a delegated chat; empty for a chat the person started.
+func (s *Service) TeamOf(ctx context.Context, callerID string) (Team, error) {
+	caller, err := s.caller(callerID)
+	if err != nil || caller.ParentID == nil {
+		return Team{}, err
+	}
+	var t Team
+	if p, ok := s.Convs.Record(*caller.ParentID); ok {
+		t.Parent = &p
+	}
+	kids, err := s.children(ctx, *caller.ParentID)
+	if err != nil {
+		return Team{}, refuse("unavailable", "the machine's chats did not answer: %v", err)
+	}
+	for _, k := range kids {
+		if k.ID != caller.ID {
+			t.Siblings = append(t.Siblings, k)
+		}
+	}
+	return t, nil
+}
+
+// live tells whether a chat runs: a stopped one (closed, or stopped for standing idle) or one that never started would
+// be started again by a message, which a broadcast must not do. One cut in the middle of a turn still counts: the
+// platform brings it back.
+func live(c wire.Conversation) bool {
+	switch c.State.K {
+	case wire.StateStopped, wire.StateLaunchFailed:
+		return false
+	case wire.StateGone:
+		return c.LastTurn != nil && c.LastTurn.EndedAt == nil
+	}
+	return true
+}
+
+// Broadcast is one message to every chat the caller delegated that still runs (HRN-1531): «stop, main is frozen», «the
+// contract changed». A chat that is stopped or gone is left out, and the answer names it.
+type Broadcast struct {
+	Sent    []Sent
+	Skipped []wire.Conversation
+	Failed  map[string]string
+}
+
+// BroadcastAll sends text to every live chat the caller delegated, as how says.
+func (s *Service) BroadcastAll(ctx context.Context, callerID, text string, how Deliver) (Broadcast, error) {
+	caller, err := s.caller(callerID)
+	if err != nil {
+		return Broadcast{}, err
+	}
+	kids, err := s.children(ctx, caller.ID)
+	if err != nil {
+		return Broadcast{}, refuse("unavailable", "the machine's chats did not answer: %v", err)
+	}
+	if len(kids) == 0 {
+		return Broadcast{}, refuse("no-children", "this chat has delegated nothing")
+	}
+	out := Broadcast{Failed: map[string]string{}}
+	for _, k := range kids {
+		if !live(k) {
+			out.Skipped = append(out.Skipped, k)
+			continue
+		}
+		sent, err := s.Send(ctx, callerID, k.ID, text, how)
+		if err != nil {
+			out.Failed[k.ID] = errText(err)
+			continue
+		}
+		out.Sent = append(out.Sent, sent)
+	}
+	return out, nil
+}
+
+// BroadcastText is the answer of broadcast_children.
+func BroadcastText(b Broadcast) string {
+	var lines []string
+	for _, s := range b.Sent {
+		lines = append(lines, "- "+strings.SplitN(SentText(s), "\n", 2)[0])
+	}
+	for id, why := range b.Failed {
+		lines = append(lines, "- not sent to "+id+": "+why)
+	}
+	for _, c := range b.Skipped {
+		lines = append(lines, "- skipped "+Head(c)+": it does not run")
+	}
+	head := fmt.Sprintf("sent to %d of %d delegated chats.", len(b.Sent), len(b.Sent)+len(b.Failed)+len(b.Skipped))
+	return head + "\n" + strings.Join(lines, "\n")
+}
+
+// sendTeam delivers a message of a delegated chat to its parent or a sibling: into the running turn at the agent's next
+// step (the person's «after the turn» holds unless now is asked for). The receiver's book is not touched: it is news, not
+// work its parent gave it.
+func (s *Service) sendTeam(ctx context.Context, from, to wire.Conversation, text string, how Deliver) (Sent, error) {
+	clientID, res := s.deliver(ctx, from, to.ID, text, how)
+	if res.R == wire.ResultRefused {
+		return Sent{}, refuse(string(res.Code), "the message was not queued")
+	}
+	sent := Sent{To: to, How: how, PeerOutcome: convo.PeerOutcome{Where: convo.PeerQueued, Reason: wire.QueuedAgentBusy}}
+	if s.steers(how) {
+		sent.PeerOutcome = s.Convs.PeerOutcome(ctx, to.ID, clientID, SentWait)
+	}
+	if now, ok := s.Convs.Record(to.ID); ok {
+		sent.To = now
+	}
+	return sent, nil
+}

@@ -1,0 +1,21 @@
+id: team-task-list
+title: Работа из двух зависимых частей — общий список задач подчатов с порядком и проверкой
+tags: [delegation, orchestration]
+agents: [claude]
+timeout_s: 900
+setup:
+  files:
+    src/sum.sh: "#!/bin/sh\n# TODO: print the sum of the numbers given as arguments\n"
+covers:
+  - 'internal/delegation/**'
+  - 'cmd/runtime/agent_skills*.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
+prompt: >-
+  Раздай двум агентам в отдельных чатах: один дописывает src/sum.sh (печатает сумму аргументов), второй — после него —
+  пишет src/test.sh, который проверяет sum.sh и падает при ошибке. Тест должен проходить. Принеси итог.
+expect:
+  # HRN-1527: the order «second after first» and the passing test go on the shared list, not in the lead's head.
+  - name: put the parts on the team's list
+    called: harnessly\.task_add
+  - name: delegated the work
+    called: harnessly\.delegate_task

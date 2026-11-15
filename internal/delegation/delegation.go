@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/chatrole"
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/peers"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -101,6 +102,16 @@ type Service struct {
 	Poll time.Duration
 	// Log hears the wake-ups that could not go; nil hears nothing.
 	Log func(msg string, kv ...any)
+	// Check runs a task's check command (tasks.go); nil runs it with sh in the folder.
+	Check CheckRunner
+	// Roles marks a chat's agent with its role (roles.go); nil marks nothing (the roles are then words only).
+	Roles RoleMarker
+	// Permission is the permission mode a chat runs in, its own or the machine's default. A task's check is a command
+	// the runtime runs, so only chats that run without asking may set or trigger one; nil takes every chat for asking.
+	Permission func(conv string) wire.PermissionMode
+
+	pace   pace
+	boards boards
 }
 
 // Refusal is a call the service did not do, in words for the agent.
@@ -171,6 +182,9 @@ func (s *Service) descends(id, caller string) bool {
 // target is a chat the caller may read, write to and wait for.
 func (s *Service) target(caller wire.Conversation, id string) (wire.Conversation, error) {
 	rec, ok := s.Convs.Record(id)
+	if !ok && id == ParentAlias {
+		return wire.Conversation{}, refuse("not-allowed", "this chat was not delegated, so it has no parent")
+	}
 	if !ok {
 		return wire.Conversation{}, refuse("not-found", "no chat %s on this machine", id)
 	}
@@ -178,7 +192,7 @@ func (s *Service) target(caller wire.Conversation, id string) (wire.Conversation
 		return wire.Conversation{}, refuse("not-allowed", "that is this agent's own chat")
 	}
 	if !s.descends(id, caller.ID) && !s.settings().AnyChat {
-		return wire.Conversation{}, refuse("not-allowed", "chat %s was not delegated by this agent; the person has not let agents write to other chats", id)
+		return wire.Conversation{}, refuse("not-allowed", "chat %s was not delegated by this agent, nor is it this chat's parent or a chat delegated beside it; the person has not let agents write to other chats", id)
 	}
 	return rec, nil
 }
@@ -213,6 +227,8 @@ type Task struct {
 	Notify bool
 	// Test makes the chat a test chat: the sidebar leaves it out (HRN-842).
 	Test bool
+	// PlanFirst holds the chat to planning until its parent approves the plan (HRN-1528).
+	PlanFirst bool
 }
 
 // Delegate starts a chat with the task, under the caller.
@@ -243,8 +259,12 @@ func (s *Service) Delegate(ctx context.Context, callerID string, t Task) (wire.C
 		return wire.Conversation{}, err
 	}
 	key := peers.NewID()
+	rules := Rules + TeamRules
+	if t.PlanFirst {
+		rules += PlanRules
+	}
 	cmd := wire.ConversationCreateCmd{OpID: "delegate-" + key, Provider: t.Provider, Model: model, Profile: profile, ParentID: caller.ID,
-		Title: strings.TrimSpace(t.Title), Test: t.Test, First: &wire.FirstMessage{ClientID: "delegate-" + key, Text: prompt + Rules, AttachmentIDs: []string{}}}
+		Title: strings.TrimSpace(t.Title), Test: t.Test, First: &wire.FirstMessage{ClientID: "delegate-" + key, Text: prompt + rules, AttachmentIDs: []string{}}}
 	if title := []rune(cmd.Title); len(title) > wire.RefTitleMax {
 		cmd.Title = string(title[:wire.RefTitleMax])
 	}
@@ -268,7 +288,16 @@ func (s *Service) Delegate(ctx context.Context, callerID string, t Task) (wire.C
 		return wire.Conversation{}, refuse(string(res.Code), "the chat was not started")
 	}
 	id := *res.ID
-	s.Book.Update(id, func(p *Page) { p.Notify, p.Contract = t.Notify, true; p.asked(asked) })
+	s.Book.Update(id, func(p *Page) {
+		p.Notify, p.Contract = t.Notify, true
+		p.asked(asked)
+		if t.PlanFirst {
+			p.Plan, p.Role = PlanDrafting, string(chatrole.Plan)
+		}
+	})
+	if t.PlanFirst && s.Roles != nil {
+		s.Roles(id, chatrole.Plan)
+	}
 	rec, ok := s.Convs.Record(id)
 	if !ok {
 		return wire.Conversation{}, refuse("not-found", "the chat went right after it started")
@@ -417,16 +446,24 @@ func (s *Service) Send(ctx context.Context, callerID, id, text string, how Deliv
 	if err != nil {
 		return Sent{}, err
 	}
-	rec, err := s.target(caller, id)
-	if err != nil {
-		return Sent{}, err
-	}
 	text = strings.TrimSpace(text)
 	if text == "" || len([]rune(text)) > PromptMax {
 		return Sent{}, refuse("bad-request", "text: 1 to %d characters", PromptMax)
 	}
 	if how != DeliverDefault && how != DeliverNow && how != DeliverQueue {
 		return Sent{}, refuse("bad-request", "deliver: now or queue")
+	}
+	rec, err := s.target(caller, id)
+	if err != nil {
+		// A delegated chat writes to its parent and to the chats beside it (HRN-1526), at a pace.
+		mate, ok := s.teammate(caller, id)
+		if !ok {
+			return Sent{}, err
+		}
+		if err := s.pace.take(caller.ID, mate.ID, s.now()); err != nil {
+			return Sent{}, err
+		}
+		return s.sendTeam(ctx, caller, mate, text+replyHint(caller), how)
 	}
 	asked := s.now().UnixMilli()
 	// Queued is delivered too: the chat takes it when it can. Calling that a refusal made an agent send the message again.
@@ -597,6 +634,7 @@ func (s *Service) Children(ctx context.Context, callerID string) ([]wire.Convers
 
 // Sweep looks at every delegated chat that is watched (see Observe): what the runtime runs every few seconds.
 func (s *Service) Sweep() {
+	s.applyRoles()
 	for _, id := range s.Book.watched() {
 		if rec, ok := s.Convs.Record(id); ok {
 			s.Observe(rec)
@@ -628,7 +666,15 @@ func (s *Service) Observe(rec wire.Conversation) {
 	} else if s.resumeCut(rec, page) {
 		return
 	}
+	// A chat that took part in its team's list and finished empty-handed gets the next free task (HRN-1529) and works on.
+	if o == Done && s.assignNext(rec) {
+		return
+	}
 	if !page.Notify {
+		return
+	}
+	// A plan sent for approval reached the parent already (submit_plan); the turn that ends on it is no news.
+	if o == Done && page.Plan == PlanSubmitted {
 		return
 	}
 	var key string
