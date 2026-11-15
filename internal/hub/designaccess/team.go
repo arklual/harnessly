@@ -119,12 +119,13 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 				w.WriteHeader(http.StatusFound)
 				return nil
 			}
-			if isStylesheet(segs) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-				return serveSheet(isolated(w, r), r, segs, func(w http.ResponseWriter, r *http.Request, segs []string) error {
-					return s.view.Serve(w, r, m.SpaceID, project, head, segs, nil, false)
-				})
+			read := func(w http.ResponseWriter, r *http.Request, segs []string) error {
+				return s.serveOrSource(w, r, t, u, m.SpaceID, project, head, segs)
 			}
-			return s.view.Serve(isolated(w, r), r, m.SpaceID, project, head, segs, nil, false)
+			if isStylesheet(segs) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+				return serveSheet(isolated(w, r), r, segs, read)
+			}
+			return read(isolated(w, r), r, segs)
 		}
 		return fail("not_found", "Маршрут не найден")
 	}
