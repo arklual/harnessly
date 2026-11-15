@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -140,12 +141,20 @@ func (s *Service) ringAgentAnswer(ctx context.Context, b *boardBinding, ev board
 
 // ringAwaited tells the person once that a comment for the agent waits for their machine.
 func (s *Service) ringAwaited(ctx context.Context, p *pending) {
-	if s.bell == nil || !p.board {
+	if s.bell == nil {
 		return
 	}
 	var owner, name string
-	err := s.db.S().Q().QueryRow(ctx, `SELECT b.owner_email, COALESCE(m.name, '') FROM board_bindings b LEFT JOIN machines m ON m.id = b.machine_id
-		WHERE b.slug = ?`, p.slug).Scan(&owner, &name)
+	q := `SELECT b.owner_email, COALESCE(m.name, '') FROM board_bindings b LEFT JOIN machines m ON m.id = b.machine_id WHERE b.slug = ?`
+	args := []any{p.slug}
+	app := boardsAppID
+	if !p.board {
+		// A document's: the person who wrote the comment.
+		q = `SELECT c.author_email, COALESCE(m.name, '') FROM doc_comments c LEFT JOIN machines m ON m.id = ? WHERE c.id = ?`
+		args = []any{p.machine, p.id}
+		app = docsAppID
+	}
+	err := s.db.S().Q().QueryRow(ctx, q, args...).Scan(&owner, &name)
 	if errors.Is(err, sql.ErrNoRows) || err != nil {
 		return
 	}
@@ -158,5 +167,73 @@ func (s *Service) ringAwaited(ctx context.Context, p *pending) {
 		text = "Агент возьмёт комментарий, когда машина «" + name + "» будет на связи"
 	}
 	thread := firstNonEmpty(p.external, p.threadID)
-	s.bell(ctx, u.ID, strings.ToLower(u.Email), "wait:"+p.id, "Ждёт машину · «"+firstNonEmpty(p.title, p.slug)+"»", text, threadLink(p.slug, thread))
+	link := "/apps/" + app + "?" + url.Values{"o": {p.slug}, "th": {thread}}.Encode()
+	s.bell(ctx, u.ID, strings.ToLower(u.Email), "wait:"+p.id, "Ждёт машину · «"+firstNonEmpty(p.title, p.slug)+"»", text, link)
+}
+
+// docsAppID is the documents' app: its page opens a document on a thread as the boards' does.
+const docsAppID = "harnessly.docs"
+
+// bindCalledDoc lets a person's @harnessly on a document no conversation published (made in the documents app) reach
+// the agent the same way (HRN-1469): the document's machine, else the caller's machine seen last, starts a chat for it.
+// A document already bound keeps its chat.
+func (s *Service) bindCalledDoc(ctx context.Context, slug, userID, body string) {
+	if !agentCallRe.MatchString(body) {
+		return
+	}
+	var machine sql.NullString
+	err := s.db.S().Q().QueryRow(ctx, `SELECT machine_id FROM doc_meta WHERE slug = ? AND tab_id IS NULL AND session_name IS NULL
+		AND agent_session_id IS NULL`, slug).Scan(&machine)
+	if err != nil {
+		return
+	}
+	id := machine.String
+	if id == "" {
+		mc, ok := s.callersMachine(ctx, userID)
+		if !ok {
+			return
+		}
+		id = mc.ID
+	}
+	if _, err := s.db.S().Q().Exec(ctx, `UPDATE doc_meta SET machine_id = ?, tab_id = ?, session_name = ?, provider = 'claude', bound_at = ?
+		WHERE slug = ? AND tab_id IS NULL AND session_name IS NULL AND agent_session_id IS NULL`,
+		id, newBoardTab, newBoardTab, s.now().UnixMilli(), slug); err != nil {
+		s.log.Warn("document not bound for the agent", "slug", slug, "error", err)
+	}
+}
+
+// keepDocTab keeps the chat the machine started for a called document.
+func (s *Service) keepDocTab(ctx context.Context, slug string, answer json.RawMessage) {
+	var out struct {
+		TabID string `json:"tabId"`
+	}
+	if json.Unmarshal(answer, &out) != nil || out.TabID == "" {
+		return
+	}
+	if _, err := s.db.S().Q().Exec(ctx, `UPDATE doc_meta SET tab_id = ? WHERE slug = ? AND session_name = ? AND tab_id <> ?`,
+		out.TabID, slug, newBoardTab, out.TabID); err != nil {
+		s.log.Warn("document conversation not kept", "slug", slug, "error", err)
+	}
+}
+
+// ringDocAnswer tells the person who wrote last in a document's thread that the agent answered there.
+func (s *Service) ringDocAnswer(ctx context.Context, slug, threadID, body string) {
+	if s.bell == nil {
+		return
+	}
+	var email, title string
+	err := s.db.S().Q().QueryRow(ctx, `SELECT c.author_email, COALESCE(m.title, '') FROM doc_comments c JOIN doc_threads t ON t.id = c.thread_id
+		LEFT JOIN doc_meta m ON m.slug = t.slug WHERE c.thread_id = ? AND c.author_kind = 'person' ORDER BY c.created_at DESC LIMIT 1`,
+		threadID).Scan(&email, &title)
+	if err != nil {
+		return
+	}
+	u, ok := s.boardOwner(ctx, email)
+	if !ok {
+		return
+	}
+	key := "agent:" + slug + ":" + threadID + ":" + strconv.FormatInt(s.now().UnixMilli(), 10)
+	link := "/apps/" + docsAppID + "?" + url.Values{"o": {slug}, "th": {threadID}}.Encode()
+	s.bell(ctx, u.ID, strings.ToLower(u.Email), key, "Агент ответил в документе «"+firstNonEmpty(clip(title, 80), slug)+"»",
+		mentionLine(body), link)
 }

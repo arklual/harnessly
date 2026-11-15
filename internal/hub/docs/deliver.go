@@ -105,6 +105,7 @@ func (s *Service) agentReply(ctx context.Context, machineID string, r hubproto.D
 		if _, err := s.addComment(ctx, r.ThreadID, author{Kind: "agent", Name: "Агент"}, body); err != nil {
 			return err
 		}
+		s.ringDocAnswer(ctx, slug, r.ThreadID, body)
 	}
 	if r.Resolve {
 		return s.setStatus(ctx, r.ThreadID, "resolved")
@@ -183,6 +184,8 @@ func (s *Service) deliver(ctx context.Context, id string, local bool) {
 	case err == nil:
 		if p.board {
 			s.keepBoardTab(ctx, p.slug, answer)
+		} else {
+			s.keepDocTab(ctx, p.slug, answer)
 		}
 		_, err = q.Exec(ctx, `UPDATE doc_comments SET delivered_at = ? WHERE id = ?`, s.now().UnixMilli(), id)
 	case retryable(err) && s.now().Sub(time.UnixMilli(p.created)) < deliverGiveUp:

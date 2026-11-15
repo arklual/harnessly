@@ -428,6 +428,7 @@ func (s *Service) newThread(w http.ResponseWriter, r *http.Request, p *auth.Prin
 	if err != nil {
 		return err
 	}
+	s.bindCalledDoc(r.Context(), doc.Slug, p.User.ID, body)
 	s.Deliver(cid)
 	s.mention(r.Context(), doc, cid, body, p)
 	return s.threadAnswer(w, r, doc.Slug, id, http.StatusCreated)
@@ -470,6 +471,7 @@ func (s *Service) reply(w http.ResponseWriter, r *http.Request, p *auth.Principa
 	if err != nil {
 		return err
 	}
+	s.bindCalledDoc(r.Context(), doc.Slug, p.User.ID, body)
 	s.Deliver(cid)
 	s.mention(r.Context(), doc, cid, body, p)
 	return s.threadAnswer(w, r, doc.Slug, id, http.StatusOK)

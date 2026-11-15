@@ -159,3 +159,48 @@ func jsonString(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
 }
+
+func TestAgentCalledOnADocumentNobodyPublishedGoesToTheCallersMachine(t *testing.T) {
+	r, b, m := callRig(t)
+	ctx := context.Background()
+	q := r.s.db.S().Q()
+	if _, err := q.Exec(ctx, `INSERT INTO doc_meta (slug, owner_email, title, team_level, created_at, updated_at) VALUES ('notes', 'owner@example.com', 'Заметки', 'view', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	me := author{Kind: "person", Email: r.owner.Email, Name: "owner"}
+	// A comment without the agent binds nothing.
+	_, _, err := r.s.addThread(ctx, "notes", json.RawMessage(`{"quote":"x","prefix":"","suffix":""}`), me, "просто заметка")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.s.bindCalledDoc(ctx, "notes", r.owner.ID, "просто заметка")
+	if n := r.count(t, `SELECT COUNT(*) FROM doc_meta WHERE tab_id IS NOT NULL`); n != 0 {
+		t.Fatalf("bound without a call: %d", n)
+	}
+	thread, cid, err := r.s.addThread(ctx, "notes", json.RawMessage(`{"quote":"План","prefix":"","suffix":""}`), me, "@harnessly сократи абзац")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.s.bindCalledDoc(ctx, "notes", r.owner.ID, "@harnessly сократи абзац")
+	if n := r.count(t, `SELECT COUNT(*) FROM doc_meta WHERE slug = 'notes' AND machine_id = ? AND tab_id = ?`, r.machine.ID, newBoardTab); n != 1 {
+		t.Fatalf("binding to the caller's machine: %d", n)
+	}
+	m.err = context.DeadlineExceeded
+	r.s.links = m
+	r.s.deliver(ctx, cid, false)
+	if len(b.rings) != 1 || b.rings[0].key != "wait:"+cid || b.rings[0].link != "/apps/harnessly.docs?o=notes&th="+thread {
+		t.Fatalf("waiting notice: %+v", b.rings)
+	}
+	m.err = nil
+	r.s.deliver(ctx, cid, false)
+	if n := r.count(t, `SELECT COUNT(*) FROM doc_meta WHERE slug = 'notes' AND tab_id = 'tab-9'`); n != 1 {
+		t.Errorf("the document's chat is not kept: %d", n)
+	}
+	if err := r.s.agentReply(ctx, r.machine.ID, hubproto.DocReply{ThreadID: thread, Body: "Сократил"}); err != nil {
+		t.Fatal(err)
+	}
+	last := b.rings[len(b.rings)-1]
+	if last.user != r.owner.ID || last.title != "Агент ответил в документе «Заметки»" || last.text != "Сократил" {
+		t.Errorf("answer notice: %+v", last)
+	}
+}
