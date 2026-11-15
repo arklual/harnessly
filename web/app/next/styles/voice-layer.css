@@ -368,3 +368,68 @@ body:has(.hx-voice-bar:not([data-closing])) .hx-toasts {
 .hx-voice-cut:hover {
   background: color-mix(in srgb, var(--hx-accent) 22%, transparent);
 }
+
+/* A talk about an item of the digest (features/voice-live/digest-line.tsx): one line under the summary. */
+.hx-digest-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 14.5px;
+  line-height: 23px;
+  color: var(--hx-fg-1);
+  --hx-head-size: 26px;
+  animation: hx-voice-bar-in 240ms var(--hx-ease-out) backwards;
+}
+.hx-digest-line .hx-head {
+  margin-top: -1px;
+}
+.hx-digest-line__b {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hx-digest-line__me,
+.hx-digest-line__say {
+  color: var(--hx-fg-3);
+}
+.hx-digest-line__say b {
+  font-weight: inherit;
+  color: var(--hx-fg-1);
+}
+.hx-digest-line__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--hx-fg-2);
+  text-decoration: underline;
+  text-decoration-color: var(--hx-border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.hx-digest-line > .hx-wave {
+  flex: 1;
+  margin: 0;
+  height: 22px;
+}
+/* The item talked about: an accent outline. */
+.hx-digest-item {
+  transition: box-shadow 300ms var(--hx-ease-out);
+}
+.hx-digest-item[data-digest-voice='true'] {
+  box-shadow:
+    0 0 0 2px color-mix(in oklab, var(--hx-accent) 45%, transparent),
+    0 0 0 6px var(--hx-accent-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-digest-play,
+  .hx-digest-ctl,
+  .hx-digest-line,
+  .hx-field-head,
+  .hx-item[data-voice='out'] :is(.hx-item__voice-head, .hx-item__end > .hx-mini-wave) {
+    animation: none !important;
+  }
+}

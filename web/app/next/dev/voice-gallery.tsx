@@ -7,6 +7,7 @@
 //   &theme=light|dark&lang=ru|en
 import { useEffect, useRef } from 'react';
 import { Group } from '@/next/features/settings/rows';
+import DigestLine from '@/next/features/voice-live/digest-line';
 import DigestListen, { DIGEST_VOICE } from '@/next/features/voice-live/digest-listen';
 import FieldHead from '@/next/features/voice-live/field-head';
 import MascotPick from '@/next/features/voice-live/mascot-pick';
@@ -101,6 +102,17 @@ const Gallery = () => {
               onEnd={() => undefined}
             />
           ))}
+        </section>
+        <section className="hx-voice-gallery__set">
+          <DigestLine
+            head={HEAD.speak}
+            me="Давай с миграции — открой варианты"
+            said="Открыл «Разобраться с миграцией квот». Вариантов два:"
+            rest="перенести квоты целиком за выходные или по одной организации до понедельника. Какой берём?"
+            onOpen={() => undefined}
+            openLabel="Открыть пункт"
+          />
+          <DigestLine head={HEAD.speak} voiceOnly level={() => 0.6} />
         </section>
         <section className="hx-voice-gallery__set">
           <Group title={LANG === 'ru' ? 'Голос' : 'Voice'}>
