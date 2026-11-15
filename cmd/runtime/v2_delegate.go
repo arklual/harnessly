@@ -26,6 +26,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/fileplace"
 	"github.com/ly-solutions/harnessly/internal/imagegen"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
+	"github.com/ly-solutions/harnessly/internal/looks"
 	"github.com/ly-solutions/harnessly/internal/mcpserver"
 	"github.com/ly-solutions/harnessly/internal/paneauto"
 	"github.com/ly-solutions/harnessly/internal/panel"
@@ -211,8 +212,9 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 		// The agent of a chat with apps stays in its wall: a chat it started or wrote to would run outside.
 		// The widgets under the right column (HRN-1511): a sandboxed view with no permission, so a walled agent makes them too.
 		widgets := sidewidget.Tools{S: sideWidgetService(v.d)}
+		look := looks.Tools{Inbox: lookInbox, Caller: id}
 		if _, walled := v.d.CLI.AgentOf(r); walled {
-			return toolsets{hand, pics, place, browse, notices, widgets}
+			return toolsets{hand, pics, place, browse, notices, widgets, look}
 		}
 		// Only a chat that works in a video project carries the video's tools (HRN-580).
 		video := design.VideoTools{L: designAPI(v.d).L}
@@ -223,7 +225,7 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 		if rec, ok := v.rt.Record(id); ok {
 			browser.Cwd = rec.Cwd
 		}
-		return toolsets{t, hand, pics, video, design.KitTools{L: video.L}, place, browser, browse, notices, widgets}
+		return toolsets{t, hand, pics, video, design.KitTools{L: video.L}, place, browser, browse, notices, widgets, look}
 	}
 	set := previewOf(v.d)
 	set.agentTools.Store(&tools)

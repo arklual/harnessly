@@ -160,6 +160,7 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 		"Deliver only files the person asked to receive. Files you merely write or change while working make no card, so do not deliver them, " +
 		"and do not deliver the same file twice unless you changed it.\n\n")
 	b.WriteString(sideWidgetsPromptText)
+	b.WriteString(looksPromptText)
 	b.WriteString("## The file beside the chat\n\n")
 	b.WriteString("The person may have a file open in the right pane. When they selected something in it (cells, a moment of a video, a passage " +
 		"of a PDF, a region of a picture), the message carries an `<annotation kind=\"file\">` block with the file, the place and what it holds, " +

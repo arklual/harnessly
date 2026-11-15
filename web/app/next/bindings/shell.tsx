@@ -101,6 +101,9 @@ import { usePaneOpen } from '@/next/bindings/pane-open';
 import { useChatScreen } from '@/next/bindings/use-chat-screen';
 import { useChatViewSync } from '@/next/bindings/use-chat-view-sync';
 import ChatStage from '@/next/features/shell/chat-stage';
+import LookLayer from '@/next/features/looks/look-layer';
+import AgentLooks from '@/next/features/looks/agent-looks';
+import LookSheet from '@/next/features/looks/look-sheet';
 import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
@@ -1028,6 +1031,17 @@ const Shell = ({ owner }: IShellProps) => {
   useTurnSummaries();
   setHistoryPerson(owner || 'local');
 
+  // The machines whose agents may change the person's look (features/looks/agent-looks.tsx): the open one and the
+  // open chat's.
+  const lookMachines = useMemo(() => {
+    const out = new Set<string>();
+    if (model.active) out.add(model.active);
+    return [...out];
+  }, [model.active]);
+  const folderOfChat = useCallback(
+    (id: string) => model.chats?.find((item) => item.id === id)?.projectId ?? null,
+    [model.chats],
+  );
   const chat = useMemo(
     () => (currentId === null ? null : (model.chats?.find((item) => item.id === currentId) ?? null)),
     [currentId, model.chats],
@@ -1811,6 +1825,11 @@ const Shell = ({ owner }: IShellProps) => {
           )}
         />
       )}
+      <LookLayer chatId={currentId} folderId={chat?.projectId ?? null} />
+      <LookSheet />
+      {lookMachines.map((machine) => (
+        <AgentLooks key={machine} machine={machine} folderOf={folderOfChat} />
+      ))}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && (
         <ChatStage
           chatKey={stageId}

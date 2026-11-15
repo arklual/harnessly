@@ -247,6 +247,8 @@ func (c *cli) run(args []string) error {
 		return c.secret(rest)
 	case "settings", "setting":
 		return c.settings(rest)
+	case "theme", "themes", "look":
+		return c.theme(rest)
 	case "supervise":
 		return c.supervise(rest)
 	case "install":

@@ -170,6 +170,12 @@ SETTINGS (harnessly's own settings, changed when the person asks you to)
                                     change a setting. From the Settings window's chat it changes at once; from any other
                                     chat the person confirms on a card and the command waits ("waiting": run it again).
 
+THEME (the person's own look: colours, the chats' background, animated scenes, per folder or chat)
+  harnessly theme presets           the ready looks (matrix, stars, aurora, rain, synthwave, tokyo…)
+  harnessly theme preset ID [--scope all|folder|chat] --why "…"
+  harnessly theme set '<look JSON>' [--scope all|folder|chat] --why "…"   harnessly theme --help: the look's fields
+  harnessly theme get | reset [--scope …]
+
 HEAVY CHECKS (the machine is shared with other agents and people's chats)
   harnessly heavy --help            go build/test, vitest, playwright, tsc and eslint wait for one of the machine's
                                     few slots; "the machine is busy" (exit 75) means go on without the check or
@@ -434,6 +440,7 @@ From the Settings window's own chat a change is made at once. From any other cha
 and the setting changes only after they say yes: the command waits (--wait seconds, 600 by default) and prints
 "changed", or "waiting" (run it again), or fails with "declined". Never change a setting the person did not ask for.
 `,
+	"theme":       themeHelp,
 	"connections": connectionsHelp,
 	"connectors":  connectorsHelp,
 	"connector":   connectorsHelp,

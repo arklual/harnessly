@@ -4,7 +4,16 @@
 // that point as a circle (a view transition) where the browser can and the person did not ask for less motion.
 import { notePrefWrite } from '@/next/core/pref-write';
 import { flushSync } from 'react-dom';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 
 type TTheme = 'light' | 'dark' | 'system';
 
@@ -20,6 +29,8 @@ export interface IChangeOrigin {
 interface IThemeContext {
   theme: TTheme;
   resolvedTheme: 'light' | 'dark';
+  /** The person's own choice resolved, whatever a look of theirs forces (resolvedTheme is what the page wears). */
+  naturalTheme: 'light' | 'dark';
   systemTheme: 'light' | 'dark';
   themes: TTheme[];
   setTheme: (theme: TTheme | string, from?: IChangeOrigin) => void;
@@ -127,6 +138,20 @@ const repaint = (change: () => void, from: IChangeOrigin | undefined) => {
   void transition.finished.finally(done);
 };
 
+/** The light or the dark a look of the person's own asks for (next/features/looks): it wins over the choice above while
+ *  that look is on, and the choice comes back when it goes. null: no look asks. */
+let forcedMode: 'light' | 'dark' | null = null;
+const forcedListeners = new Set<() => void>();
+export const setForcedMode = (mode: 'light' | 'dark' | null): void => {
+  if (forcedMode === mode) return;
+  forcedMode = mode;
+  forcedListeners.forEach((fn) => fn());
+};
+const subscribeForced = (fn: () => void) => {
+  forcedListeners.add(fn);
+  return () => forcedListeners.delete(fn);
+};
+
 const Ctx = createContext<IThemeContext | null>(null);
 
 export function ThemeProvider({
@@ -159,7 +184,13 @@ export function ThemeProvider({
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
-  const resolvedTheme = theme === 'system' ? systemTheme : theme;
+  const forced = useSyncExternalStore(
+    subscribeForced,
+    () => forcedMode,
+    () => null,
+  );
+  const naturalTheme = theme === 'system' ? systemTheme : theme;
+  const resolvedTheme = forced ?? naturalTheme;
   useEffect(() => paint(resolvedTheme, palette), [resolvedTheme, palette]);
   // The page is painted inside the transition, before React's next commit: the circle shows the new look at once.
   const setTheme = useCallback(
@@ -167,7 +198,7 @@ export function ThemeProvider({
       const value: TTheme = next === 'light' || next === 'dark' ? next : 'system';
       keep(KEY, value);
       repaint(() => {
-        paint(value === 'system' ? systemTheme : value, palette);
+        paint(forcedMode ?? (value === 'system' ? systemTheme : value), palette);
         setThemeState(value);
       }, from);
     },
@@ -187,13 +218,14 @@ export function ThemeProvider({
     () => ({
       theme,
       resolvedTheme,
+      naturalTheme,
       systemTheme,
       themes: ['light', 'dark', 'system'] as TTheme[],
       setTheme,
       palette,
       setPalette,
     }),
-    [theme, resolvedTheme, systemTheme, setTheme, palette, setPalette],
+    [theme, resolvedTheme, naturalTheme, systemTheme, setTheme, palette, setPalette],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

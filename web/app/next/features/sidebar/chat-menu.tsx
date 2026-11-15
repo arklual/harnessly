@@ -64,6 +64,8 @@ export interface IChatMenuProps {
   machine?: string;
   /** «Цель…»: the header's menu of a Claude chat opens the goal's dialog. */
   onGoal?: () => void;
+  /** «Оформление…»: the chat's own look (features/looks). */
+  onLook?: () => void;
   /** «Поделиться…» (beta «chatShare»): the header's menu opens the sharing dialog. */
   onShare?: () => void;
   /** The header's own buttons on a narrow phone, where only the bell and «⋯» stay. */
@@ -108,6 +110,7 @@ const ChatMenu = ({
   onMoveVm,
   machine,
   onGoal,
+  onLook,
   onShare,
   extras = NO_EXTRAS,
   onRetitle,
@@ -174,6 +177,12 @@ const ChatMenu = ({
             <MenuItem className="hx-cmenu__item" onClick={onGoal}>
               <Icon name="locate" size="sm" />
               <span className="hx-cmenu__txt">{t('next.rowMenu.goal')}</span>
+            </MenuItem>
+          )}
+          {onLook && (
+            <MenuItem className="hx-cmenu__item" onClick={onLook}>
+              <Icon name="palette" size="sm" />
+              <span className="hx-cmenu__txt">{t('next.rowMenu.look')}</span>
             </MenuItem>
           )}
           {actions.onRename && onStartRename && (

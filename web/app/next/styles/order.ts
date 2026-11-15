@@ -113,3 +113,4 @@ import '@/next/styles/learn.css';
 import '@/next/styles/tour.css';
 import '@/next/styles/motion.css';
 import '@/next/styles/header.css';
+import '@/next/styles/looks.css';

@@ -1,4 +1,5 @@
 import { Menu } from '@base-ui/react/menu';
+import { openLookEditor } from '@/next/features/looks/store';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import Logo from '@/next/ui/logo';
 import { useKeptItems } from '@/next/core/kept';
@@ -1488,6 +1489,15 @@ const Sidebar = ({
                       </span>
                       <span className="hx-item__title">{project.name}</span>
                       <Icon name="chevron-right" size="sm" className="hx-nav__chev" />
+                    </button>
+                    <button
+                      type="button"
+                      className="hx-nav__add hx-project__add"
+                      aria-label={t('next.sidebar.projectLook', { project: project.name })}
+                      title={t('next.sidebar.projectLook', { project: project.name })}
+                      onClick={() => openLookEditor({ k: 'folder', id: project.id })}
+                    >
+                      <Icon name="palette" size="sm" />
                     </button>
                     {actions.onProjectSettings && (
                       <button
