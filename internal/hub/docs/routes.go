@@ -182,6 +182,9 @@ type summary struct {
 	LastActivityAt string  `json:"lastActivityAt"`
 	// author is who the documents or boards service says made it; it places a document the hub has no record of.
 	author string
+	// editor and edited: who changed it last and when (a document's current version, a board's last edit), "" when
+	// the service does not say (a link card, HRN-1478).
+	editor, edited string
 }
 
 type board struct {
@@ -192,6 +195,9 @@ type board struct {
 	UpdatedAt any    `json:"updatedAt"`
 	// Preview is the board's thumbnail on the boards service (with its key), "" when it has none.
 	Preview string `json:"preview"`
+	// EditedBy and EditedAt: who changed the scene last and when; absent on a board nobody changed since.
+	EditedBy string `json:"editedBy"`
+	EditedAt string `json:"editedAt"`
 }
 
 func (s *Service) boards(ctx context.Context) ([]board, error) {
@@ -226,7 +232,7 @@ func (s *Service) contentPath(slug string) string {
 
 func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string) ([]summary, error) {
 	type item struct {
-		slug, kind, title, url, updated, author string
+		slug, kind, title, url, updated, author, editor, edited string
 	}
 	var items []item
 	arts, err := s.art.list(ctx)
@@ -235,7 +241,11 @@ func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string)
 	}
 	for _, a := range arts {
 		if only == "" || only == a.Slug {
-			items = append(items, item{a.Slug, "artifact", a.Title, s.contentPath(a.Slug), a.UpdatedAt, a.Author})
+			it := item{slug: a.Slug, kind: "artifact", title: a.Title, url: s.contentPath(a.Slug), updated: a.UpdatedAt, author: a.Author}
+			if v := a.CurrentVersion; v != nil {
+				it.editor, it.edited = v.Author, v.CreatedAt
+			}
+			items = append(items, it)
 		}
 	}
 	if bs, err := s.boards(ctx); err != nil {
@@ -243,7 +253,7 @@ func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string)
 	} else {
 		for _, b := range bs {
 			if only == "" || only == b.Slug {
-				items = append(items, item{b.Slug, "board", b.Title, b.URL, timeOf(b.UpdatedAt), b.Author})
+				items = append(items, item{slug: b.Slug, kind: "board", title: b.Title, url: b.URL, updated: timeOf(b.UpdatedAt), author: b.Author, editor: b.EditedBy, edited: b.EditedAt})
 			}
 		}
 	}
@@ -272,7 +282,7 @@ func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string)
 		if s.rank(ctx, it.slug, mp, it.author, p, c) < levelRank[levelView] {
 			continue
 		}
-		sm := summary{author: it.author, Slug: it.slug, Kind: it.kind, Title: it.title, URL: it.url, OpenThreads: open[it.slug], Unread: unread[it.slug], LastActivityAt: it.updated}
+		sm := summary{author: it.author, editor: it.editor, edited: it.edited, Slug: it.slug, Kind: it.kind, Title: it.title, URL: it.url, OpenThreads: open[it.slug], Unread: unread[it.slug], LastActivityAt: it.updated}
 		if mp != nil {
 			sm.Bound = mp.MachineID != ""
 			sm.Owner = &author{Kind: "person", Email: mp.OwnerEmail, Name: firstNonEmpty(mp.OwnerName, mp.OwnerEmail)}

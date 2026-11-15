@@ -15,17 +15,25 @@ describe('link card meta (HRN-1478)', () => {
         kind: 'board',
         title: ' Стена ',
         author: 'Аня',
-        at: '2026-11-14T10:00:00Z',
+        editor: 'Боб',
+        editedAt: '2026-11-14T10:00:00Z',
         preview: true,
+        page: true,
       }),
     ).toEqual({
       kind: 'board',
       title: 'Стена',
-      author: 'Аня',
-      at: '2026-11-14T10:00:00Z',
+      editor: 'Боб',
+      editedAt: '2026-11-14T10:00:00Z',
       preview: true,
+      page: false,
+      excerpt: '',
     });
     expect(readCardMeta({ kind: 'artifact', title: 'План' })?.preview).toBe(false);
+    expect(readCardMeta({ kind: 'artifact', title: 'Отчёт', page: true })?.page).toBe(true);
+    expect(readCardMeta({ kind: 'artifact', title: 'План', excerpt: ' первый шаг\nвторой ' })?.excerpt).toBe(
+      'первый шаг\nвторой',
+    );
     expect(readCardMeta({ kind: 'page', title: 'x' })).toBeNull();
     expect(readCardMeta({ kind: 'board', title: '' })).toBeNull();
     expect(readCardMeta(null)).toBeNull();

@@ -100,17 +100,21 @@ interface ILinkCardProps {
 const LinkCard = ({ kind, href, text }: ILinkCardProps) => {
   const { onOpen } = useContext(RefContext);
   const host = new URL(href).host;
-  // What the hub says of it, for a person who may read it (HRN-1478): the name, who made it, when it changed.
+  // What the hub says of it, for a person who may read it (HRN-1478): the name, who changed it last and when.
   const slug = cardSlugOf(href);
   const meta = useLinkCardMeta(slug);
   const line = meta
-    ? [t(`next.rich.link.${kind}`), meta.author, whenText(meta.at)].filter(Boolean).join(' · ')
+    ? [t(`next.rich.link.${kind}`), meta.editor, whenText(meta.editedAt)].filter(Boolean).join(' · ')
     : `${t(`next.rich.link.${kind}`)} · ${host}`;
   const body = (
     <>
       {meta?.preview && slug ? (
         <span className="hx-file__ico hx-linkcard__thumb">
           <img src={previewSrc(slug)} alt="" loading="lazy" decoding="async" />
+        </span>
+      ) : meta?.page && slug ? (
+        <span className="hx-file__ico hx-linkcard__thumb hx-linkcard__thumb--page" aria-hidden="true">
+          <iframe src={previewSrc(slug)} title="" sandbox="allow-scripts" loading="lazy" tabIndex={-1} />
         </span>
       ) : (
         <span className="hx-file__ico" data-tone="accent">
@@ -120,6 +124,7 @@ const LinkCard = ({ kind, href, text }: ILinkCardProps) => {
       <span className="hx-file__text">
         <span className="hx-file__name">{meta?.title ?? cardTitle(href, text)}</span>
         <span className="hx-file__meta">{line}</span>
+        {meta?.excerpt ? <span className="hx-linkcard__excerpt">{meta.excerpt}</span> : null}
       </span>
     </>
   );

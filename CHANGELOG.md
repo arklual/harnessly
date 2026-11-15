@@ -18,7 +18,9 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Boards and documents through the hub (HRN-1478): a link to one of the installation's boards or documents in a chat
-  shows as a card with its name, who made it and when it changed, and a board's picture; the hub answers it
+  shows as a card with its name, who changed it last and when (a board's last edit, a document's current version), and a
+  look at it: a board's picture, an HTML document's first page in a sandboxed frame that may not call anywhere, a text
+  document's first lines; the hub answers it
   (`GET <platform api>/docs/{slug}/card`, `…/{slug}/preview`) only to a person who may read it, and the board's key
   never reaches the browser. A click on a board link opens the «Доски» app in the right pane on that board, signed in by
   the app's view itself; without the app it opens as before.

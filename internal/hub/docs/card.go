@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
@@ -12,7 +13,8 @@ import (
 )
 
 // The card of a link (HRN-1478): a link to a document or a board pasted into a chat, the start page or a task shows as
-// a card with the thing's name, who made it, when it last changed and, for a board, its picture. The page asks the hub
+// a card with the thing's name, who changed it last and when, and a look at it: a board's picture, the first page of an
+// HTML document, the first lines of a text one. The page asks the hub
 // through its machine, as the person: the hub answers only what the person may read (the same rank as opening it,
 // docs/hub/resource-access.md), so a card tells a stranger nothing a closed link would not.
 
@@ -27,8 +29,16 @@ type linkCard struct {
 	At string `json:"at"`
 	// OpenThreads are its comment threads not resolved.
 	OpenThreads int `json:"openThreads"`
-	// Preview: the hub has a picture of it (GET …/{slug}/preview).
+	// Editor and EditedAt: who changed it last and when (a document's current version, a board's last edit); "" when
+	// the service does not say.
+	Editor   string `json:"editor"`
+	EditedAt string `json:"editedAt"`
+	// Preview: the hub has a picture of it (GET …/{slug}/preview, an SVG).
 	Preview bool `json:"preview"`
+	// Page: an HTML document whose first page GET …/{slug}/preview answers, for a frame without scripts' reach.
+	Page bool `json:"page"`
+	// Excerpt: the first lines of a text document, without its heading.
+	Excerpt string `json:"excerpt,omitempty"`
 }
 
 func (s *Service) card(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
@@ -36,12 +46,16 @@ func (s *Service) card(w http.ResponseWriter, r *http.Request, p *auth.Principal
 	if err != nil {
 		return err
 	}
-	c := linkCard{Slug: doc.Slug, Kind: doc.Kind, Title: doc.Title, At: doc.LastActivityAt, OpenThreads: doc.OpenThreads, Author: doc.author}
+	c := linkCard{Slug: doc.Slug, Kind: doc.Kind, Title: doc.Title, At: doc.LastActivityAt, OpenThreads: doc.OpenThreads, Author: doc.author, Editor: doc.editor, EditedAt: doc.edited}
 	if doc.Owner != nil && doc.Owner.Name != "" {
 		c.Author = doc.Owner.Name
 	}
 	if doc.Kind == "board" {
 		c.Preview = s.boardPreview(r.Context(), doc.Slug) != ""
+	} else if md, _, _, err := s.art.markdown(r.Context(), doc.Slug, ""); err == nil {
+		// A document published as Markdown reads as its first lines; one published as HTML shows its first page.
+		c.Excerpt = excerptOf(md, doc.Title)
+		c.Page = md == ""
 	}
 	w.Header().Set("Cache-Control", "private, max-age=30")
 	httpx.WriteJSON(w, http.StatusOK, c)
@@ -83,10 +97,10 @@ func (s *Service) preview(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	if err != nil {
 		return err
 	}
-	src := ""
-	if doc.Kind == "board" {
-		src = s.boardPreview(r.Context(), doc.Slug)
+	if doc.Kind != "board" {
+		return s.pagePreview(w, r, doc.Slug)
 	}
+	src := s.boardPreview(r.Context(), doc.Slug)
 	if src == "" {
 		return errNoDoc
 	}
@@ -118,4 +132,70 @@ func (s *Service) preview(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	h.Set("Cache-Control", "private, max-age=60")
 	_, _ = w.Write(body)
 	return nil
+}
+
+// pagePreview answers a document's page for the small frame of its card: the same page the viewer shows, without the
+// viewer's bridge, in a sandbox of its own origin that may draw (scripts) but not call anywhere or send a form.
+func (s *Service) pagePreview(w http.ResponseWriter, r *http.Request, slug string) error {
+	res, err := s.art.page(r.Context(), slug, "", themeOf(r.URL.Query().Get("theme")))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	page, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
+	if err != nil {
+		return err
+	}
+	h := w.Header()
+	h.Del("X-Frame-Options")
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Security-Policy", "sandbox allow-scripts; frame-ancestors 'self'; connect-src 'none'; form-action 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cache-Control", "private, max-age=60")
+	_, _ = w.Write(page)
+	return nil
+}
+
+// excerptLines and excerptRunes bound what a card quotes of a text document.
+const (
+	excerptLines = 3
+	excerptRunes = 280
+)
+
+var (
+	mdLink   = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
+	mdLead   = regexp.MustCompile(`^(\s*(#{1,6}|>|[-*+]|\d+[.)])\s+)+`)
+	mdMarks  = strings.NewReplacer("**", "", "__", "", "`", "", "~~", "")
+	mdIgnore = regexp.MustCompile(`^(\s*(---+|\*\*\*+|___+|\|.*\||<[^>]*>)\s*)$`)
+)
+
+// excerptOf is the first lines of a Markdown text as plain words: the heading that repeats the title, rules, tables,
+// code and tags are left out.
+func excerptOf(md, title string) string {
+	var out []string
+	fence := false
+	for _, line := range strings.Split(md, "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			fence = !fence
+			continue
+		}
+		if fence || t == "" || mdIgnore.MatchString(t) {
+			continue
+		}
+		heading := strings.HasPrefix(t, "#")
+		t = strings.TrimSpace(mdMarks.Replace(mdLink.ReplaceAllString(mdLead.ReplaceAllString(t, ""), "$1")))
+		if t == "" || (heading && len(out) == 0 && strings.EqualFold(t, strings.TrimSpace(title))) {
+			continue
+		}
+		out = append(out, t)
+		if len(out) == excerptLines {
+			break
+		}
+	}
+	text := strings.Join(out, "\n")
+	if r := []rune(text); len(r) > excerptRunes {
+		text = strings.TrimSpace(string(r[:excerptRunes-1])) + "…"
+	}
+	return text
 }

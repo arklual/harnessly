@@ -1,5 +1,5 @@
-// What the hub says of a document or a board a link in the chat names (HRN-1478): its name, who made it, when it last
-// changed and, for a board, whether there is a picture. The hub answers only a person who may read it (GET
+// What the hub says of a document or a board a link in the chat names (HRN-1478): its name, who changed it last and
+// when, and a look at it: a board's picture, an HTML document's first page, a text document's first lines. The hub answers only a person who may read it (GET
 // <gateway>/docs/<slug>/card): a link the person cannot open stays a plain card. One read per slug for the page, kept a
 // couple of minutes; every card of the same thing shows the same answer.
 import { useEffect, useSyncExternalStore } from 'react';
@@ -9,11 +9,16 @@ import { locale } from '@/next/i18n';
 export interface ILinkCardMeta {
   kind: 'artifact' | 'board';
   title: string;
-  author: string;
-  /** When it last changed (ISO), '' when not known. */
-  at: string;
+  /** Who changed it last, '' when the service does not say. */
+  editor: string;
+  /** When they did (ISO), '' when not known. */
+  editedAt: string;
   /** The hub has a picture of it: `previewSrc(slug)`. */
   preview: boolean;
+  /** An HTML document: its first page is at `previewSrc(slug)`, for a frame. */
+  page: boolean;
+  /** A text document's first lines, '' for none. */
+  excerpt: string;
 }
 
 const FRESH_MS = 120_000;
@@ -39,7 +44,7 @@ const subscribe = (f: () => void) => {
 
 const cardPath = (slug: string) => gatewayPath(`/docs/${encodeURIComponent(slug)}/card` as `/${string}`);
 
-/** Where the page shows a board's picture: through the hub, which keeps the board's key to itself. */
+/** Where the page shows a board's picture or a document's first page: through the hub, which keeps keys to itself. */
 export const previewSrc = (slug: string): string =>
   gatewayPath(`/docs/${encodeURIComponent(slug)}/preview` as `/${string}`);
 
@@ -52,7 +57,15 @@ export const readCardMeta = (v: unknown): ILinkCardMeta | null => {
   const kind = o.kind === 'board' ? 'board' : o.kind === 'artifact' ? 'artifact' : null;
   const title = text(o.title, 200);
   if (kind === null || title === '') return null;
-  return { kind, title, author: text(o.author, 120), at: text(o.at, 40), preview: o.preview === true };
+  return {
+    kind,
+    title,
+    editor: text(o.editor, 120),
+    editedAt: text(o.editedAt, 40),
+    preview: o.preview === true,
+    page: kind === 'artifact' && o.page === true,
+    excerpt: text(o.excerpt, 400),
+  };
 };
 
 export type TCardFetch = (url: string, signal: AbortSignal) => Promise<Response>;
