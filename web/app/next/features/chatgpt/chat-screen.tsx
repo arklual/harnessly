@@ -33,6 +33,7 @@ import {
 } from '@/next/features/chatgpt/model';
 import { gptChatsChanged, takeDraft } from '@/next/features/chatgpt/store';
 import { t } from '@/next/i18n';
+import { useMe } from '@/next/stores/me';
 import { goTo, HOME } from '@/next/routes/routes';
 import { VOICE_MODE } from '@/next/features/voice-live/api';
 import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/voice-live';
@@ -162,6 +163,8 @@ interface IChatScreenProps {
 type TLoad = { k: 'loading' } | { k: 'failed'; reason: string } | { k: 'ready'; chat: IGptChat };
 
 const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenProps) => {
+  const me = useMe();
+  const myName = me.k === 'ready' ? me.me.name : null;
   const [load, setLoad] = useState<TLoad>({ k: 'loading' });
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [models, setModels] = useState<readonly IGptModel[]>([]);
@@ -392,9 +395,12 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
             {load.k === 'ready' && (
               <div className="hx-thread">
                 {messages.length === 0 && !running && (
-                  <div className="hx-gpt__empty">
-                    <b>{t('next.chatgpt.emptyTitle')}</b>
-                    <span>{t('next.chatgpt.emptyNote')}</span>
+                  // The same empty screen as a new chat with any agent (the start page's greeting, «Главная»).
+                  <div className="hx-hello hx-gpt__hello">
+                    <div className="hx-hello__title">
+                      {myName ? t('next.greeting.title', { name: myName }) : t('next.greeting.titleNoName')}
+                    </div>
+                    <div className="hx-hello__sub">{t('next.chatgpt.emptyNote')}</div>
                   </div>
                 )}
                 {messages.map((m) =>

@@ -23,7 +23,6 @@
   "next.chatgpt.effort.xhigh": "Очень высокое",
   "next.chatgpt.effortTitle": "Рассуждение",
   "next.chatgpt.emptyNote": "Обычный чат на вашей подписке ChatGPT: без агента и без файлов этой машины.",
-  "next.chatgpt.emptyTitle": "О чём поговорим?",
   "next.chatgpt.err.accountMismatch": "Это другой аккаунт ChatGPT. Войдите тем, который выбрали.",
   "next.chatgpt.err.badCallback": "Это не адрес конца входа. Скопируйте адрес из строки браузера целиком.",
   "next.chatgpt.err.busy": "Ответ ещё идёт. Дождитесь или остановите.",

@@ -23,7 +23,6 @@
   "next.chatgpt.effort.xhigh": "Extra high",
   "next.chatgpt.effortTitle": "Reasoning",
   "next.chatgpt.emptyNote": "A plain chat on your ChatGPT plan: no agent, no files of this machine.",
-  "next.chatgpt.emptyTitle": "What's on your mind?",
   "next.chatgpt.err.accountMismatch": "This is a different ChatGPT account. Sign in with the one you chose.",
   "next.chatgpt.err.badCallback": "That's not the address of the sign-in's end. Copy the whole address from the browser bar.",
   "next.chatgpt.err.busy": "An answer is still coming. Wait or stop it.",
