@@ -7,7 +7,7 @@ import { docRef, type TGuestRights } from '@/next/features/designly/access/api';
 import { LINK_KIND, type ILinkContext } from '@/next/features/designly/access/link-form';
 import ResourceShare from '@/next/features/designly/access/resource-share';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
-import { useResourceView } from '@/next/features/designly/access/use-resource';
+import { isResourceView, useResourceView } from '@/next/features/designly/access/use-resource';
 import { ACCESS, useProjectAccess } from '@/next/features/designly/access/use-access';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
@@ -47,8 +47,7 @@ export const DocShareDialog = ({
   const { reload } = gate;
   const shared = useResourceView('doc', slug, gate.state.k === ACCESS.ready);
   const { reload: reloadShared } = shared;
-  const one =
-    shared.state !== null && shared.state !== 'absent' && shared.state.owner !== null ? shared.state : null;
+  const one = isResourceView(shared.state) && shared.state.owner !== null ? shared.state : null;
   // The dialog shows what the gateway holds now, not what it held when it was last open.
   useEffect(() => {
     if (!open) return;
