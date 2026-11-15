@@ -5,6 +5,8 @@ import {
   loadVoiceState,
   saveVoiceSettings,
   VOICE_ROUTE,
+  VOICE_TALK,
+  type IVoiceSettings,
   type IVoiceState,
 } from '@/next/features/voice-live/api';
 import { Group, MenuRow, Note, SwitchRow } from '@/next/features/settings/rows';
@@ -28,9 +30,15 @@ const VoiceLiveSettings = ({ machine }: { machine: MachineId }) => {
   }, [machine]);
 
   if (!state) return null;
-  const save = (next: { subscription: boolean; voice: string; model: string }) => {
+  const kept: IVoiceSettings = {
+    subscription: state.subscription,
+    voice: state.voice,
+    model: state.model,
+    talk: state.talk,
+  };
+  const save = (change: Partial<IVoiceSettings>) => {
     setBusy(true);
-    saveVoiceSettings(machine, next).then(
+    saveVoiceSettings(machine, { ...kept, ...change }).then(
       (st) => {
         setState(st);
         setBusy(false);
@@ -46,7 +54,7 @@ const VoiceLiveSettings = ({ machine }: { machine: MachineId }) => {
         hint={t('next.chatgpt.voice.risk')}
         on={state.subscription}
         busy={busy}
-        onChange={(on) => save({ subscription: on, voice: state.voice, model: state.model })}
+        onChange={(on) => save({ subscription: on })}
       />
       {state.ready && (
         <MenuRow
@@ -54,7 +62,27 @@ const VoiceLiveSettings = ({ machine }: { machine: MachineId }) => {
           value={state.voice}
           choices={state.voices.map((v) => ({ value: v, label: voiceLabel(v), sub: null }))}
           busy={busy}
-          onPick={(v) => save({ subscription: state.subscription, voice: String(v), model: state.model })}
+          onPick={(v) => save({ voice: String(v) })}
+        />
+      )}
+      {state.ready && (
+        <MenuRow
+          label={t('next.chatgpt.voice.talk')}
+          value={state.talk}
+          choices={[
+            {
+              value: VOICE_TALK.text,
+              label: t('next.chatgpt.voice.talkText'),
+              sub: t('next.chatgpt.voice.talkTextSub'),
+            },
+            {
+              value: VOICE_TALK.voice,
+              label: t('next.chatgpt.voice.talkVoice'),
+              sub: t('next.chatgpt.voice.talkVoiceSub'),
+            },
+          ]}
+          busy={busy}
+          onPick={(v) => save({ talk: v === VOICE_TALK.voice ? VOICE_TALK.voice : VOICE_TALK.text })}
         />
       )}
       {state.route === VOICE_ROUTE.key && <Note>{t('next.chatgpt.voice.byKey')}</Note>}

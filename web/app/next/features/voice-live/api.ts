@@ -19,6 +19,18 @@ export interface IVoiceState {
   voices: string[];
   model: string;
   models: string[];
+  /** How a call shows in the field: its words written on the line, or only heard (VOICE_TALK). */
+  talk: TVoiceTalk;
+}
+
+export const VOICE_TALK = { text: 'text', voice: 'voice' } as const;
+export type TVoiceTalk = (typeof VOICE_TALK)[keyof typeof VOICE_TALK];
+
+export interface IVoiceSettings {
+  subscription: boolean;
+  voice: string;
+  model: string;
+  talk: TVoiceTalk;
 }
 
 export const VOICE_MODE = { agent: 'agent', chat: 'chat' } as const;
@@ -37,10 +49,7 @@ const path = (tail = ''): `/${string}` => platformPath(`/voice/live${tail}` as `
 
 export const loadVoiceState = (m: MachineId) => runtimeJson<IVoiceState>(m, path());
 
-export const saveVoiceSettings = (
-  m: MachineId,
-  body: { subscription: boolean; voice: string; model: string },
-) =>
+export const saveVoiceSettings = (m: MachineId, body: IVoiceSettings) =>
   runtimeJson<IVoiceState>(m, path('/settings'), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

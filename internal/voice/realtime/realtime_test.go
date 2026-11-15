@@ -246,3 +246,16 @@ func TestTheVoiceHandsOverWhatItCannotSee(t *testing.T) {
 		}
 	}
 }
+
+func TestTalkIsKeptAndTextByDefault(t *testing.T) {
+	s := New(Config{Dir: t.TempDir()})
+	if got := s.State().Talk; got != TalkText {
+		t.Fatalf("default %q", got)
+	}
+	if err := s.SaveSettings(Settings{Talk: TalkVoice}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.State().Talk; got != TalkVoice {
+		t.Fatalf("saved %q", got)
+	}
+}

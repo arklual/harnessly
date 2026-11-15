@@ -32,6 +32,7 @@ const base: IVoiceState = {
   voices: ['cove'],
   model: 'gpt-live-1.1-codex',
   models: ['gpt-live-1.1-codex'],
+  talk: 'text',
 };
 const machine = 'm1' as MachineId;
 

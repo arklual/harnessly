@@ -6,7 +6,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '@/next/i18n';
-import { loadVoiceState, type IVoiceState, type TVoiceMode } from '@/next/features/voice-live/api';
+import {
+  loadVoiceState,
+  VOICE_TALK,
+  type IVoiceState,
+  type TVoiceMode,
+} from '@/next/features/voice-live/api';
 import {
   FIELD_FLOOR,
   setVoiceField,
@@ -242,11 +247,20 @@ const VoiceLive = ({
   const fieldFloor = floorOf(call, floor, muted, working);
   const heard = open?.text.trim() ?? '';
   const said = lines.findLast((l) => l.role === 'assistant' && !l.done)?.text.trim() ?? '';
+  // Only voice (Settings): nothing is written on the field's line, no quiet notes; the wave alone shows who speaks.
+  const voiceOnly = state?.talk === VOICE_TALK.voice;
   useEffect(() => {
     const host = holder.current?.closest<HTMLElement>('.hx-composer');
     if (!on || !host) return;
-    setVoiceField({ host, floor: fieldFloor, level, heard, said, typed: type });
-  }, [on, fieldFloor, level, heard, said, type]);
+    setVoiceField({
+      host,
+      floor: fieldFloor,
+      level,
+      heard: voiceOnly ? '' : heard,
+      said: voiceOnly ? '' : said,
+      typed: type,
+    });
+  }, [on, fieldFloor, level, heard, said, type, voiceOnly]);
   useEffect(() => {
     if (!on) return;
     return () => setVoiceField(null);
@@ -267,7 +281,7 @@ const VoiceLive = ({
 
   if (!state?.ready && !state?.subscription && !on) return null;
   const quiet =
-    notesAt && notes.length > 0
+    notesAt && notes.length > 0 && !voiceOnly
       ? createPortal(
           notes.map((n) => (
             <p key={n.id} className="hx-voice-note">

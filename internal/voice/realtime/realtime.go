@@ -127,7 +127,16 @@ type Settings struct {
 	Subscription bool   `json:"subscription"` // the unofficial subscription route is on
 	Voice        string `json:"voice,omitempty"`
 	Model        string `json:"model,omitempty"`
+	// Talk is how a call shows in the field: TalkText (the words written on its line) or TalkVoice (nothing written,
+	// only heard, like ChatGPT's voice-only mode). Empty is TalkText.
+	Talk string `json:"talk,omitempty"`
 }
+
+// How a call shows in the field (Settings.Talk).
+const (
+	TalkText  = "text"
+	TalkVoice = "voice"
+)
 
 // State is what Settings and the voice button show.
 type State struct {
@@ -140,6 +149,7 @@ type State struct {
 	Voices       []string `json:"voices"`
 	Model        string   `json:"model"`
 	Models       []string `json:"models"`
+	Talk         string   `json:"talk"`
 }
 
 // Service makes calls and keeps their control sockets.
@@ -250,6 +260,7 @@ func (s *Service) State() State {
 		Subscription: st.Subscription, SignedIn: signed, HasKey: hasKey, Route: r, Ready: r != "",
 		Voice: pick("", st.Voice, Voices[view]), Voices: Voices[view],
 		Model: pick("", st.Model, Models[view]), Models: Models[view],
+		Talk: pick("", st.Talk, []string{TalkText, TalkVoice}),
 	}
 }
 
