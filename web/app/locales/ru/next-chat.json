@@ -40,7 +40,7 @@
   "next.composer.dropHere": "Отпустите, чтобы прикрепить",
   "next.composer.placeholderStopped": "Агент остановлен — сообщение продолжит разговор с того же места",
   "next.composer.placeholderAnswer": "Свой ответ на вопрос…",
-  "next.composer.placeholderWorking": "Дополнить — ↵ в очередь, {mod}↵ сразу в ход работы",
+  "next.composer.placeholderWorking": "Дополнить — ↵ сразу в ход, {mod}↵ после хода",
   "next.composer.placeholderShort": "Ответить в чате…",
   "next.composer.placeholderStoppedShort": "Продолжить разговор…",
   "next.composer.placeholderWorkingShort": "Дополнить…",
