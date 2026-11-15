@@ -4,7 +4,7 @@ import { isMac } from '@/next/features/keys/chord';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import Icon from '@/next/ui/icon';
-import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
+import MenuPanel, { MenuRoot, useMenuActions } from '@/next/ui/menu-panel';
 import Switch from '@/next/ui/switch';
 import { t } from '@/next/i18n';
 import { usePortalContainer } from '@/next/ui/portal';
@@ -284,7 +284,7 @@ interface IPickProps {
 const RowPick = ({ row, widget, open, busy, onOpen, onPick }: IPickProps) => {
   const actions = useMenuActions();
   return (
-    <Menu.Root actionsRef={actions} open={open} onOpenChange={onOpen}>
+    <MenuRoot actionsRef={actions} open={open} onOpenChange={onOpen}>
       <Menu.Trigger
         render={
           <button type="button" className="hx-srch__pick" disabled={busy} aria-label={row.title}>
@@ -309,7 +309,7 @@ const RowPick = ({ row, widget, open, busy, onOpen, onPick }: IPickProps) => {
           </Menu.Item>
         ))}
       </MenuPanel>
-    </Menu.Root>
+    </MenuRoot>
   );
 };
 

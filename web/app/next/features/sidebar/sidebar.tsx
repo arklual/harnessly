@@ -80,7 +80,7 @@ import {
   type TNavItem,
 } from '@/next/features/sidebar/nav-layout';
 import type { NavSettings } from '@/next/stores/me';
-import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
+import MenuPanel, { MenuRoot, useMenuActions } from '@/next/ui/menu-panel';
 import { toast } from '@/next/ui/toast';
 import ProductSwitcher from '@/next/features/sidebar/product-switcher';
 import useDrag, { afterTouchClick } from '@/next/ui/use-drag';
@@ -564,7 +564,7 @@ const GptRow = ({
       {!renaming && (
         <span className="hx-item__end">
           {voice && <MiniWave look={voice.look} />}
-          <Menu.Root actionsRef={menuActions}>
+          <MenuRoot actionsRef={menuActions}>
             <Menu.Trigger
               render={
                 <button
@@ -593,7 +593,7 @@ const GptRow = ({
                 <span className="hx-cmenu__txt">{t('next.chatgpt.side.delete')}</span>
               </Menu.Item>
             </MenuPanel>
-          </Menu.Root>
+          </MenuRoot>
         </span>
       )}
     </div>
@@ -606,7 +606,7 @@ const MoreMenu = ({ items }: { items: readonly IMoreItem[] }) => {
   const current = items.some((item) => item.current);
   return (
     <div className="hx-nav__group hx-enter" data-enter="up" data-eb="220" data-i={4}>
-      <Menu.Root actionsRef={menuActions}>
+      <MenuRoot actionsRef={menuActions}>
         <Menu.Trigger
           render={
             <button
@@ -638,7 +638,7 @@ const MoreMenu = ({ items }: { items: readonly IMoreItem[] }) => {
             </Menu.Item>
           ))}
         </MenuPanel>
-      </Menu.Root>
+      </MenuRoot>
     </div>
   );
 };
@@ -675,7 +675,7 @@ const ProfileButton = ({
   // One entry (settings) is a link: the person goes there at once, without a menu of one.
   if (items.length === 1) return cloneElement(button, { onClick: items[0].onSelect });
   return (
-    <Menu.Root actionsRef={menuActions}>
+    <MenuRoot actionsRef={menuActions}>
       <Menu.Trigger render={button} />
       <MenuPanel
         actions={menuActions}
@@ -691,7 +691,7 @@ const ProfileButton = ({
           </Menu.Item>
         ))}
       </MenuPanel>
-    </Menu.Root>
+    </MenuRoot>
   );
 };
 

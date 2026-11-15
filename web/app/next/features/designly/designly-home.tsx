@@ -16,7 +16,7 @@ import {
   type RefObject,
 } from 'react';
 import { Menu } from '@base-ui/react/menu';
-import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
+import MenuPanel, { MenuRoot, useMenuActions } from '@/next/ui/menu-panel';
 import LibraryBar from '@/next/features/designly/library-bar';
 import { usePackExport, usePackImport } from '@/next/features/designly/pack-dialogs';
 import {
@@ -581,7 +581,7 @@ const CardMenu = ({
 >) => {
   const actions = useMenuActions();
   return (
-    <Menu.Root actionsRef={actions}>
+    <MenuRoot actionsRef={actions}>
       <Menu.Trigger
         className="hx-dl-card__del"
         aria-label={t('next.designly.cardMenu', { title: card.title })}
@@ -648,7 +648,7 @@ const CardMenu = ({
           </>
         )}
       </MenuPanel>
-    </Menu.Root>
+    </MenuRoot>
   );
 };
 

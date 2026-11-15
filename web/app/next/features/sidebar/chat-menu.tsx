@@ -3,7 +3,7 @@ import { useState, type ReactElement } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import { pointAnchor, type IMenuPoint } from '@/next/ui/context-menu';
-import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
+import MenuPanel, { MenuRoot, useMenuActions } from '@/next/ui/menu-panel';
 import type { IChatActions, ISidebarProject } from '@/next/features/sidebar/types';
 
 const NO_GROUPS: readonly { id: string; name: string }[] = [];
@@ -122,7 +122,7 @@ const ChatMenu = ({
   const grouping = actions.onPlaceFavorite !== undefined && favGroups.length > 0;
 
   return (
-    <Menu.Root
+    <MenuRoot
       actionsRef={menuActions}
       defaultOpen={defaultOpen}
       onOpenChange={(open) => onOpenChange?.(open)}
@@ -412,7 +412,7 @@ const ChatMenu = ({
           </>
         )}
       </MenuPanel>
-    </Menu.Root>
+    </MenuRoot>
   );
 };
 

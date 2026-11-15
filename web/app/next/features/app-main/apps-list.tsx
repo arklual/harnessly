@@ -4,7 +4,7 @@
 // a few catalog apps under it.
 import type { ReactNode } from 'react';
 import { Menu } from '@base-ui/react/menu';
-import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
+import MenuPanel, { MenuRoot, useMenuActions } from '@/next/ui/menu-panel';
 import AppTile, { whereOf } from '@/next/features/app-catalog/app-tile';
 import { matches } from '@/next/features/app-catalog/apps-catalog';
 import { toast } from '@/next/ui/toast';
@@ -90,7 +90,7 @@ const MoreMenu = ({
     }
   };
   return (
-    <Menu.Root actionsRef={actions}>
+    <MenuRoot actionsRef={actions}>
       <Menu.Trigger className="hx-head-btn hx-appslist__more" aria-label={t('next.appslist.more')}>
         <Icon name="ellipsis" />
       </Menu.Trigger>
@@ -133,7 +133,7 @@ const MoreMenu = ({
           </Menu.CheckboxItem>
         )}
       </MenuPanel>
-    </Menu.Root>
+    </MenuRoot>
   );
 };
 
