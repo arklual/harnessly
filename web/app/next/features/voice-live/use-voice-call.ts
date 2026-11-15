@@ -184,6 +184,8 @@ export const useVoiceCall = ({
   const loudness = useRef(0);
   const [lines, setLines] = useState<IVoiceLine[]>([]);
   const [muted, setMuted] = useState(false);
+  // The person spoke over the voice and it is silenced (barge.ts) until its cut answer is over.
+  const [interrupted, setInterrupted] = useState(false);
   const live = useRef<ILive | null>(null);
   const linesRef = useRef<IVoiceLine[]>([]);
   // The first line not yet handed over with a task.
@@ -357,6 +359,7 @@ export const useVoiceCall = ({
           if (type !== 'input_audio_buffer.speech_started' || !handlers.current.bargeOn) return;
           barge = { over: null, ducked: performance.now(), loudAt };
           audio.muted = true;
+          setInterrupted(true);
           cutAnswer();
         });
         const tick = () => {
@@ -368,6 +371,7 @@ export const useVoiceCall = ({
           const [next, cut] = bargeStep(barge, me, them, now, speaking && handlers.current.bargeOn);
           barge = next;
           audio.muted = barge.ducked !== null;
+          setInterrupted(barge.ducked !== null);
           if (cut) cutAnswer();
           setFloor((f) => {
             if (speaking) return FLOOR.speaking;
@@ -469,6 +473,7 @@ export const useVoiceCall = ({
     playSound,
     lines,
     muted,
+    interrupted,
     start,
     stop,
     toggleMute,

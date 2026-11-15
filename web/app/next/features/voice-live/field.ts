@@ -28,6 +28,8 @@ export interface IVoiceField {
   typed: (text: string) => void;
   /** The voice agent's look (Settings). */
   head: THeadKind;
+  /** The person spoke over the voice and it is silenced (barge.ts): the head shows «barged». */
+  interrupted: boolean;
 }
 
 let current: IVoiceField | null = null;

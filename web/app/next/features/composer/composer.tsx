@@ -57,7 +57,7 @@ import { t } from '@/next/i18n';
 import { usePresence } from '@/next/ui/presence';
 import { DictationMirror, RecordingTime, RecordingWave } from '@/next/features/composer/recording';
 import { FIELD_FLOOR, useVoiceField } from '@/next/features/voice-live/field';
-import VoiceHead, { headOf } from '@/next/features/voice-live/voice-head';
+import VoiceHead, { HEAD, headOf } from '@/next/features/voice-live/voice-head';
 import { chordOf } from '@/next/features/keys/chord';
 import { KEY_SCOPE } from '@/next/features/keys/commands';
 import { useKeyHint } from '@/next/features/keys/keys-help';
@@ -687,7 +687,11 @@ const Composer = (props: IComposerProps) => {
                 data-floor={voice.floor}
                 data-typed={value ? 'true' : undefined}
               >
-                <VoiceHead state={headOf(voice.floor)} kind={voice.head} level={voice.level} />
+                <VoiceHead
+                  state={voice.interrupted ? HEAD.barged : headOf(voice.floor)}
+                  kind={voice.head}
+                  level={voice.level}
+                />
                 {!value && (voice.heard || voice.said) && (
                   <span className="hx-composer__heard" data-said={voice.heard ? undefined : 'true'}>
                     {lineTail(voice.heard || voice.said)}

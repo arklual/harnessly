@@ -131,6 +131,7 @@ const VoiceLive = ({
     type,
     level,
     toggleMute,
+    interrupted,
   } = useVoiceCall({
     machine,
     mode,
@@ -272,8 +273,9 @@ const VoiceLive = ({
       said: voiceOnly ? '' : said,
       typed: type,
       head: state?.head ?? HEAD_KIND.h,
+      interrupted,
     });
-  }, [on, fieldFloor, level, heard, said, type, voiceOnly, state?.head]);
+  }, [on, fieldFloor, level, heard, said, type, voiceOnly, state?.head, interrupted]);
   useEffect(() => {
     if (!on) return;
     return () => setVoiceField(null);
