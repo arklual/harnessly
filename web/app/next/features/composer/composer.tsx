@@ -771,7 +771,8 @@ const Composer = (props: IComposerProps) => {
             <span className="hx-spacer" />
             {shownRing.value && <ContextRing {...shownRing.value} />}
             {props.tools}
-            {props.onMic && (
+            {/* In a live voice call the voice's own buttons stand here (mute, end): dictation would be a third mic. */}
+            {props.onMic && !voice && (
               <RoundButton
                 icon="mic"
                 label={t('next.composer.voice')}

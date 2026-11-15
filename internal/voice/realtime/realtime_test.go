@@ -230,3 +230,19 @@ func TestHandoffIsHeardAndTheVoiceIsToldNotToPretend(t *testing.T) {
 		t.Fatal("the chat's voice must hand over what is to be made")
 	}
 }
+
+// «GPT туповат» (15.11): the voice guessed what was on the board. It is only ears and mouth now: questions about the
+// screen and the work go to the agent, and both modes have the hand-over on the key route.
+func TestTheVoiceHandsOverWhatItCannotSee(t *testing.T) {
+	agent := Instructions(ModeAgent, "")
+	for _, want := range []string{"ears and mouth", "что на доске?", "Never guess what is on the screen"} {
+		if !strings.Contains(agent, want) {
+			t.Fatalf("agent instructions miss %q", want)
+		}
+	}
+	for _, mode := range []string{ModeAgent, ModeChat} {
+		if keySession("gpt-realtime", "marin", mode, "")["tools"] == nil {
+			t.Fatalf("%s: no hand-over on the key route", mode)
+		}
+	}
+}

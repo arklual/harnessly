@@ -89,19 +89,22 @@ func keySession(model, voice, mode, instructions string) map[string]any {
 			"output": map[string]any{"voice": voice},
 		},
 	}
-	if mode == ModeAgent {
-		sess["tools"] = []map[string]any{{
-			"type":        "function",
-			"name":        handOver,
-			"description": "Hand a task over to the agent of this chat, which can act: change designs and documents, write and run code.",
-			"parameters": map[string]any{
-				"type":       "object",
-				"properties": map[string]any{"task": map[string]any{"type": "string", "description": "One clear, self-contained instruction in the person's language."}},
-				"required":   []string{"task"},
-			},
-		}}
-		sess["tool_choice"] = "auto"
+	// Both modes hand over: a chat with an agent its work and questions, a ChatGPT chat what it writes on screen.
+	desc := "Hand a task or a question over to the agent of this chat: it thinks, sees the screen, the board, the files and the machine, and acts."
+	if mode == ModeChat {
+		desc = "Hand over what the person wants written or made (a plan, a text, a list): the chat writes it on screen and its answer comes back."
 	}
+	sess["tools"] = []map[string]any{{
+		"type":        "function",
+		"name":        handOver,
+		"description": desc,
+		"parameters": map[string]any{
+			"type":       "object",
+			"properties": map[string]any{"task": map[string]any{"type": "string", "description": "One clear, self-contained instruction in the person's language."}},
+			"required":   []string{"task"},
+		},
+	}}
+	sess["tool_choice"] = "auto"
 	return sess
 }
 
