@@ -1679,6 +1679,25 @@ a.hx-file {
 html[data-theme='dark'] .hx-ref[data-type='link'] {
   color: #7fa8ff;
 }
+.hx-ref[data-type='chat'] .hx-icon {
+  color: var(--hx-accent);
+}
+/* A chat that is gone (HRN-1541): it says so on hover and opens nothing. */
+.hx-ref[data-gone='true'] {
+  cursor: default;
+  color: var(--hx-fg-3);
+}
+.hx-ref[data-gone='true'] .hx-icon {
+  color: var(--hx-fg-3);
+}
+.hx-ref[data-gone='true'] .hx-ref__label {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--hx-fg-3) 60%, transparent);
+}
+.hx-ref[data-gone='true']:hover {
+  background: var(--hx-bg-hover);
+  box-shadow: none;
+}
 .hx-ref[data-type='file'] {
   font-family: var(--hx-font-mono);
   font-size: 12px;

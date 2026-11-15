@@ -677,5 +677,8 @@
   "next.work.searches": {
     "one": "{n} search",
     "other": "{n} searches"
-  }
+  },
+  "next.ref.chat": "Chat",
+  "next.ref.chatOpen": "Open the chat",
+  "next.ref.chatGone": "The chat was deleted"
 }

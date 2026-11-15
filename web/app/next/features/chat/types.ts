@@ -350,7 +350,7 @@ export interface OriginItem {
 export type FeedItem = TurnItem | OutgoingItem | ModelSwitchItem | RewoundItem | OriginItem;
 
 /** A reference the agent's text mentions: a task, a merge request, a file or a link. */
-export type RefKind = 'task' | 'mr' | 'file' | 'link';
+export type RefKind = 'task' | 'mr' | 'file' | 'link' | 'chat';
 
 export interface RefInfo {
   kind: RefKind;

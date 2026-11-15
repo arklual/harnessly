@@ -68,6 +68,7 @@ import QuestionCard from '@/next/features/questions/question-card';
 import type { Permission, PermissionScope, Question } from '@/next/features/questions/types';
 import { clearQuotes, editQuote, removeQuote, useQuotes, withQuotes } from '@/next/stores/quotes';
 import { useFeedKinds } from '@/next/stores/feed-kinds';
+import { conversationsStore, convsLoadedStore } from '@/next/stores/conversations';
 import { bindLaunch } from '@/next/ui/flight';
 import { PortalContext } from '@/next/ui/portal';
 import Segmented from '@/next/ui/segmented';
@@ -1052,6 +1053,29 @@ const delegatedChat = (
 });
 
 const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
+  chatlinks: {
+    title: 'Ссылки на подчаты',
+    build: (now) => {
+      // HRN-1541: one chat the answer names is there, the other was deleted.
+      const known = 'tab-vh0l85vgd' as ConvId;
+      conversationsStore.set(known, { id: known, title: 'Ресерч коннекторов' } as unknown as Conversation);
+      convsLoadedStore.set('gallery' as MachineId, true);
+      return {
+        items: [
+          turnOf({
+            prompt: 'Отдай ресерч коннекторов в подчат',
+            at: now - 3 * MIN,
+            minutes: 1,
+            steps: [],
+            answer:
+              'Запустил исследование в подчате [«Ресерч коннекторов»](tab-vh0l85vgd). Реализацию начну сразу после его отчёта.\n\n' +
+              'Тот же чат по ref машины: [ресерч](dev-department.example.com/tab-vh0l85vgd), и просто id: tab-vh0l85vgd.\n\n' +
+              'Старый подчат [«Черновик коннекторов»](tab-zz9gone00) уже удалён, а tab-zz9gone11 в тексте остаётся словом.',
+          }),
+        ],
+      };
+    },
+  },
   actions: {
     title: 'Действия агента',
     build: (now) => ({

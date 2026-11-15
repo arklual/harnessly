@@ -705,5 +705,8 @@
     "few": "{n} поиска",
     "many": "{n} поисков",
     "other": "{n} поиска"
-  }
+  },
+  "next.ref.chat": "Чат",
+  "next.ref.chatOpen": "Открыть чат",
+  "next.ref.chatGone": "Чат удалён"
 }
