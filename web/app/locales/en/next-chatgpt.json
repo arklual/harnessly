@@ -96,6 +96,7 @@
   "next.chatgpt.voice.mute": "Mute the microphone",
   "next.chatgpt.voice.muted": "Microphone off",
   "next.chatgpt.voice.noLogin": "Needs Codex signed in with ChatGPT on this machine",
+  "next.chatgpt.voice.notHeard": "I did not catch that, please say it again.",
   "next.chatgpt.voice.oneModel": "On the ChatGPT subscription the voice answers with one model: the route takes no other. With an OpenAI key there is a choice.",
   "next.chatgpt.voice.risk": "Goes through ChatGPT's voice route for Codex, which OpenAI does not allow other apps to use: access may be cut off or the account limited. Turn it on at your own risk.",
   "next.chatgpt.voice.routeKey": "by API key",

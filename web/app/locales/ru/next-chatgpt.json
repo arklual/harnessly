@@ -96,6 +96,7 @@
   "next.chatgpt.voice.mute": "Выключить микрофон",
   "next.chatgpt.voice.muted": "Микрофон выключен",
   "next.chatgpt.voice.noLogin": "Нужен вход в Codex через ChatGPT на этой машине",
+  "next.chatgpt.voice.notHeard": "Не расслышал — повторите, пожалуйста.",
   "next.chatgpt.voice.oneModel": "По подписке ChatGPT голос отвечает одной моделью: другие маршрут не принимает. Выбор появится с ключом OpenAI.",
   "next.chatgpt.voice.risk": "Идёт через голосовой маршрут ChatGPT для Codex, который OpenAI не разрешает другим приложениям: доступ к нему могут закрыть или ограничить аккаунт. Включаете на свой риск.",
   "next.chatgpt.voice.routeKey": "по ключу API",

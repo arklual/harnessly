@@ -37,6 +37,14 @@ const paneFileOf = (pane: ReturnType<typeof useChatPane>): string | null => {
 const FOUND_MS = 250;
 /** The board takes the changed file in a moment: the flash waits for it. */
 const SETTLE_EDIT_MS = 350;
+/** Pieces of one phrase handed over this close are one task. */
+const MERGE_MS = 1200;
+/** Two pieces of one phrase as one task: the later id, the words joined. */
+const joinTasks = (a: IVoiceTask, b: IVoiceTask): IVoiceTask => ({
+  id: b.id,
+  text: `${a.text.trim()} ${b.text.trim()}`.trim(),
+  said: `${a.said?.trim() ?? ''} ${b.said?.trim() ?? ''}`.trim(),
+});
 /** How long the agent stays stopped before its turn counts as over. */
 const SETTLE_MS = 2500;
 
@@ -65,6 +73,8 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   const started = useRef(false);
   // A task that waits for «да» (confirm.ts): the next words decide.
   const held = useRef<IVoiceTask | null>(null);
+  // A task waiting MERGE_MS for the rest of its phrase.
+  const pending = useRef<{ task: IVoiceTask; timer: number } | null>(null);
 
   // While the agent works on a spoken task, its steps are said in a few words (progress.ts): «смотрю доску», «правлю…».
   const now = useNow(conv);
@@ -102,7 +112,10 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   const run = (task: IVoiceTask, say: IVoiceLiveControls['say'], note: IVoiceLiveControls['note']) => {
     const toAgent = () => {
       setTasks((was) => [...was, task.id]);
-      const text = extra ? extra.wrap(spokenTask(task)) : spokenTask(task);
+      const words = spokenTask(task);
+      // Nothing heard: no message with only the board's context around an empty line (15.11, three such).
+      if (!words.trim()) return void say(t('next.chatgpt.voice.notHeard'), task.id);
+      const text = extra ? extra.wrap(words) : words;
       sendMessage(machine, { conversationId: conv, text, attachments: [], mode: 'queue' });
       extra?.onSent();
     };
@@ -159,6 +172,33 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
     );
   };
 
+  /** A whole spoken task: a «да»/«нет» to the held one, held itself for a «да», or let go. */
+  const decide = (spoken: IVoiceTask, say: IVoiceLiveControls['say'], note: IVoiceLiveControls['note']) => {
+    const waiting = held.current;
+    held.current = null;
+    if (waiting) {
+      const answer = answerOf(spoken.text);
+      if (answer === ANSWER.no) return void say(t('next.chatgpt.voice.confirm.dropped'), spoken.id);
+      // The answer goes to the task the «да» was said as: the held one is over for the voice.
+      if (answer === ANSWER.yes) return run({ ...waiting, id: spoken.id }, say, note);
+    }
+    if (needsYes(spoken.text)) {
+      held.current = spoken;
+      const ask = t('next.chatgpt.voice.confirm.ask', { task: spoken.text.trim() });
+      void say(ask, spoken.id);
+      note(ask, {
+        label: t('next.chatgpt.voice.confirm.yes'),
+        run: async () => {
+          if (held.current !== spoken) return;
+          held.current = null;
+          run(spoken, say, note);
+        },
+      });
+      return;
+    }
+    run(spoken, say, note);
+  };
+
   return (
     <VoiceLive
       machine={machine}
@@ -166,36 +206,32 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
       context={() => extra?.voiceContext ?? (paneFile ? `file open beside the chat: ${paneFile}` : '')}
       working={tasks.length > 0}
       controlsRef={controls}
-      onTask={(spoken, { say, note }) => {
-        if (!spoken.text.trim()) return;
-        const waiting = held.current;
-        held.current = null;
-        if (waiting) {
-          const answer = answerOf(spoken.text);
-          if (answer === ANSWER.no) return void say(t('next.chatgpt.voice.confirm.dropped'), spoken.id);
-          // The answer goes to the task the «да» was said as: the held one is over for the voice.
-          if (answer === ANSWER.yes) return run({ ...waiting, id: spoken.id }, say, note);
-        }
-        if (needsYes(spoken.text)) {
-          held.current = spoken;
-          const ask = t('next.chatgpt.voice.confirm.ask', { task: spoken.text.trim() });
-          void say(ask, spoken.id);
-          note(ask, {
-            label: t('next.chatgpt.voice.confirm.yes'),
-            run: async () => {
-              if (held.current !== spoken) return;
-              held.current = null;
-              run(spoken, say, note);
-            },
-          });
+      onTask={(piece, { say, note }) => {
+        if (!piece.text.trim() && !piece.said?.trim()) return;
+        // A phrase cut by a pause comes as two tasks (15.11: «и нарисуем краткую» + «нормальную интеграцию…»): the
+        // pieces said within MERGE_MS are one task. A «да» or «нет» to a held task is not waited for.
+        if (!held.current) {
+          const was = pending.current;
+          window.clearTimeout(was?.timer);
+          const spoken = was ? joinTasks(was.task, piece) : piece;
+          if (was) void say('Joined with the next words.', was.task.id, false);
+          pending.current = {
+            task: spoken,
+            timer: window.setTimeout(() => {
+              pending.current = null;
+              decide(spoken, say, note);
+            }, MERGE_MS),
+          };
           return;
         }
-        run(spoken, say, note);
+        decide(piece, say, note);
       }}
       onBegin={() => {
         if (voiceEdit) void warmQuickEdit(machine).catch(() => undefined);
       }}
       onEnd={() => {
+        window.clearTimeout(pending.current?.timer);
+        pending.current = null;
         setTasks([]);
         started.current = false;
       }}
