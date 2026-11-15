@@ -53,6 +53,7 @@ import '@/next/styles/picker.css';
 import {
   groupOfKey,
   modelHint,
+  openAIMode,
   OPENAI_MODE,
   pickerGroups,
   type IPickerGroup,
@@ -639,6 +640,8 @@ const ModelPicker = ({
                     return (
                       <div key={agentKey(a)} className="hx-options" data-active={active} role="listbox">
                         {!a.available && <div className="hx-options__note">{unavailableNote(a)}</div>}
+                        {/* One sign-in for all of OpenAI (the ChatGPT login), right here. */}
+                        {!a.available && openAIMode(a) && extra?.signIn}
                         {a.available && across && (
                           <div className="hx-options__note">
                             {t('next.handoff.pickNote', { agent: a.short })}
