@@ -88,6 +88,7 @@
   "next.chatgpt.voice.fail.off": "Голосовой режим выключен. Включите его в Настройки → Аккаунты → ChatGPT или добавьте ключ OpenAI в Настройки → Голосовой ввод.",
   "next.chatgpt.voice.fail.refused": "OpenAI не принял звонок. Попробуйте позже.",
   "next.chatgpt.voice.fail.silent": "Звук не пошёл за 15 секунд: сеть не пропускает голосовую связь. Попробуйте ещё раз или другую сеть.",
+  "next.chatgpt.voice.floatHint": "Говорите — сделаю в последнем чате",
   "next.chatgpt.voice.group": "Голосовой режим",
   "next.chatgpt.voice.hello": "Говорите — я слушаю.",
   "next.chatgpt.voice.listening": "Слушаю",

@@ -109,16 +109,30 @@ const VoiceLive = ({
   };
   // The quiet lines stand just over the field, in a place of their own put before it.
   const [notesAt, setNotesAt] = useState<HTMLElement | null>(null);
-  const { call, floor, fail, failText, soundHeld, playSound, lines, muted, start, stop, say, type, level } =
-    useVoiceCall({
-      machine,
-      mode,
-      voice: state?.voice ?? '',
-      model: state?.model ?? '',
-      context,
-      onTask: (task, sayIt) => onTask?.(task, { say: sayIt, note }),
-      onEnd,
-    });
+  const {
+    call,
+    floor,
+    fail,
+    failText,
+    soundHeld,
+    playSound,
+    lines,
+    muted,
+    start,
+    stop,
+    say,
+    type,
+    level,
+    toggleMute,
+  } = useVoiceCall({
+    machine,
+    mode,
+    voice: state?.voice ?? '',
+    model: state?.model ?? '',
+    context,
+    onTask: (task, sayIt) => onTask?.(task, { say: sayIt, note }),
+    onEnd,
+  });
   useEffect(() => {
     if (controlsRef) controlsRef.current = call === CALL.live ? { say, note } : null;
   }, [controlsRef, call, say]);
@@ -227,11 +241,12 @@ const VoiceLive = ({
   const open = lines.findLast((l) => l.role === 'user' && !l.done);
   const fieldFloor = floorOf(call, floor, muted, working);
   const heard = open?.text.trim() ?? '';
+  const said = lines.findLast((l) => l.role === 'assistant' && !l.done)?.text.trim() ?? '';
   useEffect(() => {
     const host = holder.current?.closest<HTMLElement>('.hx-composer');
     if (!on || !host) return;
-    setVoiceField({ host, floor: fieldFloor, level, heard, typed: type });
-  }, [on, fieldFloor, level, heard, type]);
+    setVoiceField({ host, floor: fieldFloor, level, heard, said, typed: type });
+  }, [on, fieldFloor, level, heard, said, type]);
   useEffect(() => {
     if (!on) return;
     return () => setVoiceField(null);
@@ -270,6 +285,15 @@ const VoiceLive = ({
   return (
     <span ref={holder} className="hx-voice-holder">
       {quiet}
+      {on && call === CALL.live && (
+        <RoundButton
+          icon={muted ? 'mic-off' : 'mic'}
+          className="hx-voice-mic"
+          label={t(muted ? 'next.chatgpt.voice.unmute' : 'next.chatgpt.voice.mute')}
+          aria-pressed={muted}
+          onClick={toggleMute}
+        />
+      )}
       <RoundButton
         icon="audio-lines"
         className="hx-voice-btn"

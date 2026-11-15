@@ -186,6 +186,9 @@ import { useDeadline } from '@/next/ui/use-deadline';
 import { FLY_FIELD, flyComposer } from '@/next/ui/fly-composer';
 import { countRender } from '@/next/core/perf-journal';
 
+/** ⌥ Space away from a chat: the voice's field over the screen, loaded when asked. */
+const VoiceFloat = lazy(() => import('@/next/features/voice-live/voice-float'));
+
 const CHAT_LEAVE_MS = 180;
 const NO_CHATS: readonly ISidebarChat[] = [];
 const NO_PROJECTS: readonly ISidebarProject[] = [];
@@ -564,7 +567,9 @@ const keepChat = (
   if (left.length < kept.length) {
     // Into the place of one that left: the order of the rest stays.
     const at = kept.findIndex((k) => !stays.has(k.id));
-    const placed = kept.map((k, index) => (index === at ? now : k)).filter((k) => stays.has(k.id) || k === now);
+    const placed = kept
+      .map((k, index) => (index === at ? now : k))
+      .filter((k) => stays.has(k.id) || k === now);
     return placed;
   }
   return [...left, now];
@@ -740,25 +745,27 @@ const Shell = ({ owner }: IShellProps) => {
   const person = personName === null ? null : { name: personName };
 
   const { navigate, openInNewTab } = tabs;
-  // ⌥ Space from anywhere: the voice in the field of the chat on screen, else of the last chat (HRN-1466).
+  // ⌥ Space from anywhere: the voice in the field of the chat on screen; elsewhere the same field rises over the screen
+  // and what is said goes to the last chat (HRN-1466).
   const lastChat = useMemo(
     () =>
       [...(model.conversations ?? [])]
         .filter((c) => !c.parentId)
-        .sort((a, b) => b.lastActivityAt - a.lastActivityAt)[0]?.id ?? null,
+        .sort((a, b) => b.lastActivityAt - a.lastActivityAt)[0] ?? null,
     [model.conversations],
   );
+  const [voiceFloat, setVoiceFloat] = useState<{ machine: MachineId; conv: ConvId } | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.code !== 'Space') return;
       event.preventDefault();
       const inChat = route.kind === ROUTE.chat || route.kind === ROUTE.chatgpt;
-      if (!inChat && lastChat) navigate({ kind: ROUTE.chat, id: lastChat });
-      askVoiceStart();
+      if (inChat) return askVoiceStart();
+      if (lastChat) setVoiceFloat((was) => was ?? { machine: lastChat.machineId, conv: lastChat.id });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [route.kind, navigate, lastChat]);
+  }, [route.kind, lastChat]);
   const openChat = useCallback(
     (id: string) => {
       navigate({ kind: ROUTE.chat, id });
@@ -1521,6 +1528,15 @@ const Shell = ({ owner }: IShellProps) => {
       <WhatsNew ready={boot.k === 'ready'} updating={update.available} />
       <LearnWelcome fresh={boot.k === 'ready' && model.chats !== null && model.chats.length === 0} />
       <TourOverlay />
+      {voiceFloat && (
+        <Suspense fallback={null}>
+          <VoiceFloat
+            machine={voiceFloat.machine}
+            conv={voiceFloat.conv}
+            onClose={() => setVoiceFloat(null)}
+          />
+        </Suspense>
+      )}
       {keysHelp}
     </>
   );

@@ -202,6 +202,10 @@ const REC_EXIT_MS = 180;
 
 export { RecordingTime, RecordingWave };
 
+/** A line said aloud, as long as the field shows: its latest words. */
+const LINE_SHOWN = 90;
+const lineTail = (text: string) => (text.length > LINE_SHOWN ? `…${text.slice(-LINE_SHOWN)}` : text);
+
 /** The text that left the field fades up and away over this long, while the bubble takes it over. */
 /** The pastes a field has taken. */
 const pasted = new WeakSet<Event>();
@@ -682,7 +686,11 @@ const Composer = (props: IComposerProps) => {
                 data-floor={voice.floor}
                 data-typed={value ? 'true' : undefined}
               >
-                {voice.heard && !value && <span className="hx-composer__heard">{voice.heard}</span>}
+                {!value && (voice.heard || voice.said) && (
+                  <span className="hx-composer__heard" data-said={voice.heard ? undefined : 'true'}>
+                    {lineTail(voice.heard || voice.said)}
+                  </span>
+                )}
                 <RecordingWave
                   level={voice.level}
                   listening={voice.floor !== FIELD_FLOOR.thinking && voice.floor !== FIELD_FLOOR.starting}

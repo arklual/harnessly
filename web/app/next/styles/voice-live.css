@@ -414,3 +414,67 @@
     animation: none;
   }
 }
+
+/* The voice's own reply, line by line as it is said. */
+.hx-composer__heard[data-said='true'] {
+  color: var(--hx-fg-2);
+}
+
+/* ⌥ Space away from a chat: the field over the screen, bottom centre, the size of a chat's field. */
+.hx-voice-float {
+  position: fixed;
+  left: 50%;
+  bottom: var(--hx-space-5);
+  z-index: 60;
+  width: min(720px, calc(100vw - 2 * var(--hx-space-4)));
+  transform: translateX(-50%);
+  animation: hx-voice-float-in var(--hx-dur-md) var(--hx-ease-out);
+}
+.hx-voice-float[data-closing] {
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition:
+    opacity 200ms var(--hx-ease-out),
+    transform 200ms var(--hx-ease-out);
+}
+.hx-voice-float__field {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-3);
+  padding: var(--hx-space-2) var(--hx-space-2) var(--hx-space-2) var(--hx-space-4);
+}
+.hx-voice-float__line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hx-fg-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hx-voice-float__line[data-said='true'] {
+  color: var(--hx-fg-2);
+}
+.hx-voice-float__field .hx-wave {
+  flex: none;
+  width: 96px;
+  margin: 0;
+}
+.hx-voice-float__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.hx-voice-float .hx-voice-notes {
+  padding: 0 0 var(--hx-space-2);
+}
+@keyframes hx-voice-float-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-voice-float {
+    animation: none;
+  }
+}

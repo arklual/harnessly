@@ -21,6 +21,8 @@ export interface IVoiceField {
   level: (() => number) | null;
   /** What the person is saying now, as it is heard. */
   heard: string;
+  /** What the voice is saying now, as it goes (the line of its reply). */
+  said: string;
   /** Typed words go to the voice, which answers out loud. */
   typed: (text: string) => void;
 }

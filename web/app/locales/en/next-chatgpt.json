@@ -88,6 +88,7 @@
   "next.chatgpt.voice.fail.off": "Voice mode is off. Turn it on in Settings → Accounts → ChatGPT, or add an OpenAI key in Settings → Voice input.",
   "next.chatgpt.voice.fail.refused": "OpenAI did not take the call. Try again later.",
   "next.chatgpt.voice.fail.silent": "No sound in 15 seconds: the network does not let the voice through. Try again or another network.",
+  "next.chatgpt.voice.floatHint": "Speak — I’ll do it in your last chat",
   "next.chatgpt.voice.group": "Voice mode",
   "next.chatgpt.voice.hello": "Go ahead — I'm listening.",
   "next.chatgpt.voice.listening": "Listening",
