@@ -84,7 +84,8 @@ import {
 import { pageOffer } from '@/next/features/app-views/page-tools';
 import { askConfirm } from '@/next/features/app-views/confirm';
 import { hostKeys } from '@/next/features/app-views/host-keys';
-import { watchLoads } from '@/next/features/app-views/frame-loads';
+import { isBlankDocument, watchLoads } from '@/next/features/app-views/frame-loads';
+import { isSpaceApp } from '@/next/features/app-views/service-health';
 import { chatOf, useHostHandlers } from '@/next/features/app-views/host-handlers';
 import { conversationsStore, useConversation } from '@/next/stores/conversations';
 import { openAppTerminal } from '@/next/features/app-views/app-terminal';
@@ -548,10 +549,14 @@ const AppFrame = ({
     const mount = mountOf(key);
     const tags = { app: app.id, view: view.id, trace: mount.trace, ...(chat === null ? {} : { chat }) };
     const onLoad = () => {
-      if (seenNow.loadedAt !== null) return;
+      // The empty document is not the site: a site «up» on it would leave a white frame and no card (HRN-1498).
+      if (seenNow.loadedAt !== null || isBlankDocument(frame)) return;
       seenNow.loadedAt = Date.now();
-      // A site is up when its page loaded: it shows its own states, and owes the host no handshake to be seen.
-      if (remote) send({ k: 'handshake' });
+      // A site is up when its page loaded: it shows its own states, and owes the host no handshake to be seen. A built-in
+      // service's view (Доски, Документы) always shakes hands through its bridge shim: a load is not enough for it, since
+      // a frame the site refused (frame-ancestors, a gateway's error page) loads too, white, and the card never came
+      // (HRN-1498).
+      if (remote && !isSpaceApp(app.id)) send({ k: 'handshake' });
       journal(
         {
           level: 'info',
@@ -589,11 +594,15 @@ const AppFrame = ({
   useEffect(() => {
     navigated.current = false;
     if (!frame || src === null) return;
-    return watchLoads(frame, () => {
-      navigated.current = true;
-      bridge.current?.dispose();
-      bridge.current = null;
-    });
+    return watchLoads(
+      frame,
+      () => {
+        navigated.current = true;
+        bridge.current?.dispose();
+        bridge.current = null;
+      },
+      () => isBlankDocument(frame),
+    );
   }, [frame, src]);
 
   // What depends on the chat lives beside the bridge, not in it (HRN-1469): a view that shook hands keeps its bridge's
@@ -944,7 +953,8 @@ const AppFrame = ({
           : Promise.resolve(known);
       // The machine saw nothing of the view: the page says what it saw of the frame (a gateway, its own policy).
       const told = asked.then(async (why) => {
-        if (why !== '' || b.ready || bridge.current !== b) return why;
+        // A site's page never passes the machine: «the machine did not see the request» would be about nothing there.
+        if (why !== '' || b.ready || bridge.current !== b || remote) return why;
         const shownFrame = frameSeen.current;
         const r = await frameReason(shownFrame, mount.trace);
         if (r.text !== '')
@@ -1171,7 +1181,10 @@ const AppFrame = ({
   // is over it, and when it did not start the card takes its place (the frame stays, hidden, in case it connects late).
   return (
     <div className="hx-appview__box" data-fit={fit || undefined} data-state={state.k}>
+      {/* A frame of its own for each mount (HRN-1498): the same frame given the view's address again with only another
+          #hl-nonce does not load a new document, and Chromium leaves it on about:blank — a white frame, no handshake. */}
       <iframe
+        key={frameKey}
         ref={setFrame}
         className="hx-appview"
         data-state={state.k}
