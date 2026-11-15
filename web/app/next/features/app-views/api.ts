@@ -272,8 +272,19 @@ export const appSignInConnection = (
 ): Promise<{ connection: string }> =>
   runtimeJson<{ connection: string }>(m, platformPath('/apps/signin'), postJson({ app, server }));
 
+/** harnessly's own spaces wear a glyph of their own in every list, whatever their package names (one look per app). */
+export const BUILTIN_APP_ICON: Readonly<Record<string, string>> = {
+  'harnessly.boards': 'presentation',
+  'harnessly.docs': 'file-text',
+};
+
 export const loadInstalledApps = (m: MachineId): Promise<IInstalledApps> =>
-  runtimeJson<IInstalledApps>(m, platformPath('/installed-apps'));
+  runtimeJson<IInstalledApps>(m, platformPath('/installed-apps')).then((list) => ({
+    ...list,
+    apps: list.apps.map((a) =>
+      BUILTIN_APP_ICON[a.id] === undefined ? a : { ...a, icon: BUILTIN_APP_ICON[a.id] },
+    ),
+  }));
 
 /** The runtime's refusal says its code in `error`; a view gets it as the code of its HarnesslyError. */
 const asBridgeError = (e: unknown): BridgeError => {

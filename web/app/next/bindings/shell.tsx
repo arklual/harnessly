@@ -657,6 +657,16 @@ const paneConvOf = (
   return null;
 };
 
+/**
+ * The view the right pane stands beside, when it is not the chat's own page: each has a pane of its own (HRN-1484) —
+ * the documents' is not the boards', a design's is not its chat's.
+ */
+const paneViewOf = (route: TRoute): string | null => {
+  if (route.kind === ROUTE.site) return `site:${route.id}`;
+  if (route.kind === ROUTE.app) return `app:${route.id}`;
+  return null;
+};
+
 /** The screens that take the whole window, where the sidebar starts folded. */
 const railModeOf = (route: TRoute) =>
   route.kind === ROUTE.app ||
@@ -1159,13 +1169,15 @@ const Shell = ({ owner }: IShellProps) => {
     conv: paneConvOf(route, record ?? null, designRecord ?? null),
     beside: route.kind === ROUTE.site || route.kind === ROUTE.app,
     design: route.kind === ROUTE.site ? route.id : null,
+    view: paneViewOf(route),
   };
   const [paneHeld, setPaneHeld] = useState(paneNow);
   if (
     paneLive &&
     (paneHeld.conv !== paneNow.conv ||
       paneHeld.beside !== paneNow.beside ||
-      paneHeld.design !== paneNow.design)
+      paneHeld.design !== paneNow.design ||
+      paneHeld.view !== paneNow.view)
   )
     setPaneHeld(paneNow);
   const paneArgs = paneLive ? paneNow : paneHeld;
@@ -1176,6 +1188,7 @@ const Shell = ({ owner }: IShellProps) => {
     paneStrip,
     paneArgs.beside,
     paneArgs.design,
+    paneArgs.view,
   );
   useLayoutEffect(() => {
     chatCalls.current = {
@@ -1368,6 +1381,7 @@ const Shell = ({ owner }: IShellProps) => {
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
       people={<PeopleBlock machine={noV2 ? null : model.active} />}
       apps={sidebarApps}
+      nav={me.k === 'ready' ? me.me.settings.nav : undefined}
       gpt={sidebarGpt}
       designs={
         workingDesigns && {

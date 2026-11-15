@@ -46,6 +46,18 @@ export interface PersonSettings {
   voice: VoiceSettings;
   /** The Moscow hour the person's day starts at (0–23): «today» of the agent's spend counts from it. */
   dayStartHour: number;
+  /** The sidebar menu's layout (features/sidebar/nav-layout): empty lists are the default one. */
+  nav: NavSettings;
+}
+
+/** The sidebar menu's layout: a key is an item («newChat», «search», «designly», «apps») or an app («app:<id>»). */
+export interface NavSettings {
+  /** The top level, in order; an app's key here stands at the top level instead of under «Приложения». */
+  order: string[];
+  /** The keys not shown, at the top level or under «Приложения». */
+  hidden: string[];
+  /** The order of the apps under «Приложения» (ids), above the ones it does not name. */
+  apps: string[];
 }
 
 export interface Me {
@@ -77,6 +89,7 @@ export const DEFAULT_SETTINGS: PersonSettings = {
   keys: {},
   voice: { engine: 'local', words: [] },
   dayStartHour: 3,
+  nav: { order: [], hidden: [], apps: [] },
 };
 
 export type PatchResult =

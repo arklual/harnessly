@@ -51,6 +51,7 @@ var Settings = []Setting{
 	{Doc: SettingsDocMe, Key: "keys", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "voice", Owner: OwnerPerson, Runtime: true},
 	{Doc: SettingsDocMe, Key: "dayStartHour", Owner: OwnerPerson},
+	{Doc: SettingsDocMe, Key: "nav", Owner: OwnerPerson},
 
 	{Doc: SettingsDocRuntime, Key: "idleStop", Owner: OwnerMachine},
 	{Doc: SettingsDocRuntime, Key: "limitContinue", Owner: OwnerMachine},

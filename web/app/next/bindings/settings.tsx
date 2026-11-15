@@ -96,7 +96,7 @@ const SettingsScreen = ({ machine, section, connect, name }: ISettingsScreenProp
   let body = null;
   if (active === 'general')
     body = <GeneralPage machine={machine} name={name} pending={pending} changes={changes} />;
-  else if (active === 'appearance') body = <AppearancePage pending={pending} />;
+  else if (active === 'appearance') body = <AppearancePage machine={machine} pending={pending} />;
   else if (active === 'keys') body = <KeysPage pending={pending} />;
   else if (active === 'voice') body = <VoicePage machine={machine} />;
   else if (active === 'notifications')

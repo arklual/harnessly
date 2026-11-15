@@ -641,5 +641,15 @@
   "next.settings.general.feed.task": "Задачи",
   "next.settings.general.feed.task.hint": "Задачи трекера, которые показал агент",
   "next.settings.general.feed.commit": "Коммиты",
-  "next.settings.general.feed.commit.hint": "Коммиты GitLab и GitHub, которые показал агент"
+  "next.settings.general.feed.commit.hint": "Коммиты GitLab и GitHub, которые показал агент",
+  "next.settings.nav.title": "Меню слева",
+  "next.settings.nav.top": "Пункты меню",
+  "next.settings.nav.apps": "В «Приложениях»",
+  "next.settings.nav.raise": "Вынести наверх",
+  "next.settings.nav.lower": "Убрать в «Приложения»",
+  "next.settings.nav.show": "Показывать",
+  "next.settings.nav.hide": "Скрыть",
+  "next.settings.nav.foot": "Перетащите строку, чтобы поменять порядок; на телефоне — подержите её пальцем. Меню одинаковое на всех ваших устройствах.",
+  "next.settings.nav.reset": "Вернуть как было",
+  "next.settings.nav.newChat": "Новый чат"
 }

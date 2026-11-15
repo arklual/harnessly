@@ -33,6 +33,47 @@ type PersonSettings struct {
 	Voice VoiceSettings       `json:"voice"`
 	// DayStartHour is the Moscow hour the person's day starts at (0–23): «today» of the spend is counted from it.
 	DayStartHour int `json:"dayStartHour"`
+	// Nav is how the person laid out the sidebar's menu: the order of its items, the hidden ones, the apps raised to the
+	// top level and the order of the apps under «Приложения». Empty lists are the default layout.
+	Nav NavSettings `json:"nav"`
+}
+
+// NavSettings are the sidebar menu's layout (PersonSettings.Nav). A key is an item of the menu («newChat», «search»,
+// «designly», «apps») or an app («app:<id>»).
+type NavSettings struct {
+	// Order is the top level, in order; an app's key here stands at the top level instead of under «Приложения».
+	Order []string `json:"order"`
+	// Hidden are the keys not shown, at the top level or under «Приложения».
+	Hidden []string `json:"hidden"`
+	// Apps is the order of the apps under «Приложения» (ids, no «app:»), above the ones it does not name.
+	Apps []string `json:"apps"`
+}
+
+// Limits of the menu's layout.
+const (
+	MaxNavKeys   = 100
+	maxNavKeyLen = 128
+)
+
+func validNavList(l []string) bool {
+	if l == nil || len(l) > MaxNavKeys {
+		return false
+	}
+	for _, k := range l {
+		if k == "" || len(k) > maxNavKeyLen {
+			return false
+		}
+		for _, r := range k {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_' || r == ':') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func validNav(n NavSettings) bool {
+	return validNavList(n.Order) && validNavList(n.Hidden) && validNavList(n.Apps)
 }
 
 // The colours of what pops up (PersonSettings.NoticeColor).
@@ -105,7 +146,7 @@ func DefaultSettings() PersonSettings {
 	return PersonSettings{UIVersion: "next", Locale: "ru", Density: "compact", TextSize: "m", NoticeColor: NoticeColorContrast, EnterSends: true,
 		Notify:       NotifySettings{Types: []string{"turn-finished", "question", "permission"}},
 		QuickPrompts: []string{}, Keys: map[string][]string{}, Voice: VoiceSettings{Engine: VoiceEngineLocal, Words: []VoiceWord{}},
-		DayStartHour: DefaultDayStartHour}
+		DayStartHour: DefaultDayStartHour, Nav: NavSettings{Order: []string{}, Hidden: []string{}, Apps: []string{}}}
 }
 
 // Limits of the settings a page may write.
@@ -212,6 +253,16 @@ func NormalizeSettings(st *PersonSettings) {
 	if st.Keys == nil {
 		st.Keys = map[string][]string{}
 	}
+	// A record from before the menu's layout: the default one.
+	if st.Nav.Order == nil {
+		st.Nav.Order = []string{}
+	}
+	if st.Nav.Hidden == nil {
+		st.Nav.Hidden = []string{}
+	}
+	if st.Nav.Apps == nil {
+		st.Nav.Apps = []string{}
+	}
 }
 
 // ApplySettingsPatch applies a patch ({"<setting>": value, …}) to the settings: ErrMeBadPatch when a key is not a
@@ -294,6 +345,10 @@ func applySettingsPatch(cur PersonSettings, patch json.RawMessage) (PersonSettin
 			var h int
 			ok = one(raw, &h) && h >= 0 && h <= 23
 			next.DayStartHour = h
+		case "nav":
+			var n NavSettings
+			ok = one(raw, &n) && validNav(n)
+			next.Nav = n
 		}
 		if !ok {
 			return cur, ErrMeBadPatch

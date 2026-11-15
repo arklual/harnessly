@@ -66,6 +66,14 @@ import {
 import type { TShownLayout } from '@/next/core/steady-order';
 import type { IWorkingDesign } from '@/next/features/designly/working';
 import { designIcon } from '@/next/features/designly/design-icon';
+import {
+  NAV_ITEM,
+  PINNED_APPS,
+  appOfKey,
+  navLayout,
+  type TNavItem,
+} from '@/next/features/sidebar/nav-layout';
+import type { NavSettings } from '@/next/stores/me';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import { toast } from '@/next/ui/toast';
 import ProductSwitcher from '@/next/features/sidebar/product-switcher';
@@ -238,8 +246,12 @@ export interface ISidebarProps {
   apps?: ISidebarApps | null;
   /** «ChatGPT» (HRN-1442): its plain chats under the item, which starts a new one; null shows no item. */
   gpt?: ISidebarGpt | null;
+  /** The menu as the person laid it out (Settings → «Меню»); absent, the default layout. */
+  nav?: NavSettings;
   ref?: Ref<HTMLElement>;
 }
+
+const DEFAULT_NAV: NavSettings = { order: [], hidden: [], apps: [] };
 
 /** An app of harnessly's own under «Приложения», always there (the «Ревью кода»). */
 export interface ISidebarBuiltin {
@@ -254,7 +266,7 @@ export interface ISidebarApps {
   /** harnessly's own apps, above the installed ones. */
   builtins?: readonly ISidebarBuiltin[];
   /** chat: the chat the app was last on in; absent for an environment app no chat has on yet. */
-  rows: readonly { id: string; name: string; chat?: string }[];
+  rows: readonly { id: string; name: string; icon?: string; chat?: string }[];
   /** The app on screen. */
   current: string | null;
   /** The list of every installed app is on screen. */
@@ -397,36 +409,58 @@ const keepAppsFolded = (folded: boolean) => {
 
 /** The last apps that are on in chats; all the installed ones open from «Приложения» itself (HRN-843). */
 const APP_ROWS = 3;
-const AppRows = ({ apps }: { apps: ISidebarApps }) => (
-  <>
-    {apps.builtins?.map((b) => (
-      <button
-        key={b.id}
-        type="button"
-        className="hx-nav__kid"
-        aria-current={b.current ? 'page' : undefined}
-        onClick={b.onOpen}
-      >
-        <Icon name={b.icon} size="sm" className="hx-nav__kid-icon" />
-        <span className="hx-item__title">{b.name}</span>
-      </button>
-    ))}
-    {apps.rows.slice(0, APP_ROWS).map((a) => (
-      <button
-        key={a.id}
-        type="button"
-        className="hx-nav__kid"
-        aria-current={a.id === apps.current ? 'page' : undefined}
-        onClick={() => apps.onOpen(a.id, a.chat)}
-        onPointerEnter={() => apps.onPrepare?.(a.id, a.chat)}
-        onFocus={() => apps.onPrepare?.(a.id, a.chat)}
-      >
-        <Icon name="layout-grid" size="sm" className="hx-nav__kid-icon" />
-        <span className="hx-item__title">{a.name}</span>
-      </button>
-    ))}
-  </>
-);
+const AppRows = ({
+  apps,
+  ids,
+  named,
+}: {
+  apps: ISidebarApps;
+  ids: readonly string[];
+  named: readonly string[];
+}) => {
+  // The apps the person ordered (or the pinned boards and documents) and harnessly's own are always listed; of the
+  // rest, the last few that are on in chats.
+  let rest = 0;
+  const shown = ids.filter(
+    (id) => named.includes(id) || apps.builtins?.some((b) => b.id === id) || rest++ < APP_ROWS,
+  );
+  return (
+    <>
+      {shown.map((id) => {
+        const b = apps.builtins?.find((x) => x.id === id);
+        if (b)
+          return (
+            <button
+              key={b.id}
+              type="button"
+              className="hx-nav__kid"
+              aria-current={b.current ? 'page' : undefined}
+              onClick={b.onOpen}
+            >
+              <Icon name={b.icon} size="sm" className="hx-nav__kid-icon" />
+              <span className="hx-item__title">{b.name}</span>
+            </button>
+          );
+        const a = apps.rows.find((x) => x.id === id);
+        if (!a) return null;
+        return (
+          <button
+            key={a.id}
+            type="button"
+            className="hx-nav__kid"
+            aria-current={a.id === apps.current ? 'page' : undefined}
+            onClick={() => apps.onOpen(a.id, a.chat)}
+            onPointerEnter={() => apps.onPrepare?.(a.id, a.chat)}
+            onFocus={() => apps.onPrepare?.(a.id, a.chat)}
+          >
+            <Icon name={a.icon || 'layout-grid'} size="sm" className="hx-nav__kid-icon" />
+            <span className="hx-item__title">{a.name}</span>
+          </button>
+        );
+      })}
+    </>
+  );
+};
 
 /** The designs at work under «Sinopia Design»: five, then «Дальше» for the rest. */
 const DesignRows = ({
@@ -677,6 +711,7 @@ const Sidebar = ({
   people,
   designs = null,
   gpt = null,
+  nav = DEFAULT_NAV,
   ref,
 }: ISidebarProps) => {
   countRender('sidebar');
@@ -711,7 +746,16 @@ const Sidebar = ({
     keepAppsFolded(!appsFolded);
     setAppsFolded(!appsFolded);
   };
-  const appRowCount = apps ? apps.rows.length + (apps.builtins?.length ?? 0) : 0;
+  const layout = useMemo(() => {
+    const items: TNavItem[] = [NAV_ITEM.newChat, NAV_ITEM.search];
+    if (onDesignly) items.push(NAV_ITEM.designly);
+    if (apps) items.push(NAV_ITEM.apps);
+    const ids = apps ? [...(apps.builtins ?? []).map((b) => b.id), ...apps.rows.map((r) => r.id)] : [];
+    return navLayout(nav, items, ids);
+  }, [nav, apps, onDesignly]);
+  const appIds = layout.apps.filter((id) => !layout.hidden.has(`app:${id}`));
+  const namedApps = nav.apps.length > 0 ? nav.apps : PINNED_APPS;
+  const appRowCount = appIds.length;
   const [designsFolded, setDesignsFolded] = useState(readDesignsFolded);
   const foldDesigns = () => {
     keepDesignsFolded(!designsFolded);
@@ -1149,51 +1193,93 @@ const Sidebar = ({
       </div>
 
       <nav className="hx-nav" aria-label={t('next.sidebar.actions')}>
-        <NavItem
-          icon="square-pen"
-          label={t('next.sidebar.newChat')}
-          current={false}
-          index={0}
-          onClick={onNewChat}
-        />
-        <NavItem
-          icon="search"
-          label={t('next.sidebar.search')}
-          current={searchOpen}
-          index={1}
-          onClick={onSearch}
-        />
-        {onDesignly && (
-          <NavItem
-            icon="palette"
-            label={t('next.sidebar.designly')}
-            warm="designly"
-            current={view === SIDEBAR_VIEW.designly && !designs?.current}
-            index={2}
-            onClick={onDesignly}
-            expanded={designs !== null && designs.rows.length > 0 && !designsFolded}
-            list
-            onFold={designs !== null && designs.rows.length > 0 ? foldDesigns : undefined}
-          >
-            {designs !== null && designs.rows.length > 0 && (
-              <DesignRows designs={designs} all={allDesigns} onAll={() => setAllDesigns(true)} />
-            )}
-          </NavItem>
-        )}
-        {apps && (
-          <NavItem
-            icon="layout-grid"
-            label={t('next.sidebar.apps')}
-            current={apps.allCurrent}
-            index={3}
-            onClick={apps.onAll}
-            expanded={appRowCount > 0 && !appsFolded}
-            list
-            onFold={appRowCount > 0 ? foldApps : undefined}
-          >
-            {appRowCount > 0 && <AppRows apps={apps} />}
-          </NavItem>
-        )}
+        {layout.top
+          .filter((key) => !layout.hidden.has(key))
+          .map((key, index) => {
+            if (key === NAV_ITEM.newChat)
+              return (
+                <NavItem
+                  key={key}
+                  icon="square-pen"
+                  label={t('next.sidebar.newChat')}
+                  current={false}
+                  index={index}
+                  onClick={onNewChat}
+                />
+              );
+            if (key === NAV_ITEM.search)
+              return (
+                <NavItem
+                  key={key}
+                  icon="search"
+                  label={t('next.sidebar.search')}
+                  current={searchOpen}
+                  index={index}
+                  onClick={onSearch}
+                />
+              );
+            if (key === NAV_ITEM.designly && onDesignly)
+              return (
+                <NavItem
+                  key={key}
+                  icon="palette"
+                  label={t('next.sidebar.designly')}
+                  warm="designly"
+                  current={view === SIDEBAR_VIEW.designly && !designs?.current}
+                  index={index}
+                  onClick={onDesignly}
+                  expanded={designs !== null && designs.rows.length > 0 && !designsFolded}
+                  list
+                  onFold={designs !== null && designs.rows.length > 0 ? foldDesigns : undefined}
+                >
+                  {designs !== null && designs.rows.length > 0 && (
+                    <DesignRows designs={designs} all={allDesigns} onAll={() => setAllDesigns(true)} />
+                  )}
+                </NavItem>
+              );
+            if (key === NAV_ITEM.apps && apps)
+              return (
+                <NavItem
+                  key={key}
+                  icon="layout-grid"
+                  label={t('next.sidebar.apps')}
+                  current={apps.allCurrent}
+                  index={index}
+                  onClick={apps.onAll}
+                  expanded={appRowCount > 0 && !appsFolded}
+                  list
+                  onFold={appRowCount > 0 ? foldApps : undefined}
+                >
+                  {appRowCount > 0 && <AppRows apps={apps} ids={appIds} named={namedApps} />}
+                </NavItem>
+              );
+            const id = appOfKey(key);
+            if (id === null || !apps) return null;
+            const own = apps.builtins?.find((b) => b.id === id);
+            if (own)
+              return (
+                <NavItem
+                  key={key}
+                  icon={own.icon}
+                  label={own.name}
+                  current={own.current}
+                  index={index}
+                  onClick={own.onOpen}
+                />
+              );
+            const row = apps.rows.find((r) => r.id === id);
+            if (!row) return null;
+            return (
+              <NavItem
+                key={key}
+                icon={row.icon || 'layout-grid'}
+                label={row.name}
+                current={row.id === apps.current}
+                index={index}
+                onClick={() => apps.onOpen(row.id, row.chat)}
+              />
+            );
+          })}
         {more.length > 0 && <MoreMenu items={more} />}
       </nav>
 
