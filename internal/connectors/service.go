@@ -41,6 +41,8 @@ type Conn struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// LastEventAt is when its source last gave an event.
 	LastEventAt time.Time `json:"lastEventAt,omitzero"`
+	// Next is the step the person still has to do (a Stepper's), filled in by Views; never kept.
+	Next *Step `json:"next,omitempty"`
 }
 
 // State values.
@@ -219,8 +221,29 @@ func (s *Service) instance(c Conn, values map[string]string) Instance {
 	var once sync.Once
 	var kept map[string]string
 	var keptErr error
-	return Instance{
+	in := Instance{
 		ID: c.ID, Connector: c.Connector, Name: c.Name, Config: c.Config, HTTP: s.http,
+		Load: func(v any) error {
+			raw, err := os.ReadFile(s.memoFile(c.ID))
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			return json.Unmarshal(raw, v)
+		},
+		Store: func(v any) error {
+			raw, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			if err := writeFile(s.memoFile(c.ID), raw); err != nil {
+				return err
+			}
+			s.changed()
+			return nil
+		},
 		Secret: func(field string) (string, error) {
 			if values != nil {
 				return values[field], nil
@@ -238,6 +261,43 @@ func (s *Service) instance(c Conn, values map[string]string) Instance {
 			}
 			return kept[field], nil
 		},
+	}
+	if conn, ok := Lookup(c.Connector); ok {
+		if _, relay := conn.(Relay); relay {
+			by := "relay:" + c.ID
+			in.Answer = func(ctx context.Context, id string, approve bool) (Proposal, error) {
+				return s.answer(ctx, id, approve, by)
+			}
+		}
+	}
+	return in
+}
+
+// memoFile is where a connection's own record is kept (Instance.Load, Instance.Store).
+func (s *Service) memoFile(id string) string { return filepath.Join(s.dir, "state", id+".memo.json") }
+
+// Views are the connections for the page: List, with the step each still waits for from the person.
+func (s *Service) Views(ctx context.Context) ([]Conn, error) {
+	list, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		s.withNext(ctx, &list[i])
+	}
+	return list, nil
+}
+
+// withNext fills in the step a connection still waits for from the person.
+func (s *Service) withNext(ctx context.Context, c *Conn) {
+	conn, ok := Lookup(c.Connector)
+	if !ok {
+		return
+	}
+	if st, ok := conn.(Stepper); ok {
+		if step, has := st.Next(ctx, s.instance(*c, nil)); has {
+			c.Next = &step
+		}
 	}
 }
 
@@ -338,6 +398,7 @@ func (s *Service) Connect(ctx context.Context, connector, name string, values ma
 	}
 	s.runner.start(conn)
 	s.changed()
+	s.withNext(ctx, &conn)
 	return conn, nil
 }
 
@@ -360,6 +421,7 @@ func (s *Service) Check(ctx context.Context, id string) (Conn, error) {
 	if err == nil {
 		s.runner.start(out)
 		s.changed()
+		s.withNext(ctx, &out)
 	}
 	return out, err
 }
@@ -405,6 +467,7 @@ func (s *Service) Remove(id string) error {
 	}
 	_ = s.secrets.Remove(SecretName(id))
 	_ = os.Remove(s.runner.stateFile(id))
+	_ = os.Remove(s.memoFile(id))
 	s.changed()
 	return nil
 }

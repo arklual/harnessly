@@ -106,6 +106,10 @@ type Action struct {
 	// Title is the card's words for the person ("Send the letter").
 	Title Text  `json:"title"`
 	Args  []Arg `json:"args,omitempty"`
+	// Direct marks an action that reaches only the person themselves (a push to their own bound chat): it runs at
+	// once, without the card, and is still a line of the journal of sends. The connector must make sure it cannot
+	// reach anyone else, and limit how often it runs.
+	Direct bool `json:"direct,omitempty"`
 }
 
 // Spec describes a connector: the card of the catalog, the form, the tools and the events.
@@ -135,6 +139,16 @@ type Instance struct {
 	// Secret reads a secret field from the safe at the moment of use (a rotated password is taken at once).
 	Secret func(field string) (string, error)
 	HTTP   *http.Client
+	// Load and Store read and write the connection's own small record on the machine (a bound chat, a pairing code,
+	// the last messages a bot got): JSON in <data>/connectors/state/<id>.memo.json, never shown to an agent or the
+	// page, gone with the connection. Load of a record never written leaves v as it is.
+	Load  func(v any) error
+	Store func(v any) error
+	// Conv is the chat whose agent asked, in Act; "" elsewhere.
+	Conv string
+	// Answer is the person's yes or no to a proposed action, given elsewhere than the page (a button in a bound chat);
+	// set only for a Relay. The connector must make sure the answer is the person's own.
+	Answer func(ctx context.Context, proposal string, approve bool) (Proposal, error)
 }
 
 // Account says who or what a connection is, after a check: "me@example.com", "example.com/feed.xml".
@@ -171,6 +185,28 @@ type Reader interface {
 // Actor runs an action of Spec.Actions. The Service calls it only after the person said yes to exactly these args.
 type Actor interface {
 	Act(ctx context.Context, in Instance, action string, args map[string]string) (Result, error)
+}
+
+// Step is what the person still has to do for a connection to work, shown under it on the page: "Open the link and
+// press Start" with the link.
+type Step struct {
+	Text Text   `json:"text"`
+	URL  string `json:"url,omitempty"`
+}
+
+// Stepper is a connector that may need one more step from the person after the check (a chat bound to a bot).
+// Next answers it, or false when there is none.
+type Stepper interface {
+	Next(ctx context.Context, in Instance) (Step, bool)
+}
+
+// Relay is a connector that shows the proposed actions of every connection to the person in another place too (a bot's
+// message with «Send / Don't send»), and takes their answer there through Instance.Answer.
+type Relay interface {
+	// Offer shows a new proposal. It runs in the background; an error is only logged.
+	Offer(ctx context.Context, in Instance, p Proposal) error
+	// Settle closes the shown proposal once it was answered (anywhere) or ran out of time.
+	Settle(ctx context.Context, in Instance, p Proposal) error
 }
 
 // Cursor is a source's own mark of where it stopped: an opaque string the runtime keeps on the machine.

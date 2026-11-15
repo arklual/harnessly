@@ -13,6 +13,7 @@
   "next.connectors.cancel": "Cancel",
   "next.connectors.check": "Check",
   "next.connectors.works": "Works",
+  "next.connectors.openLink": "Open the link",
   "next.connectors.failed": "Does not answer",
   "next.connectors.disconnect": "Disconnect",
   "next.connectors.disconnectSure": "Disconnect “{name}”? Agents stop reading it, and its saved password leaves the safe.",

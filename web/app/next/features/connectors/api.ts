@@ -70,6 +70,13 @@ export interface IConnectorConn {
   account: string;
   state: string;
   error: string;
+  /** The step the person still has to do (a Telegram bot's pairing link), null when there is none. */
+  next: IConnectorStep | null;
+}
+
+export interface IConnectorStep {
+  text: string;
+  url: string;
 }
 
 export interface IConnectorPair {
@@ -167,7 +174,14 @@ export const readConnectorConn = (v: unknown): IConnectorConn => {
     account: optStr(o.account, 'account'),
     state: str(o.state, 'state'),
     error: optStr(o.error, 'error'),
+    next: readStep(o.next),
   };
+};
+
+const readStep = (v: unknown): IConnectorStep | null => {
+  if (v === undefined || v === null) return null;
+  const o = obj(v, 'next');
+  return { text: word(o.text, 'next.text'), url: optStr(o.url, 'next.url') };
 };
 
 export const readProposal = (v: unknown): IConnectorProposal => {

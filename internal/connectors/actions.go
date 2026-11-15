@@ -71,7 +71,8 @@ type Sent struct {
 	Action     string    `json:"action"`
 	Args       []Pair    `json:"args"`
 	Why        string    `json:"why,omitempty"`
-	// Conv is the chat whose agent proposed it; ApprovedBy who said yes ("person").
+	// Conv is the chat whose agent proposed it; ApprovedBy who said yes: "person" on the page, "relay:<connection>" in
+	// a bound chat of a Relay, "direct" for an Action.Direct that needs no yes.
 	Conv       string `json:"conv,omitempty"`
 	ApprovedBy string `json:"approvedBy"`
 	OK         bool   `json:"ok"`
@@ -112,12 +113,66 @@ func (s *Service) Propose(id, action string, args map[string]string, why string,
 	}
 	p := Proposal{ID: newID("ca"), Connection: conn.ID, Connector: conn.Connector, Name: conn.Name, Action: action,
 		Title: a.Title, Args: pairs, Why: oneLine(why), Conv: by.Conv, State: Waiting, CreatedAt: s.now().UTC()}
+	if a.Direct {
+		return s.direct(p, kept), nil
+	}
 	s.mu.Lock()
 	s.expireLocked()
 	s.pending[p.ID] = &pending{p: p, args: kept, done: make(chan struct{})}
 	s.mu.Unlock()
 	s.changed()
+	s.relay(p, false)
 	return p, nil
+}
+
+// direct runs an Action.Direct at once (it reaches only the person themselves) and writes the journal of sends.
+func (s *Service) direct(p Proposal, args map[string]string) Proposal {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	res, err := s.act(ctx, p, args)
+	if err != nil {
+		p.State, p.Result = Failed, sayOf(err)
+	} else {
+		p.State, p.Result = Done, res
+	}
+	line := Sent{At: s.now().UTC(), Proposal: p.ID, Connection: p.Connection, Connector: p.Connector, Action: p.Action,
+		Args: p.Args, Why: p.Why, Conv: p.Conv, ApprovedBy: "direct", OK: err == nil, Result: p.Result}
+	if jerr := s.journal(line); jerr != nil {
+		s.runner.log.Warn("journal of sends not written", "proposal", p.ID, "error", jerr)
+	}
+	return p
+}
+
+// relay shows a new proposal (settle: closes an answered one) in every working connection of a Relay connector.
+func (s *Service) relay(p Proposal, settle bool) {
+	list, err := s.List()
+	if err != nil {
+		return
+	}
+	for _, c := range list {
+		conn, ok := Lookup(c.Connector)
+		if !ok || c.State != StateOK {
+			continue
+		}
+		r, ok := conn.(Relay)
+		if !ok {
+			continue
+		}
+		in := s.instance(c, nil)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			var err error
+			if settle {
+				err = r.Settle(ctx, in, p)
+			} else {
+				err = r.Offer(ctx, in, p)
+			}
+			if err != nil {
+				s.runner.log.Warn("proposal not relayed", "connection", c.ID, "proposal", p.ID, "error", sayOf(err))
+			}
+		}()
+	}
 }
 
 // expireLocked closes the proposals that waited too long; s.mu is held.
@@ -174,6 +229,11 @@ func (s *Service) Wait(ctx context.Context, id string, d time.Duration) (Proposa
 // Answer is the person's yes or no to a proposal. A yes runs the action with exactly the kept arguments and writes the
 // journal of sends. Only the page calls it, with the person's session.
 func (s *Service) Answer(ctx context.Context, id string, approve bool) (Proposal, error) {
+	return s.answer(ctx, id, approve, "person")
+}
+
+// answer is Answer as given by: "person" on the page, "relay:<connection>" in a Relay's bound chat.
+func (s *Service) answer(ctx context.Context, id string, approve bool, by string) (Proposal, error) {
 	s.mu.Lock()
 	s.expireLocked()
 	w := s.pending[id]
@@ -187,6 +247,7 @@ func (s *Service) Answer(ctx context.Context, id string, approve bool) (Proposal
 		p := w.p
 		s.mu.Unlock()
 		s.changed()
+		s.relay(p, true)
 		return p, nil
 	}
 	// Taken out of waiting before it runs: a second yes cannot run it twice.
@@ -205,11 +266,12 @@ func (s *Service) Answer(ctx context.Context, id string, approve bool) (Proposal
 	p = w.p
 	s.mu.Unlock()
 	line := Sent{At: s.now().UTC(), Proposal: p.ID, Connection: p.Connection, Connector: p.Connector, Action: p.Action,
-		Args: p.Args, Why: p.Why, Conv: p.Conv, ApprovedBy: "person", OK: err == nil, Result: p.Result}
+		Args: p.Args, Why: p.Why, Conv: p.Conv, ApprovedBy: by, OK: err == nil, Result: p.Result}
 	if jerr := s.journal(line); jerr != nil {
 		s.runner.log.Warn("journal of sends not written", "proposal", p.ID, "error", jerr)
 	}
 	s.changed()
+	s.relay(p, true)
 	return p, nil
 }
 
@@ -222,7 +284,9 @@ func (s *Service) act(ctx context.Context, p Proposal, args map[string]string) (
 	if !ok {
 		return "", ErrUnknownTool
 	}
-	res, err := a.Act(ctx, s.instance(conn, nil), p.Action, args)
+	in := s.instance(conn, nil)
+	in.Conv = p.Conv
+	res, err := a.Act(ctx, in, p.Action, args)
 	if err != nil {
 		return "", err
 	}

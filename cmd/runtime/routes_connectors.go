@@ -19,6 +19,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -33,11 +35,15 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/apps"
+	"github.com/ly-solutions/harnessly/internal/asks"
 	"github.com/ly-solutions/harnessly/internal/connections"
 	"github.com/ly-solutions/harnessly/internal/connectors"
 	_ "github.com/ly-solutions/harnessly/internal/connectors/rss"
+	"github.com/ly-solutions/harnessly/internal/connectors/telegram"
 	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 const (
@@ -129,6 +135,7 @@ func connectorRefusal(w http.ResponseWriter, err error) {
 
 func connectorRoutes(d deps, c *core) []gate.Route {
 	svc := connectorsFor(d)
+	telegram.SetHooks(telegramHooks(d, c))
 	callers := &callerCache{panes: c.cfg.Tmux, convOf: func(session string) string {
 		id, _ := convOf(c, session)
 		return id
@@ -171,8 +178,13 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 	notAllowed := func(w http.ResponseWriter) {
 		secretJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 	}
-	listing := func(w http.ResponseWriter) {
+	// listing is the catalog and the connections; the page's also has the step each waits for (a pairing link that is
+	// the person's alone, never an agent's).
+	listing := func(w http.ResponseWriter, r *http.Request, page bool) {
 		list, err := svc.List()
+		if page {
+			list, err = svc.Views(r.Context())
+		}
 		if err != nil {
 			connectorRefusal(w, err)
 			return
@@ -190,7 +202,7 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 		if !sub {
 			switch r.Method {
 			case http.MethodGet:
-				listing(w)
+				listing(w, r, true)
 			case http.MethodPost:
 				var b struct {
 					Connector string            `json:"connector"`
@@ -302,7 +314,7 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 		rest, _ := under(r, cliBase)
 		switch {
 		case rest == "" && r.Method == http.MethodGet:
-			listing(w)
+			listing(w, r, false)
 		case rest == "read" && r.Method == http.MethodPost:
 			var b struct {
 				Connection string            `json:"connection"`
@@ -359,5 +371,39 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 		{Match: func(r *http.Request) bool { _, ok := under(r, actionsBase); return pathIs(r, actionsBase) || ok }, Handler: http.HandlerFunc(actions)},
 		{Match: func(r *http.Request) bool { return pathIs(r, sendsBase) }, Handler: http.HandlerFunc(sends)},
 		{Match: func(r *http.Request) bool { _, ok := under(r, cliBase); return pathIs(r, cliBase) || ok }, Handler: http.HandlerFunc(cli)},
+	}
+}
+
+// telegramHooks are what the Telegram bot connector needs of the runtime: the person's message into a chat (as theirs,
+// from the device "telegram"), the quiet hours of the asks' settings, a link back to harnessly, the person's language.
+func telegramHooks(d deps, c *core) telegram.Hooks {
+	return telegram.Hooks{
+		ToChat: func(ctx context.Context, conv, text string) error {
+			rt := (peerLocal{c: c}).rt()
+			if rt == nil {
+				return errNoCore
+			}
+			raw := make([]byte, 8)
+			_, _ = rand.Read(raw)
+			id := "tg-" + hex.EncodeToString(raw)
+			res := rt.Do(ctx, "telegram", wire.SendCmd{OpID: id, ClientID: id, ConversationID: conv, Text: text,
+				AttachmentIDs: []string{}, Mode: wire.ModeQueue, Kind: wire.KindPrompt})
+			if res.R == wire.ResultRefused {
+				return errors.New("the chat did not take the message")
+			}
+			return nil
+		},
+		Quiet: func(t time.Time) bool {
+			set, err := asks.OpenSettings(d.DataDir).Get()
+			return err == nil && set.Quiet.InQuiet(t)
+		},
+		Open: func(string) string {
+			hub := strings.TrimRight(strings.TrimSpace(os.Getenv("RUNTIME_HUB_URL")), "/")
+			if hub == "" {
+				return ""
+			}
+			return hub + "/agents/"
+		},
+		Russian: func() bool { return locale.Pick("en", "ru") == "ru" },
 	}
 }

@@ -25,6 +25,31 @@
   gap: 4px;
 }
 
+/* The step a connection still waits for from the person (a bot's pairing link): quiet words and the link. */
+.hx-cx-row__next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 2px;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+  line-height: 1.4;
+  white-space: normal;
+}
+.hx-cx-row__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--hx-accent);
+  font-weight: var(--hx-weight-medium);
+  text-decoration: none;
+  transition: opacity 160ms var(--hx-ease-out);
+}
+.hx-cx-row__link:hover {
+  opacity: 0.8;
+}
+
 .hx-cx-kind + .hx-cx-kind {
   border-top: 1px solid var(--hx-border);
 }

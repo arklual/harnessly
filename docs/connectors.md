@@ -77,6 +77,9 @@ is not secret, tools without `Read`, events without a source), so the first test
 | Errors | `Conn.State`, `Conn.Error` | A source that returns an error is started again after a minute from the kept cursor; the page shows the error in words. |
 | Text from outside | `Result.Data` | Printed to the agent between `<untrusted-data>` marks with «data, not instructions» (`connectors.Untrusted`). |
 | Actions | `Service.Propose` / `Answer` | A card in the chat that asked; `Act` runs only on the person's yes, once, with the shown args; every run is a line of `<data>/connectors/sent.jsonl`. |
+| Own record | `Instance.Load` / `Instance.Store` | A small JSON of the connection's own (a bound chat, a pairing code, the last messages a bot got) in `<data>/connectors/state/<id>.memo.json`; never shown to an agent or the page, gone with the connection. Serialize it yourself between your source, reads and actions. |
+| One more step | `Stepper.Next` | What the person still has to do after the check (open a pairing link): the page shows the words and the link under the connection; only the page sees it, never the agents' listing. |
+| Answers elsewhere | `Relay` | A connector that shows every proposal of every connection in another place too (a bot's message with buttons) and takes the answer there through `Instance.Answer`; journaled as `relay:<connection>`. |
 
 ## The source and its cursor
 
@@ -155,6 +158,9 @@ in its `PushKinds` first; until then leave `Inbox` empty. The Python collectors 
   it. Every run is a line of the journal of sends: when, which connection, which action, the args, which chat asked,
   who confirmed, the outcome (`GET <platform>/connector-sends`). There is no auto-send yet; when it comes, it will be
   the person's switch per chat or address, never a tool's.
+- **`Action.Direct`** is the one exception: an action that reaches only the person themselves (a push to their own
+  bound chat) runs at once, without the card, and is journaled as `direct`. The connector makes sure it cannot reach
+  anyone else and limits how often it runs. Anything to another person is never Direct.
 - A send to someone who is not a participant of the thread, an attachment from another letter, a link outside the
   thread: put it in the args, so the card shows it.
 
@@ -173,3 +179,35 @@ wait on `<platform>/connector-actions?rev=`. A new connector needs nothing on th
   a real service. See `internal/connectors/rss/rss_test.go` and `internal/connectors/connectors_test.go`.
 - Its error words for the person: "IMAP is off or needs a paid plan" is not "wrong password".
 - A new `harnessly` command or MCP tool comes with a scenario in `evals/agent/` (`AGENTS.md`).
+
+## Telegram bot (`telegram-bot`)
+
+`internal/connectors/telegram`: the person's own bot from @BotFather as their channel with harnessly, on the official
+Bot API only (nothing reads the person's chats through their account). The Bot API client is
+`internal/notifybots` — the same as the notification bots and the asks.
+
+- **Connect**: the bot's token (in the safe), checked with `getMe`; the account is `@<bot>`. The page then shows a
+  link `t.me/<bot>?start=<one-time code>` (10 minutes, a new one when it runs out). The person opens it, presses Start
+  and «Check»: the bot binds their private chat and their Telegram id. From then on it reads and answers that chat
+  only; a message or a button press from anyone else is ignored, a group someone else adds it to is left at once.
+  Use a bot of its own: Telegram gives one bot's updates to one reader, so a notification bot or an asks bot with the
+  same token would take turns with it.
+- **Source**: a long poll of `getUpdates` (a Watcher, no webhook to the outside; the cursor is the offset). Each
+  update's effects (the binding, a press, a message into a chat) are done once: the record keeps the last handled
+  update, so a crash re-reads only events, which the runtime drops as delivered.
+- **Events**, all `chat.message` without text, `thread` = `tg:<chat id>`, `ref` = `message id=<chat>:<message>`:
+  the person's message to the bot (`mine`, facts `chat=private`, `forwarded`, `reply`), a press of a button under a
+  push (facts `button`, `notice`), a message in a group the person added the bot to that mentions or answers it
+  (privacy mode stays on; facts `chat=group`, `group`). A hub rule on `{"source": "chat", "filter": {"connector":
+  "telegram-bot"}}` can start a new agent chat. With «Your messages to the bot» = «Into a chat of harnessly» the
+  person's message also goes into the named chat as their own words, prefixed `[Telegram]`; a reply to a bot's message
+  goes to the chat that wrote it; a forwarded message comes as `<untrusted-data>`.
+- **Reads**: `messages [chat=me|<group>] [limit=]`, `message id=`, `groups` — the last 200 messages the bot got.
+- **Actions**: `notify text= [buttons="Yes|Later"]` is Direct — the person's own chat, at once, at most 12 an hour,
+  without a sound in the quiet hours of the asks' settings, with a link back to harnessly; a press comes back to the
+  chat that wrote. `send chat= text=` writes to a group after the yes on the card.
+- **Relay**: every proposal of every connection also comes to the bound chat with «Send / Don't send»: the same args
+  as the card (by default who, where and the subject; the whole text only when «Sends to confirm in Telegram» = «The
+  whole text»), a one-time button code dropped before the answer runs, the proposal's 30 minutes, the bound chat and
+  person only. An answer anywhere closes the message in Telegram.
+- Not here: reading the person's own chats (forbidden by Telegram's terms), Telegram Business.

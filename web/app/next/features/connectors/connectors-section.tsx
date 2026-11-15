@@ -115,7 +115,18 @@ const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove }: IRowProps) =>
                   {problem}
                 </span>
               )}
-              {checked && problem === null && (
+              {conn.next !== null && problem === null && (
+                <span className="hx-cx-row__next">
+                  {conn.next.text}
+                  {conn.next.url !== '' && (
+                    <a className="hx-cx-row__link" href={conn.next.url} target="_blank" rel="noreferrer">
+                      {t('next.connectors.openLink')}
+                      <Icon name="external-link" size="sm" />
+                    </a>
+                  )}
+                </span>
+              )}
+              {checked && problem === null && conn.next === null && (
                 <span className="hx-conn-row__ok">
                   <Icon name="check" size="sm" />
                   {t('next.connectors.works')}

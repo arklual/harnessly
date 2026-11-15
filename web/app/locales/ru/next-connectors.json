@@ -13,6 +13,7 @@
   "next.connectors.cancel": "Отмена",
   "next.connectors.check": "Проверить",
   "next.connectors.works": "Работает",
+  "next.connectors.openLink": "Открыть ссылку",
   "next.connectors.failed": "Не отвечает",
   "next.connectors.disconnect": "Отключить",
   "next.connectors.disconnectSure": "Отключить «{name}»? Агенты перестанут его читать, а сохранённый пароль удалится из сейфа.",

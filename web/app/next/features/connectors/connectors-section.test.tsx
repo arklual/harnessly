@@ -118,4 +118,20 @@ describe('ConnectorsSection', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Disconnect' })[1]);
     await waitFor(() => expect(p.onRemove).toHaveBeenCalledWith('cx1'));
   });
+
+  it('shows the step a connection still waits for, with its link', () => {
+    const conn = readConnectorConn({
+      id: 'cx2',
+      connector: 'telegram-bot',
+      kind: 'chat',
+      name: '@my_bot',
+      account: '@my_bot',
+      state: 'ok',
+      next: { text: { en: 'Open the link in Telegram and press Start' }, url: 'https://t.me/my_bot?start=abc' },
+    });
+    render(<ConnectorsSection {...props({ connections: [conn] })} />);
+    expect(screen.getByText('Open the link in Telegram and press Start')).toBeTruthy();
+    const link = screen.getByRole('link', { name: /Open the link/ });
+    expect(link.getAttribute('href')).toBe('https://t.me/my_bot?start=abc');
+  });
 });
