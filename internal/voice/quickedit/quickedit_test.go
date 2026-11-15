@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -92,22 +93,48 @@ func TestPlannedEditIsAppliedHere(t *testing.T) {
 	}
 }
 
-func TestPlansAreTriedInOrder(t *testing.T) {
+func TestPlansRaceAndTheFirstThatAppliesWins(t *testing.T) {
 	s, file := setup(t, nil)
-	var asked []string
+	var mu sync.Mutex
+	steps := map[string]bool{}
+	done := make(chan struct{})
+	s.cfg.Step = func(step string, _ time.Duration, ok bool, _ string) {
+		mu.Lock()
+		steps[step] = ok
+		if len(steps) == 3 {
+			close(done)
+		}
+		mu.Unlock()
+	}
+	release := make(chan struct{})
+	s.cfg.PlanNames = []string{"broken", "slow", "fast"}
 	s.cfg.Plans = []Planner{
+		func(context.Context, string) (string, error) { return "", errors.New("down") },
 		func(context.Context, string) (string, error) {
-			asked = append(asked, "first")
-			return "", errors.New("down")
+			<-release // answers only after the edit is done: measured, never written
+			return `{"said":"Ещё крупнее","edits":[{"old":"font-size: 24px","new":"font-size: 48px"}]}`, nil
 		},
 		func(context.Context, string) (string, error) {
-			asked = append(asked, "second")
 			return `{"said":"Крупнее","edits":[{"old":"font-size: 24px","new":"font-size: 30px"}]}`, nil
 		},
 	}
-	if res, err := s.Edit(context.Background(), Request{File: file, Ask: "крупнее"}); err != nil || !res.Changed ||
-		strings.Join(asked, ",") != "first,second" {
-		t.Fatalf("%+v %v %v", res, err, asked)
+	res, err := s.Edit(context.Background(), Request{File: file, Ask: "крупнее"})
+	if err != nil || !res.Changed || res.Said != "Крупнее" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("steps %v", steps)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !steps["fast"] || steps["broken"] || !steps["slow lost"] {
+		t.Fatalf("steps %v", steps)
+	}
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "font-size: 30px") {
+		t.Fatalf("file %s", b)
 	}
 }
 

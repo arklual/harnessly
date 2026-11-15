@@ -76,8 +76,8 @@ type Config struct {
 	// starts with a dot) and anything under Exclude never are.
 	Roots   []string
 	Exclude []string
-	// Plans are the fast ways, tried in order until one answers an edit that applies; Run, an agent with Read and
-	// Edit, is taken when none does.
+	// Plans are the fast ways, asked at once: the first answer that applies is the edit (race); Run, an agent with
+	// Read and Edit, is taken when none does.
 	Plans []Planner
 	// PlanNames name the Plans in Step ("claude", "chatgpt"); a missing name is "plan<i>".
 	PlanNames []string
@@ -232,16 +232,8 @@ func (s *Service) Edit(ctx context.Context, req Request) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer cancel()
 	if len(before) <= inlineMax {
-		for i, p := range s.cfg.Plans {
-			if p == nil {
-				continue
-			}
-			at := s.cfg.Now()
-			res, ok := s.planned(ctx, p, file, before, req.Selection, ask, start)
-			s.step(s.planName(i), s.cfg.Now().Sub(at), ok, res.Said)
-			if ok {
-				return res, nil
-			}
+		if res, ok := s.race(ctx, file, before, req.Selection, ask, start); ok {
+			return res, nil
 		}
 	}
 	if s.cfg.Run == nil {
@@ -359,16 +351,73 @@ func Apply(content []byte, answer string) ([]byte, string, bool) {
 	return []byte(out), clip(strings.TrimSpace(p.Said), 300), true
 }
 
-// planned is the fast way: one answer of a model without tools, applied here. ok false hands over to Run.
-func (s *Service) planned(ctx context.Context, p Planner, file string, before []byte, selection, ask string, start time.Time) (Result, bool) {
-	answer, err := p(ctx, PlanPrompt(before, selection, ask))
-	if err != nil {
-		return Result{}, false
+// race asks every Plan at once and applies the first answer that applies (HRN-1466, Сергей's decision 15.11). The
+// others are not cancelled but let finish and only measured, as Step "<name> lost", so the journal compares the ways
+// on real edits. The file is written once, by the winner.
+func (s *Service) race(ctx context.Context, file string, before []byte, selection, ask string, start time.Time) (Result, bool) {
+	type answer struct {
+		name  string
+		took  time.Duration
+		after []byte
+		note  string
+		ok    bool
 	}
-	after, said, ok := Apply(before, answer)
-	if !ok {
-		return Result{}, false
+	prompt := PlanPrompt(before, selection, ask)
+	rest, stop := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.Timeout)
+	got := make(chan answer, len(s.cfg.Plans))
+	n := 0
+	for i, p := range s.cfg.Plans {
+		if p == nil {
+			continue
+		}
+		n++
+		go func() {
+			at := s.cfg.Now()
+			out, err := p(rest, prompt)
+			a := answer{name: s.planName(i), note: ""}
+			if err != nil {
+				a.note = clip(err.Error(), 200)
+			} else if a.after, a.note, a.ok = Apply(before, out); !a.ok {
+				a.note = "the answer does not apply"
+			}
+			a.took = s.cfg.Now().Sub(at)
+			got <- a
+		}()
 	}
+	// The answers after the winner (or after the edit gave up) are only journaled.
+	drain := func(left int) {
+		go func() {
+			defer stop()
+			for range left {
+				a := <-got
+				s.step(a.name+" lost", a.took, a.ok, a.note)
+			}
+		}()
+	}
+	for left := n; left > 0; left-- {
+		var a answer
+		select {
+		case a = <-got:
+		case <-ctx.Done():
+			drain(left)
+			return Result{}, false
+		}
+		if a.ok {
+			if res, ok := s.write(file, before, a.after, a.note, start); ok {
+				s.step(a.name, a.took, true, a.note)
+				drain(left - 1)
+				return res, true
+			}
+			a.ok, a.note = false, "could not write the file"
+		}
+		s.step(a.name, a.took, false, a.note)
+	}
+	stop()
+	return Result{}, false
+}
+
+// write puts the winning answer into the file and keeps the undo.
+func (s *Service) write(file string, before, after []byte, said string, start time.Time) (Result, bool) {
 	res := Result{Said: said, Changed: !bytes.Equal(before, after)}
 	if res.Changed {
 		res.Hint = hintOf(before, after)
