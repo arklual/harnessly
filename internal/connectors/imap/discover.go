@@ -122,7 +122,7 @@ func srv(ctx context.Context, domain string) (endpoint, endpoint, bool) {
 			return endpoint{}, false
 		}
 		for _, a := range addrs {
-			if h := strings.TrimSuffix(a.Target, "."); h != "" && a.Port > 0 {
+			if h := strings.TrimSuffix(a.Target, "."); h != "" && a.Port > 0 && trusted(h, domain) {
 				return endpoint{host: h, port: int(a.Port)}, true
 			}
 		}
@@ -140,4 +140,22 @@ func srv(ctx context.Context, domain string) (endpoint, endpoint, bool) {
 		return i, s, true
 	}
 	return endpoint{}, endpoint{}, false
+}
+
+// trusted says a server found by SRV may get the person's password: a host of the address's own domain, or of a known
+// provider. DNS answers are not signed, so an SRV record naming a stranger's host is not followed; the person gives
+// such servers by hand. (The autoconfig file comes over HTTPS from the domain itself and is taken as it says.)
+func trusted(host, domain string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == domain || strings.HasSuffix(host, "."+domain) {
+		return true
+	}
+	for _, p := range presets {
+		for _, e := range p {
+			if suffix := e.host[strings.IndexByte(e.host, '.')+1:]; host == e.host || strings.HasSuffix(host, "."+suffix) {
+				return true
+			}
+		}
+	}
+	return false
 }

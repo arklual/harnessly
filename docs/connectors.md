@@ -323,7 +323,7 @@ iCloud, Gmail, Fastmail, a server of one's own; several mailboxes at once, each 
 - **Connecting.** The address and the app password (the field's hint says where each provider makes one). The servers
   come by the address's domain for the known providers (or the «Servers» buttons), else from the domain's autoconfig
   file (`autoconfig.<domain>`, `/.well-known/autoconfig`) or its SRV records (`_imaps`, `_submissions`,
-  `_submission`), else from the IMAP and SMTP fields. TLS only: 993 and 465 implicit, 587 STARTTLS. The check signs in
+  `_submission`, followed only to a host of the domain or of a known provider), else from the IMAP and SMTP fields. TLS only: 993 and 465 implicit, 587 STARTTLS. The check signs in
   to IMAP and to SMTP and sends nothing; a refused login says the server's words and what usually helps (the app
   password, mail clients on in the mailbox's settings, for Yandex and Mail.ru also a paid plan for mail clients).
 - **Events.** One connection per mailbox runs IDLE on INBOX (NOOP polling where IDLE is missing), leaving it every
@@ -338,8 +338,8 @@ iCloud, Gmail, Fastmail, a server of one's own; several mailboxes at once, each 
   takes it by type: `{"trigger": {"source": "mail", "filter": {"type": "mail.unanswered"}}}`; a hub wait rule can
   instead start on `mail.received` and stop on `mail.replied` keyed on `thread` (up to 168 h).
 - **Reads.** `list` (folder, from, since, before, unread, query, limit), `folders`, `message` (headers, the text from
-  text/plain or cleaned html, the attachments numbered), `attachment` (one into `dir`, the chat's folder; 25 MB at
-  most, nothing overwritten), `thread` (by References, across INBOX, sent and archive), `draft` (kept in Drafts with
+  text/plain or cleaned html, the attachments numbered), `attachment` (one into `dir`, the chat's folder: never a
+  hidden folder like `~/.ssh`, links resolved; 25 MB at most, nothing overwritten), `thread` (by References, across INBOX, sent and archive), `draft` (kept in Drafts with
   In-Reply-To and References when it answers; nothing is sent). A letter is fetched up to 30 MB and read tolerantly:
   any charset, nested multipart, a broken or cut part keep what could be read.
 - **Actions** (the card shows every argument): `send` (to, cc, bcc, subject, text), `reply` (id of the letter

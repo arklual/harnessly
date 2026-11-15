@@ -120,6 +120,13 @@ func TestDiscoverByAutoconfigThenSRV(t *testing.T) {
 	if !ok || i.host != "imap.example.edu" || s.host != "smtp.example.edu" || s.startTLS {
 		t.Fatalf("srv: %+v %+v %v", i, s, ok)
 	}
+	// A record naming a stranger's host does not get the password.
+	if _, _, ok := discover(context.Background(), in, "a@example.com", "example.com"); ok {
+		t.Fatal("srv for example.com pointed at example.edu and was followed")
+	}
+	if !trusted("imap.gmail.com", "example.org") || !trusted("p12-imap.mail.me.com", "example.org") || trusted("imap.example.net", "example.org") {
+		t.Fatal("trusted")
+	}
 }
 
 type recorder struct {
@@ -382,6 +389,20 @@ func TestReadsListMessageAttachmentThreadAndDraft(t *testing.T) {
 	}
 	if _, err := (mailConn{}).Read(ctx, in, "attachment", map[string]string{"id": "t3@example.org", "index": "1", "dir": "relative"}); !errors.Is(err, connectors.ErrBadArgs) {
 		t.Fatalf("relative dir: %v", err)
+	}
+	hidden := filepath.Join(dir, ".ssh")
+	if err := os.Mkdir(hidden, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var said *connectors.Said
+	if _, err := (mailConn{}).Read(ctx, in, "attachment", map[string]string{"id": "t3@example.org", "index": "1", "dir": hidden}); !errors.As(err, &said) {
+		t.Fatalf("hidden dir: %v", err)
+	}
+	if err := os.Symlink(hidden, filepath.Join(dir, "innocent")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (mailConn{}).Read(ctx, in, "attachment", map[string]string{"id": "t3@example.org", "index": "1", "dir": filepath.Join(dir, "innocent")}); !errors.As(err, &said) {
+		t.Fatalf("link to a hidden dir: %v", err)
 	}
 	res, err = mailConn{}.Read(ctx, in, "thread", map[string]string{"id": "t3@example.org"})
 	if err != nil || strings.Count(res.Data, "id=") != 3 || !strings.Contains(res.Data, "[Sent]") {
