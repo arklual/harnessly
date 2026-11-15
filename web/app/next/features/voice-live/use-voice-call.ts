@@ -461,7 +461,7 @@ export const useVoiceCall = ({
         const diag = () =>
           pc
             ? `ice=${pc.iceConnectionState} conn=${pc.connectionState} gather=${pc.iceGatheringState} route=${l.route} local=[${candidateKinds(pc.localDescription?.sdp)}] remote=[${candidateKinds(pc.remoteDescription?.sdp)}]`
-            : `via=machine route=${l.route}`;
+            : `via=machine route=${l.route} socket=${l.sound ? (l.sound.open() ? 'open' : 'shut') : 'joining'}`;
         if (pc) {
           pc.addEventListener('track', (e) => {
             const [stream] = e.streams;
@@ -577,7 +577,9 @@ export const useVoiceCall = ({
         if (pc?.connectionState === 'connected') setCall(CALL.live);
         l.timer = setTimeout(
           () => {
-            if (live.current !== l || pc?.connectionState === 'connected') return;
+            // Over the machine the sound may have come before this timer was set: the machine says connected as soon
+            // as the page's socket joins a call it has already connected.
+            if (live.current !== l || up || pc?.connectionState === 'connected') return;
             // What the machine's journal needs to tell a blocked network from a server that named nowhere to go.
             broke(
               'voice.connect-timeout',
