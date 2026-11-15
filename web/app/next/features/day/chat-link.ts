@@ -38,6 +38,16 @@ export interface IItemChat {
   machine: MachineId;
 }
 
+// The page is the machine's own (its runtime, or the hub's address of it): it then names the machine «local», while the
+// hub's address of a chat names it by its id in the hub, the one the page is served under (/m/<id>/).
+const pageOf = (id: string): boolean => {
+  if (typeof document === 'undefined') return false;
+  const base = document.querySelector('meta[name="api-base"]')?.getAttribute('content') ?? '';
+  return (
+    `${base.replace(/\/+$/, '')}/`.endsWith(`/m/${id}/`) || window.location.pathname.startsWith(`/m/${id}/`)
+  );
+};
+
 const chatOnMachine = (
   named: IActResult & { chat?: string },
   machine: MachineId,
@@ -60,7 +70,7 @@ const chatOnMachine = (
   // host the address was written for (the hub, the machine's own runtime).
   const onMachine = /^agent:([^:]+):(.+)$/.exec(url.searchParams.get('c') ?? '');
   if (onMachine) {
-    const conv = onMachine[1] === machine ? chatTarget(`chat:${onMachine[2]}`) : null;
+    const conv = onMachine[1] === machine || pageOf(onMachine[1]) ? chatTarget(`chat:${onMachine[2]}`) : null;
     return conv === null ? null : { conv, machine };
   }
   if (url.origin !== origin) return null;

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { cardChatOf, chatOf, itemChatOf, leadsTo } from '@/next/features/day/chat-link';
 
@@ -47,7 +48,25 @@ describe("the agent's chat an opened thing shows inside it", () => {
     expect(
       cardChatOf({ ...card, chips: [{ label: 'c', kind: 'open', url: onM1('tab-chip') }] }, 'm1', HUB)?.conv,
     ).toBe('tab-chip');
-    expect(cardChatOf({ ...card, go: { title: 'g', url: 'https://tracker.example.com/T-1' } }, 'm1', HUB)).toBeNull();
+    expect(
+      cardChatOf({ ...card, go: { title: 'g', url: 'https://tracker.example.com/T-1' } }, 'm1', HUB),
+    ).toBeNull();
+  });
+
+  it("takes the hub's address of a chat on the machine's own page, where the machine is local", () => {
+    const meta = document.createElement('meta');
+    meta.name = 'api-base';
+    meta.content = '/m/m1';
+    document.head.append(meta);
+    try {
+      expect(itemChatOf({ url: onM1('tab-own') }, 'local', HUB)).toEqual({
+        conv: 'tab-own',
+        machine: 'local',
+      });
+      expect(itemChatOf({ url: HUB + '/agents/?c=agent:m2:tab-x' }, 'local', HUB)).toBeNull();
+    } finally {
+      meta.remove();
+    }
   });
 
   it('knows what leads to the chat already shown', () => {
