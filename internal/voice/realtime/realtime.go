@@ -93,6 +93,9 @@ type Config struct {
 const (
 	ModeAgent = "agent" // hands work over to the chat's agent as tasks
 	ModeChat  = "chat"  // a plain conversation, answered by the voice itself
+	// ModeDigest reads the day's digest out phrase by phrase, as the page sends them, and answers questions about it
+	// itself; it hands nothing over.
+	ModeDigest = "digest"
 )
 
 // Routes a call can take.
@@ -372,7 +375,7 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 	voice := pick(in.Voice, st.Voice, Voices[r])
 	model := pick(in.Model, st.Model, Models[r])
 	mode := in.Mode
-	if mode != ModeChat {
+	if mode != ModeChat && mode != ModeDigest {
 		mode = ModeAgent
 	}
 	style := Style{

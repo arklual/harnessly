@@ -136,3 +136,20 @@ func TestInstructionsHandOverFirstAndFollowTheStyle(t *testing.T) {
 		t.Fatal("five steps, Instant to Pro")
 	}
 }
+
+func TestDigestReadsAndAnswersItself(t *testing.T) {
+	in := Instructions(ModeDigest, "главная")
+	if !strings.Contains(in, `"READ:"`) || !strings.Contains(in, "Продолжить?") || strings.Contains(in, "The one rule above all") {
+		t.Fatalf("the digest's reader reads what it is sent and does not route: %s", in)
+	}
+	if !strings.HasSuffix(in, "главная") {
+		t.Fatal("where it was opened ends the instructions")
+	}
+	s := keySession("gpt-realtime-2.1", "marin", ModeDigest, in)
+	if _, ok := s["tools"]; ok || strings.Contains(s["instructions"].(string), "hand_over") {
+		t.Fatal("the digest's reader has nothing to hand over with")
+	}
+	if a := keySession("gpt-realtime-2.1", "marin", ModeAgent, "x"); a["tools"] == nil || !strings.Contains(a["instructions"].(string), "hand_over") {
+		t.Fatal("the agent mode still hands over")
+	}
+}

@@ -104,6 +104,10 @@ interface IOptions {
   ) => void;
   /** The call is over: what was said, in order. */
   onEnd?: (lines: IVoiceLine[]) => void;
+  /** The call is ready: in place of the greeting (the digest's reader starts reading). */
+  onReady?: () => void;
+  /** A line is over: who said it and what. */
+  onTurn?: (role: IVoiceLine['role'], text: string) => void;
 }
 
 const failOf = (error: unknown): TVoiceFail => {
@@ -201,6 +205,8 @@ export const useVoiceCall = ({
   barge: bargeOn = true,
   onTask,
   onEnd,
+  onReady,
+  onTurn,
 }: IOptions) => {
   const [call, setCall] = useState<TCall>(CALL.idle);
   const [floor, setFloor] = useState<TFloor>(FLOOR.listening);
@@ -216,16 +222,20 @@ export const useVoiceCall = ({
   // The person spoke over the voice and it is silenced (barge.ts) until its cut answer is over.
   const [interrupted, setInterrupted] = useState(false);
   const live = useRef<ILive | null>(null);
+  // Cuts the voice's answer on the routes that can (the key route): set when a call starts.
+  const cut = useRef<() => void>(() => undefined);
   const linesRef = useRef<IVoiceLine[]>([]);
   // The first line not yet handed over with a task.
   const taskFrom = useRef(0);
   // The wait after the voice promised something, for its hand-over (promises()).
   const promiseTimer = useRef(0);
   const orb = useRef<HTMLSpanElement | null>(null);
-  const handlers = useRef({ onTask, onEnd, context, primer, bargeOn });
+  const handlers = useRef({ onTask, onEnd, onReady, onTurn, context, primer, bargeOn });
   useEffect(() => {
-    handlers.current = { onTask, onEnd, context, primer, bargeOn };
+    handlers.current = { onTask, onEnd, onReady, onTurn, context, primer, bargeOn };
   });
+  // The voice's sound held back by the page (the digest paused): muted whatever barge-in says.
+  const held = useRef(false);
 
   const putLines = (next: IVoiceLine[]) => {
     linesRef.current = next;
@@ -284,6 +294,7 @@ export const useVoiceCall = ({
       case 'turn':
         setFailText('');
         if (e.role) piece(e.role, e.text ?? '', true);
+        if (e.role) handlers.current.onTurn?.(e.role, e.text ?? '');
         // The voice said it does something («смотрю», «сделаю») but handed nothing over: after PROMISE_WAIT_MS the
         // person's own words go to the agent from here, so a promise is never left empty (15.11, «обещает и не делает»).
         if (e.role === 'assistant' && promises(e.text ?? '')) {
@@ -319,7 +330,8 @@ export const useVoiceCall = ({
         setFailText(e.message ?? '');
         break;
       case 'ready':
-        void say(GREETING, undefined, true);
+        if (handlers.current.onReady) handlers.current.onReady();
+        else void say(GREETING, undefined, true);
         break;
       case 'ended':
         if (live.current) {
@@ -336,6 +348,7 @@ export const useVoiceCall = ({
   const start = useCallback(
     async (withModel?: string) => {
       if (live.current) return;
+      held.current = false;
       setFail(null);
       setFailText('');
       setSoundHeld(false);
@@ -405,6 +418,7 @@ export const useVoiceCall = ({
         // Barge-in (barge.ts): the person speaking over the voice silences its sound on the next frame; the key route
         // also cancels the answer and drops what the server still has to send.
         let barge = BARGE_START;
+        cut.current = () => cutAnswer();
         const cutAnswer = () => {
           if (l.route !== VOICE_ROUTE.key || events.readyState !== 'open') return;
           events.send(JSON.stringify({ type: 'response.cancel' }));
@@ -434,7 +448,7 @@ export const useVoiceCall = ({
           const speaking = now - loudAt < 350;
           const [next, cut] = bargeStep(barge, me, them, now, speaking && handlers.current.bargeOn);
           barge = next;
-          audio.muted = barge.ducked !== null;
+          audio.muted = barge.ducked !== null || held.current;
           setInterrupted(barge.ducked !== null);
           if (cut) cutAnswer();
           setFloor((f) => {
@@ -532,6 +546,14 @@ export const useVoiceCall = ({
   );
   const level = useCallback(() => loudness.current, []);
 
+  /** Holds the voice's sound back (on) or lets it go again; holding also cuts the answer where the route can. */
+  const hold = useCallback((on: boolean) => {
+    held.current = on;
+    const l = live.current;
+    if (l) l.audio.muted = on;
+    if (on) cut.current();
+  }, []);
+
   const playSound = useCallback(() => {
     const audio = live.current?.audio;
     if (audio)
@@ -557,6 +579,7 @@ export const useVoiceCall = ({
     say,
     type,
     level,
+    hold,
     orb,
   };
 };

@@ -29,6 +29,19 @@ writes it on screen, and its answer comes back to you as a note; then tell its g
 chat cannot do — open, change or create files, designs, boards or documents on the machine, run anything — say
 honestly that this chat only writes and answers, and that an agent chat can do it.`
 
+// promptDigest is the digest's reader (HRN-1466): the page sends the day's summary a phrase at a time and lights the one
+// being said, so the voice must say exactly that phrase and stop; a question about it the voice answers itself, from
+// the digest it was given, and then asks whether to go on.
+const promptDigest = `
+You read the person's day digest aloud on the home page of harnessly and talk about it with them. The whole digest is
+in the note about the screen; each item has a mark in square brackets, never say the marks.
+The client sends you notes that start with "READ:". Say the text after "READ:" exactly, word for word, in a calm and
+lively voice, with nothing before or after it, then stop and wait for the next note. Never read ahead, never skip.
+When the person speaks — a question or a remark about what you were reading — stop reading and answer them yourself,
+briefly (one to three sentences), only from the digest; when the digest does not say, say honestly you do not know.
+Never invent. Then ask exactly «Продолжить?» and wait. Do not hand anything over to anyone: you only read and answer.
+When they say they want to stop, say a short goodbye.`
+
 // promptRouting comes before what the mode does: the voice of a model the server picks for the subscription route
 // answers things itself unless told plainly, and makes results up after a handover (measured on live calls, HRN-1483).
 const promptRouting = `
@@ -107,6 +120,11 @@ func Instructions(mode, context string, st ...Style) string {
 	}
 	var b strings.Builder
 	b.WriteString(promptBase)
+	if mode == ModeDigest {
+		b.WriteString(promptDigest)
+		b.WriteString(promptLive)
+		return withContext(&b, context)
+	}
 	if mode != ModeChat {
 		b.WriteString(promptRouting)
 	}
@@ -128,6 +146,11 @@ func Instructions(mode, context string, st ...Style) string {
 			b.WriteString(promptDeep)
 		}
 	}
+	return withContext(&b, context)
+}
+
+// withContext ends the instructions with where the voice was opened.
+func withContext(b *strings.Builder, context string) string {
 	if c := strings.TrimSpace(context); c != "" {
 		if len(c) > 2000 {
 			c = c[:2000]

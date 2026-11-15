@@ -81,7 +81,7 @@ func keySession(model, voice, mode, instructions string) map[string]any {
 	sess := map[string]any{
 		"type":         "realtime",
 		"model":        model,
-		"instructions": instructions + "\n\nTo hand something over, call the hand_over tool.",
+		"instructions": instructions,
 		"audio": map[string]any{
 			"input": map[string]any{
 				"transcription":  map[string]any{"model": "gpt-4o-mini-transcribe"},
@@ -95,6 +95,11 @@ func keySession(model, voice, mode, instructions string) map[string]any {
 	if mode == ModeChat {
 		desc = "Hand over what the person wants written or made (a plan, a text, a list): the chat writes it on screen and its answer comes back."
 	}
+	// The digest's reader answers itself: no tool to hand over with.
+	if mode == ModeDigest {
+		return sess
+	}
+	sess["instructions"] = instructions + "\n\nTo hand something over, call the hand_over tool."
 	sess["tools"] = []map[string]any{{
 		"type":        "function",
 		"name":        handOver,

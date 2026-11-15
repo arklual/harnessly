@@ -64,7 +64,7 @@ export interface IVoiceSettings {
   effort: string;
 }
 
-export const VOICE_MODE = { agent: 'agent', chat: 'chat' } as const;
+export const VOICE_MODE = { agent: 'agent', chat: 'chat', digest: 'digest' } as const;
 export type TVoiceMode = (typeof VOICE_MODE)[keyof typeof VOICE_MODE];
 
 export interface IVoiceEvent {
