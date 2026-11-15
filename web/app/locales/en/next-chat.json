@@ -217,6 +217,7 @@
   "next.link.openPane": "Open in the pane",
   "next.link.openOutside": "Open in the browser",
   "next.link.copy": "Copy link",
+  "next.link.share": "Share…",
   "next.link.copied": "Link copied",
   "next.time.durHours": "{h} h {m} min",
   "next.time.durMinutes": "{m} min",

@@ -2,7 +2,8 @@
 // its name, where it lives) instead of a bare link; a tap opens it in the pane like the chip of any other link.
 // Which hosts are ours comes from the page's config (the artifacts, the boards and the reader).
 // ⌘/Ctrl-click opens it in a new tab of the browser, and a right click or a held finger opens the link's menu.
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
+import ObjectShare from '@/next/features/app-main/object-share';
 import { useLinkMenu } from '@/next/features/chat/link-menu';
 import { previewSrc, useLinkCardMeta, whenText } from '@/next/features/chat/link-card-meta';
 import { openOutside } from '@/next/features/chat/pane-sites';
@@ -129,7 +130,10 @@ const LinkCard = ({ kind, href, text }: ILinkCardProps) => {
     </>
   );
   const onPane = onOpen && (() => onOpen('link', href, href));
-  const { handlers, held, menu } = useLinkMenu({ href, onPane, outside: true });
+  // A board or a document the hub tells about (the person may read it) is shared in the one dialog (HRN-1519).
+  const [sharing, setSharing] = useState(false);
+  const onShare = meta && slug ? () => setSharing(true) : null;
+  const { handlers, held, menu } = useLinkMenu({ href, onPane, outside: true, onShare });
   return (
     <>
       <a
@@ -150,6 +154,15 @@ const LinkCard = ({ kind, href, text }: ILinkCardProps) => {
         {body}
       </a>
       {menu}
+      {sharing && slug && (
+        <ObjectShare
+          kind={kind === 'board' ? 'board' : 'artifact'}
+          slug={slug}
+          open
+          onClose={() => setSharing(false)}
+          fallbackLink={href}
+        />
+      )}
     </>
   );
 };

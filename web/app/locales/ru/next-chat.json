@@ -219,6 +219,7 @@
   "next.link.openPane": "Открыть в панели",
   "next.link.openOutside": "Открыть в браузере",
   "next.link.copy": "Копировать ссылку",
+  "next.link.share": "Поделиться…",
   "next.link.copied": "Ссылка скопирована",
   "next.time.durHours": "{h} ч {m} мин",
   "next.time.durMinutes": "{m} мин",

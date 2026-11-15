@@ -49,6 +49,7 @@ import { appBasePath } from '@/platform/config';
 import { DOCS_APP, docsReaderPath } from '@/platform/router';
 import { claimSpaceOpens } from '@/next/features/pane/space-claim';
 import { BOARDS_APP } from '@/next/features/pane/board-link';
+import ObjectShare, { type TShareKind } from '@/next/features/app-main/object-share';
 import { cardKindOf, cardSlugOf } from '@/next/features/chat/link-card';
 import { t } from '@/next/i18n';
 import { useAppsDebug } from '@/next/features/app-views/debug-mode';
@@ -87,6 +88,11 @@ interface IAppStagePageProps extends Omit<IAppMainPageProps, 'machine'>, IStageA
 
 /** The space that opens each kind of our links. */
 const SPACE_OF_CARD = { board: BOARDS_APP, doc: DOCS_APP } as const;
+/** What «Поделиться» shares in each app of the boards and documents (HRN-1519). */
+const SHARE_KIND = { [BOARDS_APP]: 'board', [DOCS_APP]: 'artifact' } as const satisfies Record<
+  string,
+  TShareKind
+>;
 
 /** The one layout of the spaces' chat window, whichever space is open. */
 const SPACE_LAYOUT = 'app:spaces';
@@ -118,6 +124,8 @@ interface IStageFrameProps extends IStageApp {
   /** The page's calls, the same for every window: each window names itself. */
   sendFrom: (name: string, text: string) => Promise<void>;
   goIn: (app: string, object: string | null) => void;
+  /** `hl.pane.open('share:<slug>')` of a view: «Поделиться» of one of its objects (HRN-1519). */
+  shareObject: (app: string, slug: string) => void;
   publish?: (app: string, data: unknown, frame: DOMRect | null) => void;
   /** The host's actions for a view that draws its own bar, read when the view asks (HRN-1498). */
   host: RefObject<IHostActions>;
@@ -139,6 +147,7 @@ const StageFrame = ({
   thread,
   sendFrom,
   goIn,
+  shareObject,
   publish,
   host,
 }: IStageFrameProps) => {
@@ -152,6 +161,7 @@ const StageFrame = ({
     [sendFrom, app.name, host],
   );
   const onOpenObject = useCallback((to: string | null) => goIn(app.id, to), [goIn, app.id]);
+  const onShareObject = useCallback((slug: string) => shareObject(app.id, slug), [shareObject, app.id]);
   const onPublish = useMemo(
     () => (publish ? (data: unknown, frame: DOMRect | null) => publish(app.id, data, frame) : undefined),
     [publish, app.id],
@@ -184,6 +194,7 @@ const StageFrame = ({
           data={data}
           handlers={handlers}
           onOpenObject={onOpenObject}
+          onShareObject={onShareObject}
           skeleton={space ? <SpaceSkeleton object={object !== null} /> : undefined}
           onPublish={onPublish}
         />
@@ -382,9 +393,21 @@ const AppStagePage = ({
     else now.fill?.(text);
   }, []);
 
+  // The page's own base (/m/<machine> on the hub) goes into the link, as the chat's «Скопировать ссылку» does.
+  const appLink = `${window.location.origin}${appBasePath()}${routePath({ kind: ROUTE.app, id, ...(object ? { object } : {}) })}`;
+  // A board or a document is shared as in Sinopia, with its people and links (HRN-1519); the app's home and other apps
+  // copy the link to the app.
+  const [sharing, setSharing] = useState<{ kind: TShareKind; slug: string } | null>(null);
+  const shareObject = useCallback((appId: string, slug: string) => {
+    const kind = SHARE_KIND[appId as keyof typeof SHARE_KIND];
+    if (kind) setSharing({ kind, slug });
+  }, []);
   const share = () => {
-    // The page's own base (/m/<machine> on the hub) goes into the link, as the chat's «Скопировать ссылку» does.
-    const link = `${window.location.origin}${appBasePath()}${routePath({ kind: ROUTE.app, id, ...(object ? { object } : {}) })}`;
+    if (object && (id === BOARDS_APP || id === DOCS_APP)) {
+      shareObject(id, object);
+      return;
+    }
+    const link = appLink;
     navigator.clipboard.writeText(link).then(
       () => toast(t('next.appmain.shared'), { description: t('next.appmain.sharedHint') }),
       () => toast(t('next.appmain.shareFailed'), { tone: 'error', description: link }),
@@ -499,6 +522,7 @@ const AppStagePage = ({
               thread={shown ? (thread ?? null) : null}
               sendFrom={sendFrom}
               goIn={goIn}
+              shareObject={shareObject}
               publish={space ? publish : undefined}
               host={host}
             />
@@ -520,6 +544,16 @@ const AppStagePage = ({
         }
       />
       <AppAsks machine={machine} conversation={conv} />
+      {sharing && (
+        <ObjectShare
+          key={`${sharing.kind}:${sharing.slug}`}
+          kind={sharing.kind}
+          slug={sharing.slug}
+          open
+          onClose={() => setSharing(null)}
+          fallbackLink={appLink}
+        />
+      )}
     </>
   );
 };
