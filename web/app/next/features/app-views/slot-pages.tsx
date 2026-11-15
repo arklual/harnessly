@@ -200,6 +200,7 @@ export const useHomeStage = (
               app={{ id: entry.app.id, name: entry.app.name }}
               feed={feed}
               onGreet={onGreet}
+              machine={machine}
             />
           </Suspense>
         ) : (

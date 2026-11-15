@@ -4,7 +4,9 @@
 // window of its own; the page asks for the day again when that window closes.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { openConversation } from '@/next/features/app-views/agents';
-import { chatOf } from '@/next/features/day/chat-link';
+import { cardChatOf, chatOf, itemChatOf } from '@/next/features/day/chat-link';
+import { sendMessage } from '@/next/commands';
+import type { MachineId } from '@/next/protocol/v2';
 import {
   ACTION,
   actOnItem,
@@ -89,6 +91,8 @@ export interface IDayStageProps {
   onGreet: (title: string, sub: ReactNode) => void;
   /** The clock; a test stands it still. */
   clockNow?: () => number;
+  /** The page's machine: an agent's chat of a thing that runs on it opens inside the thing. */
+  machine?: MachineId | null;
 }
 
 const smooth = (): ScrollBehavior =>
@@ -190,7 +194,7 @@ const Digest = ({
   );
 };
 
-const DayStage = ({ app, feed, onGreet, clockNow = Date.now }: IDayStageProps) => {
+const DayStage = ({ app, feed, onGreet, clockNow = Date.now, machine = null }: IDayStageProps) => {
   const [load, setLoad] = useState<TLoad>({ k: LOAD.loading });
   const [now, setNow] = useState(clockNow);
   const [item, setItem] = useState<IOpenItem | null>(null);
@@ -367,6 +371,13 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now }: IDayStageProps) =
       if (url) window.open(url, '_blank', 'noopener');
       return;
     }
+    // A thing whose agent's chat stands open under it: what the person says about it goes into that chat.
+    const here = machine === null ? null : cardChatOf(item.card, machine);
+    const words = say ?? chip.say ?? chip.label;
+    if (here !== null && (chip.kind === CHIP.ask || chip.kind === CHIP.say)) {
+      sendMessage(here.machine, { conversationId: here.conv, text: words });
+      return;
+    }
     setBusy(true);
     try {
       let result: IActResult = {};
@@ -375,7 +386,7 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now }: IDayStageProps) =
         result = await actOnItem(feed, id, ACTION.send);
         told = t('next.day.told.sent');
       } else if (chip.kind === CHIP.ask || chip.kind === CHIP.say) {
-        result = await actOnItem(feed, id, ACTION.ask, { say: say ?? chip.say ?? chip.label });
+        result = await actOnItem(feed, id, ACTION.ask, { say: words });
       } else if (chip.kind === CHIP.take) {
         result = await actOnItem(feed, id, ACTION.take);
       } else {
@@ -384,7 +395,15 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now }: IDayStageProps) =
         setItem(null);
       }
       toast(told, { tone: 'success' });
-      openChat(result);
+      // The chat the agent took the thing into opens under its widget, in place; one of another machine at its address.
+      const inPlace = machine === null ? null : itemChatOf(result, machine);
+      if (inPlace !== null && chip.kind !== CHIP.done && chip.kind !== CHIP.notMine)
+        setItem((was) =>
+          was !== null && sameItem(was.card.itemId, id)
+            ? { ...was, card: { ...was.card, run: { chat: inPlace.conv } } }
+            : was,
+        );
+      else openChat(result);
       void reload();
     } catch (error) {
       const stands = standsFor(error, feed);
@@ -470,6 +489,7 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now }: IDayStageProps) =
           onClose={close}
           onChip={(chip, say) => void onChip(chip, say)}
           onGo={() => open.card.go && openChat(open.card.go)}
+          chat={machine === null ? null : cardChatOf(open.card, machine)}
         />
       )}
     </div>

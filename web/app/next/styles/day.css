@@ -1042,6 +1042,23 @@ a.hx-day-mat:hover {
   opacity: 0;
   transition: opacity 140ms ease-out;
 }
+/* A thing an agent works on is its chat (the design's dx-chat): the widget heads the chat's feed and scrolls with it,
+   the agent's turns follow under it, and the chat's own field waits at the bottom. */
+.hx-day-item[data-chat] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.hx-day-item[data-chat] .hx-feed__lead {
+  padding-bottom: var(--hx-space-2);
+}
+.hx-day-item[data-state='open'] .hx-feed__lead {
+  animation: hx-day-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.hx-day-item[data-state='closing'] .hx-chat {
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
 @keyframes hx-day-rise {
   from {
     opacity: 0;
@@ -1968,6 +1985,7 @@ a:is(.hx-day-doc, .hx-day-fl):hover {
 @media (prefers-reduced-motion: reduce) {
   .hx-day-item,
   .hx-day-item__in,
+  .hx-day-item .hx-feed__lead,
   .hx-day-pop,
   .hx-day-e,
   .hx-day-k__ghost,

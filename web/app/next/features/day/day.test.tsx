@@ -6,6 +6,23 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DayStage from '@/next/features/day/day';
 
+// The agent's chat of a thing stands for itself: what it is given is what the test reads.
+vi.mock('@/next/bindings/chat-view', () => ({
+  default: ({ conv, machine, lead }: { conv: string; machine: string; lead?: ReactNode }) => (
+    <div className="chat-under-test" data-conv={conv} data-machine={machine}>
+      {lead}
+    </div>
+  ),
+}));
+const sent = vi.hoisted(() => [] as { machine: string; text: string; conv: string | null }[]);
+vi.mock('@/next/commands', async (original) => ({
+  ...(await original<typeof import('@/next/commands')>()),
+  sendMessage: (machine: string, out: { conversationId: string | null; text: string }) => {
+    sent.push({ machine, text: out.text, conv: out.conversationId });
+    return 'client';
+  },
+}));
+
 // The example feed of the repository (examples/ext-day-feed) stands for the feed's site; its dates stand on this day.
 const FEED = 'https://example.com/day';
 const NOW = Date.parse('2026-03-12T10:40:00Z');
@@ -45,10 +62,12 @@ const APP = { id: 'example-corp.day', name: 'Example Corp day' };
 // The same feed through the machine's runtime, which signs it in with the app's secret.
 const MACHINE_FEED = '/api/platform/apps/feed/example-corp.day/day?machine=m1';
 
-const draw = (feed = FEED) => {
+const draw = (feed = FEED, machine: string | null = null) => {
   const greetings: [string, ReactNode][] = [];
   const onGreet = (title: string, sub: ReactNode) => greetings.push([title, sub]);
-  const view = render(<DayStage app={APP} feed={feed} onGreet={onGreet} clockNow={() => NOW} />);
+  const view = render(
+    <DayStage app={APP} feed={feed} onGreet={onGreet} clockNow={() => NOW} machine={machine} />,
+  );
   return { ...view, greetings };
 };
 
@@ -102,6 +121,41 @@ describe('the page of the day from a feed (HRN-1457)', () => {
     expect(JSON.parse(post?.body ?? '{}')).toEqual({
       say: 'Count the paused accounts as churn and redraw the fifth slide.',
     });
+    window.removeEventListener('hl:open-conversation', onOpen);
+  });
+
+  it("unfolds the agent's chat under the thing, in place, and says the next words into it", async () => {
+    const calls = serve();
+    const opened: string[] = [];
+    const onOpen = (event: Event) => opened.push((event as CustomEvent<string>).detail);
+    window.addEventListener('hl:open-conversation', onOpen);
+    sent.length = 0;
+    const { container, findByText, getByText } = draw(FEED, 'm1');
+    fireEvent.click(await findByText('Board numbers for the quarter'));
+    expect(await findByText('Churn, two sources')).toBeTruthy();
+    expect(container.querySelector('.chat-under-test')).toBeNull();
+
+    fireEvent.click(getByText('Count paused as churn'));
+    await waitFor(() => expect(container.querySelector('.chat-under-test')).not.toBeNull());
+    const chat = container.querySelector('.chat-under-test');
+    expect(chat?.getAttribute('data-conv')).toBe('tab-day-example');
+    expect(chat?.getAttribute('data-machine')).toBe('m1');
+    // The widget heads the chat, and the page did not leave for the chat elsewhere.
+    expect(chat?.querySelector('.hx-day-w')?.textContent).toContain('Churn, two sources');
+    expect(container.querySelector('.hx-day-item')?.hasAttribute('data-chat')).toBe(true);
+    expect(opened).toEqual([]);
+
+    // The next answer goes into that chat, not into a new one of the feed.
+    const asks = calls.filter((c) => c.method === 'POST').length;
+    const chips = [...container.querySelectorAll<HTMLButtonElement>('.hx-day-w__f .hx-day-chip')];
+    const next = chips.find((b) => b.textContent !== 'Count paused as churn' && !b.disabled);
+    expect(next).toBeTruthy();
+    if (!next) return;
+    fireEvent.click(next);
+    if (container.querySelector('.hx-day-w__inp')) fireEvent.submit(container.querySelector('form')!);
+    await waitFor(() =>
+      expect(sent.length + calls.filter((c) => c.method === 'POST').length).toBeGreaterThan(asks),
+    );
     window.removeEventListener('hl:open-conversation', onOpen);
   });
 

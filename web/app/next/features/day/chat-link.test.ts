@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatOf } from '@/next/features/day/chat-link';
+import { cardChatOf, chatOf, itemChatOf, leadsTo } from '@/next/features/day/chat-link';
 
 const HUB = 'https://hub.example.com';
 
@@ -25,5 +25,35 @@ describe("the agent's chat a thing names", () => {
     expect(chatOf({ url: `${HUB}/settings` }, HUB, '/')).toBeNull();
     expect(chatOf({ chat: 'not a chat' }, HUB)).toBeNull();
     expect(chatOf({}, HUB, '/')).toBeNull();
+  });
+});
+
+describe("the agent's chat an opened thing shows inside it", () => {
+  const onM1 = (tab: string) => `${HUB}/agents/?c=${encodeURIComponent(`agent:m1:${tab}`)}`;
+
+  it("shows the hub's chat of the page's machine, from any host", () => {
+    expect(itemChatOf({ url: onM1('tab-abc') }, 'm1', 'https://m1.example.com')).toEqual({
+      conv: 'tab-abc',
+      machine: 'm1',
+    });
+    expect(itemChatOf({ url: onM1('tab-abc') }, 'm2', HUB)).toBeNull();
+    expect(itemChatOf({ chat: 'tab-id' }, 'm2', HUB)).toEqual({ conv: 'tab-id', machine: 'm2' });
+  });
+
+  it('finds the chat of a card in its run, its material or a chip that opens it', () => {
+    const card = { itemId: 1, title: 'x' };
+    expect(cardChatOf({ ...card, run: { url: onM1('tab-run') } }, 'm1', HUB)?.conv).toBe('tab-run');
+    expect(cardChatOf({ ...card, go: { title: 'g', url: onM1('tab-go') } }, 'm1', HUB)?.conv).toBe('tab-go');
+    expect(
+      cardChatOf({ ...card, chips: [{ label: 'c', kind: 'open', url: onM1('tab-chip') }] }, 'm1', HUB)?.conv,
+    ).toBe('tab-chip');
+    expect(cardChatOf({ ...card, go: { title: 'g', url: 'https://tracker.example.com/T-1' } }, 'm1', HUB)).toBeNull();
+  });
+
+  it('knows what leads to the chat already shown', () => {
+    const chat = { conv: 'tab-abc', machine: 'm1' };
+    expect(leadsTo({ url: onM1('tab-abc') }, chat, HUB)).toBe(true);
+    expect(leadsTo({ url: onM1('tab-other') }, chat, HUB)).toBe(false);
+    expect(leadsTo(null, chat, HUB)).toBe(false);
   });
 });

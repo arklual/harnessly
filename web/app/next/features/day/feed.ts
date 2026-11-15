@@ -193,6 +193,8 @@ export interface IDayCard {
   draft?: string;
   cols?: IDayColumn[];
   go?: { icon?: string; title: string; meta?: string; button?: string; url?: string; chat?: string } | null;
+  /** The agent's chat about the thing, once an agent took it: the opened thing shows it under its widget. */
+  run?: { chat?: string; url?: string } | null;
   parts?: TDayPart[];
   chips?: IDayChip[];
 }
