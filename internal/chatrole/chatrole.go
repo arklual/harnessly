@@ -219,3 +219,22 @@ func Answer(raw []byte, r Role) []byte {
 	}})
 	return out
 }
+
+// FailedText is why a call of a chat with a role is refused when the hook itself could not run.
+const FailedText = "The role check of this chat (plan or coordinator) could not run, so the call is refused to be safe. " +
+	"Try again; if it keeps failing, tell the person that the harnessly hook of this chat is broken."
+
+// GuardCommand wraps a hook's command line so that it fails closed for a chat with a role: when the command fails
+// (crashed, missing, killed) and the chat's session is marked under dir, the call is refused with FailedText; a chat
+// without a role is let through as before. It is one shell group, so a caller may add redirections after it.
+func GuardCommand(cmd, dir string) string {
+	deny, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": FailedText,
+	}})
+	return "{ hl_in=$(cat); hl_out=$(printf '%s' \"$hl_in\" | " + cmd + " 2>/dev/null); hl_rc=$?; " +
+		"if [ $hl_rc -eq 0 ]; then printf '%s' \"$hl_out\"; else " +
+		"hl_s=\"${HARNESSLY_SESSION:-$(tmux display-message -p '#{session_name}' 2>/dev/null)}\"; " +
+		"if [ -n \"$hl_s\" ] && [ -f " + shellQuote(dir) + "/\"$hl_s\" ]; then printf '%s' " + shellQuote(string(deny)) + "; fi; fi; }"
+}
+
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

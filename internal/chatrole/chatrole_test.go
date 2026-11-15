@@ -1,6 +1,8 @@
 package chatrole
 
 import (
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -67,5 +69,36 @@ func TestMarkAndAnswer(t *testing.T) {
 	}
 	if err := Mark(dir, "hl-abc", None); err != nil || Of(dir, "hl-abc") != None {
 		t.Fatalf("unmark: %v", err)
+	}
+}
+
+// A hook that crashes refuses the call of a chat with a role and lets a chat without one through (fail-closed).
+func TestGuardCommandFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+	run := func(cmd, session string) string {
+		t.Helper()
+		c := exec.Command("sh", "-c", GuardCommand(cmd, dir)+" 2>/dev/null || true")
+		c.Env = append(os.Environ(), "HARNESSLY_SESSION="+session)
+		c.Stdin = strings.NewReader(`{"tool_name":"Edit"}`)
+		out, err := c.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	if err := Mark(dir, "hl-plan", Plan); err != nil {
+		t.Fatal(err)
+	}
+	if out := run("exit 3", "hl-plan"); !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "could not run") {
+		t.Fatalf("crash with a role: %q", out)
+	}
+	if out := run("/no/such/harnessly hook voice-guard", "hl-plan"); !strings.Contains(out, "deny") {
+		t.Fatalf("missing program with a role: %q", out)
+	}
+	if out := run("exit 3", "hl-free"); out != "" {
+		t.Fatalf("crash without a role: %q", out)
+	}
+	if out := run("cat", "hl-plan"); out != `{"tool_name":"Edit"}` {
+		t.Fatalf("a working hook's answer and input: %q", out)
 	}
 }
