@@ -29,7 +29,9 @@ func (a *API) Library(r *http.Request) Answer {
 	if _, no := a.Guard(r, http.MethodGet); no != nil {
 		return *no
 	}
-	h := noStore()
+	// Polled every few seconds by an open library (156 KB on prod, HRN-1460): kept by the browser and asked again by
+	// its ETag, so an unchanged list comes back as 304, not the whole list again.
+	h := http.Header{"Cache-Control": {"private, no-cache"}}
 	var self *string
 	if tab := QueryString(r, "tab"); tabIDRe.MatchString(tab) {
 		self = &tab
