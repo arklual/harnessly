@@ -33,7 +33,7 @@ import {
   muteSlotSource,
   useSlotNotices,
 } from '@/next/features/smart-notice/slot-api';
-import { firstToPing, soundOn } from '@/next/bindings/notices';
+import { firstToPing, outOfSight, soundOn, usePageVisible } from '@/next/bindings/notices';
 import { settled } from '@/next/bindings/outcome';
 import { answerQuestion, decidePermission, sendMessage } from '@/next/commands';
 import { useVoice } from '@/next/bindings/use-voice';
@@ -560,6 +560,7 @@ const SmartNoticeHost = ({
     return detail.k === 'machine' ? (detail.heavy[0]?.name ?? null) : null;
   }, [stats, watchedNotice]);
   const topOf = useCallback<TTopOf>((id) => (id === watched ? topName : null), [watched, topName]);
+  const visible = usePageVisible();
   const all = useMemo(
     () =>
       settings.cards
@@ -568,7 +569,7 @@ const SmartNoticeHost = ({
               ...itemsOfCodes(codes.asks, codes.skew),
               ...(settings.machine ? itemsOfMachines(plateMachines, topOf) : []),
               ...itemsOfSlot(slot.notices),
-              ...itemsOfNotices(notices, byId, live),
+              ...itemsOfNotices(outOfSight(notices, currentId, visible), byId, live),
             ]),
           )
         : [],
@@ -581,6 +582,8 @@ const SmartNoticeHost = ({
       topOf,
       slot.notices,
       notices,
+      currentId,
+      visible,
       byId,
       live,
     ],
