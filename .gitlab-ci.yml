@@ -719,7 +719,7 @@ agent-evals-smoke:
   script:
     - BASE="$CI_COMMIT_BEFORE_SHA"; case "$BASE" in ""|0000000000000000000000000000000000000000) BASE=HEAD~1;; esac
     - go build -o "$CI_PROJECT_DIR/.eval/harnessly" ./cmd/harnessly && go build -o "$CI_PROJECT_DIR/.eval/runtime" ./cmd/runtime
-    - S=$("$CI_PROJECT_DIR/.eval/harnessly" eval affected --base "$BASE" --names); echo "scenarios: ${S:-none}"
+    - 'S=$("$CI_PROJECT_DIR/.eval/harnessly" eval affected --base "$BASE" --names); echo "scenarios: ${S:-none}"'
     - '[ -n "$S" ] || exit 0'
     - >-
       "$CI_PROJECT_DIR/.eval/harnessly" eval run --models haiku --scenarios "$S" --repeats 1 --parallel 2 --max-usd 2
