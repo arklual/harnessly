@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -116,7 +117,8 @@ func voiceLiveRoutes(d deps) []gate.Route {
 
 // voiceHandoff writes each task the voice handed over, and each result told back for it, into the journal
 // (voice.handoff): a voice that promised work nobody started shows as a call without these lines.
+// The words themselves stay out of the journal: what a person said is theirs, its length shows the handoff happened.
 func voiceHandoff(step, mode, task, text string) {
 	journal.Add(journal.Entry{At: time.Now().UnixMilli(), Level: journal.Info, Source: journal.SourceRuntime,
-		Event: "voice.handoff", Tool: mode + "/" + step, Trace: task, Text: clip(text, 300)})
+		Event: "voice.handoff", Tool: mode + "/" + step, Trace: task, Text: strconv.Itoa(len([]rune(text))) + " chars"})
 }
