@@ -246,6 +246,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | --- | --- |
 | `RUNTIME_VOICE_SOCKET` | the machine's speech recognition service, a Unix socket (default `/run/harnessly-voice/asr.sock`) |
 | `RUNTIME_VOICE_FFMPEG_BIN` | ffmpeg's absolute path (unset: the usual places) |
+| `RUNTIME_VOICE_SUBSCRIPTION` | `on`: the voice mode over a ChatGPT plan (an unofficial route) is on for everyone who never turned it; a person who turned it off keeps it off. Unset: off until each person turns it on in Settings |
 | `RUNTIME_VOICE_ENGINE` | `off` keeps the built-in speech recognition from starting ([voice.md](voice.md)) |
 | `RUNTIME_VOICE_MODEL` | the built-in engine's model: `tiny`, `base` or `small` (unset: `small` from 4 processors up, `base` below) |
 | `RUNTIME_VOICE_MODEL_FILE` | a ggml model file of your own for the built-in engine (no download, no checksum) |

@@ -268,3 +268,21 @@ func TestTalkIsKeptAndTextByDefault(t *testing.T) {
 		t.Fatalf("saved %+v", st)
 	}
 }
+
+func TestSubscriptionDefaultIsTheInstallations(t *testing.T) {
+	// Another installation: off until the person turns it.
+	if New(Config{Dir: t.TempDir()}).Settings().Subscription {
+		t.Fatal("off by default elsewhere")
+	}
+	// The team's deployment: on for a person who never turned it, and their own off stays off.
+	s := New(Config{Dir: t.TempDir(), SubscriptionOn: true})
+	if !s.Settings().Subscription {
+		t.Fatal("on by the deployment's default")
+	}
+	if err := s.SaveSettings(Settings{Voice: "cove"}); err != nil {
+		t.Fatal(err)
+	}
+	if s.Settings().Subscription {
+		t.Fatal("a saved off is the person's own")
+	}
+}

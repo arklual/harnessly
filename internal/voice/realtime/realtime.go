@@ -77,6 +77,10 @@ type Config struct {
 	Notes func(conv string) []string
 	// Primed hears the sizes of what a call started knowing (Primer.Sizes): the runtime journals them, never the words.
 	Primed func(route string, sizes map[string]int)
+	// SubscriptionOn is the installation's default of the subscription route for a person who never turned it
+	// (RUNTIME_VOICE_SUBSCRIPTION=on, the team's own deployment): off for any other installation, whose admin decides.
+	// A person's own off stays off.
+	SubscriptionOn bool
 }
 
 // Mode says what the voice does with a request.
@@ -129,7 +133,7 @@ func (e *Error) Error() string { return e.Code + ": " + e.Detail }
 
 // Settings the person keeps.
 type Settings struct {
-	Subscription bool   `json:"subscription"` // the unofficial subscription route is on
+	Subscription bool   `json:"subscription"` // the unofficial subscription route is on; always written once saved
 	Voice        string `json:"voice,omitempty"`
 	Model        string `json:"model,omitempty"`
 	// Talk is how a call shows in the field: TalkText (the words written on its line) or TalkVoice (nothing written,
@@ -218,8 +222,14 @@ func (s *Service) settingsPath() string { return filepath.Join(s.cfg.Dir, "setti
 // Settings read from the disk; the subscription route is off when nothing was saved.
 func (s *Service) Settings() Settings {
 	var st Settings
-	if raw, err := os.ReadFile(s.settingsPath()); err == nil {
+	raw, err := os.ReadFile(s.settingsPath())
+	if err == nil {
 		_ = json.Unmarshal(raw, &st)
+	}
+	// Never turned: the installation's default. Turned once: the person's own choice, kept even when off.
+	var seen map[string]json.RawMessage
+	if err != nil || json.Unmarshal(raw, &seen) != nil || seen["subscription"] == nil {
+		st.Subscription = s.cfg.SubscriptionOn
 	}
 	return st
 }

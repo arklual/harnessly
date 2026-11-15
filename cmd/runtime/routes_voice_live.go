@@ -52,6 +52,9 @@ func voiceLiveService(d deps) *realtime.Service {
 		Handoff:   voiceHandoff,
 		Notes:     voiceNotes(d),
 		Primed:    voicePrimed,
+		// The team's deployment turns the subscription route on for everyone who never turned it (15.11, the owner's
+		// decision); any other installation keeps it off until its person turns it.
+		SubscriptionOn: os.Getenv("RUNTIME_VOICE_SUBSCRIPTION") == "on",
 	})
 	voiceLiveFor[d.DataDir] = s
 	return s
