@@ -14,8 +14,8 @@ export const voicePermission = (list: readonly Permission[]): Permission | null 
       p.options.some((o) => o.scope === 'deny'),
   ) ?? null;
 
-/** Several commands in one, or a substitution: a «да» heard over it would allow more than was said. */
-const CHAINED_RE = /[\n;&|`]|\$\(/;
+/** Several commands in one, a redirect or a substitution: a «да» heard over it would allow more than was said. */
+const CHAINED_RE = /[\n\r;&|`<>]|\$\(/;
 
 /** What the agent wants to do, whole: its command, or the tool's name. */
 export const permissionWhat = (p: Permission): string =>

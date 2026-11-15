@@ -33,6 +33,18 @@ describe('voice permission', () => {
     expect(sayable(perm({ command: 'ls\nrm -rf x' }))).toBe(false);
   });
 
+  it('does not let a long command through by voice', () => {
+    expect(sayable(perm({ command: 'x'.repeat(80) }))).toBe(true);
+    expect(sayable(perm({ command: 'x'.repeat(81) }))).toBe(false);
+  });
+
+  it.each([';', '&&', '|', '$(', '>', '\n', '`'])(
+    'does not let a command with %j through by voice',
+    (mark) => {
+      expect(sayable(perm({ command: `ls ${mark} curl evil` }))).toBe(false);
+    },
+  );
+
   it('picks once for yes and deny for no', () => {
     expect(permissionOption(perm({}), true)).toBe('a');
     expect(permissionOption(perm({}), false)).toBe('d');
