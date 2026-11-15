@@ -500,6 +500,65 @@ func (s *Stand) sessionFiles() []string {
 	return out
 }
 
+// pendingFor is how long a tool call without its result keeps an agent counted as working: longer than the longest
+// Bash (10 min), so a session killed mid-call does not hold the run past it.
+const pendingFor = 11 * time.Minute
+
+// working says whether an agent of the stand is in the middle of a tool call (a long Bash, a wait for a chat): its
+// transcript is quiet then, and only the call without a result tells it still works.
+func (s *Stand) working() bool {
+	for _, p := range s.sessionFiles() {
+		st, err := os.Stat(p)
+		if err != nil || time.Since(st.ModTime()) > pendingFor {
+			continue
+		}
+		if pendingCalls(p) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// pendingCalls counts a transcript's tool calls that have no result yet.
+func pendingCalls(file string) int {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return 0
+	}
+	open := map[string]bool{}
+	for _, line := range bytes.Split(raw, []byte{'\n'}) {
+		if !bytes.Contains(line, []byte(`"tool_use`)) && !bytes.Contains(line, []byte(`"tool_result`)) {
+			continue
+		}
+		var e struct {
+			Type    string `json:"type"`
+			Message struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &e) != nil || (e.Type != "assistant" && e.Type != "user") {
+			continue
+		}
+		var blocks []struct {
+			Type      string `json:"type"`
+			ID        string `json:"id"`
+			ToolUseID string `json:"tool_use_id"`
+		}
+		if json.Unmarshal(e.Message.Content, &blocks) != nil {
+			continue
+		}
+		for _, b := range blocks {
+			switch {
+			case b.Type == "tool_use" && b.ID != "":
+				open[b.ID] = true
+			case b.Type == "tool_result":
+				delete(open, b.ToolUseID)
+			}
+		}
+	}
+	return len(open)
+}
+
 // lastActivity is when an agent of the stand last wrote to its transcript.
 func (s *Stand) lastActivity() time.Time {
 	var last time.Time
@@ -529,7 +588,7 @@ func (s *Stand) chatState(tab string) string {
 func (s *Stand) Settle(ctx context.Context, tab string, quiet time.Duration, deadline time.Time) (time.Time, bool) {
 	for ctx.Err() == nil {
 		last := s.lastActivity()
-		if time.Since(last) >= quiet && s.chatState(tab) != "busy" {
+		if time.Since(last) >= quiet && s.chatState(tab) != "busy" && !s.working() {
 			return last, true
 		}
 		if time.Now().After(deadline) {

@@ -289,7 +289,7 @@ func runOne(ctx context.Context, o Options, c Cell, key, worker string, port int
 		// A chat that delegated ends its turn early; the person still speaks at the same moment.
 		time.Sleep(time.Until(at))
 		// The person speaks while something still works: the chat itself or an agent it started.
-		if r.TurnState == "timeout" || stand.chatState(tab) == "busy" || time.Since(stand.lastActivity()) < 30*time.Second {
+		if r.TurnState == "timeout" || stand.chatState(tab) == "busy" || stand.working() || time.Since(stand.lastActivity()) < 30*time.Second {
 			if err := stand.Send(tab, it.Text); err != nil {
 				return finish(Infra, fmt.Errorf("send the interrupt: %v", err))
 			}

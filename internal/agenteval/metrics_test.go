@@ -2,6 +2,7 @@ package agenteval
 
 import (
 	"encoding/json"
+	"os"
 	"testing"
 )
 
@@ -58,5 +59,19 @@ expect:
 	}
 	if _, err := ParseScenario("c.yaml", []byte("id: cc\nprompt: do\ntimeout_s: 60\ninterrupt: {after_s: 90, text: stop}\nexpect: [{text: x}]\n")); err == nil {
 		t.Fatal("an interrupt after the timeout was taken")
+	}
+}
+
+func TestPendingCalls(t *testing.T) {
+	f := t.TempDir() + "/s.jsonl"
+	lines := `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"ok"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"Bash","input":{}}]}}
+`
+	if err := os.WriteFile(f, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n := pendingCalls(f); n != 1 {
+		t.Fatalf("pending %d, want 1", n)
 	}
 }
