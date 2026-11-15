@@ -293,6 +293,8 @@ interface INavItemProps {
   /** The place in the entrance cascade of the nav. */
   index: number;
   onClick: (anchor: HTMLElement) => void;
+  /** The page it opens, fetched ahead when the person points at it (bindings/shell.tsx, data-warm). */
+  warm?: string;
   children?: ReactNode;
   /** The rows under it are a list of its own: no chevron in the item, the click goes where the item goes. */
   list?: boolean;
@@ -311,6 +313,7 @@ const NavItem = ({
   children,
   list,
   onFold,
+  warm,
 }: INavItemProps) => (
   <div
     className="hx-nav__group hx-enter"
@@ -325,6 +328,7 @@ const NavItem = ({
       aria-current={current ? 'page' : undefined}
       aria-expanded={children ? expanded : undefined}
       data-tip={label}
+      data-warm={warm}
       onClick={(event) => onClick(event.currentTarget)}
     >
       <span className="hx-nav__ic">
@@ -601,6 +605,7 @@ const ProfileButton = ({
       type="button"
       className="hx-user__open"
       data-tip={person?.name}
+      data-warm="settings"
       aria-current={current ? 'page' : undefined}
     >
       <span className="hx-avatar" aria-hidden="true">
@@ -1162,6 +1167,7 @@ const Sidebar = ({
           <NavItem
             icon="palette"
             label={t('next.sidebar.designly')}
+            warm="designly"
             current={view === SIDEBAR_VIEW.designly && !designs?.current}
             index={2}
             onClick={onDesignly}

@@ -128,6 +128,9 @@ import {
   KitPage,
   ReviewAppPage,
   SettingsScreen,
+  isWarmPage,
+  warmPage,
+  type TWarmPage,
 } from '@/next/bindings/later-pages';
 import { appStageDesign } from '@/next/features/app-main/app-stage';
 import { AppConfirmHost } from '@/next/features/app-views/confirm';
@@ -535,11 +538,51 @@ const isConvId = (id: string): id is ConvId => id.startsWith('tab-');
  */
 const KEPT_CHATS_WIDE = 3;
 const LOW_MEMORY_GB = 4;
-const keptChatsMax = (): number => {
-  if (typeof window === 'undefined' || KEPT_MAX <= 2) return 1;
+/** A phone, a device that keeps two screens (HRN-1471) or one with little memory: it spends nothing ahead. */
+const weakDevice = (): boolean => {
+  if (typeof window === 'undefined' || KEPT_MAX <= 2) return true;
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  if (window.matchMedia(PHONE_QUERY).matches || (memory !== undefined && memory <= LOW_MEMORY_GB)) return 1;
-  return KEPT_CHATS_WIDE;
+  return window.matchMedia(PHONE_QUERY).matches || (memory !== undefined && memory <= LOW_MEMORY_GB);
+};
+const keptChatsMax = (): number => (weakDevice() ? 1 : KEPT_CHATS_WIDE);
+
+/** A computer fetches Settings and Sinopia a while after the start, once idle: long enough not to slow the first chat. */
+const WARM_IDLE_MS = 5000;
+const IDLE_PAGES: readonly TWarmPage[] = ['settings', 'designly'];
+/**
+ * The pages the sidebar opens come ahead of the first click (HRN-1449): on a computer when the page is idle, everywhere
+ * when the person points at the item (hover, a touch, focus). A phone fetches only on such an intent: in idle time its
+ * parse would cost the frames of whatever moves next.
+ */
+const useWarmPages = () => {
+  useEffect(() => {
+    const onIntent = (event: Event) => {
+      const name = (event.target as Element | null)?.closest?.<HTMLElement>('[data-warm]')?.dataset.warm;
+      if (isWarmPage(name)) warmPage(name);
+    };
+    const events = ['pointerover', 'pointerdown', 'focusin'] as const;
+    for (const type of events) document.addEventListener(type, onIntent, { capture: true, passive: true });
+    let timer = 0;
+    if (!weakDevice())
+      timer = window.setTimeout(() => {
+        const idle = (run: () => void) => {
+          if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run);
+          else setTimeout(run, 0);
+        };
+        const next = (at: number) => {
+          if (at >= IDLE_PAGES.length) return;
+          idle(() => {
+            warmPage(IDLE_PAGES[at]);
+            next(at + 1);
+          });
+        };
+        next(0);
+      }, WARM_IDLE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      for (const type of events) document.removeEventListener(type, onIntent, { capture: true });
+    };
+  }, []);
 };
 
 interface IKeptChat {
@@ -702,6 +745,7 @@ const Shell = ({ owner }: IShellProps) => {
   // chat with the sidebar flashes, and the address follows.
   // useRoute keeps the object while the address is the same: the address is what moves these.
   const route = useMemo(() => designPlaceOf(asked), [asked]);
+  useWarmPages();
   useEffect(() => {
     clearPlain(asked.kind === ROUTE.chat ? asked.id : null);
     if (route !== asked) goTo(route, { replace: true });
