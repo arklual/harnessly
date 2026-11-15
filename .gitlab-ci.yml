@@ -1093,7 +1093,9 @@ main-supersede:
   image:
     name: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.48
     entrypoint: [""]
-  tags: [ticksly-general-k8s]
+  # HRN-1486: on the shared ticksly-general-k8s pool this job queued behind the very jobs it cancels (15.11: 170 s and
+  # more, 11 main pipelines piled up and filled the runners). The project's own release runner takes it at once.
+  tags: [ticksly-release]
   interruptible: true
   allow_failure: true
   needs: []
