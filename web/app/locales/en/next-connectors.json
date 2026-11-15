@@ -1,0 +1,23 @@
+{
+  "next.connectors.title": "Mail, calendars, feeds",
+  "next.connectors.connected": "Connected",
+  "next.connectors.foot": "Passwords and tokens are kept in this machine's safe and never come back to the page. Agents read on their own; they send a letter or a message in your name only after your yes in the chat.",
+  "next.connectors.kind.mail": "Mail",
+  "next.connectors.kind.calendar": "Calendars",
+  "next.connectors.kind.chat": "Messengers",
+  "next.connectors.kind.files": "Folders",
+  "next.connectors.kind.feed": "Feeds",
+  "next.connectors.kind.webhook": "Webhooks",
+  "next.connectors.optional": "{label} (optional)",
+  "next.connectors.connect": "Connect",
+  "next.connectors.cancel": "Cancel",
+  "next.connectors.check": "Check",
+  "next.connectors.works": "Works",
+  "next.connectors.failed": "Does not answer",
+  "next.connectors.disconnect": "Disconnect",
+  "next.connectors.disconnectSure": "Disconnect “{name}”? Agents stop reading it, and its saved password leaves the safe.",
+  "next.connectors.ask.aria": "An agent asks to confirm a send",
+  "next.connectors.ask.lead": "The agent asks to send in your name",
+  "next.connectors.ask.yes": "Send",
+  "next.connectors.ask.no": "Don't send"
+}

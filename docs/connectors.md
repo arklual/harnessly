@@ -158,6 +158,14 @@ in its `PushKinds` first; until then leave `Inbox` empty. The Python collectors 
 - A send to someone who is not a participant of the thread, an attachment from another letter, a link outside the
   thread: put it in the args, so the card shows it.
 
+## The page
+
+Settings → Connections has a part «Mail, calendars, feeds» drawn from the catalog (`GET <platform>/connectors`):
+cards grouped by kind, a card opens the form of its `Spec.Fields` (a choice is a row of buttons, a secret a password
+field), the connected ones with «Check» and «Disconnect» and words only when something is wrong. A proposed action is
+a card over the field of the chat that asked (`web/app/next/bindings/connector-actions.tsx`), kept in step by a long
+wait on `<platform>/connector-actions?rev=`. A new connector needs nothing on the page: its `Spec` is enough.
+
 ## Checks a connector comes with
 
 - A test of `Check` (right and wrong credentials), of the source (first run learns, a repeat gives nothing, a new
