@@ -3,6 +3,7 @@
 // site (a window or an edge) it is the usual chat — the same feed, field, picker, queue and states as anywhere; folded
 // over the site it is the island: the field, and over it the agent's last line with what it does now and «Стоп». A
 // design without a chat gets one with its first message, which is in the column from the moment it is sent.
+import { sendModeNow } from '@/next/stores/chat-state';
 import { chatTitleOf } from '@/next/features/designly/chat-title';
 import { useTourFill } from '@/next/features/tour/use-tour-fill';
 import { useTourStep } from '@/next/features/tour/use-tour-step';
@@ -718,7 +719,7 @@ export const useSiteStage = ({
     if (!canSend) return;
     const words = wrap(text.trim());
     if (convId) {
-      sendMessage(machine, { conversationId: convId, text: words, mode: 'queue' });
+      sendMessage(machine, { conversationId: convId, text: words, mode: sendModeNow(convId) });
       clearDraft(convId);
       afterSend();
       return;
@@ -1037,7 +1038,7 @@ export const useSiteStage = ({
       ),
     ask: (words) => {
       if (convId) {
-        sendMessage(machine, { conversationId: convId, text: words, mode: 'queue' });
+        sendMessage(machine, { conversationId: convId, text: words, mode: sendModeNow(convId) });
         return;
       }
       sendFirst(words, []);
@@ -1046,7 +1047,7 @@ export const useSiteStage = ({
       // A call written on a space (a comment's @harnessly) goes to the agent at once: the person asked already, and
       // the answer comes as the field's line and in the comment's thread (HRN-1469).
       if (space) {
-        if (convId) sendMessage(machine, { conversationId: convId, text: words, mode: 'queue' });
+        if (convId) sendMessage(machine, { conversationId: convId, text: words, mode: sendModeNow(convId) });
         else sendFirst(words, []);
         afterSend();
         return;
@@ -1070,7 +1071,7 @@ export const useSiteStage = ({
       leaveTo('chat');
       setMin(false);
       if (convId) {
-        sendMessage(machine, { conversationId: convId, text: words, mode: 'queue' });
+        sendMessage(machine, { conversationId: convId, text: words, mode: sendModeNow(convId) });
         return;
       }
       sendFirst(words, []);
@@ -1134,7 +1135,8 @@ export const useSiteStage = ({
               space: {
                 line: spaceLine,
                 onAnswer: (words: string) => {
-                  if (convId) sendMessage(machine, { conversationId: convId, text: words, mode: 'queue' });
+                  if (convId)
+                    sendMessage(machine, { conversationId: convId, text: words, mode: sendModeNow(convId) });
                   afterSend();
                 },
                 onDismissLine: () => clearSpaceLine(spaceLine),

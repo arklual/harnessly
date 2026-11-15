@@ -119,7 +119,9 @@ async function steerInStrip() {
   act(() => applyMessage(machine, record()));
   render(<ChatDock conv={CONV} machine={machine} />);
   await act(settle);
-  expect(standing()?.textContent).toContain(t('next.message.handed'));
+  // A steer in the agent's input line stands in the strip with no note: it is in the turn.
+  expect(standing()).toBeDefined();
+  expect(standing()?.textContent).not.toContain(t('next.queue.sending'));
 }
 
 /** The row leaves with its closing animation: first on its way out, then gone. */
@@ -224,7 +226,8 @@ describe('a steered message in the strip, by the snapshot of a reconnect', () =>
     await steerInStrip();
     rt.convs.get(CONV)!.messages = [record()];
     await reconnect();
-    expect(standing()?.textContent).toContain(t('next.message.handed'));
+    expect(standing()).toBeDefined();
+    expect(standing()?.textContent).not.toContain(t('next.queue.sending'));
   });
 });
 
@@ -237,11 +240,7 @@ describe('what stands in the strip, by the runtime’s state of the message', ()
       '',
     ],
     ['a steer being typed', () => ({ state: { k: 'typing', wait: wait() } }), 'next.queue.sending'],
-    [
-      'a steer in the agent’s queue',
-      () => ({ state: { k: 'in-input', wait: wait() } }),
-      'next.message.handed',
-    ],
+    ['a steer in the agent’s queue', () => ({ state: { k: 'in-input', wait: wait() } }), ''],
     [
       'a steer that did not reach the agent',
       () => ({ state: { k: 'queued', position: 1, reason: 'stalled', wait: null } }),

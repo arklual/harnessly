@@ -14,7 +14,7 @@ import type { IDockExtra } from '@/next/bindings/chat-dock';
 import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/voice-live';
 import type { IVoiceTask } from '@/next/features/voice-live/use-voice-call';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
-import { useAgentState } from '@/next/stores/chat-state';
+import { useAgentState, sendModeNow } from '@/next/stores/chat-state';
 import { useNow } from '@/next/stores/conversation';
 import { progressPhrase, shouldSay } from '@/next/features/voice-live/progress';
 import { useFileSelectionChip } from '@/next/stores/file-selection';
@@ -121,7 +121,7 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
       // Nothing heard: no message with only the board's context around an empty line (15.11, three such).
       if (!words.trim()) return void say(t('next.chatgpt.voice.notHeard'), task.id);
       const text = extra ? extra.wrap(words) : words;
-      sendMessage(machine, { conversationId: conv, text, attachments: [], mode: 'queue' });
+      sendMessage(machine, { conversationId: conv, text, attachments: [], mode: sendModeNow(conv) });
       extra?.onSent();
     };
     const edit = voiceEdit;

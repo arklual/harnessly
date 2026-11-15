@@ -430,7 +430,7 @@ const Composer = (props: IComposerProps) => {
   const { sendRef } = props;
   useEffect(() => {
     if (!sendRef) return;
-    sendRef.current = () => submit('queue');
+    sendRef.current = () => submit('now');
     return () => {
       sendRef.current = null;
     };
@@ -443,7 +443,7 @@ const Composer = (props: IComposerProps) => {
     const now = props.recognized ?? 0;
     if (now === recognizedSeen.current) return;
     recognizedSeen.current = now;
-    if (sendAfter && canSend) send('queue');
+    if (sendAfter && canSend) send('now');
   });
   // Every recording starts without the wish to send (state adjusted during render, not in an effect).
   const [recordingNow, setRecordingNow] = useState(false);
@@ -510,12 +510,12 @@ const Composer = (props: IComposerProps) => {
     else if (sendNow && action !== KEY_ACTION.send) action = KEY_ACTION.sendNow;
     if (action === KEY_ACTION.send) {
       event.preventDefault();
-      if (!recording) submit('queue');
+      if (!recording) submit('now');
       else if (!recording.busy) stopAndSend();
     }
     if (action === KEY_ACTION.sendNow) {
       event.preventDefault();
-      submit('now');
+      submit('queue');
     }
   };
 
@@ -807,7 +807,7 @@ const Composer = (props: IComposerProps) => {
                 label={working ? t('next.composer.queueTip') : (props.sendLabel ?? t('next.composer.send'))}
                 keys={['↵']}
                 disabled={!canSend}
-                onClick={() => submit('queue')}
+                onClick={() => submit('now')}
               />
             )}
           </div>

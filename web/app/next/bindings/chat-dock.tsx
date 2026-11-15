@@ -456,7 +456,8 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
           ]),
           attachments: uploads.ready,
           refs,
-          mode: sendMode === 'now' ? straightTo(working) : 'queue',
+          // ↵ and the voice go into the working agent's turn; only ⌃↵ (or the menu) waits for the turn to end.
+          mode: sendMode === 'now' && working ? 'steer' : 'queue',
         });
       if (byCommand) void chatApps.turn(byCommand.id, true).finally(send);
       // The bubble of this message grows out of the place the text left (ui/flight.ts).
