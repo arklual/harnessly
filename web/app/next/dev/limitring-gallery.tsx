@@ -2,7 +2,8 @@
 // with «+», the pill (its outline the spent five hours), the live voice, the mic and send; a tap on the pill opens the
 // card of both windows. ?five=<left %>&week=<left %> set the windows, ?theme=light|dark&lang=en|ru the look; ?alerts
 // tells the steps reached at the top (the memory is cleared first); ?working shows the field in a turn (stop, the
-// context ring), ?fc a weekly forecast that runs out before the reset. Never part of a production path.
+// context ring), ?fc a weekly forecast that runs out before the reset; ?kind=task|talk the «Задача | Разговор» segment
+// over the field, ?full the popover with everything (ChatGPT, the machine, a long name) for its fit in a low window. Never part of a production path.
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
 import '@/next/styles/shell.css';
@@ -21,6 +22,8 @@ import type { LimitsView } from '@/next/features/limits/model';
 import { useLimitAlerts } from '@/next/features/limits/alerts';
 import { ToastHost } from '@/next/ui/toast';
 import { RoundButton } from '@/next/ui/button';
+import KindSwitch, { CHAT_KIND, type ChatKind } from '@/next/features/composer/kind-switch';
+import '@/next/styles/composer.css';
 
 const levels = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 const AGENT: IPickerAgent = {
@@ -58,6 +61,12 @@ const LimitringGallery = () => {
   const week = num(query.week, 51);
   const [now] = useState(() => Math.floor(Date.now() / 1000));
   const working = query.working !== undefined;
+  const full = query.full !== undefined;
+  const [kind, setKind] = useState<ChatKind | null>(() => {
+    if (query.kind === CHAT_KIND.talk) return CHAT_KIND.talk;
+    return query.kind === CHAT_KIND.task ? CHAT_KIND.task : null;
+  });
+  const talk = kind === CHAT_KIND.talk;
   const runsOut = query.fc !== undefined;
   const limits = useMemo<LimitsView>(
     () => ({
@@ -130,15 +139,51 @@ const LimitringGallery = () => {
 
   return (
     <PortalContext value={portalRef}>
-      <div className="hx-root hx-smallfeats hx-dock">
+      <div className="hx-root hx-smallfeats hx-dock" data-kind={talk ? 'talk' : undefined}>
+        {kind && <KindSwitch value={kind} onChange={setKind} />}
         <Composer
           value={draft}
           onChange={setDraft}
           onSubmit={() => setDraft('')}
           mode={working ? 'working' : 'idle'}
           onStop={() => Promise.resolve()}
-          picker={{ value: choice, agents: [AGENT], locked: true, onChange: setChoice }}
-          limits={limits}
+          placeholder={talk ? 'Спросите о чём угодно — просто разговор с моделью' : undefined}
+          picker={
+            talk
+              ? null
+              : {
+                  value: choice,
+                  agents: [AGENT],
+                  locked: !full,
+                  onChange: setChoice,
+                  machine: full
+                    ? {
+                        current: 'vm',
+                        choices: [
+                          {
+                            id: 'vm',
+                            name: 'ticksly-dev-department-long-machine',
+                            health: 'ok',
+                            note: '',
+                            off: false,
+                          },
+                          { id: 'mac', name: 'MacBook', health: 'ok', note: '', off: false },
+                        ],
+                        onPick: () => undefined,
+                      }
+                    : null,
+                  extra: full
+                    ? {
+                        label: 'ChatGPT',
+                        sub: 'Обычный чат на вашем плане',
+                        models: [{ id: 'gpt', label: 'GPT-5.5' }],
+                        signIn: null,
+                        onPick: () => undefined,
+                      }
+                    : null,
+                }
+          }
+          limits={talk ? null : limits}
           contextRing={working ? { used: 82_000, limit: 200_000, compacting: false } : null}
           onMic={() => undefined}
           tools={<RoundButton icon="audio-lines" label="Живой голос" onClick={() => undefined} />}

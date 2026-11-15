@@ -63,6 +63,10 @@ import {
   type IPickerGroup,
 } from '@/next/features/composer/picker-groups';
 
+/** The popover's gap to the pill and to the window's edge, px, and the least it shrinks to. */
+const POP_GAP = 10;
+const POP_EDGE = 8;
+const POP_MIN = 160;
 const EXIT_MS = 240;
 
 const VIEW = { effort: 'effort', models: 'models', machines: 'machines' } as const;
@@ -310,6 +314,18 @@ const ModelPicker = ({
     const carousel = pane.querySelector<HTMLElement>('.hx-carousel');
     const list = carousel?.querySelector<HTMLElement>('.hx-options[data-active="true"]');
     if (carousel && list) height -= carousel.offsetHeight - list.offsetHeight;
+    // It always fits the window: over the pill while there is room, under it when there is more room there, and
+    // scrolled inside (the limits stuck to its foot) when neither side holds it whole.
+    const anchor = anchorRef.current?.getBoundingClientRect();
+    if (anchor) {
+      const above = anchor.top - POP_GAP - POP_EDGE;
+      const below = window.innerHeight - anchor.bottom - POP_GAP - POP_EDGE;
+      const under = height > above && below > above;
+      pop.dataset.side = under ? 'below' : 'above';
+      const room = Math.max(POP_MIN, under ? below : above);
+      pop.style.setProperty('--hx-picker-max', `${room}px`);
+      height = Math.min(height, room);
+    }
     pop.style.height = `${height}px`;
   });
 

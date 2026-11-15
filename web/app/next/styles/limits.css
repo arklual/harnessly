@@ -302,7 +302,7 @@
 .hx-limbs {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .hx-limb {
   display: flex;
@@ -311,12 +311,12 @@
 }
 .hx-limb__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  column-gap: 8px;
   min-width: 0;
   font-size: var(--hx-text-xs);
   color: var(--hx-fg-2);
-  white-space: nowrap;
 }
 .hx-limb__name {
   font-size: var(--hx-text-sm);
@@ -326,8 +326,6 @@
 .hx-limb__vals {
   margin-left: auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 .hx-limb__vals [data-level='low'] {
