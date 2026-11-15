@@ -160,7 +160,8 @@ import UpdateBanner from '@/next/features/update/update-banner';
 import LearnPage from '@/next/features/learn/learn-page';
 import ChatGptScreen from '@/next/features/chatgpt/chat-screen';
 import { askVoiceStart } from '@/next/features/voice-live/field';
-import { useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
+import { gptChatsChanged, useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
+import { deleteChat as deleteGptChat, renameChat as renameGptChat } from '@/next/features/chatgpt/api';
 import LearnWelcome from '@/next/features/learn/learn-welcome';
 import TourOverlay from '@/next/features/tour/tour-overlay';
 import WhatsNew from '@/next/features/whats-new/whats-new';
@@ -1192,6 +1193,12 @@ const Shell = ({ owner }: IShellProps) => {
             navigate({ kind: ROUTE.chatgpt, id });
             setDrawerOpen(false);
           },
+          onRename: (id: string, title: string) => renameGptChat(gptMachine, id, title).then(gptChatsChanged),
+          onDelete: (id: string) =>
+            deleteGptChat(gptMachine, id).then(() => {
+              gptChatsChanged();
+              if (route.kind === ROUTE.chatgpt && route.id === id) navigate({ kind: ROUTE.home });
+            }),
         }
       : null;
   const openAppScreen = useCallback(

@@ -24,6 +24,7 @@ import ChatRow, {
   type IFavSlot,
   type IRowEnter,
   RENAME,
+  RenameField,
   ROW_VARIANT,
   type IRowHandlers,
   type TRename,
@@ -66,6 +67,7 @@ import type { TShownLayout } from '@/next/core/steady-order';
 import type { IWorkingDesign } from '@/next/features/designly/working';
 import { designIcon } from '@/next/features/designly/design-icon';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
+import { toast } from '@/next/ui/toast';
 import ProductSwitcher from '@/next/features/sidebar/product-switcher';
 import useDrag, { afterTouchClick } from '@/next/ui/use-drag';
 import MachineAlert from '@/next/features/sidebar/machine-alert';
@@ -269,6 +271,10 @@ export interface ISidebarGpt {
   /** The ChatGPT chat on screen. */
   current: string | null;
   onOpen: (id: string) => void;
+  /** Renames a chat; refused, it throws. */
+  onRename: (id: string, title: string) => Promise<unknown>;
+  /** Deletes a chat; refused, it throws. */
+  onDelete: (id: string) => Promise<unknown>;
 }
 
 export interface ISidebarDesigns {
@@ -454,25 +460,84 @@ const DesignRows = ({
   );
 };
 
-/** A ChatGPT chat among the day's chats: the same row, opened by its own screen. */
+/** A ChatGPT chat among the day's chats: the same row, opened by its own screen, with its menu (rename, delete). */
 const GptRow = ({
   row,
   current,
-  onOpen,
+  gpt,
 }: {
   row: ISidebarGpt['rows'][number];
   current: boolean;
-  onOpen: () => void;
+  gpt: ISidebarGpt;
 }) => {
   const title = row.title || t('next.chatgpt.newChat');
+  const menuActions = useMenuActions();
+  const [renaming, setRenaming] = useState<{ saving: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const renamed = (next: string | null) => {
+    if (next === null) return setRenaming(null);
+    setRenaming({ saving: true });
+    gpt.onRename(row.id, next).then(
+      () => setRenaming(null),
+      () => {
+        setRenaming(null);
+        toast(t('next.sidebar.renameFailed'), { tone: 'error' });
+      },
+    );
+  };
+  const remove = () => {
+    setBusy(true);
+    gpt.onDelete(row.id).catch(() => {
+      setBusy(false);
+      toast(t('next.sidebar.deleteFailed'), { tone: 'error' });
+    });
+  };
   return (
-    <div className="hx-item" aria-current={current ? 'page' : undefined}>
+    <div className="hx-item" aria-current={current ? 'page' : undefined} aria-busy={busy || undefined}>
       <span className="hx-item__mark" aria-hidden="true">
         <span className="hx-mono">{title.slice(0, 1).toUpperCase()}</span>
       </span>
-      <button type="button" className="hx-item__open" data-tip={title} onClick={onOpen}>
-        <span className="hx-item__title">{title}</span>
-      </button>
+      {renaming ? (
+        <RenameField title={title} saving={renaming.saving} onDone={renamed} />
+      ) : (
+        <button type="button" className="hx-item__open" data-tip={title} onClick={() => gpt.onOpen(row.id)}>
+          <span className="hx-item__title">{title}</span>
+        </button>
+      )}
+      {!renaming && (
+        <span className="hx-item__end">
+          <Menu.Root actionsRef={menuActions}>
+            <Menu.Trigger
+              render={
+                <button
+                  type="button"
+                  className="hx-item__more hx-item__menu"
+                  aria-label={t('next.rowMenu.label')}
+                >
+                  <Icon name="ellipsis" size="sm" />
+                </button>
+              }
+            />
+            <MenuPanel
+              actions={menuActions}
+              className="hx-cmenu"
+              label={t('next.rowMenu.label')}
+              side="right"
+              align="start"
+              sideOffset={8}
+            >
+              <Menu.Item className="hx-cmenu__item" onClick={() => setRenaming({ saving: false })}>
+                <Icon name="pencil" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.rename')}</span>
+              </Menu.Item>
+              <Menu.Item className="hx-cmenu__item" data-danger="true" onClick={remove}>
+                <Icon name="trash-2" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.chatgpt.side.delete')}</span>
+              </Menu.Item>
+            </MenuPanel>
+          </Menu.Root>
+        </span>
+      )}
     </div>
   );
 };
@@ -1325,12 +1390,7 @@ const Sidebar = ({
                     {renderRows(ofDay, ROW_VARIANT.item, (i) => ({ base: '560', index: head + 1 + i }))}
                     {gpt &&
                       gptRows.map((row) => (
-                        <GptRow
-                          key={row.id}
-                          row={row}
-                          current={row.id === gpt.current}
-                          onOpen={() => gpt.onOpen(row.id)}
-                        />
+                        <GptRow key={row.id} row={row} current={row.id === gpt.current} gpt={gpt} />
                       ))}
                   </div>
                 </div>
