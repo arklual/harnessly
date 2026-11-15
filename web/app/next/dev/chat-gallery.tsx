@@ -145,7 +145,7 @@ const toolCall = (
 ): ToolEntry => ({ ...tool(name, summary, at, ok, out), call });
 
 const CM_DIR =
-  'S=/tmp/claude-995/-srv-ticksly-design-ticksly-analytics-page/56e4efc7-2442-4d3d-b3f0-1c2a9e0f7d11';
+  'S=/tmp/claude-995/-srv-acme-design-analytics-page/56e4efc7-2442-4d3d-b3f0-1c2a9e0f7d11';
 
 /** HRN-1522: the steps of the screenshot — three runs of one script under a long path — and the other tools. */
 const actionSteps = (at: Ms): Entry[] => [
@@ -184,7 +184,7 @@ const actionSteps = (at: Ms): Entry[] => [
   say('Code Mode прошёл все 33 из 33. Сейчас беру расход токенов и смотрю, где правка.', at),
   toolCall(
     'Read',
-    'Read /var/lib/ticksly-ai/profiles/sergey/home/projects/gl-harnessly/web/app/next/features/chat/steps.tsx',
+    'Read /home/dev/projects/app/web/app/next/features/chat/steps.tsx',
     at,
     true,
     null,
@@ -209,8 +209,8 @@ const actionSteps = (at: Ms): Entry[] => [
     'The file has been updated.',
   ),
   tool(
-    'mcp__plugin_ticksly-tracker_youtrack__search_issues',
-    'mcp__plugin_ticksly-tracker_youtrack__search_issues project: HRN Лента',
+    'mcp__plugin_acme-tracker_youtrack__search_issues',
+    'mcp__plugin_acme-tracker_youtrack__search_issues project: HRN Лента',
     at,
     true,
     '[{"idReadable":"HRN-1522"}]',

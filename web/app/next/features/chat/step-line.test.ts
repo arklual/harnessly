@@ -28,7 +28,7 @@ const entry = (over: Partial<ToolEntry>): ToolEntry => ({
 });
 
 const LONG =
-  'S=/tmp/claude-995/-srv-ticksly-design-ticksly-analytics-page/56e4efc7-2442-4d3d-b3f0-1c2a9e0f7d11';
+  'S=/tmp/claude-995/-srv-acme-design-analytics-page/56e4efc7-2442-4d3d-b3f0-1c2a9e0f7d11';
 
 describe('a command in its line', () => {
   it('drops the set-up in front and keeps what tells commands apart', () => {
@@ -44,8 +44,8 @@ describe('a command in its line', () => {
 
   it('unwraps Codex shells and cuts long paths in the middle', () => {
     expect(compactCommand(`bash -lc 'cd /w && ls'`)).toBe('ls');
-    const short = shortenPath('/var/lib/ticksly-ai/profiles/sergey/home/projects/gl-harnessly/web/app/x.tsx');
-    expect(short.startsWith('/var/…/')).toBe(true);
+    const short = shortenPath('/home/dev/projects/harbor/services/web/app/next/x.tsx');
+    expect(short.startsWith('/home/…/')).toBe(true);
     expect(short.endsWith('/x.tsx')).toBe(true);
   });
 
@@ -112,11 +112,11 @@ describe('other tools', () => {
   });
 
   it('an MCP tool reads by its server and name', () => {
-    expect(mcpServerName('plugin_ticksly-tracker_youtrack')).toBe('youtrack');
+    expect(mcpServerName('plugin_acme-tracker_youtrack')).toBe('youtrack');
     expect(mcpToolName('search_issues')).toBe('search issues');
     const line = stepLine(
-      entry({ tool: 'mcp__plugin_ticksly-tracker_youtrack__search_issues' }),
-      'mcp__plugin_ticksly-tracker_youtrack__search_issues project: HRN',
+      entry({ tool: 'mcp__plugin_acme-tracker_youtrack__search_issues' }),
+      'mcp__plugin_acme-tracker_youtrack__search_issues project: HRN',
     );
     expect(line.title).toBe('youtrack · search issues');
     expect(line.detail).toBe('project: HRN');

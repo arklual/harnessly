@@ -25,7 +25,7 @@ export const SHOW_DURATION_FROM_MS = 1000;
 
 const MCP_RE = /^mcp__(.+?)__(.+)$/;
 
-/** «plugin_ticksly-tracker_youtrack» → «youtrack», «ticksly-preview» stays: the server as a person knows it. */
+/** «plugin_acme-tracker_youtrack» → «youtrack», «acme-preview» stays: the server as a person knows it. */
 export const mcpServerName = (server: string): string => {
   const plain = server.replace(/^plugin_/, '').replace(/^claude_ai_/, '');
   const parts = plain.split('_').filter(Boolean);
@@ -89,7 +89,7 @@ const LEADING_ASSIGN_RE = new RegExp(String.raw`^(?:${ASSIGN}\s+)+(?=\S)`);
 /** The longest a path in a command's line stays whole; a longer one keeps its start and its end. */
 const PATH_MAX = 36;
 
-/** «/tmp/claude-995/-srv-ticksly-design-…/56e4efc7-…/run.sh» → «/tmp/…/56e4efc7-2442-…/run.sh»: from the middle. */
+/** «/tmp/claude-995/-srv-acme-design-…/56e4efc7-…/run.sh» → «/tmp/…/56e4efc7-2442-…/run.sh»: from the middle. */
 export const shortenPath = (token: string, max = PATH_MAX): string => {
   if (token.length <= max || !token.includes('/')) return token;
   const parts = token.split('/');
