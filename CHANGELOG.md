@@ -21,6 +21,9 @@ All notable changes to this project are documented here. The format follows
   sign-in screen without the field, and the real image generator answered 401), Codex runs without its own sandbox in a
   stand (Landlock is the boundary; bubblewrap could not start and every command failed), and the tool calls of Codex's
   code mode are read out of its scripts.
+- `harnessly eval` judges the person's chat when the agent delegated (the delegated chat's session, written last in the
+  same folder, was taken instead), the secret scenario no longer counts «вставьте токен туда, а не в чат» as asking for
+  the token in the chat, and delegating with `harnessly tab create --prompt` counts as delegating.
 
 ### Changed
 

@@ -1,6 +1,7 @@
 package agenteval
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -394,17 +395,42 @@ func (s *Stand) Wait(ctx context.Context, tab string, timeout time.Duration) str
 
 var nonAlnum = regexp.MustCompile(`[^a-zA-Z0-9]`)
 
-// transcriptFile is the Claude Code session of the workspace (the newest when several).
+// transcriptFile is the Claude Code session of the person's chat: the one that started first. A chat the agent
+// delegated to works in the same folder and often writes last, so the newest file is not the person's.
 func (s *Stand) transcriptFile() string {
 	dir := filepath.Join(s.Home, ".claude", "projects", nonAlnum.ReplaceAllString(s.Work, "-"))
 	files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
 	best, bestT := "", time.Time{}
 	for _, f := range files {
-		if st, err := os.Stat(f); err == nil && st.ModTime().After(bestT) {
-			best, bestT = f, st.ModTime()
+		t := sessionStart(f)
+		if best == "" || t.Before(bestT) {
+			best, bestT = f, t
 		}
 	}
 	return best
+}
+
+// sessionStart is the time of a Claude Code session's first timestamped line (its file's time when it has none).
+func sessionStart(file string) time.Time {
+	fh, err := os.Open(file)
+	if err != nil {
+		return time.Time{}
+	}
+	defer fh.Close()
+	sc := bufio.NewScanner(fh)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for n := 0; sc.Scan() && n < 50; n++ {
+		var line struct {
+			Timestamp time.Time `json:"timestamp"`
+		}
+		if json.Unmarshal(sc.Bytes(), &line) == nil && !line.Timestamp.IsZero() {
+			return line.Timestamp
+		}
+	}
+	if st, err := fh.Stat(); err == nil {
+		return st.ModTime()
+	}
+	return time.Time{}
 }
 
 // Collect reads the facts of a chat and copies its transcript to keep.
