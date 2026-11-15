@@ -642,5 +642,10 @@
   "next.picker.about.codex": "Агент OpenAI со своими инструментами — как Codex на компьютере. Вход по логину ChatGPT.",
   "next.picker.about.gpt": "Модели GPT внутри агента harnessly: те же скиллы, подчаты, доски и правая панель. Вход тот же — по логину ChatGPT.",
   "next.picker.about.chat": "Просто разговор с ChatGPT по вашей подписке: без агента и без файлов машины.",
-  "next.picker.chatLoading": "Загружаю модели подписки…"
+  "next.picker.chatLoading": "Загружаю модели подписки…",
+  "next.picker.openai": "OpenAI",
+  "next.picker.modeTitle": "Как работает",
+  "next.picker.mode.harnessly": "Агент harnessly",
+  "next.picker.mode.codex": "Codex",
+  "next.picker.mode.chat": "Чат"
 }

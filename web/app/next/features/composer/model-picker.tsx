@@ -50,6 +50,13 @@ import { useCoverField } from '@/next/stores/field-cover';
 // The trigger's own look (.hx-model) is the composer's: a picker outside the field brings it along.
 import '@/next/styles/composer.css';
 import '@/next/styles/picker.css';
+import {
+  groupOfKey,
+  modelHint,
+  OPENAI_MODE,
+  pickerGroups,
+  type IPickerGroup,
+} from '@/next/features/composer/picker-groups';
 
 const EXIT_MS = 240;
 
@@ -192,15 +199,24 @@ const ModelPicker = ({
   let about: string | null = null;
   if (browsed) about = aboutOf(browsed);
   else if (extra) about = t('next.picker.about.chat');
+  // The tabs are vendors; OpenAI's ways of working are a row under its tab (picker-groups.ts).
+  const groups = pickerGroups(listed, agentKey, extra ? EXTRA_KEY : null);
+  const group = groupOfKey(groups, browse) ?? groups[0];
+  const groupIndex = Math.max(0, groups.indexOf(group));
+  const openGroup = (g: IPickerGroup) => {
+    if (g.members.some((m) => m.key === browse)) return;
+    const first = g.members[0];
+    if (first) setBrowse(first.key);
+  };
   // The agent strip scrolls when the agents do not fit: the backing is placed by measure and the chosen one is brought in.
   useLayoutEffect(() => {
     const seg = segRef.current;
-    const item = seg?.querySelectorAll<HTMLElement>('.hx-seg__item')[browseIndex];
+    const item = seg?.querySelectorAll<HTMLElement>('.hx-seg__item')[groupIndex];
     if (!seg || !item) return;
     seg.style.setProperty('--gx', `${item.offsetLeft}px`);
     seg.style.setProperty('--gw', `${item.offsetWidth}px`);
     seg.scrollLeft = Math.max(0, item.offsetLeft - (seg.clientWidth - item.offsetWidth) / 2);
-  }, [browseIndex, listed.length, view]);
+  }, [groupIndex, groups.length, view]);
   const frozen = !!blocked || !!busy;
   const ultracodeOffered = offersUltracode && model?.ultracode === true;
   const ultracode = ultracodeOffered && value.ultracode;
@@ -578,29 +594,37 @@ const ModelPicker = ({
               {segmented && (
                 <div className="hx-seg" ref={segRef}>
                   <span className="hx-seg__glider" />
-                  {listed.map((a) => (
+                  {groups.map((g) => (
                     <button
-                      key={agentKey(a)}
+                      key={g.key}
                       type="button"
                       className="hx-seg__item"
-                      aria-pressed={agentKey(a) === browse}
-                      onClick={() => setBrowse(agentKey(a))}
+                      aria-pressed={g === group}
+                      onClick={() => openGroup(g)}
                     >
-                      <i className="hx-agent" data-agent={a.vendor ?? a.provider} aria-hidden="true" />
-                      {a.short}
+                      <i
+                        className="hx-agent"
+                        data-agent={g.agent ? (g.agent.vendor ?? g.agent.provider) : 'codex'}
+                        aria-hidden="true"
+                      />
+                      {g.agent ? g.agent.short : t('next.picker.openai')}
                     </button>
                   ))}
-                  {extra && (
+                </div>
+              )}
+              {segmented && group && group.members.length > 1 && (
+                <div className="hx-picker__modes" role="group" aria-label={t('next.picker.modeTitle')}>
+                  {group.members.map((m) => (
                     <button
+                      key={m.key}
                       type="button"
-                      className="hx-seg__item"
-                      aria-pressed={browse === EXTRA_KEY}
-                      onClick={() => setBrowse(EXTRA_KEY)}
+                      className="hx-picker__mode"
+                      aria-pressed={m.key === browse}
+                      onClick={() => setBrowse(m.key)}
                     >
-                      <i className="hx-agent" data-agent="codex" aria-hidden="true" />
-                      {extra.label}
+                      {t(`next.picker.mode.${m.mode ?? OPENAI_MODE.harnessly}`)}
                     </button>
-                  )}
+                  ))}
                 </div>
               )}
               {segmented && about && <div className="hx-picker__about">{about}</div>}
@@ -656,7 +680,9 @@ const ModelPicker = ({
                                       {t('next.handoff.pickOption', { agent: a.short })}
                                     </span>
                                   )}
-                                  {!across && m.hint && <span className="hx-option__desc">{m.hint}</span>}
+                                  {!across && modelHint(m.id, m.hint) && (
+                                    <span className="hx-option__desc">{modelHint(m.id, m.hint)}</span>
+                                  )}
                                 </span>
                                 {across ? (
                                   <Icon name="arrow-left-right" size="sm" className="hx-option__go" />

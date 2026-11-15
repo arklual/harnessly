@@ -628,5 +628,10 @@
   "next.picker.about.codex": "OpenAI's agent with its own tools — like Codex on a computer. Signs in with ChatGPT.",
   "next.picker.about.gpt": "GPT models inside harnessly's agent: the same skills, subchats, boards and right pane. Same ChatGPT sign-in.",
   "next.picker.about.chat": "A plain conversation with ChatGPT on your plan: no agent, no files of the machine.",
-  "next.picker.chatLoading": "Loading your plan's models…"
+  "next.picker.chatLoading": "Loading your plan's models…",
+  "next.picker.openai": "OpenAI",
+  "next.picker.modeTitle": "How it works",
+  "next.picker.mode.harnessly": "harnessly agent",
+  "next.picker.mode.codex": "Codex",
+  "next.picker.mode.chat": "Chat"
 }

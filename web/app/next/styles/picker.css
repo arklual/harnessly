@@ -759,3 +759,36 @@
     height: 32px;
   }
 }
+/* OpenAI's ways of working under its tab (picker-groups.ts): one quiet row, the chosen one raised. */
+.hx-picker__modes {
+  display: flex;
+  justify-content: center;
+  gap: var(--hx-space-1);
+  margin-top: var(--hx-space-2);
+  padding: 0 var(--hx-space-3);
+}
+.hx-picker__mode {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--hx-radius-full, 999px);
+  background: transparent;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--hx-dur-sm, 120ms) var(--hx-ease-out),
+    color var(--hx-dur-sm, 120ms) var(--hx-ease-out);
+}
+.hx-picker__mode:hover {
+  color: var(--hx-fg-1);
+}
+.hx-picker__mode[aria-pressed='true'] {
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  box-shadow: inset 0 0 0 1px var(--hx-border);
+}

@@ -239,7 +239,7 @@ describe('a handoff from the picker', () => {
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
     const segments = [...view.container.querySelectorAll<HTMLButtonElement>('.hx-seg__item')];
-    expect(segments.map((s) => s.textContent)).toEqual(['Claude', 'Codex']);
+    expect(segments.map((s) => s.textContent)).toEqual(['Claude', 'OpenAI']);
     const handoff = view.container.querySelector<HTMLButtonElement>('.hx-option[data-handoff]');
     expect(handoff?.textContent).toContain('Continue in Codex');
     act(() => handoff?.click());
@@ -275,9 +275,12 @@ describe('ChatGPT beside the agents', () => {
       signIn: null,
       onPick,
     });
+    // ChatGPT is OpenAI's «Чат»: the only way of OpenAI here, so its tab opens it with no row of ways.
     const tab = [...view.container.querySelectorAll<HTMLButtonElement>('.hx-seg__item')].at(-1);
-    expect(tab?.textContent).toContain('ChatGPT');
+    expect(tab?.textContent).toBe('OpenAI');
+    act(() => tab?.click());
     expect(tab?.getAttribute('aria-pressed')).toBe('true');
+    expect(view.container.querySelector('.hx-picker__modes')).toBeNull();
     expect(view.container.querySelector('.hx-picker__about')?.textContent).toBeTruthy();
     act(() => view.getByText('GPT-6.1 Sol').click());
     expect(onPick).toHaveBeenCalledWith('gpt-6.1-sol');
