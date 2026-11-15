@@ -71,12 +71,32 @@ const path = (tail = ''): `/${string}` => platformPath(`/voice/live${tail}` as `
 
 export const loadVoiceState = (m: MachineId) => runtimeJson<IVoiceState>(m, path());
 
-export const saveVoiceSettings = (m: MachineId, body: IVoiceSettings) =>
-  runtimeJson<IVoiceState>(m, path('/settings'), {
+// A setting saved in Settings reaches the voice buttons already open in chats, which read the state only once.
+const voiceChanges = new EventTarget();
+const VOICE_CHANGED = 'voice-state';
+
+export const saveVoiceSettings = async (m: MachineId, body: IVoiceSettings) => {
+  const st = await runtimeJson<IVoiceState>(m, path('/settings'), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+  voiceChanges.dispatchEvent(new CustomEvent(VOICE_CHANGED, { detail: { m, st } }));
+  return st;
+};
+
+/** Calls fn with each state of machine m saved from now on; the answer stops it. */
+export const onVoiceState = (m: MachineId, fn: (st: IVoiceState) => void) => {
+  const take = (e: Event) => {
+    const d = (e as CustomEvent<{ m: MachineId; st: IVoiceState }>).detail;
+    if (d.m === m) fn(d.st);
+  };
+  voiceChanges.addEventListener(VOICE_CHANGED, take);
+  return () => voiceChanges.removeEventListener(VOICE_CHANGED, take);
+};
+
+/** How long the voice button waits before it asks the machine again after a failed read (HRN-1486). */
+export const voiceStateRetryDelay = (tries: number) => Math.min(2000 * 2 ** tries, 30000);
 
 export const startCall = (
   m: MachineId,

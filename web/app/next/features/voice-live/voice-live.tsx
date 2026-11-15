@@ -8,6 +8,8 @@ import { createPortal } from 'react-dom';
 import { t } from '@/next/i18n';
 import {
   loadVoiceState,
+  onVoiceState,
+  voiceStateRetryDelay,
   HEAD_KIND,
   VOICE_TALK,
   type IVoiceState,
@@ -182,14 +184,29 @@ const VoiceLive = ({
     setOn(false);
   };
 
-  // The button stands only where the person turned the voice mode on.
+  // The button stands only where the person turned the voice mode on. A read that failed (the machine was briefly
+  // off the hub) is asked again, and a setting saved later comes in, or the button would stay away until a reload.
   useEffect(() => {
     let live = true;
-    void loadVoiceState(machine)
-      .then((st) => live && setState(st))
-      .catch(() => undefined);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (tries: number) => {
+      loadVoiceState(machine).then(
+        (st) => {
+          if (live) setState(st);
+        },
+        () => {
+          if (live) timer = setTimeout(() => load(tries + 1), voiceStateRetryDelay(tries));
+        },
+      );
+    };
+    load(0);
+    const off = onVoiceState(machine, (st) => {
+      if (live) setState(st);
+    });
     return () => {
       live = false;
+      clearTimeout(timer);
+      off();
     };
   }, [machine]);
 

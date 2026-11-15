@@ -12,15 +12,22 @@ vi.mock('@/next/ui/toast', () => ({
     return () => undefined;
   },
 }));
-const state = vi.hoisted(() => ({ current: null as IVoiceState | null }));
+const state = vi.hoisted(() => ({ current: null as IVoiceState | null, failures: 0 }));
 vi.mock('@/next/features/voice-live/api', async (orig) => ({
   ...(await orig<typeof import('@/next/features/voice-live/api')>()),
-  loadVoiceState: () => Promise.resolve(state.current),
+  loadVoiceState: () => {
+    if (state.failures > 0) {
+      state.failures -= 1;
+      return Promise.reject(new Error('machine_offline'));
+    }
+    return Promise.resolve(state.current);
+  },
 }));
 
 import VoiceLive from '@/next/features/voice-live/voice-live';
 import { spokenResult } from '@/next/features/voice-live/spoken';
 import { addPiece } from '@/next/features/voice-live/use-voice-call';
+import { voiceStateRetryDelay } from '@/next/features/voice-live/api';
 
 const base: IVoiceState = {
   subscription: true,
@@ -55,6 +62,23 @@ describe('VoiceLive', () => {
     state.current = { ...base, subscription: false, route: '', ready: false };
     await mount();
     expect(screen.queryByRole('button', { name: 'next.chatgpt.voice.button' })).toBeNull();
+  });
+
+  // HRN-1486: the machine was off the hub for a moment when the chat opened; the button must come once it is back.
+  it('asks again after a failed read and shows the button', async () => {
+    vi.useFakeTimers();
+    try {
+      state.current = base;
+      state.failures = 1;
+      await mount();
+      expect(screen.queryByRole('button', { name: 'next.chatgpt.voice.button' })).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(voiceStateRetryDelay(0));
+      });
+      expect(screen.getByRole('button', { name: 'next.chatgpt.voice.button' })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says a Codex sign-in is needed and leads to Settings', async () => {
