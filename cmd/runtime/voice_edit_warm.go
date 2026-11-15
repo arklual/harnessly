@@ -19,8 +19,12 @@ import (
 // measured 15.11 on a loaded machine: 16–22 s in all). warmClaude keeps one Claude Code started ahead, without tools,
 // that answers the edit as replacements in one turn (quickedit.PlanPrompt): ~3 s from the words to the answer. A
 // process answers once and is let go (no context carries over); the next one starts at once, and the last one is let
-// go after warmIdle without edits.
-const warmIdle = 10 * time.Minute
+// go after warmIdle without edits. Two wait, so edits said one right after another do not wait for a start either
+// (measured 15.11: 2.7 s for the first, 4.1–4.9 s for the next ones with one waiting).
+const (
+	warmIdle = 10 * time.Minute
+	warmKeep = 2
+)
 
 const warmSystem = "You make one small edit of a file a person looks at, as they asked out loud. You answer with the " +
 	"JSON the message asks for and nothing else."
@@ -44,7 +48,7 @@ func (p *warmProc) stop() {
 type warmClaude struct {
 	d    deps
 	mu   sync.Mutex
-	next *warmProc
+	next []*warmProc
 	idle *time.Timer
 }
 
@@ -77,33 +81,38 @@ func (w *warmClaude) spawn() (*warmProc, error) {
 	return &warmProc{cmd: cmd, in: in, out: bufio.NewReaderSize(out, 64<<10), dir: dir}, nil
 }
 
-// Warm starts the next process if none waits, and lets it go after warmIdle without edits.
+// Warm starts processes until warmKeep wait, and lets them go after warmIdle without edits.
 func (w *warmClaude) Warm() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.next == nil {
-		if p, err := w.spawn(); err == nil {
-			w.next = p
+	for len(w.next) < warmKeep {
+		p, err := w.spawn()
+		if err != nil {
+			break
 		}
+		w.next = append(w.next, p)
 	}
 	if w.idle != nil {
 		w.idle.Stop()
 	}
 	w.idle = time.AfterFunc(warmIdle, func() {
 		w.mu.Lock()
-		p := w.next
+		waiting := w.next
 		w.next = nil
 		w.mu.Unlock()
-		if p != nil {
+		for _, p := range waiting {
 			p.stop()
 		}
 	})
 }
 
+// take is the longest waiting process (the warmest), or a new one.
 func (w *warmClaude) take() (*warmProc, error) {
 	w.mu.Lock()
-	p := w.next
-	w.next = nil
+	var p *warmProc
+	if len(w.next) > 0 {
+		p, w.next = w.next[0], w.next[1:]
+	}
 	w.mu.Unlock()
 	if p != nil {
 		return p, nil
