@@ -31,10 +31,29 @@ type Edit struct {
 
 // Applied is the app's answer to Apply.
 type Applied struct {
-	Changed int      `json:"changed"`
+	Changed Changed  `json:"changed"`
 	Version string   `json:"version"`
 	Hint    string   `json:"hint"`
 	IDs     []string `json:"ids"`
+}
+
+// Changed is how many edits landed; an app may answer it as a count or as true/false.
+type Changed int
+
+func (c *Changed) UnmarshalJSON(b []byte) error {
+	switch string(b) {
+	case "true":
+		*c = 1
+	case "false", "null":
+		*c = 0
+	default:
+		var n int
+		if err := json.Unmarshal(b, &n); err != nil {
+			return err
+		}
+		*c = Changed(n)
+	}
+	return nil
 }
 
 // AppError is a refusal of an app's quickEdit tool: {"code", "message"}.

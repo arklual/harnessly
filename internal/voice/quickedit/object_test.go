@@ -2,6 +2,7 @@ package quickedit
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -37,7 +38,7 @@ func (f *fakeObject) Apply(_ context.Context, version string, edits []Edit, conf
 		f.text = strings.Replace(f.text, e.Old, e.New, 1)
 	}
 	f.version = "v2"
-	return Applied{Changed: len(edits), Version: "v2", Hint: "line", IDs: []string{"a"}}, nil
+	return Applied{Changed: Changed(len(edits)), Version: "v2", Hint: "line", IDs: []string{"a"}}, nil
 }
 
 func (f *fakeObject) Undo(_ context.Context, version string) error {
@@ -106,5 +107,14 @@ func TestEditObjectKeepsAppCode(t *testing.T) {
 	var e *Error
 	if !errors.As(err, &e) || e.Code != "edit_forbidden" || e.Status != 403 {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestChangedTakesBoolOrCount(t *testing.T) {
+	for in, want := range map[string]Changed{`{"changed":true}`: 1, `{"changed":false}`: 0, `{"changed":3}`: 3} {
+		var a Applied
+		if err := json.Unmarshal([]byte(in), &a); err != nil || a.Changed != want {
+			t.Fatalf("%s: %v %v", in, a.Changed, err)
+		}
 	}
 }
