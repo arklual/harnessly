@@ -105,6 +105,19 @@
   display: grid;
   gap: 6px;
 }
+/* A value shown once (a webhook's address, its secret): the value and its copy button on one line. */
+.hx-cx-shown {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.hx-cx-shown__value {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--hx-font-mono, ui-monospace, monospace);
+  font-size: var(--hx-text-xs);
+}
 .hx-cx-hint {
   margin: 0;
   color: var(--hx-fg-3);

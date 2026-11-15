@@ -107,3 +107,21 @@ func SendAutomationEvent(ctx context.Context, dataDir, tokenHeader, source, fing
 	}
 	return fmt.Errorf("the agent answered %d", res.StatusCode)
 }
+
+// opWebhook passes a request that came to a webhook's address on the hub to the runtime, which checks its signature by
+// the connection's secret and keeps it (docs/connectors.md, «Incoming webhook»): served while the link may reach the
+// runtime for automations (automationsServed). The answer is the status the hub gives the sender. Nothing of the
+// request is logged here.
+func (h *hub) opWebhook(req map[string]json.RawMessage, pol hubproto.Policy) (any, func(), error) {
+	if !h.automationsServed(pol) {
+		return nil, nil, h.allow(hubproto.OpConnectorsWebhook, false, "webhooks through the hub")
+	}
+	if h.a.cfg.RuntimePort == 0 {
+		return nil, nil, hubproto.Errf(hubproto.CodeUnsupported, "no runtime on this machine")
+	}
+	res, err := h.a.callRuntime(h.a.cfg.RuntimeAPI+"/connector-webhook", body(req))
+	if err != nil {
+		return nil, nil, hubproto.Errf(hubproto.CodeFailed, "the runtime did not take the request")
+	}
+	return res, nil, nil
+}

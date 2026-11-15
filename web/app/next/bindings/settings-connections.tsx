@@ -22,6 +22,7 @@ import {
   discoverConnector,
   isConnectorRefusal,
   loadConnectors,
+  reissueConnector,
   removeConnector,
   type IConnectorConn,
   type IConnectorsList,
@@ -242,6 +243,7 @@ const ConnectorsPart = ({ machine }: { machine: MachineId }) => {
         return 'error' in got ? got.error : got.value;
       }}
       onCheck={(id) => replaced(checkConnector(machine, id))}
+      onReissue={(id) => replaced(reissueConnector(machine, id))}
       onRemove={async (id) => {
         const got = connectorOutcome(await removeConnector(machine, id));
         if ('error' in got) return got.error;

@@ -120,6 +120,8 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("GET "+p+"/runs", s.guard(s.listRuns))
 	mux.Handle("POST "+p+"/runs/{id}/decision", s.guard(s.decision))
 	mux.Handle("POST "+p+"/hook", httpx.Handler(s.hook))
+	mux.HandleFunc("POST "+p+"/hook/m/{machine}/{conn}", s.webhook)
+	mux.HandleFunc("POST "+p+"/hook/m/{machine}/{conn}/{secret}", s.webhook)
 	mux.Handle("POST "+p+"/callback", httpx.Handler(s.callback))
 }
 

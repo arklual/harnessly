@@ -13,6 +13,7 @@ import {
   type IConnectorConn,
   type IConnectorField,
   type IConnectorInput,
+  type IConnectorShown,
   type IConnectorSpec,
   type IDiscoverInput,
   type TConnectorKind,
@@ -54,6 +55,8 @@ export interface IConnectorsSectionProps {
   onDiscover?: (input: IDiscoverInput) => Promise<readonly IChoice[] | string>;
   onCheck: (id: string) => TDone;
   onRemove: (id: string) => TDone;
+  /** New values of a connection's generated secrets (a webhook's key); shown once in its row. */
+  onReissue?: (id: string) => TDone;
 }
 
 const Reveal = ({ open, children }: { open: boolean; children: ReactNode }) => (
@@ -76,11 +79,49 @@ interface IRowProps {
   leaving: boolean;
   onCheck: (id: string) => TDone;
   onRemove: (id: string) => TDone;
+  onReissue: ((id: string) => TDone) | null;
 }
 
-const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove }: IRowProps) => {
-  const [busy, setBusy] = useState<'check' | 'remove' | null>(null);
+/** A value the person sees once: the address or the secret to give the service, with a copy button. */
+const ShownValue = ({ item }: { item: IConnectorShown }) => {
+  const id = useId();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(item.value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), CHECKED_MS);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div className="hx-cx-field">
+      <label className="hx-conn-form__label" htmlFor={id}>
+        {item.label}
+      </label>
+      <div className="hx-cx-shown">
+        <input
+          id={id}
+          className="hx-set__input hx-cx-shown__value"
+          readOnly
+          value={item.value}
+          spellCheck={false}
+          onFocus={(event) => event.target.select()}
+        />
+        <SetButton tone="ghost" onClick={() => void copy()}>
+          {copied ? t('next.connectors.copied') : t('next.connectors.copy')}
+        </SetButton>
+      </div>
+    </div>
+  );
+};
+
+const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove, onReissue }: IRowProps) => {
+  const [busy, setBusy] = useState<'check' | 'remove' | 'reissue' | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [confirmReissue, setConfirmReissue] = useState(false);
+  const [seen, setSeen] = useState<readonly IConnectorShown[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
 
@@ -95,6 +136,18 @@ const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove }: IRowProps) =>
       window.setTimeout(() => setChecked(false), CHECKED_MS);
     }
   };
+  const reissue = async () => {
+    if (onReissue === null) return;
+    setBusy('reissue');
+    setError(null);
+    const refused = await onReissue(conn.id);
+    setBusy(null);
+    setError(refused);
+    if (refused === null) {
+      setConfirmReissue(false);
+      setSeen(null);
+    }
+  };
   const remove = async () => {
     setBusy('remove');
     setError(null);
@@ -105,6 +158,7 @@ const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove }: IRowProps) =>
 
   const sub = conn.account !== '' && conn.account !== conn.name ? `${title} · ${conn.account}` : title;
   const problem = conn.state === CONNECTION_STATE.error ? conn.error || t('next.connectors.failed') : null;
+  const showing = conn.shown.length > 0 && seen !== conn.shown;
   return (
     <div className="hx-reveal hx-conn-wrap" data-open={!leaving}>
       <div className="hx-reveal__in">
@@ -139,6 +193,15 @@ const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove }: IRowProps) =>
               )}
             </span>
             <span className="hx-cx-row__acts">
+              {onReissue !== null && (
+                <SetButton
+                  tone="ghost"
+                  disabled={busy !== null || leaving}
+                  onClick={() => setConfirmReissue(true)}
+                >
+                  {t('next.connectors.reissue')}
+                </SetButton>
+              )}
               <SetButton
                 tone="ghost"
                 busy={busy === 'check'}
@@ -152,6 +215,36 @@ const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove }: IRowProps) =>
               </SetButton>
             </span>
           </div>
+          <Reveal open={showing && !leaving}>
+            <div className="hx-conn-row__panel">
+              <p className="hx-conn-row__confirm">{t('next.connectors.shownLead')}</p>
+              {conn.shown.map((item) => (
+                <ShownValue key={item.label} item={item} />
+              ))}
+              <div className="hx-conn-row__buttons">
+                <SetButton tone="ghost" onClick={() => setSeen(conn.shown)}>
+                  {t('next.connectors.shownDone')}
+                </SetButton>
+              </div>
+            </div>
+          </Reveal>
+          <Reveal open={confirmReissue && !leaving}>
+            <div className="hx-conn-row__panel">
+              <p className="hx-conn-row__confirm">{t('next.connectors.reissueSure', { name: conn.name })}</p>
+              <div className="hx-conn-row__buttons">
+                <SetButton tone="danger" busy={busy === 'reissue'} onClick={() => void reissue()}>
+                  {t('next.connectors.reissue')}
+                </SetButton>
+                <SetButton
+                  tone="ghost"
+                  disabled={busy === 'reissue'}
+                  onClick={() => setConfirmReissue(false)}
+                >
+                  {t('next.connectors.cancel')}
+                </SetButton>
+              </div>
+            </div>
+          </Reveal>
           <Reveal open={confirm && !leaving}>
             <div className="hx-conn-row__panel">
               <p className="hx-conn-row__confirm">
@@ -310,7 +403,7 @@ const ConnectorForm = ({ spec, open, onConnect, onDiscover, onClose }: IFormProp
   const [finding, setFinding] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const shown = spec.fields.filter((f) => fieldShown(spec.fields, f, values));
+  const shown = spec.fields.filter((f) => !f.generate && fieldShown(spec.fields, f, values));
   const empty = (f: IConnectorField) =>
     !f.optional && f.defaultValue === '' && (values[f.id] ?? '').trim() === '';
   const missing = shown.some(empty);
@@ -417,6 +510,7 @@ const ConnectorsSection = ({
   onDiscover,
   onCheck,
   onRemove,
+  onReissue,
 }: IConnectorsSectionProps) => {
   const [opened, setOpened] = useState<string | null>(null);
   const rows = useLeavingList(connections ?? NO_CONNS, (conn) => conn.id, LEAVE_MS);
@@ -430,6 +524,8 @@ const ConnectorsSection = ({
       </Group>
     );
   const titleOf = (id: string) => catalog.find((spec) => spec.id === id)?.title ?? id;
+  const reissuable = (id: string) =>
+    catalog.find((spec) => spec.id === id)?.fields.some((f) => f.generate) === true;
   const kinds = CONNECTOR_KINDS.filter((kind) => catalog.some((spec) => spec.kind === kind));
   return (
     <>
@@ -443,6 +539,7 @@ const ConnectorsSection = ({
               leaving={leaving}
               onCheck={onCheck}
               onRemove={onRemove}
+              onReissue={onReissue !== undefined && reissuable(item.connector) ? onReissue : null}
             />
           ))}
         </Group>

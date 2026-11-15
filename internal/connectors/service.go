@@ -43,6 +43,8 @@ type Conn struct {
 	LastEventAt time.Time `json:"lastEventAt,omitzero"`
 	// Next is the step the person still has to do (a Stepper's), filled in by Views; never kept.
 	Next *Step `json:"next,omitempty"`
+	// Shown is what the person sees once: only in the answer of Connect and Reissue, never kept.
+	Shown []Shown `json:"shown,omitempty"`
 }
 
 // State values.
@@ -128,6 +130,9 @@ func (s *Service) WaitRev(ctx context.Context, after uint64, d time.Duration) ui
 }
 
 func (s *Service) file() string { return filepath.Join(s.dir, "connections.json") }
+
+// dataDir is a connection's own folder (Instance.Dir).
+func (s *Service) dataDir(id string) string { return filepath.Join(s.dir, "data", id) }
 
 type connsFile struct {
 	Version     int    `json:"version"`
@@ -222,7 +227,7 @@ func (s *Service) instance(c Conn, values map[string]string) Instance {
 	var kept map[string]string
 	var keptErr error
 	in := Instance{
-		ID: c.ID, Connector: c.Connector, Name: c.Name, Config: c.Config, HTTP: s.http,
+		ID: c.ID, Connector: c.Connector, Name: c.Name, Config: c.Config, HTTP: s.http, Dir: s.dataDir(c.ID),
 		Load: func(v any) error {
 			raw, err := os.ReadFile(s.memoFile(c.ID))
 			if errors.Is(err, os.ErrNotExist) {
@@ -307,6 +312,10 @@ var numberRe = regexp.MustCompile(`^\d{1,9}$`)
 func form(sp Spec, values map[string]string) (config, secret map[string]string, err error) {
 	config, secret = map[string]string{}, map[string]string{}
 	for _, f := range sp.Fields {
+		if f.Generate {
+			secret[f.ID] = generated()
+			continue
+		}
 		if !shown(sp, f, values) {
 			continue
 		}
@@ -438,6 +447,30 @@ func (s *Service) Discover(ctx context.Context, connector, field string, values 
 	return choices, nil
 }
 
+// generated is a value of a Generate field: 32 random bytes, hex.
+func generated() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// revealed is what the person sees once of a connection: the connector's Reveal, or its generated fields.
+func revealed(c Connector, in Instance, secret map[string]string) []Shown {
+	if r, ok := c.(Revealer); ok {
+		out, err := r.Reveal(in)
+		if err == nil {
+			return out
+		}
+	}
+	var out []Shown
+	for _, f := range c.Spec().Fields {
+		if v, ok := secret[f.ID]; ok && f.Generate {
+			out = append(out, Shown{Label: f.Label, Value: v})
+		}
+	}
+	return out
+}
+
 // Connect checks the values against the service and keeps the connection: its secret fields in the safe, the others
 // in connections.json. Nothing is kept when the check fails.
 func (s *Service) Connect(ctx context.Context, connector, name string, values map[string]string) (Conn, error) {
@@ -488,7 +521,66 @@ func (s *Service) Connect(ctx context.Context, connector, name string, values ma
 	s.runner.start(conn)
 	s.changed()
 	s.withNext(ctx, &conn)
+	conn.Shown = revealed(c, s.instance(conn, secret), secret)
 	return conn, nil
+}
+
+// Reissue makes new values of a connection's generated secrets (a webhook's key) and keeps the others: the old values
+// stop working at once. The answer shows the new ones, once.
+func (s *Service) Reissue(id string) (Conn, error) {
+	conn, c, err := s.open(id)
+	if err != nil {
+		return Conn{}, err
+	}
+	secret := map[string]string{}
+	if raw, rerr := s.secrets.Reveal(SecretName(id)); rerr == nil {
+		_ = json.Unmarshal([]byte(raw), &secret)
+	}
+	has := false
+	for _, f := range c.Spec().Fields {
+		if f.Generate {
+			secret[f.ID], has = generated(), true
+		}
+	}
+	if !has {
+		return Conn{}, Sayf("Nothing to reissue")
+	}
+	raw, _ := json.Marshal(secret)
+	if err := s.secrets.Put(SecretName(id), string(raw)); err != nil {
+		return Conn{}, err
+	}
+	s.runner.start(conn)
+	s.changed()
+	conn.Shown = revealed(c, s.instance(conn, secret), secret)
+	return conn, nil
+}
+
+// Receive hands a request pushed to a connection's address to its connector (a Receiver) and keeps the events it
+// makes, as a source's batch: the cursor stays, repeats are dropped, the envelopes wait in the outbox for delivery.
+func (s *Service) Receive(ctx context.Context, id string, req Incoming) (int, error) {
+	conn, c, err := s.open(id)
+	if err != nil {
+		return 0, err
+	}
+	rc, ok := c.(Receiver)
+	if !ok {
+		return 0, ErrUnknown
+	}
+	in := s.instance(conn, nil)
+	events, err := rc.Receive(ctx, in, req)
+	if err != nil {
+		return 0, err
+	}
+	s.runner.stateMu.Lock()
+	cur := s.runner.load(id).Cursor
+	s.runner.stateMu.Unlock()
+	if err := s.runner.commit(c.Spec(), in, conn.Account, events, cur); err != nil {
+		return 0, err
+	}
+	if len(events) > 0 {
+		s.changed()
+	}
+	return len(events), nil
 }
 
 // Check tries a kept connection again and keeps the outcome; an error of the service is the connection's state, not
@@ -557,6 +649,7 @@ func (s *Service) Remove(id string) error {
 	_ = s.secrets.Remove(SecretName(id))
 	_ = os.Remove(s.runner.stateFile(id))
 	_ = os.Remove(s.memoFile(id))
+	_ = os.RemoveAll(s.dataDir(id))
 	s.changed()
 	return nil
 }

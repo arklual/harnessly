@@ -60,6 +60,8 @@ export interface IConnectorField {
   when: IFieldWhen | null;
   /** The choices come from the service: the form asks for them with the values filled in so far. */
   discover: boolean;
+  /** A secret the machine makes itself (a webhook's key): the form does not ask it. */
+  generate: boolean;
 }
 
 export interface IConnectorSpec {
@@ -82,11 +84,18 @@ export interface IConnectorConn {
   error: string;
   /** The step the person still has to do (a Telegram bot's pairing link), null when there is none. */
   next: IConnectorStep | null;
+  /** What the person sees once, right after a connect or a reissue: the address, a generated secret. */
+  shown: readonly IConnectorShown[];
 }
 
 export interface IConnectorStep {
   text: string;
   url: string;
+}
+
+export interface IConnectorShown {
+  label: string;
+  value: string;
 }
 
 export interface IConnectorPair {
@@ -171,6 +180,7 @@ const readField = (v: unknown): IConnectorField => {
             };
           })(),
     discover: o.discover === true,
+    generate: o.generate === true,
   };
 };
 
@@ -209,6 +219,10 @@ export const readConnectorConn = (v: unknown): IConnectorConn => {
     state: str(o.state, 'state'),
     error: optStr(o.error, 'error'),
     next: readStep(o.next),
+    shown: list(o.shown, 'shown', (v) => {
+      const so = obj(v, 'shown');
+      return { label: word(so.label, 'shown.label'), value: str(so.value, 'shown.value') };
+    }),
   };
 };
 
@@ -295,6 +309,10 @@ export const discoverConnector = (machine: MachineId, input: IDiscoverInput) =>
 
 export const checkConnector = (machine: MachineId, id: string) =>
   sendPage('POST', path(machine, one(id, '/check')), readOne, CHECK_TIMEOUT_MS);
+
+/** New values of the connection's generated secrets: the old ones stop working at once, the new ones are shown once. */
+export const reissueConnector = (machine: MachineId, id: string) =>
+  sendPage('POST', path(machine, one(id, '/reissue')), readOne, TIMEOUT_MS);
 
 export const removeConnector = (machine: MachineId, id: string) =>
   sendPage('DELETE', path(machine, one(id)), readDone, TIMEOUT_MS);

@@ -21,5 +21,11 @@
   "next.connectors.ask.lead": "Агент просит отправить от вашего имени",
   "next.connectors.ask.yes": "Отправить",
   "next.connectors.ask.no": "Не отправлять",
-  "next.connectors.discover": "Найти"
+  "next.connectors.discover": "Найти",
+  "next.connectors.reissue": "Перевыпустить",
+  "next.connectors.reissueSure": "Перевыпустить секрет «{name}»? Старый перестанет работать сразу, сервису нужно будет дать новый.",
+  "next.connectors.shownLead": "Сохраните сейчас: больше это не покажем. Секрет хранится в сейфе этой машины.",
+  "next.connectors.shownDone": "Сохранил",
+  "next.connectors.copy": "Копировать",
+  "next.connectors.copied": "Скопировано"
 }

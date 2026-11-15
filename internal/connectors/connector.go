@@ -97,6 +97,9 @@ type Field struct {
 	// Secret fields are kept in the machine's safe (the secret "connector-<instance id>", a JSON object of the secret
 	// fields), never in connectors.json, never in an answer of the runtime and never shown to an agent.
 	Secret bool `json:"secret,omitempty"`
+	// Generate is a secret the runtime makes itself (a webhook's signing key): the form does not ask it, Connect fills
+	// it with a random value, and the person sees it once (Conn.Shown), then again only by Service.Reissue.
+	Generate bool `json:"generate,omitempty"`
 }
 
 // Arg is one argument of a tool or an action, given as key=value.
@@ -164,6 +167,10 @@ type Instance struct {
 	// Answer is the person's yes or no to a proposed action, given elsewhere than the page (a button in a bound chat);
 	// set only for a Relay. The connector must make sure the answer is the person's own.
 	Answer func(ctx context.Context, proposal string, approve bool) (Proposal, error)
+	// Dir is the connection's own folder on the machine (<data>/connectors/data/<id>) for what the connector keeps
+	// beyond the cursor: a webhook's bodies, a folder's journal of changes. Made on first use by the connector, removed
+	// with the connection. Empty in a check before the connection is kept.
+	Dir string
 }
 
 // Account says who or what a connection is, after a check: "me@example.com", "example.com/feed.xml".
@@ -237,6 +244,33 @@ type ActGate interface {
 	CanAct(in Instance, action string) error
 }
 
+// Incoming is a request a service sent to the connection's own address (a webhook), as the runtime got it: the
+// headers the hub passed on, the body, and the part of the path after the connection (a secret in the path).
+type Incoming struct {
+	Header http.Header
+	Body   []byte
+	Path   string
+}
+
+// Receiver is a source that is pushed to instead of asked: a webhook. Receive checks the request (the signature, by
+// the connection's secret), keeps what it needs under Instance.Dir and answers the events it makes; the runtime keeps
+// them and delivers them as a Watcher's. ErrUnauthorized answers 401 without words; ErrDuplicate a repeat already
+// taken (200, nothing emitted).
+type Receiver interface {
+	Receive(ctx context.Context, in Instance, req Incoming) ([]Event, error)
+}
+
+// Shown is a value the person sees once, after a connect or a reissue: a generated secret, the address with it.
+type Shown struct {
+	Label Text   `json:"label"`
+	Value string `json:"value"`
+}
+
+// Revealer says what the person sees once after a connect or a reissue. Without it, they see the generated fields.
+type Revealer interface {
+	Reveal(in Instance) ([]Shown, error)
+}
+
 // Cursor is a source's own mark of where it stopped: an opaque string the runtime keeps on the machine.
 type Cursor string
 
@@ -265,6 +299,10 @@ var (
 	ErrUnknownTool = errors.New("unknown tool")
 	ErrBadArgs     = errors.New("bad arguments")
 	ErrNotFound    = errors.New("not found")
+	// ErrUnauthorized: a pushed request did not prove it comes from the service (Receiver).
+	ErrUnauthorized = errors.New("unauthorized")
+	// ErrDuplicate: a pushed request was already taken (Receiver).
+	ErrDuplicate = errors.New("duplicate")
 )
 
 // Said is an error whose message is for the person: the form shows it as it is ("The address does not answer").
@@ -308,8 +346,8 @@ func Register(c Connector) {
 			}
 		}
 	}
-	if len(sp.Events) > 0 && sourceOf(c) == nil {
-		panic("connectors: " + sp.ID + ": events without Watch or Poll")
+	if _, push := c.(Receiver); len(sp.Events) > 0 && sourceOf(c) == nil && !push {
+		panic("connectors: " + sp.ID + ": events without Watch, Poll or Receive")
 	}
 	regMu.Lock()
 	defer regMu.Unlock()
@@ -373,6 +411,9 @@ func (sp Spec) check() error {
 		}
 		if f.Type == FieldPassword && !f.Secret {
 			return fmt.Errorf("field %q: a password field must be secret", f.ID)
+		}
+		if f.Generate && !f.Secret {
+			return fmt.Errorf("field %q: a generated field must be secret", f.ID)
 		}
 		if (f.Type == FieldChoice || f.Type == FieldChoices) && len(f.Choices) == 0 && !f.Discover {
 			return fmt.Errorf("field %q: a choice without choices", f.ID)

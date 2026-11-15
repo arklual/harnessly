@@ -9,6 +9,7 @@ package main
 //	POST   <platform>/connectors                          {connector, name, values} → {connection}
 //	POST   <platform>/connectors/discover                 {connector, field, values} → {choices} (nothing is kept)
 //	POST   <platform>/connectors/<id>/check               → {connection}
+//	POST   <platform>/connectors/<id>/reissue             → {connection} with its new generated secrets in shown, once
 //	PATCH  <platform>/connectors/<id>                     {name} → {connection}
 //	DELETE <platform>/connectors/<id>
 //	GET    <platform>/connector-actions[?rev=N]           {proposals, rev}: with rev, waits up to 25 s for a change
@@ -16,6 +17,8 @@ package main
 //	GET    <platform>/connector-sends                     {sent} (the journal of sends, newest first)
 //	GET    /api/cli/connectors                            {catalog, connections}
 //	POST   /api/cli/connectors/read                       {connection, tool, args} → {text}
+//	POST   <platform>/connector-webhook                    {connection, path, header, body}: a request the hub passed on
+//	                                                      from a webhook's address (the machine agent) → {status}
 //	POST   /api/cli/connectors/act                        {connection, action, args, why, wait, id} → {proposal}
 
 import (
@@ -40,8 +43,10 @@ import (
 	"github.com/ly-solutions/harnessly/internal/connections"
 	"github.com/ly-solutions/harnessly/internal/connectors"
 	_ "github.com/ly-solutions/harnessly/internal/connectors/caldav"
+	_ "github.com/ly-solutions/harnessly/internal/connectors/folder"
 	_ "github.com/ly-solutions/harnessly/internal/connectors/rss"
 	"github.com/ly-solutions/harnessly/internal/connectors/telegram"
+	"github.com/ly-solutions/harnessly/internal/connectors/webhook"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
@@ -69,6 +74,7 @@ func connectorsFor(d deps) *connectors.Service {
 	sec := &connSecrets{store: safeFor(d).store, titleOf: func(name string) string {
 		return "connector " + strings.TrimPrefix(name, "connector-")
 	}}
+	webhook.Base = func() string { return webhookBase(d.DataDir) }
 	s := connectors.New(filepath.Join(d.DataDir, "connectors"), sec, connections.NewHTTP(nil).Client)
 	header := os.Getenv("RUNTIME_AGENT_TOKEN_HEADER")
 	s.Start(context.Background(),
@@ -79,6 +85,19 @@ func connectorsFor(d deps) *connectors.Service {
 	)
 	connectorsAll[d.DataDir] = s
 	return s
+}
+
+// webhookBase is the public address of this machine's webhooks: its hub's automations hook with the machine's id. The
+// hub passes what comes there over the machine's link (connectors.webhook) and keeps nothing; "" without a hub.
+func webhookBase(dataDir string) string {
+	for _, file := range machineFiles(dataDir) {
+		m, err := agent.LoadMachine(file)
+		if err != nil || m.HubURL == "" || m.MachineID == "" {
+			continue
+		}
+		return strings.TrimRight(m.HubURL, "/") + "/api/platform/automations/hook/m/" + url.PathEscape(m.MachineID)
+	}
+	return ""
 }
 
 // inboxIngest is where the person's inbox takes signals: the installed app whose start-page view is a day feed signed
@@ -249,6 +268,13 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 				return
 			}
 			secretJSON(w, http.StatusOK, map[string]any{"connection": conn})
+		case verb == "reissue" && r.Method == http.MethodPost:
+			conn, err := svc.Reissue(id)
+			if err != nil {
+				connectorRefusal(w, err)
+				return
+			}
+			secretJSON(w, http.StatusOK, map[string]any{"connection": conn})
 		case verb == "" && r.Method == http.MethodPatch:
 			var b struct {
 				Name string `json:"name"`
@@ -323,6 +349,57 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 		secretJSON(w, http.StatusOK, map[string]any{"sent": list})
 	}
 
+	// incoming is a request the hub passed on from a webhook's address, through the machine agent (its session): the
+	// answer is always 200 with the status the hub gives the sender, so the agent hands it back as it is. The body and
+	// the path's secret are never logged.
+	incoming := func(w http.ResponseWriter, r *http.Request) {
+		if !pageOK(w, r) {
+			return
+		}
+		if r.Method != http.MethodPost {
+			notAllowed(w)
+			return
+		}
+		var b struct {
+			Connection string            `json:"connection"`
+			Path       string            `json:"path"`
+			Header     map[string]string `json:"header"`
+			Body       []byte            `json:"body"`
+		}
+		raw, err := io.ReadAll(io.LimitReader(r.Body, 2*webhook.MaxBody))
+		if err != nil || json.Unmarshal(raw, &b) != nil {
+			secretJSON(w, http.StatusOK, map[string]int{"status": http.StatusBadRequest})
+			return
+		}
+		if len(b.Body) > webhook.MaxBody {
+			secretJSON(w, http.StatusOK, map[string]int{"status": http.StatusRequestEntityTooLarge})
+			return
+		}
+		h := http.Header{}
+		for k, v := range b.Header {
+			h.Set(k, v)
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		n, err := svc.Receive(ctx, b.Connection, connectors.Incoming{Header: h, Body: b.Body, Path: b.Path})
+		status := http.StatusAccepted
+		switch {
+		case err == nil:
+		case errors.Is(err, connectors.ErrDuplicate):
+			status = http.StatusOK
+		case errors.Is(err, connectors.ErrUnauthorized), errors.Is(err, connectors.ErrUnknown):
+			// An unknown connection answers as a wrong secret: the address says nothing of what exists.
+			status = http.StatusUnauthorized
+		case errors.Is(err, connectors.ErrBadArgs):
+			status = http.StatusBadRequest
+		default:
+			status = http.StatusServiceUnavailable
+			agent.Log("warn", "connectors: a webhook request not kept", agent.F{K: "connection", V: b.Connection}, agent.F{K: "error", V: connectors.Say(err)})
+		}
+		agent.Log("info", "connectors: a webhook request", agent.F{K: "connection", V: b.Connection}, agent.F{K: "status", V: status}, agent.F{K: "events", V: n})
+		secretJSON(w, http.StatusOK, map[string]int{"status": status})
+	}
+
 	cli := func(w http.ResponseWriter, r *http.Request) {
 		if d.CLI == nil || !d.CLI.OK(r) {
 			secretJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden"})
@@ -387,6 +464,7 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 		{Match: func(r *http.Request) bool { _, ok := under(r, base); return pathIs(r, base) || ok }, Handler: http.HandlerFunc(page)},
 		{Match: func(r *http.Request) bool { _, ok := under(r, actionsBase); return pathIs(r, actionsBase) || ok }, Handler: http.HandlerFunc(actions)},
 		{Match: func(r *http.Request) bool { return pathIs(r, sendsBase) }, Handler: http.HandlerFunc(sends)},
+		{Match: func(r *http.Request) bool { return pathIs(r, platformAPI+"/connector-webhook") }, Handler: http.HandlerFunc(incoming)},
 		{Match: func(r *http.Request) bool { _, ok := under(r, cliBase); return pathIs(r, cliBase) || ok }, Handler: http.HandlerFunc(cli)},
 	}
 }

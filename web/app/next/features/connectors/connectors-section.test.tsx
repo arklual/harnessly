@@ -127,7 +127,10 @@ describe('ConnectorsSection', () => {
       name: '@my_bot',
       account: '@my_bot',
       state: 'ok',
-      next: { text: { en: 'Open the link in Telegram and press Start' }, url: 'https://t.me/my_bot?start=abc' },
+      next: {
+        text: { en: 'Open the link in Telegram and press Start' },
+        url: 'https://t.me/my_bot?start=abc',
+      },
     });
     render(<ConnectorsSection {...props({ connections: [conn] })} />);
     expect(screen.getByText('Open the link in Telegram and press Start')).toBeTruthy();
@@ -213,5 +216,44 @@ describe('ConnectorsSection', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Link .ics' }));
     expect(screen.queryByLabelText('Login')).toBeNull();
     expect((screen.getByLabelText('Secret address') as HTMLInputElement).type).toBe('password');
+  });
+
+  it('does not ask a generated secret, shows it once and reissues it', async () => {
+    const hook = readSpec({
+      id: 'webhook',
+      kind: 'webhook',
+      title: { en: 'Incoming webhook' },
+      fields: [
+        {
+          id: 'preset',
+          type: 'choice',
+          label: { en: 'Source' },
+          default: 'github',
+          choices: [{ value: 'github', label: { en: 'GitHub' } }],
+        },
+        { id: 'secret', type: 'password', secret: true, generate: true, label: { en: 'Secret' } },
+      ],
+    });
+    const conn = readConnectorConn({
+      id: 'cx1',
+      connector: 'webhook',
+      kind: 'webhook',
+      name: 'GitHub',
+      account: 'https://hub.example.com/api/platform/automations/hook/m/m1/cx1',
+      state: 'ok',
+      shown: [
+        { label: { en: 'Address' }, value: 'https://hub.example.com/api/platform/automations/hook/m/m1/cx1' },
+        { label: { en: 'Secret' }, value: 'abc123' },
+      ],
+    });
+    const onReissue = vi.fn(async () => null);
+    render(<ConnectorsSection {...props({ catalog: [hook], connections: [conn], onReissue })} />);
+    fireEvent.click(screen.getByRole('button', { name: /Incoming webhook/ }));
+    expect(screen.queryByLabelText('Secret', { selector: 'input[type="password"]' })).toBeNull();
+    expect((screen.getByDisplayValue('abc123') as HTMLInputElement).readOnly).toBe(true);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reissue' })[0]);
+    const reissue = screen.getAllByRole('button', { name: 'Reissue' });
+    fireEvent.click(reissue[reissue.length - 1]);
+    await waitFor(() => expect(onReissue).toHaveBeenCalledWith('cx1'));
   });
 });

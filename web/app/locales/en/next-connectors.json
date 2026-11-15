@@ -21,5 +21,11 @@
   "next.connectors.ask.lead": "The agent asks to send in your name",
   "next.connectors.ask.yes": "Send",
   "next.connectors.ask.no": "Don't send",
-  "next.connectors.discover": "Find"
+  "next.connectors.discover": "Find",
+  "next.connectors.reissue": "Reissue",
+  "next.connectors.reissueSure": "Reissue the secret of “{name}”? The old one stops working at once; give the service the new one.",
+  "next.connectors.shownLead": "Save it now: it is not shown again. The secret is kept in this machine's safe.",
+  "next.connectors.shownDone": "Saved",
+  "next.connectors.copy": "Copy",
+  "next.connectors.copied": "Copied"
 }

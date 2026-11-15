@@ -130,7 +130,8 @@ There is no field for the body or an excerpt, on purpose: the text of a letter o
 in an event. The agent reads it on the machine with the read the event names.
 
 Event types in use and planned: `mail.received`, `calendar.changed` (with `change: created|moved|updated|cancelled`), `calendar.starting`, `calendar.day`,
-`calendar.ended`, `chat.message`, `chat.mention`, `feed.item`, `webhook.received`, `file.created`, `file.changed`.
+`calendar.ended`, `chat.message`, `chat.mention`, `feed.item`, `webhook.received`, `file.created`, `file.changed`,
+`note.created`, `note.task`.
 
 ## Where events go
 
@@ -177,6 +178,80 @@ in its `PushKinds` first; until then leave `Inbox` empty. The Python collectors 
   anyone else and limits how often it runs. Anything to another person is never Direct.
 - A send to someone who is not a participant of the thread, an attachment from another letter, a link outside the
   thread: put it in the args, so the card shows it.
+
+## More of the contract (HRN-1545)
+
+Added compatibly; a connector that does not use them changes nothing.
+
+- **`Field.Generate`**: a secret the runtime makes itself (a webhook's key). The form does not ask it; `Connect` fills it
+  with 32 random bytes (hex) into the safe like any secret field.
+- **Shown once**: the answer of `Connect` (and of `Reissue`) carries `Conn.Shown`, `[{label, value}]`, which is never
+  kept: the page shows it in the connection's row with «Copy» and «Saved». A connector says what to show with
+  `Revealer.Reveal(in)` (the webhook: the address and the secret); without it, the generated fields are shown.
+- **Reissue**: `Service.Reissue(id)`, `POST <platform>/connectors/<id>/reissue`, makes new values of the generated
+  fields; the old ones stop working at once. The row has «Reissue» for a connector with a generated field.
+- **`Instance.Dir`**: the connection's own folder, `<data>/connectors/data/<id>`, for what a connector keeps beyond the
+  cursor (a webhook's bodies, a folder's snapshot and journal). Made by the connector, removed with the connection.
+- **`Receiver`**: a source that is pushed to (`Receive(ctx, in, Incoming{Header, Body, Path}) ([]Event, error)`)
+  instead of asked. `Service.Receive` keeps its events as a source's batch (repeats dropped, outbox, delivery).
+  `ErrUnauthorized` is the sender's 401 without words, `ErrDuplicate` a repeat already taken (200, nothing emitted).
+
+## Incoming webhook (`internal/connectors/webhook`)
+
+**Connect.** Settings → Connections → Webhooks → «Incoming webhook»: the source (GitHub, GitLab, Grafana, Alertmanager,
+Sentry, «n8n, Zapier, Make or any JSON»), for Grafana, Alertmanager and any JSON how it proves itself (a header, or
+the secret in the address), for any JSON the title and link fields (`data.title`), for Sentry its integration's
+Client Secret. The page shows once the address and the secret to give the service; «Reissue» makes a new secret,
+«Disconnect» revokes the address. The machine must be linked to a hub: the address is the hub's.
+
+**The address and where the body is.** `https://<hub>/api/platform/automations/hook/m/<machine>/<connection>` (with
+`/<secret>` when the secret is in the address): the hub's automation hook, next to `/hook`, not a second receiver of
+its own. The hub keeps nothing of the request and does not know the secret: it checks the shape of the address,
+limits the size (1 MiB, else 413) and the rate (60 a minute per address, 30 at once, else 429), and passes the body
+and the headers the presets read over the machine's link (`connectors.webhook`, served while the machine lets the hub
+reach the runtime for automations). The body lives in the hub's memory for the time of that call only and is never
+logged; the machine away is 503, and the sender tries again. On the machine the runtime checks the proof by the secret
+from the safe, in constant time — GitHub `X-Hub-Signature-256`, GitLab `X-Gitlab-Token`, Grafana
+`X-Grafana-Alerting-Signature` (with its timestamp header, ±5 min) or a bearer token, Alertmanager a bearer token
+(`http_config.authorization`), Sentry `Sentry-Hook-Signature` with `Sentry-Hook-Timestamp` (±5 min), any JSON an
+HMAC-SHA256 in `X-Signature-256` / `X-Signature` / `X-Webhook-Signature` (hex or base64, `sha256=` allowed) or a bearer
+token, or the secret in the path. A wrong one is 401 without details, the same as an unknown connection. A repeat (the
+service's delivery id — `X-GitHub-Delivery`, `X-Gitlab-Event-UUID`, `Request-ID`, `Idempotency-Key` — or the body's
+hash, within 72 h) is 200 and nothing more. The body is kept under the connection's folder (`index.jsonl` and
+`bodies/<key>.json`, the newest 200, at most 30 days), with the headers that say what it is and never the signature.
+
+**Events.** `webhook.received`, one per request (one per alert of an Alertmanager or Grafana group; a ping gives none),
+with the kind as the fact `kind`: `pr.opened|closed|merged|…`, `review.approved`, `issue.opened|assigned|…`,
+`comment.created`, `ci.failed|passed|canceled`, `ci.job_failed`, `push`, `release.published`, `alert.firing|resolved`,
+`error.created`, `json`. Facts are identifiers only: `repo`, `number`, `branch`, `base`, `assignee`, `reviewer`,
+`alert`, `status`, `severity`, `fingerprint`, `project`, `level`, `type`. `thread` groups one thing (`o/r#7`, an
+alert's fingerprint, so a wait rule can key «firing without resolved in 20m»). The title (a PR's title, an alert's
+name) stays on the machine: the hub drops it. A rule: `{"trigger": {"source": "webhook", "filter": {"facts":
+{"kind": "ci.failed"}}}}` — or by `connection`.
+
+**Reads.** `harnessly connector read <connection> events [limit=20]` — the latest requests: when, kind, title, link
+and id; `… event id=<id>` — one whole, the body as the service sent it. Both come as untrusted data. No actions.
+
+## Folder (`internal/connectors/folder`)
+
+**Connect.** Settings → Connections → Folders → «Folder»: the path (`~/Notes`; it must exist and be inside the home
+folder of the runtime's account after symlinks are resolved), the kind (any folder or an Obsidian vault) and masks of
+names (`*.md, *.txt`; an Obsidian vault without one watches `*.md`). More than 20 000 files is refused.
+
+**Events.** `file.changed` with the facts `path` (relative), `change` (`created`, `modified`, `deleted`) and `size`. The
+truth is a scan (size, modification time, and for files up to 2 MiB a hash, so a touch without a change gives nothing),
+kept as the connection's snapshot; fsnotify only says when to scan, with a 2 s quiet period (never past 15 s) that
+joins a burst into one batch, and a scan every minute as the fallback. `.git`, `node_modules` and the like are never
+watched; an Obsidian vault skips `.obsidian` and `.trash`; symlinks are not followed. After a restart the first scan
+is compared with the kept snapshot: only what changed while the runtime was down comes, once. More than 100 changes
+in one batch (a checkout, a sync) is one event with `change: bulk` and `count`. An Obsidian vault also gives
+`note.created` for a new note and `note.task` for a new open task with a date (`- [ ] … 📅 2026-11-20`), facts `path`,
+`due`, `line` — never the task's words.
+
+**Reads.** `… changes [since=24h|2026-11-15T10:00:00Z] [until=…] [limit=100]` — the journal of changes;
+`… file path=<relative>` — the text (512 KiB at most; `..` and symlinks out of the folder are refused); `… search
+query=<words>` — matching lines as `path:line: text`. All as untrusted data. No action: writing into the folder is the
+agent's ordinary work with files.
 
 ## The page
 
