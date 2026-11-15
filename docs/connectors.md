@@ -176,6 +176,9 @@ in its `PushKinds` first; until then leave `Inbox` empty. The Python collectors 
 - **`Action.Direct`** is the one exception: an action that reaches only the person themselves (a push to their own
   bound chat) runs at once, without the card, and is journaled as `direct`. The connector makes sure it cannot reach
   anyone else and limits how often it runs. Anything to another person is never Direct.
+- A tool may write only where nothing leaves the person's own account and nobody else sees it: a draft kept in the
+  mailbox's Drafts folder is a read (`imap draft`), a letter sent is an action. Marking read or moving a letter is an
+  action too: it changes what the person sees.
 - A send to someone who is not a participant of the thread, an attachment from another letter, a link outside the
   thread: put it in the args, so the card shows it.
 
@@ -312,6 +315,37 @@ end=` (one time of a repeating meeting: an exception), `cancel id=` (only one's 
 **A brief before a meeting**: a hub rule `{"trigger": {"source": "calendar", "filter": {"type":
 "calendar.starting"}}, "promptTemplate": "A meeting starts soon: {{event}}. Read it by its ref and brief me on the
 people and the topic."}`; N is the connection's «tell N minutes before».
+## Mail (IMAP)
+
+`internal/connectors/imap` connects any mailbox with IMAP and SMTP over TLS and an app password: Yandex, Mail.ru,
+iCloud, Gmail, Fastmail, a server of one's own; several mailboxes at once, each a connection of its own.
+
+- **Connecting.** The address and the app password (the field's hint says where each provider makes one). The servers
+  come by the address's domain for the known providers (or the «Servers» buttons), else from the domain's autoconfig
+  file (`autoconfig.<domain>`, `/.well-known/autoconfig`) or its SRV records (`_imaps`, `_submissions`,
+  `_submission`), else from the IMAP and SMTP fields. TLS only: 993 and 465 implicit, 587 STARTTLS. The check signs in
+  to IMAP and to SMTP and sends nothing; a refused login says the server's words and what usually helps (the app
+  password, mail clients on in the mailbox's settings, for Yandex and Mail.ru also a paid plan for mail clients).
+- **Events.** One connection per mailbox runs IDLE on INBOX (NOOP polling where IDLE is missing), leaving it every
+  10 minutes to look at the sent folder; a broken connection is tried again after 5 s doubling to 5 min, and after six
+  failures in a row the error goes to the page. The cursor is UIDVALIDITY + the last UID of INBOX and of the sent
+  folder; the first run only learns, a changed UIDVALIDITY learns again. `mail.received`: actor, subject, thread (the
+  root of References), `ref` = `message id=<Message-ID>`, facts `folder`, `hasAttachment`, `unread`, `list` and
+  `person` (false for mailings and robots: List-Unsubscribe, List-Id, Precedence bulk/list/junk, Auto-Submitted,
+  noreply-like senders). `mail.replied`: the person's letter in the sent folder that answers something, from any
+  client (`mine`, the same `thread`). `mail.unanswered`: a letter with `person` true that got no answer in the field's
+  N days (3 by default, 0 off; facts `days`, `receivedAt`), counted on the machine from the letter's arrival. A rule
+  takes it by type: `{"trigger": {"source": "mail", "filter": {"type": "mail.unanswered"}}}`; a hub wait rule can
+  instead start on `mail.received` and stop on `mail.replied` keyed on `thread` (up to 168 h).
+- **Reads.** `list` (folder, from, since, before, unread, query, limit), `folders`, `message` (headers, the text from
+  text/plain or cleaned html, the attachments numbered), `attachment` (one into `dir`, the chat's folder; 25 MB at
+  most, nothing overwritten), `thread` (by References, across INBOX, sent and archive), `draft` (kept in Drafts with
+  In-Reply-To and References when it answers; nothing is sent). A letter is fetched up to 30 MB and read tolerantly:
+  any charset, nested multipart, a broken or cut part keep what could be read.
+- **Actions** (the card shows every argument): `send` (to, cc, bcc, subject, text), `reply` (id of the letter
+  answered, to, cc, subject, text; In-Reply-To and References are taken from that letter), `mark-read` and `archive`
+  (ids). A sent letter is put into the sent folder when the server did not do it itself.
+- Reads and actions share one more connection per mailbox, kept two minutes after the last use.
 
 ## Checks a connector comes with
 

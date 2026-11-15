@@ -44,6 +44,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/connectors"
 	_ "github.com/ly-solutions/harnessly/internal/connectors/caldav"
 	_ "github.com/ly-solutions/harnessly/internal/connectors/folder"
+	_ "github.com/ly-solutions/harnessly/internal/connectors/imap"
 	_ "github.com/ly-solutions/harnessly/internal/connectors/rss"
 	"github.com/ly-solutions/harnessly/internal/connectors/telegram"
 	"github.com/ly-solutions/harnessly/internal/connectors/webhook"
