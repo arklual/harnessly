@@ -2,7 +2,9 @@ package designaccess
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/base64"
+	"io"
 	"net/http"
 	"path"
 	"regexp"
@@ -68,14 +70,15 @@ func serveSheet(w http.ResponseWriter, r *http.Request, segs []string, read func
 	if err := read(sheet, plain, segs); err != nil {
 		return err
 	}
-	if sheet.status != http.StatusOK {
+	raw, ok := plainBody(sheet, inlineSheetMax)
+	if sheet.status != http.StatusOK || !ok {
 		copyAnswer(w, r, sheet)
 		return nil
 	}
 	dir := path.Dir(path.Join(segs...))
 	budget := inlineSheetMax
 	fonts := map[string]string{}
-	body := cssURL.ReplaceAllFunc(sheet.body.Bytes(), func(m []byte) []byte {
+	body := cssURL.ReplaceAllFunc(raw, func(m []byte) []byte {
 		parts := cssURL.FindSubmatch(m)
 		if string(parts[1]) != string(parts[3]) {
 			return m
@@ -99,11 +102,15 @@ func serveSheet(w http.ResponseWriter, r *http.Request, segs []string, read func
 			return m
 		}
 		font := &bufferedAnswer{header: http.Header{}}
-		if err := read(font, plain, fontSegs); err != nil || font.status != http.StatusOK || font.body.Len() > inlineFontMax || font.body.Len() > budget {
+		if err := read(font, plain, fontSegs); err != nil || font.status != http.StatusOK {
 			return m
 		}
-		budget -= font.body.Len()
-		data := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(font.body.Bytes())
+		fb, ok := plainBody(font, inlineFontMax)
+		if !ok || len(fb) > inlineFontMax || len(fb) > budget {
+			return m
+		}
+		budget -= len(fb)
+		data := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(fb)
 		fonts[at] = data
 		return []byte(`url("` + data + `")`)
 	})
@@ -119,6 +126,29 @@ func serveSheet(w http.ResponseWriter, r *http.Request, segs []string, read func
 		_, _ = w.Write(body)
 	}
 	return nil
+}
+
+// plainBody is the answer's body as the file's own bytes. The viewer gzips a file for a request that names no encoding
+// (design.takesGzip), and plainRead names none: a sheet rewritten from its packed bytes went out as gzip without
+// Content-Encoding, and the browser dropped every style of the board (HRN-1460). False when the body is packed some
+// other way, is not gzip after all, or unpacks past max.
+func plainBody(a *bufferedAnswer, max int) ([]byte, bool) {
+	switch enc := strings.ToLower(strings.TrimSpace(a.header.Get("Content-Encoding"))); enc {
+	case "", "identity":
+		return a.body.Bytes(), true
+	case "gzip":
+	default:
+		return nil, false
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(a.body.Bytes()))
+	if err != nil {
+		return nil, false
+	}
+	out, err := io.ReadAll(io.LimitReader(zr, int64(max)+1))
+	if err != nil || len(out) > max {
+		return nil, false
+	}
+	return out, true
 }
 
 func copyAnswer(w http.ResponseWriter, r *http.Request, a *bufferedAnswer) {

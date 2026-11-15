@@ -1,6 +1,8 @@
 package designaccess
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
@@ -84,3 +86,44 @@ func TestStoreSheetCarriesItsFonts(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// The viewer gzips a file for a request that names no encoding, which is how serveSheet reads: the sheet must go out as
+// plain CSS, its fonts unpacked into it, never as packed bytes under text/css (HRN-1460: a board came without styles).
+func TestStoreSheetUnpacksWhatTheViewerPacked(t *testing.T) {
+	files := map[string]string{
+		"lib/a.css":   `.a{color:red}@font-face{font-family:F;src:url(./f.ttf)}`,
+		"lib/f.ttf":   "FONT",
+		"lib/big.css": "x",
+	}
+	read := func(w http.ResponseWriter, r *http.Request, segs []string) error {
+		p := strings.Join(segs, "/")
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		_, _ = zw.Write([]byte(files[p]))
+		_ = zw.Close()
+		if p == "lib/big.css" {
+			w.Header().Set("Content-Encoding", "br")
+		} else {
+			w.Header().Set("Content-Encoding", "gzip")
+		}
+		_, _ = w.Write(buf.Bytes())
+		return nil
+	}
+	rec := httptest.NewRecorder()
+	if err := serveSheet(rec, httptest.NewRequest("GET", "/f/lib/a.css", nil), []string{"lib", "a.css"}, read); err != nil {
+		t.Fatal(err)
+	}
+	font := `url("data:font/ttf;base64,` + base64.StdEncoding.EncodeToString([]byte("FONT")) + `")`
+	if body := rec.Body.String(); !strings.HasPrefix(body, ".a{color:red}") || !strings.Contains(body, font) || rec.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("the sheet is not plain CSS: %v %q", rec.Header(), body)
+	}
+	// An encoding the hub does not unpack goes on as it came, with its header.
+	other := httptest.NewRecorder()
+	if err := serveSheet(other, httptest.NewRequest("GET", "/f/lib/big.css", nil), []string{"lib", "big.css"}, read); err != nil {
+		t.Fatal(err)
+	}
+	if other.Header().Get("Content-Encoding") != "br" {
+		t.Errorf("an unknown encoding lost its header: %v", other.Header())
+	}
+}
