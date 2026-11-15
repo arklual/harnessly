@@ -283,6 +283,10 @@ func (c *cli) pageCheck(project string) error {
 }
 
 func (c *cli) pageCommand(body map[string]any, format string) error {
+	if s := c.session(); s != "" && body["action"] == "create" {
+		// From a chat, the new board opens in its pane (HRN-1537).
+		body["session"] = s
+	}
 	raw, err := c.request(http.MethodPost, designPagesPath, nil, body)
 	if err != nil {
 		return err
