@@ -118,6 +118,7 @@ import { useEnterSends } from '@/next/stores/me';
 import { takeBackMessage } from '@/next/bindings/take-back';
 import { useDelayed } from '@/next/ui/skeleton';
 import { countRender } from '@/next/core/perf-journal';
+import { nothingToSend } from '@/next/features/composer/nothing-to-send';
 
 const rowOf = (m: MessageView): QueueRow => ({
   clientId: m.clientId,
@@ -424,6 +425,10 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       // A command an installed app answers to (`activation.on: ["command:/x"]`) turns the app on in this chat first: the
       // resting agent is stopped, and this message brings it back with the app.
       const text = read();
+      // No words and nothing attached: the context alone (the board, the page) is no message (HRN-1469).
+      const attached =
+        uploads.ready.length + quotes.length + designNotes.length + carried.length + (fileChip ? 1 : 0);
+      if (nothingToSend({ text, attached })) return;
       const word = text.trim().split(/\s/, 1)[0] ?? '';
       const byCommand =
         provider === 'claude' && word.startsWith('/')

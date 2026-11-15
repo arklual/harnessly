@@ -550,6 +550,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(chatgptRoutes(d)...)
 	f.Add(voiceLiveRoutes(d)...)
 	f.Add(voiceEditRoutes(d)...)
+	f.Add(spaceDirRoutes(d)...)
 	f.Add(backgroundRoutes(d)...)
 	f.Add(searchRoutes(d)...)
 	f.Add(uiAgentRoutes(d)...)

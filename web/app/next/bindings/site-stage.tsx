@@ -3,6 +3,7 @@
 // site (a window or an edge) it is the usual chat — the same feed, field, picker, queue and states as anywhere; folded
 // over the site it is the island: the field, and over it the agent's last line with what it does now and «Стоп». A
 // design without a chat gets one with its first message, which is in the column from the moment it is sent.
+import { nothingToSend } from '@/next/features/composer/nothing-to-send';
 import { sendModeNow } from '@/next/stores/chat-state';
 import { chatTitleOf } from '@/next/features/designly/chat-title';
 import { useTourFill } from '@/next/features/tour/use-tour-fill';
@@ -280,6 +281,8 @@ const NewDesignField = ({ machine, draftKey, creating, start, extra, onFirst }: 
       toast(t('next.composer.uploadingWait'), { tone: 'info' });
       return;
     }
+    // No words and nothing attached: the context alone is no message (HRN-1469).
+    if (nothingToSend({ text, attached: uploads.ready.length })) return;
     const clientId = onFirst(extra.wrap(text.trim()), uploads.ready);
     if (!clientId) return;
     bindLaunch(clientId);

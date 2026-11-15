@@ -4,6 +4,7 @@
 // home or to the object, docked, in a window or folded into the field, with the right pane of the chat beside it. The
 // first words sent from the field or from the view (`hl.chat.send`) make the chat, with the app on in it. The strip's
 // «…» holds the app's rights, the debug section of a dev install and turning the app off in the chat.
+import { useSpaceDir } from '@/next/features/space-field/space-dir';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AppAsks from '@/next/features/app-views/asks';
 import AppFrame, { fromApp } from '@/next/features/app-views/app-frame';
@@ -205,6 +206,7 @@ const AppStagePage = ({
   const chats = useConversationList(machine);
   const space = isSpaceApp(id);
   const defaultCwd = useDefaultCwd(machine);
+  const spaceDir = useSpaceDir(machine, space, startFolder(chats, machine, defaultCwd ?? null));
   const fromChat = chat !== null && isConvId(chat) ? chat : null;
   const record = useConversation(fromChat);
   // The spaces share one chat: the chats any of them is on in are theirs, as a design's chats are the design's.
@@ -221,7 +223,8 @@ const AppStagePage = ({
     machine,
     design: appStageDesign(id, object),
     fromChat,
-    dir: record?.cwd ?? startFolder(chats, machine, defaultCwd ?? null),
+    // A space's chat starts in the machine's spaces' folder, not the last chat's project (HRN-1469).
+    dir: record?.cwd ?? spaceDir ?? null,
     tied,
     title: app.name,
     pageUrl: '',
