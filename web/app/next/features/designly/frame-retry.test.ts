@@ -52,7 +52,7 @@ describe('the board frame after show_board → reload_board', () => {
   afterEach(() => vi.useRealTimers());
 
   const mount = (onRetry: () => void) =>
-    renderHook((p: IFrameRetryOptions) => useFrameRetry(p), {
+    renderHook<ReturnType<typeof useFrameRetry>, IFrameRetryOptions>((p) => useFrameRetry(p), {
       initialProps: {
         frameRef,
         src: `${SLOT}/a/harnessly/p/a.dc.html`,
