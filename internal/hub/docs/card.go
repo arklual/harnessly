@@ -97,7 +97,8 @@ func (s *Service) preview(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	req.Header.Set("Accept", "image/svg+xml")
 	res, err := s.hc.Do(req)
 	if err != nil {
-		return err
+		// The error names the address, and the address carries the board's key: it must not reach the log.
+		return &upstreamError{Status: http.StatusBadGateway}
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "image/svg+xml") {
