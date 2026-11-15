@@ -177,6 +177,7 @@
       "type": "array",
       "uniqueItems": true
     },
+    "quickEdit": {},
     "secrets": {},
     "settings": {},
     "sinopia": {},

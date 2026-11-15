@@ -107,6 +107,19 @@ type Manifest struct {
 	Kind string `json:"kind,omitempty"`
 	// Data is the version of the app's own data in hl.storage and the steps that bring older data to it.
 	Data *DataSpec `json:"data,omitempty"`
+	// QuickEdit is how the app's objects take a quick edit by voice (HRN-1466): the app's own tools that read an object as
+	// text, apply exact replacements to it and take the last edit back. The host plans the edit, the app applies it.
+	QuickEdit *QuickEdit `json:"quickEdit,omitempty"`
+}
+
+// QuickEdit names the app's tools of a quick edit, each as `<server>.<tool>` of its backend.
+type QuickEdit struct {
+	// Read answers {text, version} of an object: {object, selection?}.
+	Read string `json:"read"`
+	// Apply takes {object, version, edits: [{old, new}], confirmed?} and answers {changed, hint, ids?}.
+	Apply string `json:"apply"`
+	// Undo takes {object} back to before the last quick edit; empty: the host sends the reverse edits through Apply.
+	Undo string `json:"undo,omitempty"`
 }
 
 // Activation is how the app turns on and what it opens when it does.
@@ -773,6 +786,16 @@ func (m *Manifest) Check() Problems {
 		m.checkChatHost(c, add)
 		if (len(c.Commands) > 0 || len(c.Cards) > 0 || len(c.Starters) > 0 || len(c.Buttons) > 0 || len(c.Links) > 0 || c.Mentions != nil) && !targets[TargetChat] {
 			add("chat", "chat contributions need the chat target")
+		}
+	}
+	if q := m.QuickEdit; q != nil {
+		for _, t := range []struct {
+			field, tool string
+			need        bool
+		}{{"quickEdit.read", q.Read, true}, {"quickEdit.apply", q.Apply, true}, {"quickEdit.undo", q.Undo, false}} {
+			if (t.need || t.tool != "") && !mentionToolRe.MatchString(t.tool) {
+				add(t.field, "%q: a tool of the app's MCP server, <server>.<tool>", t.tool)
+			}
 		}
 	}
 	if len(m.Sinopia) > 0 && !hasSinopia(targets) {
