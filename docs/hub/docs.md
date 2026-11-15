@@ -253,6 +253,12 @@ the words) gets the agent with the board closed (HRN-1469, `internal/hub/docs/bo
   bell of the person the board is bound to (`agent:<slug>:<message id>`, «Агент ответил на доске «<title>»»), with the
   link that opens the thread.
 
+The documents service sends its comments to the same endpoint in the same shape with `"kind": "doc"`
+(`ARTIFACTS_HUB_EVENTS_URL`, the same secret): the hub keeps a document's threads and binding under the key
+`doc/<slug>`, tells the agent to answer with the documents' tools (`doc_reply`, `quick_apply`, `doc_edit`), and links the
+bell to `/apps/harnessly.docs?o=<slug>&th=<thread>`. A document of the hub's own (`/docs/<slug>`) called with
+`@harnessly` is bound the same way, to its machine or the caller's.
+
 ## What it does not do yet
 
 - Editing a block in place (`/source/block`) answers 501 `not_supported`; save the whole source instead.

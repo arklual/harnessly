@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"net/url"
 	"strings"
 )
 
@@ -80,10 +79,11 @@ func (s *Service) ringBoardMentions(ctx context.Context, ev boardEvent) int {
 			continue
 		}
 		seen[userID] = true
-		title := "Упоминание на доске «" + firstNonEmpty(clip(strings.TrimSpace(ev.Title), 80), ev.Slug) + "»"
+		_, slug := appOfKey(ev.Slug)
+		title := "Упоминание " + placeOfKey(ev.Slug) + " «" + firstNonEmpty(clip(strings.TrimSpace(ev.Title), 80), slug) + "»"
 		author := firstNonEmpty(strings.TrimSpace(msg.Author), "Кто-то")
 		text := author + ": " + mentionLine(msg.Text)
-		link := "/apps/" + boardsAppID + "?" + url.Values{"o": {ev.Slug}, "th": {ev.Thread.ID}}.Encode()
+		link := threadLink(ev.Slug, ev.Thread.ID)
 		if s.bell(ctx, userID, email, "mention:"+ev.Slug+":"+msg.ID, title, text, link) {
 			rung++
 		}

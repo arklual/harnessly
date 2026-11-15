@@ -38,6 +38,17 @@ const (
 
 var boardSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{2,120}$`)
 
+// docSlugRe is a slug of the documents service (its isValidSlug).
+var docSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,79}$`)
+
+// eventSlugOK checks a slug by its kind: a key doc/<slug> by the documents' rule, any other by the boards'.
+func eventSlugOK(key string) bool {
+	if slug, ok := strings.CutPrefix(key, docKeyPrefix); ok {
+		return docSlugRe.MatchString(slug)
+	}
+	return boardSlugRe.MatchString(key)
+}
+
 var boardEventNames = map[string]bool{
 	"thread.created": true, "thread.replied": true, "thread.resolved": true, "thread.reopened": true, "thread.removed": true,
 }
@@ -48,6 +59,8 @@ type Gate interface {
 }
 
 type boardEvent struct {
+	// Kind "doc": a comment of the documents service, in the same shape (board_call.go); "" or "board": a board's.
+	Kind   string `json:"kind"`
 	Event  string `json:"event"`
 	Slug   string `json:"slug"`
 	Title  string `json:"title"`
@@ -91,7 +104,14 @@ func (s *Service) boardEvents(w http.ResponseWriter, r *http.Request) {
 		writeEventAnswer(w, http.StatusBadRequest, map[string]string{"error": "bad json"})
 		return
 	}
-	if !boardEventNames[ev.Event] || !boardSlugRe.MatchString(ev.Slug) || ev.Thread.ID == "" {
+	// A document's comments live beside the boards' under their own key: doc/<slug> (board_call.go).
+	if ev.Kind == eventKindDoc && !strings.Contains(ev.Slug, "/") {
+		ev.Slug = docKeyPrefix + ev.Slug
+	} else if ev.Kind != "" && ev.Kind != "board" {
+		writeEventAnswer(w, http.StatusBadRequest, map[string]string{"error": "kind is board or doc"})
+		return
+	}
+	if !boardEventNames[ev.Event] || !eventSlugOK(ev.Slug) || ev.Thread.ID == "" {
 		writeEventAnswer(w, http.StatusBadRequest, map[string]string{"error": "event, slug and thread.id are required"})
 		return
 	}
@@ -138,7 +158,7 @@ func (s *Service) boardBinding(ctx context.Context, slug string) (*boardBinding,
 // bindBoard records the conversation a board was drawn in; a later publish from another conversation of the same space
 // moves it. The board's key is not kept.
 func (s *Service) bindBoard(ctx context.Context, mc store.Machine, b hubproto.DocBinding) error {
-	if !boardSlugRe.MatchString(b.Slug) {
+	if !eventSlugOK(b.Slug) {
 		return nil
 	}
 	owner, _ := s.user(ctx, mc.CreatedBy)

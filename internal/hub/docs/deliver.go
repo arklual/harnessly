@@ -334,6 +334,9 @@ func (s *Service) message(ctx context.Context, p *pending) (string, error) {
 		earlier = append([]string{"— " + name + ": " + oneLine(body, 500)}, earlier...)
 	}
 	_ = rows.Close()
+	if p.board && strings.HasPrefix(p.slug, docKeyPrefix) {
+		return formatDocCallMessage(p, s.docCallURL(p.slug), earlier), nil
+	}
 	if p.board {
 		return formatBoardMessage(p, s.boardURL(p.slug), s.boardCommand(), earlier), nil
 	}

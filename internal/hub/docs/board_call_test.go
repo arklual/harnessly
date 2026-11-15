@@ -204,3 +204,36 @@ func TestAgentCalledOnADocumentNobodyPublishedGoesToTheCallersMachine(t *testing
 		t.Errorf("answer notice: %+v", last)
 	}
 }
+
+func TestAgentCalledOnADocumentOfTheDocumentsService(t *testing.T) {
+	r, b, m := callRig(t)
+	r.s.cfg.ArtifactsPublicURL = "https://docs.example.com"
+	call := `{"kind":"doc","event":"thread.created","slug":"onboarding-plan","title":"Онбординг","thread":{"id":"d1","anchor":{"label":"Первая неделя"}},
+		"message":{"id":"dm1","text":"@harnessly сократи этот абзац","author":"owner","authorId":"hub:` + r.owner.ID + `","authorKind":"person",
+		"mentions":[{"name":"harnessly","agent":true}]}}`
+	if code, out := r.post(t, "board-secret", call); code != http.StatusAccepted || out["outcome"] != "applied" {
+		t.Fatalf("call: %d %v", code, out)
+	}
+	if n := r.count(t, `SELECT COUNT(*) FROM board_bindings WHERE slug = 'doc/onboarding-plan' AND machine_id = ?`, r.machine.ID); n != 1 {
+		t.Fatalf("the document's binding under its own key: %d", n)
+	}
+	r.s.links = m
+	r.s.deliver(context.Background(), r.personComment(t), false)
+	msg, _ := m.calls[len(m.calls)-1]["message"].(string)
+	for _, want := range []string{"Комментарий в документе «Онбординг» (https://docs.example.com/a/onboarding-plan), тред d1",
+		"у цитаты «Первая неделя»", "doc_reply (документ onboarding-plan, тред d1)", "@harnessly сократи этот абзац"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message misses %q:\n%s", want, msg)
+		}
+	}
+	answer := `{"kind":"doc","event":"thread.replied","slug":"onboarding-plan","title":"Онбординг","thread":{"id":"d1"},
+		"message":{"id":"dm2","text":"Сократил","author":"Агент","authorKind":"agent"}}`
+	r.post(t, "board-secret", answer)
+	last := b.rings[len(b.rings)-1]
+	if last.title != "Агент ответил в документе «Онбординг»" || last.link != "/apps/harnessly.docs?o=onboarding-plan&th=d1" {
+		t.Errorf("answer notice: %+v", last)
+	}
+	if code, _ := r.post(t, "board-secret", strings.Replace(call, `"kind":"doc"`, `"kind":"sheet"`, 1)); code != http.StatusBadRequest {
+		t.Errorf("an unknown kind: %d", code)
+	}
+}

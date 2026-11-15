@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -120,8 +121,32 @@ func (s *Service) boardOwner(ctx context.Context, email string) (store.User, boo
 	return u, true
 }
 
-func threadLink(slug, thread string) string {
-	return "/apps/" + boardsAppID + "?" + url.Values{"o": {slug}, "th": {thread}}.Encode()
+const (
+	// eventKindDoc is an event of the documents service in the boards' shape; its key is doc/<slug>.
+	eventKindDoc = "doc"
+	docKeyPrefix = "doc/"
+)
+
+// appOfKey is the app that opens what a key names, and its slug there.
+func appOfKey(key string) (string, string) {
+	if slug, ok := strings.CutPrefix(key, docKeyPrefix); ok {
+		return docsAppID, slug
+	}
+	return boardsAppID, key
+}
+
+// placeOfKey says where a notice's thread is: «на доске» or «в документе».
+func placeOfKey(key string) string {
+	if strings.HasPrefix(key, docKeyPrefix) {
+		return "в документе"
+	}
+	return "на доске"
+}
+
+// threadLink opens the thread in its app's page.
+func threadLink(key, thread string) string {
+	app, slug := appOfKey(key)
+	return "/apps/" + app + "?" + url.Values{"o": {slug}, "th": {thread}}.Encode()
 }
 
 // ringAgentAnswer tells the person a board is bound to that the agent answered in a thread of it.
@@ -135,7 +160,8 @@ func (s *Service) ringAgentAnswer(ctx context.Context, b *boardBinding, ev board
 	if !ok {
 		return
 	}
-	title := "Агент ответил на доске «" + firstNonEmpty(clip(strings.TrimSpace(ev.Title), 80), b.Title, ev.Slug) + "»"
+	_, slug := appOfKey(ev.Slug)
+	title := "Агент ответил " + placeOfKey(ev.Slug) + " «" + firstNonEmpty(clip(strings.TrimSpace(ev.Title), 80), b.Title, slug) + "»"
 	s.bell(ctx, u.ID, strings.ToLower(u.Email), "agent:"+ev.Slug+":"+m.ID, title, mentionLine(m.Text), threadLink(ev.Slug, ev.Thread.ID))
 }
 
@@ -147,12 +173,10 @@ func (s *Service) ringAwaited(ctx context.Context, p *pending) {
 	var owner, name string
 	q := `SELECT b.owner_email, COALESCE(m.name, '') FROM board_bindings b LEFT JOIN machines m ON m.id = b.machine_id WHERE b.slug = ?`
 	args := []any{p.slug}
-	app := boardsAppID
 	if !p.board {
 		// A document's: the person who wrote the comment.
 		q = `SELECT c.author_email, COALESCE(m.name, '') FROM doc_comments c LEFT JOIN machines m ON m.id = ? WHERE c.id = ?`
 		args = []any{p.machine, p.id}
-		app = docsAppID
 	}
 	err := s.db.S().Q().QueryRow(ctx, q, args...).Scan(&owner, &name)
 	if errors.Is(err, sql.ErrNoRows) || err != nil {
@@ -167,8 +191,12 @@ func (s *Service) ringAwaited(ctx context.Context, p *pending) {
 		text = "Агент возьмёт комментарий, когда машина «" + name + "» будет на связи"
 	}
 	thread := firstNonEmpty(p.external, p.threadID)
-	link := "/apps/" + app + "?" + url.Values{"o": {p.slug}, "th": {thread}}.Encode()
-	s.bell(ctx, u.ID, strings.ToLower(u.Email), "wait:"+p.id, "Ждёт машину · «"+firstNonEmpty(p.title, p.slug)+"»", text, link)
+	link := threadLink(p.slug, thread)
+	if !p.board {
+		link = "/apps/" + docsAppID + "?" + url.Values{"o": {p.slug}, "th": {thread}}.Encode()
+	}
+	_, shown := appOfKey(p.slug)
+	s.bell(ctx, u.ID, strings.ToLower(u.Email), "wait:"+p.id, "Ждёт машину · «"+firstNonEmpty(p.title, shown)+"»", text, link)
 }
 
 // docsAppID is the documents' app: its page opens a document on a thread as the boards' does.
@@ -236,4 +264,38 @@ func (s *Service) ringDocAnswer(ctx context.Context, slug, threadID, body string
 	link := "/apps/" + docsAppID + "?" + url.Values{"o": {slug}, "th": {threadID}}.Encode()
 	s.bell(ctx, u.ID, strings.ToLower(u.Email), key, "Агент ответил в документе «"+firstNonEmpty(clip(title, 80), slug)+"»",
 		mentionLine(body), link)
+}
+
+// docCallURL is a document of the documents service, by its key.
+func (s *Service) docCallURL(key string) string {
+	_, slug := appOfKey(key)
+	base := s.cfg.ArtifactsPublicURL
+	if base == "" {
+		base = s.cfg.PublicURL
+	}
+	return strings.TrimRight(base, "/") + "/a/" + slug
+}
+
+// formatDocCallMessage is the text the agent gets for a comment on a document of the documents service: it answers
+// with the documents' tools, as the person.
+func formatDocCallMessage(p *pending, url string, earlier []string) string {
+	var a struct {
+		Quote string `json:"quote"`
+	}
+	_ = json.Unmarshal([]byte(p.anchor), &a)
+	_, slug := appOfKey(p.slug)
+	ext := firstNonEmpty(p.external, p.threadID)
+	var b strings.Builder
+	fmt.Fprintf(&b, "💬 Комментарий в документе «%s» (%s), тред %s\n", firstNonEmpty(p.title, slug), url, ext)
+	if q := strings.TrimSpace(a.Quote); q != "" && q != "Холст" {
+		fmt.Fprintf(&b, "Место: у цитаты «%s»\n", cut(q, 200))
+	}
+	if len(earlier) > 0 {
+		b.WriteString("\nРаньше в треде:\n" + strings.Join(earlier, "\n") + "\n")
+	}
+	fmt.Fprintf(&b, "\n%s пишет:\n%s\n\n", firstNonEmpty(p.authorName, "Человек"), p.body)
+	fmt.Fprintf(&b, "Реши сам: поправь документ (инструменты документов: quick_apply или doc_edit, документ %s) или ответь в тред "+
+		"инструментом doc_reply (документ %s, тред %s). Комментарий — это комментарий, а не просьба переделать: правь, только если "+
+		"об этом просят. Ответь в тред в любом случае, коротко: что сделал или почему нет.", slug, slug, ext)
+	return collapseBlank(b.String())
 }
