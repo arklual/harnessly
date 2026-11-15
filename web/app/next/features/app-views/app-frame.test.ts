@@ -41,13 +41,13 @@ describe('withNonce: a remote view gets the nonce in its fragment', () => {
 
 describe('shookAlready: a bridge made anew for a document that shook hands is dead', () => {
   const frame = { id: 'f' };
-  const src = 'https://a.ticksly.ru/b/app#hl-nonce=n1';
+  const src = 'https://views.example.test/b/app#hl-nonce=n1';
   it('the same frame and document: the view will not shake hands again, so the frame loads anew', () => {
     expect(shookAlready({ frame, src }, frame, src)).toBe(true);
   });
   it('a new document or another frame shakes hands by itself', () => {
     expect(shookAlready(null, frame, src)).toBe(false);
-    expect(shookAlready({ frame, src }, frame, 'https://a.ticksly.ru/b/app#hl-nonce=n2')).toBe(false);
+    expect(shookAlready({ frame, src }, frame, 'https://views.example.test/b/app#hl-nonce=n2')).toBe(false);
     expect(shookAlready({ frame, src }, { id: 'g' }, src)).toBe(false);
     expect(shookAlready({ frame, src }, frame, null)).toBe(false);
   });

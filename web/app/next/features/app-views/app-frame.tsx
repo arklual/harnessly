@@ -138,8 +138,11 @@ export const withNonce = (src: string, nonce: string): string => {
  * Whether the frame's document that shook hands is still the one shown: a bridge made for it now would never hear a
  * handshake (the view sends one per document), so the frame must load the view anew instead (HRN-1469).
  */
-export const shookAlready = <F,>(shook: { frame: F; src: string } | null, frame: F, src: string | null): boolean =>
-  shook !== null && src !== null && shook.frame === frame && shook.src === src;
+export const shookAlready = <F,>(
+  shook: { frame: F; src: string } | null,
+  frame: F,
+  src: string | null,
+): boolean => shook !== null && src !== null && shook.frame === frame && shook.src === src;
 /** A sandboxed frame's messages carry this origin. */
 const OPAQUE = 'null';
 const MIN_HEIGHT = 48;
@@ -660,20 +663,27 @@ const AppFrame = ({
   const shook = useRef<{ frame: HTMLIFrameElement; src: string } | null>(null);
   useEffect(() => {
     if (!frame || !ready || navigated.current) return;
+    // The app as it is now: a fresh object of the same app (the list read again) is no reason for a new bridge.
+    const app = latestApp.current;
     // The view's document already shook hands with a bridge of this frame and lives on: its port went with that bridge.
     // A new bridge for it would be dead (HRN-1469: a comment's @harnessly never reached the agent), so the frame loads
     // the view anew, and the new document shakes hands with the new bridge.
     if (shookAlready(shook.current, frame, src)) {
       shook.current = null;
       journal(
-        { level: 'warn', src: journalSource(app.id), ev: 'bridge.rebuilt', app: app.id, view: view.id, text: 'reload' },
+        {
+          level: 'warn',
+          src: journalSource(app.id),
+          ev: 'bridge.rebuilt',
+          app: app.id,
+          view: view.id,
+          text: 'reload',
+        },
         machine,
       );
       setReload((n) => n + 1);
       return;
     }
-    // The app as it is now: a fresh object of the same app (the list read again) is no reason for a new bridge.
-    const app = latestApp.current;
     let offFiles: (() => void) | null = null;
     const noChat = () => {
       throw new BridgeError('host_unavailable', 'page tools work in a chat the app is on in');
