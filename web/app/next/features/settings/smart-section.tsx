@@ -43,7 +43,11 @@ export type TAgentModels = Readonly<Record<TSmartAgent, readonly { id: string; l
 const valueOf = (choice: ISmartChoice): string =>
   `${choice.provider}/${choice.model}${choice.effort ? `#${choice.effort}` : ''}`;
 
-/** What a feature may be given: «as now», every model of every provider, and its own choice if no list has it. */
+/** The menu's line that leads to the providers when a feature has no model to be given (HRN-1487). */
+export const SMART_CONNECT = '#connect';
+
+/** What a feature may be given: «as now», every model of every provider, and its own choice if no list has it; with
+ *  no model at all, a line that leads to connecting a provider instead of a menu of one «as now». */
 export const smartChoices = (
   feature: ISmartFeature,
   providers: readonly ISmartProvider[],
@@ -76,6 +80,8 @@ export const smartChoices = (
     const name = providers.find((p) => p.id === own.provider)?.name ?? own.provider;
     add(own, `${name} · ${own.model}`);
   }
+  if (choices.length === 1)
+    choices.push({ value: SMART_CONNECT, label: t('next.smart.connect'), sub: t('next.smart.connect.sub') });
   return { choices, byValue };
 };
 
@@ -140,9 +146,10 @@ const SmartSection = ({ state, busy, marks, agentModels, onPick, onOpenProviders
               choices={choices}
               busy={busy.has(feature.id)}
               mark={markOf(marks, smartKey(feature.id))}
-              onPick={(value) =>
-                onPick(feature.id, value === null ? null : (byValue.get(String(value)) ?? null))
-              }
+              onPick={(value) => {
+                if (value === SMART_CONNECT) onOpenProviders();
+                else onPick(feature.id, value === null ? null : (byValue.get(String(value)) ?? null));
+              }}
             />
           </div>
         );

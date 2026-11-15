@@ -53,6 +53,7 @@
   "next.smart.loadFailed": "The smart features did not load",
   "next.smart.foot": "“As now”: the chat's agent does it when it sees fit. With a model of its own the feature always works and does not spend the subscription's limit.",
   "next.smart.connect": "Connect a provider",
+  "next.smart.connect.sub": "A model by API — in «Providers»",
   "next.smart.empty": "This machine has no such features yet",
   "next.settingsChanges.mark": "Changed by the agent · was",
   "next.settingsChanges.undo": "Undo",
