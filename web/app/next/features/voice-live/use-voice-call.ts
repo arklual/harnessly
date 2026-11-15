@@ -1,12 +1,14 @@
-// One voice call (HRN-1466): the page's WebRTC peer connection with the microphone going out and the voice coming back,
-// the machine's control socket followed for transcripts and tasks, and the loudness of whoever speaks for the orb.
+// One voice call (HRN-1466): the page's WebRTC peer connection (or the machine's, machine-sound.ts) with the microphone
+// going out and the voice coming back, the machine's control socket followed for transcripts and tasks, and the loudness of whoever speaks for the orb.
 import { journal } from '@/next/core/journal';
 import { callStyle, styleFromWords } from '@/next/features/voice-live/style';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { refusalCode } from '@/next/features/chatgpt/api';
 import {
+  callAudioSocket,
   followCall,
   hangCall,
+  loadVoiceState,
   sayInCall,
   startCall,
   VOICE_ROUTE,
@@ -15,6 +17,14 @@ import {
 } from '@/next/features/voice-live/api';
 import { BARGE_START, bargeStep } from '@/next/features/voice-live/barge';
 import { dropEcho } from '@/next/features/voice-live/echo';
+import {
+  joinMachineSound,
+  MACHINE_STATE,
+  machineSoundWorks,
+  preferMachine,
+  prefersMachine,
+  type IMachineSound,
+} from '@/next/features/voice-live/machine-sound';
 import type { MachineId } from '@/next/protocol/v2';
 
 export const CALL = {
@@ -122,6 +132,9 @@ const failOf = (error: unknown): TVoiceFail => {
 
 /** How long a call may connect before the person is told it did not. */
 const CONNECT_MS = 15_000;
+/** How long a direct call may connect before it is made again over the machine: the direct way connects in a second
+ *  where it works at all. */
+const DIRECT_MS = 8_000;
 
 /** The candidates of an SDP as kinds only, «udp host ×2, tcp host» — no address leaves the page (HRN-1486). */
 export const candidateKinds = (sdp: string | undefined): string => {
@@ -182,9 +195,16 @@ export const addPiece = (
   return text.trim() ? [...all, { role, text, done }] : [...all];
 };
 
+/** How a call's sound goes: straight between the page and the voice, or over the machine (machine-sound.ts). */
+export const VIA = { direct: 'direct', machine: 'machine' } as const;
+export type TVia = (typeof VIA)[keyof typeof VIA];
+
 interface ILive {
   id: string | null;
-  pc: RTCPeerConnection;
+  /** The page's own peer connection; null when the sound goes over the machine. */
+  pc: RTCPeerConnection | null;
+  /** The sound over the machine; null on the direct way. */
+  sound: IMachineSound | null;
   mic: MediaStream;
   ctx: AudioContext;
   audio: HTMLAudioElement;
@@ -193,6 +213,9 @@ interface ILive {
   frame: number;
   /** The route the call took: the key route takes cancels on its data channel. */
   route: string;
+  via: TVia;
+  /** The machine could carry the sound itself: a direct call that does not connect is made again over it. */
+  relay?: boolean;
 }
 
 export const useVoiceCall = ({
@@ -257,7 +280,8 @@ export const useVoiceCall = ({
       cancelAnimationFrame(l.frame);
       clearTimeout(l.timer);
       l.unfollow();
-      l.pc.close();
+      l.pc?.close();
+      l.sound?.close();
       for (const track of l.mic.getTracks()) track.stop();
       l.audio.srcObject = null;
       void l.ctx.close();
@@ -344,10 +368,16 @@ export const useVoiceCall = ({
     }
   };
 
-  /** Starts a call; `withModel` overrides the model of the options (a model picked a moment ago). */
+  // The call made again another way (start's own fallback): the start of the moment.
+  const startRef = useRef<(withModel?: string, via?: TVia) => Promise<void>>(async () => undefined);
+  /** Starts a call; `withModel` overrides the model of the options (a model picked a moment ago). `via` is how its
+   * sound goes: straight between the page and the voice, or over the machine (machine-sound.ts) for a network that
+   * carries no UDP there; left out, the device's last need decides. A direct call that never connects is made again
+   * over the machine. */
   const start = useCallback(
-    async (withModel?: string) => {
+    async (withModel?: string, via?: TVia) => {
       if (live.current) return;
+      const how: TVia = via ?? (prefersMachine() && machineSoundWorks() ? VIA.machine : VIA.direct);
       held.current = false;
       setFail(null);
       setFailText('');
@@ -358,7 +388,7 @@ export const useVoiceCall = ({
       setFloor(FLOOR.listening);
       setCall(CALL.connecting);
       let mic: MediaStream | null = null;
-      const pc = new RTCPeerConnection();
+      const pc = how === VIA.direct ? new RTCPeerConnection() : null;
       const ctx = new AudioContext();
       const audio = new Audio();
       audio.autoplay = true;
@@ -366,11 +396,20 @@ export const useVoiceCall = ({
         mic = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         });
-        for (const track of mic.getTracks()) pc.addTrack(track, mic);
-        const events = pc.createDataChannel('oai-events', { ordered: true });
+        let events: { open: () => boolean; send: (s: string) => void } = {
+          open: () => false,
+          send: () => undefined,
+        };
+        if (pc) {
+          for (const track of mic.getTracks()) pc.addTrack(track, mic);
+          const dc = pc.createDataChannel('oai-events', { ordered: true });
+          dc.addEventListener('message', (m: MessageEvent<string>) => onServer(m.data));
+          events = { open: () => dc.readyState === 'open', send: (s) => dc.send(s) };
+        }
         const l: ILive = {
           id: null,
           pc,
+          sound: null,
           mic,
           ctx,
           audio,
@@ -378,58 +417,77 @@ export const useVoiceCall = ({
           frame: 0,
           timer: undefined,
           route: '',
+          via: how,
         };
         live.current = l;
         const own = meter(ctx, mic);
         let theirs: (() => number) | null = null;
         let loudAt = 0;
-        pc.addEventListener('track', (e) => {
-          const [stream] = e.streams;
-          if (!stream) return;
+        const hear = (stream: MediaStream) => {
           audio.srcObject = stream;
           audio.play().then(
             () => setSoundHeld(false),
             () => setSoundHeld(true),
           );
           theirs = meter(ctx, stream);
-        });
-        pc.addEventListener('connectionstatechange', () => {
+        };
+        let up = false;
+        const connected = () => {
           if (live.current !== l) return;
-          if (pc.connectionState === 'connected') {
-            clearTimeout(l.timer);
-            setCall(CALL.live);
+          up = true;
+          clearTimeout(l.timer);
+          setCall(CALL.live);
+        };
+        /** The sound never came through: a direct call is made again over the machine, where it can be. */
+        const broke = (ev: string, text: string, why: TVoiceFail) => {
+          if (live.current !== l) return;
+          const again = l.via === VIA.direct && machineSoundWorks() && l.relay;
+          journal(
+            { level: 'warn', src: 'web', ev, text: `${text}${again ? ' → over the machine' : ''}` },
+            machine,
+          );
+          if (again) {
+            teardown(false);
+            preferMachine(true);
+            void startRef.current(withModel, VIA.machine);
+            return;
           }
-          if (pc.connectionState === 'failed') {
-            journal(
-              {
-                level: 'warn',
-                src: 'web',
-                ev: 'voice.connect-failed',
-                text: `ice=${pc.iceConnectionState} route=${l.route} remote=[${candidateKinds(pc.remoteDescription?.sdp)}]`,
-              },
-              machine,
-            );
-            teardown(true);
-            setFail(VOICE_FAIL.broken);
-            setCall(CALL.failed);
-          }
-        });
+          // Over the machine failed too: the next call tries the direct way first again.
+          if (l.via === VIA.machine) preferMachine(false);
+          teardown(true);
+          setFail(why);
+          setCall(CALL.failed);
+        };
+        const diag = () =>
+          pc
+            ? `ice=${pc.iceConnectionState} conn=${pc.connectionState} gather=${pc.iceGatheringState} route=${l.route} local=[${candidateKinds(pc.localDescription?.sdp)}] remote=[${candidateKinds(pc.remoteDescription?.sdp)}]`
+            : `via=machine route=${l.route}`;
+        if (pc) {
+          pc.addEventListener('track', (e) => {
+            const [stream] = e.streams;
+            if (stream) hear(stream);
+          });
+          pc.addEventListener('connectionstatechange', () => {
+            if (pc.connectionState === 'connected') connected();
+            if (pc.connectionState === 'failed') broke('voice.connect-failed', diag(), VOICE_FAIL.broken);
+          });
+        }
         let shown = 0;
         // Barge-in (barge.ts): the person speaking over the voice silences its sound on the next frame; the key route
         // also cancels the answer and drops what the server still has to send.
         let barge = BARGE_START;
         cut.current = () => cutAnswer();
         const cutAnswer = () => {
-          if (l.route !== VOICE_ROUTE.key || events.readyState !== 'open') return;
+          if (l.route !== VOICE_ROUTE.key || !events.open()) return;
           events.send(JSON.stringify({ type: 'response.cancel' }));
           events.send(JSON.stringify({ type: 'output_audio_buffer.clear' }));
         };
-        events.addEventListener('message', (m: MessageEvent<string>) => {
+        function onServer(data: string) {
           // The server's own turn detection, when it is quicker than the page's.
           if (barge.ducked !== null || performance.now() - loudAt >= 350) return;
           const type = (() => {
             try {
-              return (JSON.parse(m.data) as { type?: string }).type;
+              return (JSON.parse(data) as { type?: string }).type;
             } catch {
               return undefined;
             }
@@ -439,7 +497,7 @@ export const useVoiceCall = ({
           audio.muted = true;
           setInterrupted(true);
           cutAnswer();
-        });
+        }
         const tick = () => {
           const them = theirs ? theirs() : 0;
           const me = own();
@@ -462,16 +520,19 @@ export const useVoiceCall = ({
           l.frame = requestAnimationFrame(tick);
         };
         l.frame = requestAnimationFrame(tick);
-        await pc.setLocalDescription();
-        await gathered(pc);
+        if (pc) {
+          await pc.setLocalDescription();
+          await gathered(pc);
+        }
         const answer = await startCall(machine, {
-          sdp: pc.localDescription?.sdp ?? '',
+          sdp: pc?.localDescription?.sdp ?? '',
           mode,
           voice,
           model: withModel ?? model,
           context: handlers.current.context(),
           ...handlers.current.primer?.(),
           ...callStyle.get(),
+          ...(pc ? {} : { relay: true }),
         });
         if (live.current !== l) {
           void hangCall(machine, answer.id).catch(() => undefined);
@@ -479,33 +540,67 @@ export const useVoiceCall = ({
         }
         l.id = answer.id;
         l.route = answer.route;
-        await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
+        if (pc) {
+          // Whether this machine could carry the sound itself, should this way not come through.
+          void loadVoiceState(machine).then(
+            (st) => {
+              l.relay = st.relay === true;
+            },
+            () => undefined,
+          );
+          await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
+        } else {
+          const sound = await joinMachineSound(callAudioSocket(machine, answer.id), mic, {
+            state: (s) => {
+              if (s === MACHINE_STATE.connected) connected();
+              // The machine closes the sound of a call that ended: an end, not a break.
+              if (s === MACHINE_STATE.closed && up) {
+                if (live.current !== l) return;
+                teardown(true);
+                setCall(CALL.ended);
+                return;
+              }
+              if (s === MACHINE_STATE.failed || s === MACHINE_STATE.closed)
+                broke('voice.machine-sound', `${diag()} state=${s}`, VOICE_FAIL.broken);
+            },
+            event: onServer,
+          });
+          if (live.current !== l) {
+            sound.close();
+            return;
+          }
+          l.sound = sound;
+          hear(sound.stream);
+        }
         l.unfollow = followCall(machine, answer.id, onEvent);
         // Live only when the sound flows; a call that never connects says so instead of listening to nothing.
-        if (pc.connectionState === 'connected') setCall(CALL.live);
-        l.timer = setTimeout(() => {
-          if (live.current !== l || pc.connectionState === 'connected') return;
-          // What the machine's journal needs to tell a blocked network from a server that named nowhere to go.
-          const remote = pc.remoteDescription?.sdp;
-          journal(
-            {
-              level: 'warn',
-              src: 'web',
-              ev: 'voice.connect-timeout',
-              text: `ice=${pc.iceConnectionState} conn=${pc.connectionState} gather=${pc.iceGatheringState} route=${l.route} local=[${candidateKinds(pc.localDescription?.sdp)}] remote=[${candidateKinds(remote)}]`,
-            },
-            machine,
-          );
-          teardown(true);
-          setFail(silentFail(remote));
-          setCall(CALL.failed);
-        }, CONNECT_MS);
+        if (pc?.connectionState === 'connected') setCall(CALL.live);
+        l.timer = setTimeout(
+          () => {
+            if (live.current !== l || pc?.connectionState === 'connected') return;
+            // What the machine's journal needs to tell a blocked network from a server that named nowhere to go.
+            broke(
+              'voice.connect-timeout',
+              diag(),
+              pc ? silentFail(pc.remoteDescription?.sdp) : VOICE_FAIL.silent,
+            );
+          },
+          pc && machineSoundWorks() ? DIRECT_MS : CONNECT_MS,
+        );
       } catch (error) {
         if (live.current) teardown(false);
         else {
-          pc.close();
+          pc?.close();
           for (const track of mic?.getTracks() ?? []) track.stop();
           void ctx.close();
+        }
+        // A machine that can not carry the sound yet: the device goes the direct way again.
+        if (how === VIA.machine && refusalCode(error) === 'voice_bad_request') {
+          preferMachine(false);
+          if (via === undefined) {
+            void startRef.current(withModel, VIA.direct);
+            return;
+          }
         }
         setFail(failOf(error));
         setCall(CALL.failed);
@@ -515,6 +610,9 @@ export const useVoiceCall = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [machine, mode, voice, model, teardown],
   );
+  useEffect(() => {
+    startRef.current = start;
+  });
 
   const stop = useCallback(() => {
     if (!live.current) return;
@@ -555,6 +653,7 @@ export const useVoiceCall = ({
   }, []);
 
   const playSound = useCallback(() => {
+    live.current?.sound?.resume();
     const audio = live.current?.audio;
     if (audio)
       audio.play().then(

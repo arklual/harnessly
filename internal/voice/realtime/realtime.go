@@ -200,6 +200,8 @@ type State struct {
 	Effort       string   `json:"effort"`
 	Efforts      []string `json:"efforts"`
 	Wake         Wake     `json:"wake"`
+	// Relay: the machine can carry a call's sound itself (relay.go), for networks without UDP to the voice.
+	Relay bool `json:"relay"`
 }
 
 // Service makes calls and keeps their control sockets.
@@ -323,7 +325,7 @@ func (s *Service) State() State {
 		About: st.About, Notes: st.notesOn(),
 		Delivery: pick("", st.Delivery, []string{DeliveryNarrate, DeliveryResult}),
 		Effort:   pick("", st.Effort, Efforts), Efforts: Efforts,
-		Wake: st.Wake.orDefault(),
+		Wake: st.Wake.orDefault(), Relay: true,
 	}
 }
 
@@ -343,6 +345,8 @@ type CallInput struct {
 	// Delivery and Effort of this call; empty takes the settings'.
 	Delivery string `json:"delivery"`
 	Effort   string `json:"effort"`
+	// Relay: the sound goes over the machine (relay.go); the page brings no offer, it joins calls/<id>/audio.
+	Relay bool `json:"relay"`
 }
 
 // Started is the answer to a call: the page applies the SDP to its peer connection.
@@ -351,6 +355,8 @@ type Started struct {
 	SDP   string `json:"sdp"`
 	Route string `json:"route"`
 	Model string `json:"model"`
+	// Relay: the machine holds the peer connection; SDP is empty, the page joins calls/<id>/audio.
+	Relay bool `json:"relay,omitempty"`
 }
 
 var callIDRe = regexp.MustCompile(`^(rtc_[A-Za-z0-9_-]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
@@ -368,6 +374,24 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 		return nil, &Error{Code: CodeNoLogin, Status: http.StatusConflict, Detail: "no Codex sign-in with ChatGPT and no OpenAI key"}
 	case r == "":
 		return nil, &Error{Code: CodeOff, Status: http.StatusConflict, Detail: "the subscription route is off and there is no OpenAI key"}
+	}
+	var rl *relay
+	if in.Relay {
+		var err error
+		if rl, err = newRelay(); err == nil {
+			in.SDP, err = rl.offer(ctx)
+		}
+		if err != nil {
+			if rl != nil {
+				rl.close()
+			}
+			return nil, &Error{Code: CodeUnreached, Status: http.StatusBadGateway, Detail: "relay: " + err.Error()}
+		}
+		defer func() {
+			if rl != nil {
+				rl.close() // the call was not made: kept ones are set to nil below
+			}
+		}()
 	}
 	if !strings.HasPrefix(in.SDP, "v=0") || len(in.SDP) > maxSDP {
 		return nil, &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "bad offer"}
@@ -444,8 +468,13 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 	if id == "" {
 		return nil, &Error{Code: CodeRefused, Status: http.StatusBadGateway, Detail: "call: no call id in Location"}
 	}
+	if rl != nil {
+		if err := rl.answer(string(raw)); err != nil {
+			return nil, &Error{Code: CodeRefused, Status: http.StatusBadGateway, Detail: "relay answer: " + err.Error()}
+		}
+	}
 	c := &Call{id: id, mode: mode, route: r, model: model, proto: proto, handoff: s.cfg.Handoff, started: time.Now(),
-		wake: make(chan struct{})}
+		wake: make(chan struct{}), relay: rl}
 	c.ctx, c.cancel = context.WithTimeout(context.Background(), maxCall)
 	s.mu.Lock()
 	for _, old := range s.calls {
@@ -461,6 +490,10 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 		c.mu.Unlock()
 	}
 	go c.run(s)
+	if rl != nil {
+		rl = nil // the call keeps it now
+		return &Started{ID: id, Route: r, Model: model, Relay: true}, nil
+	}
 	return &Started{ID: id, SDP: string(raw), Route: r, Model: model}, nil
 }
 
@@ -545,7 +578,9 @@ type Call struct {
 	wake   chan struct{}
 	conn   *websocket.Conn
 	done   bool
-	queue  [][]byte // frames written before the socket joined
+	// relay is the machine's peer connection when the call's sound goes over the machine (relay.go).
+	relay *relay
+	queue [][]byte // frames written before the socket joined
 }
 
 // ID of the call.
@@ -593,6 +628,9 @@ func (c *Call) end(why string) {
 	over := c.over
 	c.mu.Unlock()
 	c.cancel()
+	if c.relay != nil {
+		c.relay.close()
+	}
 	if over != nil {
 		over()
 	}

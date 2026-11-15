@@ -1,7 +1,7 @@
 // The voice mode's routes on a machine (cmd/runtime/routes_voice_live.go, HRN-1466). The machine makes the call with its
 // Codex sign-in and keeps the control socket; the page holds only the WebRTC media. No token comes here.
 import { flashQuickEdit } from '@/next/features/app-views/quick-edit-flash';
-import { platformPath, runtimePath } from '@/next/core/net/machine';
+import { platformPath, runtimePath, runtimeSocket } from '@/next/core/net/machine';
 import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import type { MachineId } from '@/next/protocol/v2';
 
@@ -35,6 +35,8 @@ export interface IVoiceState {
   /** The default step of how hard the voice thinks (style.ts EFFORT_STEPS). */
   effort: string;
   efforts: string[];
+  /** The machine can carry a call's sound itself (machine-sound.ts); absent from a machine that can not yet. */
+  relay?: boolean;
   /** «Привет, harnessly» starts the voice (wake.ts); absent from a machine that does not know it yet. */
   wake?: IVoiceWake;
 }
@@ -130,9 +132,11 @@ export const startCall = (
     screen?: string;
     delivery?: string;
     effort?: string;
+    /** The sound goes over the machine: no offer, the page joins callAudioSocket. */
+    relay?: boolean;
   },
 ) =>
-  runtimeJson<{ id: string; sdp: string; route: TVoiceRoute; model: string }>(
+  runtimeJson<{ id: string; sdp: string; route: TVoiceRoute; model: string; relay?: boolean }>(
     m,
     path('/calls'),
     postJson(body),
@@ -144,6 +148,10 @@ export const sayInCall = (
   id: string,
   body: { text: string; task?: string; speak?: boolean; typed?: boolean },
 ) => runtimeJson<{ ok: boolean }>(m, path(`/calls/${encodeURIComponent(id)}/say`), postJson(body));
+
+/** The socket of a call's sound over the machine (machine-sound.ts). */
+export const callAudioSocket = (m: MachineId, id: string) =>
+  runtimeSocket(path(`/calls/${encodeURIComponent(id)}/audio`), m);
 
 export const hangCall = (m: MachineId, id: string) =>
   runtimeJson<{ ok: boolean }>(m, path(`/calls/${encodeURIComponent(id)}`), { method: 'DELETE' });
@@ -206,7 +214,8 @@ export const quickEditApp = (
 ) =>
   runtimeJson<IQuickEditApp>(m, editPath('/app'), postJson(body)).then((res) => {
     // The app's open views light up what changed.
-    if (res.changed) flashQuickEdit(body.app, { object: body.object, ids: res.ids ?? [], hint: res.hint ?? '' });
+    if (res.changed)
+      flashQuickEdit(body.app, { object: body.object, ids: res.ids ?? [], hint: res.hint ?? '' });
     return res;
   });
 

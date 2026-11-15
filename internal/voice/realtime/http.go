@@ -23,6 +23,7 @@ const bodyMax = 64 << 10
 //	GET    <base>/wake/model            the wake phrase's speech model, tar.gz (fetched once, kept on the machine)
 //	POST   <base>/calls                 {sdp, mode, voice, model, context} -> {id, sdp, route, model}
 //	GET    <base>/calls/<id>/events     text/event-stream of Event, from Last-Event-ID or ?since=
+//	GET    <base>/calls/<id>/audio      WebSocket of the call's sound over the machine (relay.go)
 //	POST   <base>/calls/<id>/say        {text, task?, speak?, typed?}
 //	DELETE <base>/calls/<id>
 func (s *Service) Handler(base string, guard Guard) http.Handler {
@@ -107,6 +108,13 @@ func (s *Service) Handler(base string, guard Guard) http.Handler {
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		case len(p) == 3 && p[0] == "calls" && p[2] == "audio" && m == http.MethodGet:
+			c, err := s.Call(p[1])
+			if err != nil {
+				answerErr(w, err)
+				return
+			}
+			serveAudio(w, r, c)
 		case len(p) == 3 && p[0] == "calls" && p[2] == "events" && m == http.MethodGet:
 			c, err := s.Call(p[1])
 			if err != nil {
