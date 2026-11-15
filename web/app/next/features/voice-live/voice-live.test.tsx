@@ -118,3 +118,21 @@ describe('addPiece', () => {
     ]);
   });
 });
+
+describe('a call that never connects', () => {
+  const sdp = (lines: string[]) => ['v=0', ...lines].join('\r\n');
+  it('names the candidates by kind only and tells a blocked network from a server that named nowhere', async () => {
+    const { candidateKinds, silentFail, VOICE_FAIL } =
+      await import('@/next/features/voice-live/use-voice-call');
+    const offered = sdp([
+      'a=candidate:1 1 udp 2130706431 10.0.0.5 50000 typ host',
+      'a=candidate:2 1 UDP 2130706430 10.0.0.6 50001 typ host',
+      'a=candidate:3 1 tcp 1671430143 203.0.113.9 443 typ srflx raddr 0.0.0.0 rport 0',
+    ]);
+    expect(candidateKinds(offered)).toBe('udp host ×2, tcp srflx');
+    expect(candidateKinds(offered)).not.toContain('10.0.0');
+    expect(silentFail(offered)).toBe(VOICE_FAIL.silent);
+    expect(silentFail(sdp(['m=audio 9 UDP/TLS/RTP/SAVPF 111']))).toBe(VOICE_FAIL.noRoute);
+    expect(silentFail(undefined)).toBe(VOICE_FAIL.noRoute);
+  });
+});

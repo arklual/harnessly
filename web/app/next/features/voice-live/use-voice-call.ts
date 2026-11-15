@@ -1,5 +1,6 @@
 // One voice call (HRN-1466): the page's WebRTC peer connection with the microphone going out and the voice coming back,
 // the machine's control socket followed for transcripts and tasks, and the loudness of whoever speaks for the orb.
+import { journal } from '@/next/core/journal';
 import { callStyle, styleFromWords } from '@/next/features/voice-live/style';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { refusalCode } from '@/next/features/chatgpt/api';
@@ -36,8 +37,10 @@ export const VOICE_FAIL = {
   mic: 'mic',
   refused: 'refused',
   broken: 'broken',
-  /** The sound did not come through in time. */
+  /** The sound did not come through in time: the device tried the voice server's addresses and none answered. */
   silent: 'silent',
+  /** The voice server's answer named no address the device could try. */
+  noRoute: 'noRoute',
 } as const;
 export type TVoiceFail = (typeof VOICE_FAIL)[keyof typeof VOICE_FAIL];
 
@@ -107,6 +110,20 @@ const failOf = (error: unknown): TVoiceFail => {
 
 /** How long a call may connect before the person is told it did not. */
 const CONNECT_MS = 15_000;
+
+/** The candidates of an SDP as kinds only, «udp host ×2, tcp host» — no address leaves the page (HRN-1486). */
+export const candidateKinds = (sdp: string | undefined): string => {
+  const kinds = new Map<string, number>();
+  for (const m of (sdp ?? '').matchAll(/^a=candidate:\S+ \d+ (\S+) \d+ \S+ \d+ typ (\S+)/gm)) {
+    const k = `${m[1].toLowerCase()} ${m[2]}`;
+    kinds.set(k, (kinds.get(k) ?? 0) + 1);
+  }
+  return [...kinds].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ') || 'none';
+};
+
+/** Why a call that did not connect in time did not: the voice server named no address, or none of them answered. */
+export const silentFail = (remoteSdp: string | undefined): TVoiceFail =>
+  candidateKinds(remoteSdp) === 'none' ? VOICE_FAIL.noRoute : VOICE_FAIL.silent;
 
 /** What the voice is asked to say first: it proves the sound goes both ways. */
 const GREETING =
@@ -344,6 +361,15 @@ export const useVoiceCall = ({
             setCall(CALL.live);
           }
           if (pc.connectionState === 'failed') {
+            journal(
+              {
+                level: 'warn',
+                src: 'web',
+                ev: 'voice.connect-failed',
+                text: `ice=${pc.iceConnectionState} route=${l.route} remote=[${candidateKinds(pc.remoteDescription?.sdp)}]`,
+              },
+              machine,
+            );
             teardown(true);
             setFail(VOICE_FAIL.broken);
             setCall(CALL.failed);
@@ -419,8 +445,19 @@ export const useVoiceCall = ({
         if (pc.connectionState === 'connected') setCall(CALL.live);
         l.timer = setTimeout(() => {
           if (live.current !== l || pc.connectionState === 'connected') return;
+          // What the machine's journal needs to tell a blocked network from a server that named nowhere to go.
+          const remote = pc.remoteDescription?.sdp;
+          journal(
+            {
+              level: 'warn',
+              src: 'web',
+              ev: 'voice.connect-timeout',
+              text: `ice=${pc.iceConnectionState} conn=${pc.connectionState} gather=${pc.iceGatheringState} route=${l.route} local=[${candidateKinds(pc.localDescription?.sdp)}] remote=[${candidateKinds(remote)}]`,
+            },
+            machine,
+          );
           teardown(true);
-          setFail(VOICE_FAIL.silent);
+          setFail(silentFail(remote));
           setCall(CALL.failed);
         }, CONNECT_MS);
       } catch (error) {
