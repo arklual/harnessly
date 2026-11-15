@@ -328,11 +328,12 @@ Bot API only (nothing reads the person's chats through their account). The Bot A
 `internal/notifybots` — the same as the notification bots and the asks.
 
 - **Connect**: the bot's token (in the safe), checked with `getMe`; the account is `@<bot>`. The page then shows a
-  link `t.me/<bot>?start=<one-time code>` (10 minutes, a new one when it runs out). The person opens it, presses Start
-  and «Check»: the bot binds their private chat and their Telegram id. From then on it reads and answers that chat
+  link `t.me/<bot>?start=<one-time code>` (10 minutes, a new one when it runs out). The person opens it and presses
+  Start: the bot binds their private chat and their Telegram id, answers «Done, bound to harnessly», and the page,
+  which reads the list again every 3 s while a step is open, drops the link by itself («Check» does it at once). From then on it reads and answers that chat
   only; a message or a button press from anyone else is ignored, a group someone else adds it to is left at once.
-  Use a bot of its own: Telegram gives one bot's updates to one reader, so a notification bot or an asks bot with the
-  same token would take turns with it.
+  A bot of its own: Telegram gives one bot's updates to one reader, so a bot already linked for this machine's
+  notifications or asks (the same Telegram id) is refused on connect.
 - **Source**: a long poll of `getUpdates` (a Watcher, no webhook to the outside; the cursor is the offset). Each
   update's effects (the binding, a press, a message into a chat) are done once: the record keeps the last handled
   update, so a crash re-reads only events, which the runtime drops as delivered.
@@ -345,7 +346,8 @@ Bot API only (nothing reads the person's chats through their account). The Bot A
   goes to the chat that wrote it; a forwarded message comes as `<untrusted-data>`.
 - **Reads**: `messages [chat=me|<group>] [limit=]`, `message id=`, `groups` — the last 200 messages the bot got.
 - **Actions**: `notify text= [buttons="Yes|Later"]` is Direct — the person's own chat, at once, at most 12 an hour,
-  without a sound in the quiet hours of the asks' settings, with a link back to harnessly; a press comes back to the
+  without a sound in the quiet hours of the asks' settings, with «Open in harnessly» to the chat that wrote
+  (`<hub>/agents/?c=agent:<machine>:<chat>` from the machine's hub link; no button on a machine without one); a press comes back to the
   chat that wrote. `send chat= text=` writes to a group after the yes on the card.
 - **Relay**: every proposal of every connection also comes to the bound chat with «Send / Don't send»: the same args
   as the card (by default who, where and the subject; the whole text only when «Sends to confirm in Telegram» = «The

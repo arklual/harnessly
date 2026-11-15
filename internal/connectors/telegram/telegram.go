@@ -73,8 +73,11 @@ type Hooks struct {
 	ToChat func(ctx context.Context, conv, text string) error
 	// Quiet says whether t is in the person's quiet hours: a push then comes without a sound.
 	Quiet func(t time.Time) bool
-	// Open is a link that opens harnessly (at the chat conv when it can), "" without one.
+	// Open is a link that opens the chat conv in harnessly, "" when none can be made (then no button is shown).
 	Open func(conv string) string
+	// Taken says whether the bot of this Telegram id already serves this machine's notifications or asks: Telegram
+	// gives one bot's updates to one reader, so the same bot cannot be both.
+	Taken func(botID int64) bool
 	// Russian says the person reads Russian.
 	Russian func() bool
 }
@@ -324,6 +327,11 @@ func (botConn) Check(ctx context.Context, in connectors.Instance) (connectors.Ac
 	}
 	if !me.IsBot || me.Username == "" {
 		return connectors.Account{}, connectors.Sayf("This token is not a bot's")
+	}
+	if h := hooked(); h.Taken != nil && h.Taken(me.ID) {
+		return connectors.Account{}, connectors.Sayf("%s", word(connectors.T(
+			"This bot is already used for notifications: make a separate one in @BotFather",
+			"Этот бот уже используется для уведомлений — заведите отдельного в @BotFather")))
 	}
 	unlock := lock(in.ID)
 	defer unlock()
@@ -643,8 +651,8 @@ func (b botConn) message(ctx context.Context, in connectors.Instance, tok string
 		chatID := m.Chat
 		return nil, func() {
 			_, _ = tg.SendHTML(ctx, tok, chatID, html.EscapeString(word(connectors.T(
-				"Done: harnessly will write to you here, and you can answer it here.",
-				"Готово: harnessly будет писать вам сюда, и здесь же можно ему отвечать."))), nil, false)
+				"Done, bound to harnessly: it will write to you here, and you can answer it here.",
+				"Готово, привязано к harnessly: он будет писать вам сюда, и здесь же можно ему отвечать."))), nil, false)
 		}
 	}
 
@@ -962,7 +970,7 @@ func (botConn) Offer(ctx context.Context, in connectors.Instance, p connectors.P
 		{Text: word(connectors.T("Send", "Отправить")), Data: "a:" + nonce + ":y"},
 		{Text: word(connectors.T("Don't send", "Не отправлять")), Data: "a:" + nonce + ":n"},
 	}}
-	if h := hooked(); h.Open != nil {
+	if h := hooked(); h.Open != nil && p.Conv != "" {
 		if u := h.Open(p.Conv); u != "" {
 			rows = append(rows, []notifybots.Button{{Text: word(connectors.T("Open in harnessly", "Открыть в harnessly")), URL: u}})
 		}

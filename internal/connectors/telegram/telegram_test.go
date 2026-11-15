@@ -226,6 +226,8 @@ func newWorld(t *testing.T) *world {
 	telegram.SetHooks(telegram.Hooks{ToChat: func(_ context.Context, conv, text string) error {
 		w.chats.add(conv, text)
 		return nil
+	}, Open: func(conv string) string {
+		return "https://hub.example.com/agents/?c=" + url.QueryEscape("agent:m1:"+conv)
 	}})
 	return w
 }
@@ -265,6 +267,9 @@ func bind(t *testing.T, w *world, s *connectors.Service, values map[string]strin
 	w.tg.message(owner, owner, "private", "/start deadbeef")
 	w.tg.message(owner, owner, "private", "/start "+code)
 	eventually(t, "the confirmation in the owner's chat", func() bool { return len(w.tg.sentTo(owner)) == 1 })
+	if text, _ := w.tg.sentTo(owner)[0]["text"].(string); !strings.Contains(text, "bound to harnessly") {
+		t.Fatalf("the confirmation: %q", text)
+	}
 	views, _ = s.Views(context.Background())
 	if views[0].Next != nil {
 		t.Fatalf("still a pairing step after the binding: %+v", views[0].Next)
@@ -284,6 +289,16 @@ func TestCheckRefusesAWrongToken(t *testing.T) {
 	}
 	if list, _ := s.List(); len(list) != 0 {
 		t.Fatalf("kept after a failed check: %+v", list)
+	}
+
+	// The bot of the machine's notifications cannot be the connector's too: a refusal in words, nothing kept.
+	telegram.SetHooks(telegram.Hooks{Taken: func(id int64) bool { return id == 1 }})
+	_, err = s.Connect(context.Background(), telegram.ID, "", map[string]string{"token": goodToken})
+	if err == nil || !strings.Contains(connectors.Say(err), "already used for notifications") {
+		t.Fatalf("a bot of the notifications: %v", err)
+	}
+	if list, _ := s.List(); len(list) != 0 {
+		t.Fatalf("kept a bot of the notifications: %+v", list)
 	}
 }
 
@@ -422,6 +437,9 @@ func TestApprovalInTelegramRunsOnce(t *testing.T) {
 	}
 	if yes == "" {
 		t.Fatalf("no yes button: %v", card["reply_markup"])
+	}
+	if raw, _ := json.Marshal(card["reply_markup"]); !strings.Contains(string(raw), "agent%3Am1%3Ac7") {
+		t.Fatalf("no button to the chat that asked: %s", raw)
 	}
 
 	// A stranger's press, and the owner's press from another chat, do nothing; the owner's press runs it once.

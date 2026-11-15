@@ -49,6 +49,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/connectors/webhook"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/locale"
+	"github.com/ly-solutions/harnessly/internal/notifybots"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -469,6 +470,24 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 	}
 }
 
+// telegramChatLink is the address of a chat of this machine on its hub, the same the hub gives its chats
+// (<hub>/agents/?c=agent:<machine>:<chat>); nil-safe: "" when the machine is not a hub's (no button then).
+func telegramChatLink(d deps) func(conv string) string {
+	return func(conv string) string {
+		if conv == "" {
+			return ""
+		}
+		for _, file := range machineFiles(d.DataDir) {
+			m, err := agent.LoadMachine(file)
+			if err != nil || m.MachineID == "" || m.HubURL == "" {
+				continue
+			}
+			return strings.TrimRight(m.HubURL, "/") + "/agents/?c=" + url.QueryEscape("agent:"+m.MachineID+":"+conv)
+		}
+		return ""
+	}
+}
+
 // telegramHooks are what the Telegram bot connector needs of the runtime: the person's message into a chat (as theirs,
 // from the device "telegram"), the quiet hours of the asks' settings, a link back to harnessly, the person's language.
 func telegramHooks(d deps, c *core) telegram.Hooks {
@@ -492,12 +511,18 @@ func telegramHooks(d deps, c *core) telegram.Hooks {
 			set, err := asks.OpenSettings(d.DataDir).Get()
 			return err == nil && set.Quiet.InQuiet(t)
 		},
-		Open: func(string) string {
-			hub := strings.TrimRight(strings.TrimSpace(os.Getenv("RUNTIME_HUB_URL")), "/")
-			if hub == "" {
-				return ""
+		Open: telegramChatLink(d),
+		Taken: func(botID int64) bool {
+			bots, err := notifybots.Open(d.DataDir).List()
+			if err != nil {
+				return false
 			}
-			return hub + "/agents/"
+			for _, b := range bots {
+				if b.TelegramID == botID {
+					return true
+				}
+			}
+			return false
 		},
 		Russian: func() bool { return locale.Pick("en", "ru") == "ru" },
 	}
