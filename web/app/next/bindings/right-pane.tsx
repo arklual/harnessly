@@ -583,6 +583,8 @@ export const FilesTab = ({
 
 interface IPaneBodyProps {
   conv: Conversation;
+  /** An address typed in the pane that an app opens (a document of the hub): true when it took it (HRN-1484). */
+  onAppAddress?: (text: string) => boolean;
   machineName: string;
   tabs: TTab[];
   /** The tabs opened behind the one on screen and not looked at yet. */
@@ -1085,6 +1087,7 @@ const PaneBody = (props: IPaneBodyProps) => {
           }
           onOpen={openTool}
           onAddress={(address) => {
+            if (props.onAppAddress?.(address.text)) return;
             // An address already open in a tab is that tab, not a second one.
             const have = tabs.find((x) => browserAt(x, address.text));
             if (have) setActive(have.id);
@@ -1775,6 +1778,15 @@ export const useRightPane = (
     >
       <PaneBody
         conv={conv}
+        onAppAddress={(text) => {
+          const doc = docPlaceOf(text, apps.list?.apps, window.location.origin);
+          if (!doc) return false;
+          setState((s) => ({
+            ...s,
+            ...placeAppObject(s, doc.app, doc.view, doc.slug, { busy: false, cwd: conv.cwd, nextId }).next,
+          }));
+          return true;
+        }}
         machineName={machineName}
         tabs={state.tabs}
         unread={state.unread}
