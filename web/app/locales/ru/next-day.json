@@ -76,5 +76,6 @@
   "next.day.part.doc": "Документ",
   "next.day.part.draft": "Черновик ответа",
   "next.day.part.letter": "Письмо",
-  "next.day.part.slideCheck": "{n} · проверь"
+  "next.day.part.slideCheck": "{n} · проверь",
+  "next.day.voice.open": "Открыть пункт"
 }

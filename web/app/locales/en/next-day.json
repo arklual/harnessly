@@ -76,5 +76,6 @@
   "next.day.part.doc": "Document",
   "next.day.part.draft": "Draft of the answer",
   "next.day.part.letter": "Letter",
-  "next.day.part.slideCheck": "{n} · check"
+  "next.day.part.slideCheck": "{n} · check",
+  "next.day.voice.open": "Open the item"
 }

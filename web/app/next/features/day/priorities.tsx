@@ -3,6 +3,7 @@
 // «Done» while the cards below rise to its place.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { IDayPriority, TItemId } from '@/next/features/day/feed';
+import { DIGEST_ITEM } from '@/next/features/voice-live/digest-line';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 
@@ -37,9 +38,11 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 interface IPrioritiesProps {
   items: IDayPriority[];
   onItem: (id: TItemId, from: HTMLElement) => void;
+  /** The thing the digest's voice talks about now (its id as a string): outlined (HRN-1483). */
+  voiceItem?: string | null;
 }
 
-const Priorities = ({ items, onItem }: IPrioritiesProps) => {
+const Priorities = ({ items, onItem, voiceItem = null }: IPrioritiesProps) => {
   const listRef = useRef<HTMLDivElement>(null);
   const tops = useRef<Map<Element, number> | null>(null);
   // One the person has already seen done lies folded from the start; so does every done thing when motion is off.
@@ -123,7 +126,8 @@ const Priorities = ({ items, onItem }: IPrioritiesProps) => {
           return (
             <article
               key={String(p.itemId)}
-              className="hx-day-pr"
+              className={`hx-day-pr ${DIGEST_ITEM}`}
+              data-digest-voice={voiceItem === String(p.itemId) || undefined}
               data-done={done === DONE.ticked || done === DONE.folded ? '' : undefined}
               data-folded={done === DONE.folded ? '' : undefined}
               role="button"

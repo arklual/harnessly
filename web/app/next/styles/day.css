@@ -102,10 +102,30 @@
   margin: 4px 0 20px;
 }
 .hx-day-sum__h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
   margin-bottom: 6px;
   font-size: 13px;
   font-weight: var(--hx-weight-medium);
   color: var(--hx-accent);
+}
+.hx-day-sum__t {
+  min-width: 0;
+}
+.hx-day-sum__h > :not(.hx-day-sum__t) {
+  flex: none;
+}
+/* The talk about an item under the digest read out by voice (day-voice.tsx) leaves as it came. */
+.hx-day-talk[data-closing] {
+  animation: hx-voice-pop-out 0.2s var(--hx-ease-out) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-day-talk[data-closing] {
+    animation: none;
+  }
 }
 .hx-day-sum p {
   margin: 0;

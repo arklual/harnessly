@@ -31,12 +31,23 @@ import {
   type TSecretNeed,
   webUrl,
 } from '@/next/features/day/feed';
+import { DayListen, DayTalk, useDayVoice, type IDayVoice } from '@/next/features/day/day-voice';
+import { dayPhrases, type IDayPhrase } from '@/next/features/day/digest-phrases';
 import ItemChat from '@/next/features/day/item-chat';
 import Priorities from '@/next/features/day/priorities';
 import { RichLine, type IRichActions } from '@/next/features/day/rich';
 import { slotKey } from '@/next/features/day/strip';
 import Timeline from '@/next/features/day/timeline';
-import { capitalize, dayClock, leftText, PART, type IDayClock } from '@/next/features/day/time';
+import {
+  capitalize,
+  dayClock,
+  leftText,
+  PART,
+  type IDayClock,
+  type TPartOfDay,
+} from '@/next/features/day/time';
+import { DIGEST_ITEM } from '@/next/features/voice-live/digest-line';
+import { DIGEST_PHRASE, DIGEST_READING, DIGEST_VOICE } from '@/next/features/voice-live/digest-listen';
 import { t } from '@/next/i18n';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { usePresence } from '@/next/ui/presence';
@@ -107,6 +118,17 @@ const scrollDown = (el: HTMLElement) => {
   page.scrollTo({ top: Math.max(0, top), behavior: smooth() });
 };
 
+/** Brings a block into sight inside the page's own scroll when it is out of it, and moves nothing else. */
+const scrollInto = (el: HTMLElement) => {
+  const page = el.closest<HTMLElement>('.hx-day__scroll');
+  if (!page) return;
+  const at = el.getBoundingClientRect();
+  const box = page.getBoundingClientRect();
+  if (at.top >= box.top + PAGE_GAP_PX && at.bottom <= box.bottom - PAGE_GAP_PX) return;
+  const top = page.scrollTop + at.top - box.top - (box.height - at.height) / 2;
+  page.scrollTo({ top: Math.max(0, top), behavior: smooth() });
+};
+
 const Rows = ({
   title,
   rows,
@@ -150,31 +172,69 @@ const Rows = ({
   );
 };
 
+/** The line the digest shows now: in the evening, tomorrow's; else today's. */
+const digestLine = (day: IDay, part: TPartOfDay): TRichPart[] => {
+  const line = part === PART.pm && day.tomorrow ? day.tomorrow : day.digest;
+  if (line?.rich) return line.rich;
+  return line?.text ? [line.text] : [];
+};
+
+/** The digest's words, phrase by phrase: the one the voice says is lit (HRN-1483). */
+const Phrases = ({
+  phrases,
+  cur,
+  actions,
+}: {
+  phrases: readonly IDayPhrase[];
+  cur: number;
+  actions: IRichActions;
+}) => (
+  <p>
+    {phrases.map((ph, i) => (
+      <span key={i} className={DIGEST_PHRASE} data-cur={i === cur || undefined}>
+        <RichLine parts={ph.parts} tone="digest" {...actions} />
+      </span>
+    ))}
+  </p>
+);
+
 /** The day in a few words: in the morning, today; in the evening, what tomorrow brings. */
 const Digest = ({
   day,
   clock,
   now,
   actions,
+  phrases,
+  dv,
+  onTalkOpen,
 }: {
   day: IDay;
   clock: IDayClock;
   now: number;
   actions: IRichActions;
+  phrases: readonly IDayPhrase[];
+  /** The voice that reads the digest; null where the page has no machine to call through. */
+  dv: IDayVoice | null;
+  onTalkOpen: (anchor: string) => void;
 }) => {
   const part = clock.part(now);
   const tomorrow = day.tomorrow;
+  const reading = dv !== null && dv.voice.state !== DIGEST_VOICE.off;
+  const voiceAttr = { [DIGEST_READING]: reading || undefined };
+  const cur = reading && dv ? dv.voice.index : -1;
+  const head = (title: ReactNode) => (
+    <div className="hx-day-sum__h">
+      <span className="hx-day-sum__t">{title}</span>
+      {dv && phrases.length > 0 && <DayListen dv={dv} />}
+    </div>
+  );
+  const talk = dv && <DayTalk dv={dv} onOpen={onTalkOpen} />;
   if (part === PART.pm && tomorrow) {
     return (
-      <section className="hx-day-sum">
-        <div className="hx-day-sum__h">{tomorrow.title ?? t('next.day.tomorrow')}</div>
-        {tomorrow.rich ? (
-          <p>
-            <RichLine parts={tomorrow.rich} tone="digest" {...actions} />
-          </p>
-        ) : (
-          tomorrow.text && <p>{tomorrow.text}</p>
-        )}
+      <section className="hx-day-sum" {...voiceAttr}>
+        {head(tomorrow.title ?? t('next.day.tomorrow'))}
+        {phrases.length > 0 && <Phrases phrases={phrases} cur={cur} actions={actions} />}
+        {talk}
         <div className="hx-day-tm">
           <Rows title={t('next.day.meetings')} rows={tomorrow.meetings} onItem={actions.onItem} />
           <Rows title={t('next.day.promises')} rows={tomorrow.promises} onItem={actions.onItem} />
@@ -182,14 +242,12 @@ const Digest = ({
       </section>
     );
   }
-  const digest = day.digest;
-  if (!digest || (!digest.rich && !digest.text)) return null;
+  if (phrases.length === 0) return null;
   return (
-    <section className="hx-day-sum">
-      <div className="hx-day-sum__h">
-        {t(`next.day.digest.${part}`, { weekday: capitalize(clock.weekday(now)) })}
-      </div>
-      <p>{digest.rich ? <RichLine parts={digest.rich} tone="digest" {...actions} /> : digest.text}</p>
+    <section className="hx-day-sum" {...voiceAttr}>
+      {head(t(`next.day.digest.${part}`, { weekday: capitalize(clock.weekday(now)) }))}
+      <Phrases phrases={phrases} cur={cur} actions={actions} />
+      {talk}
     </section>
   );
 };
@@ -297,6 +355,26 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now, machine = null }: I
     }),
     [day, openItem, slotEls],
   );
+
+  // The digest read out by voice (HRN-1483): the phrases are the words the digest shows now.
+  const digestPart = day ? clock.part(now) : null;
+  const phrases = useMemo(
+    () => (day && digestPart !== null ? dayPhrases(digestLine(day, digestPart)) : []),
+    [day, digestPart],
+  );
+  const dayVoice = useDayVoice(phrases, machine ?? '');
+  const talked = dayVoice.voice.item;
+  useEffect(() => {
+    if (talked === null) return;
+    const el = rootRef.current?.querySelector<HTMLElement>(`.${DIGEST_ITEM}[data-digest-voice='true']`);
+    if (el) scrollInto(el);
+  }, [talked]);
+  const openTalked = (anchor: string) => {
+    const id = phrases.find((ph) => ph.anchor === anchor)?.item;
+    if (id === undefined || id === null || !rootRef.current) return;
+    const el = rootRef.current.querySelector<HTMLElement>(`.${DIGEST_ITEM}[data-digest-voice='true']`);
+    void openItem(id, el ?? rootRef.current);
+  };
 
   // The greeting of the day: the part of the day and the person's name, under it the feed's headline with its links.
   const part = day ? clock.part(now) : null;
@@ -473,9 +551,21 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now, machine = null }: I
       )}
       {day && (
         <div className="hx-day__scroll" data-home-scroll="" inert={open !== null}>
-          <Digest day={day} clock={clock} now={now} actions={actions} />
+          <Digest
+            day={day}
+            clock={clock}
+            now={now}
+            actions={actions}
+            phrases={phrases}
+            dv={machine === null ? null : dayVoice}
+            onTalkOpen={openTalked}
+          />
           <Timeline day={day} clock={clock} now={now} slotEls={slotEls} onItem={actions.onItem} />
-          <Priorities items={day.priorities ?? []} onItem={actions.onItem} />
+          <Priorities
+            items={day.priorities ?? []}
+            onItem={actions.onItem}
+            voiceItem={machine === null ? null : dayVoice.voice.item}
+          />
         </div>
       )}
       {open && (
