@@ -20,5 +20,6 @@
   "next.connectors.ask.aria": "Агент просит подтвердить отправку",
   "next.connectors.ask.lead": "Агент просит отправить от вашего имени",
   "next.connectors.ask.yes": "Отправить",
-  "next.connectors.ask.no": "Не отправлять"
+  "next.connectors.ask.no": "Не отправлять",
+  "next.connectors.discover": "Найти"
 }

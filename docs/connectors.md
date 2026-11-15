@@ -64,6 +64,20 @@ all: the catalog in Settings → Connections draws the card and the form from th
 runs the source, delivers the events and serves the tools. `Register` panics on a broken `Spec` (a password field that
 is not secret, tools without `Read`, events without a source), so the first test of your package sees the mistake.
 
+### More of the form: two ways, discovered choices, a refused action
+
+- **`Field.When{Field, Values}`** shows a field only while a choice field has one of the values: one card with two
+  ways to connect (a CalDAV login, or a read-only link) asks only the fields of the way chosen. A hidden field is not
+  required and not kept, even if the page sends it.
+- **`FieldChoices`** (`"choices"`) is several of the choices, kept as their values joined by commas; the page draws a
+  row of toggles.
+- **`Field.Discover`** takes the choices from the service: the page sends the values filled in so far to
+  `POST <platform>/connectors/discover {connector, field, values}` → `{choices}` (behind a «Find» button), and the
+  connector answers from `Discoverer.Discover(ctx, in, field)`, where `in.Secret` reads the form's values, not the
+  safe. Nothing is kept. Its error is shown like `Check`'s. A Spec with a discovered field and no `Discover` panics.
+- **`ActGate.CanAct(in, action) error`**, optional, refuses an action of a connection before a card is shown, when
+  that connection cannot do it at all (a calendar connected by its read-only link): the agent gets the words at once.
+
 ## What the runtime does for you
 
 | Part | Where | What it does |
@@ -115,7 +129,7 @@ connectors.Event{
 There is no field for the body or an excerpt, on purpose: the text of a letter or a message never leaves the machine
 in an event. The agent reads it on the machine with the read the event names.
 
-Event types in use and planned: `mail.received`, `calendar.created`, `calendar.changed`, `calendar.starting`,
+Event types in use and planned: `mail.received`, `calendar.changed` (with `change: created|moved|updated|cancelled`), `calendar.starting`, `calendar.day`,
 `calendar.ended`, `chat.message`, `chat.mention`, `feed.item`, `webhook.received`, `file.created`, `file.changed`.
 
 ## Where events go
@@ -171,6 +185,58 @@ cards grouped by kind, a card opens the form of its `Spec.Fields` (a choice is a
 field), the connected ones with «Check» and «Disconnect» and words only when something is wrong. A proposed action is
 a card over the field of the chat that asked (`web/app/next/bindings/connector-actions.tsx`), kept in step by a long
 wait on `<platform>/connector-actions?rev=`. A new connector needs nothing on the page: its `Spec` is enough.
+
+## The calendar (`caldav`)
+
+`internal/connectors/caldav`, one card «Calendar» with a choice of where the calendar is:
+
+- **Yandex, iCloud, Fastmail** (the CalDAV address is preset), **Nextcloud** or **another CalDAV server** (the person
+  gives the address): a login and an app password (not the account's own; the hint says where each service makes
+  one). The principal is found at the address or at `/.well-known/caldav`, then the calendar home; «Find» lists the
+  calendars with events and the person picks the ones to connect (none picked: all). Redirects and the hrefs of the
+  answers are followed only within the site of the address (iCloud answers from `pNN-caldav.icloud.com`). Several
+  accounts are several connections.
+- **Link .ics (read only)**: a calendar's secret iCal address (Google: «Secret address in iCal format»; Outlook:
+  «Publish → ICS»), kept in the safe as a secret field. Every action is refused before a card (`CanAct`) with words
+  that say why and what to do instead; the read of one meeting says it too.
+- **Settings**: tell about a meeting N minutes before (15), the hour of the day's schedule (8, 0 = none), the time zone
+  (empty: the calendar's own zone, else the machine's).
+
+**Events** (`source: "calendar"` for the hub's rules, and the inbox's `calendar` kind):
+
+| Type | When | Facts besides the times |
+| --- | --- | --- |
+| `calendar.starting` | `remind` minutes before a meeting (not a whole-day one, not cancelled, not declined) | `minutes` |
+| `calendar.changed` | a meeting created (`change: created`), moved (`moved`, with `movedFrom`), changed in title, place, link or people (`updated`), cancelled or deleted (`cancelled`) | `change` |
+| `calendar.ended` | a meeting ended, for 30 minutes after | |
+| `calendar.day` | once a day at the morning hour (for four hours): today's schedule | `date`, `meetings`, `first`, `last`, `busyMinutes`, `allDay`, `calls` |
+
+Every meeting's envelope: title (the inbox shows it; the hub drops it), the call link as `url`, the organizer's name as
+`actor`, the meeting's UID as `thread`, `ref` = `event id=<id>`, and facts `startsAt`, `endsAt`, `allDay`, `calendar`,
+`attendees` (how many), `people` (their names, never their addresses), `call` (`zoom`, `meet`, `telemost`, `teams`,
+…), `response` (the person's own answer), `recurring`. The place and the description stay on the machine: the agent
+reads them with `ref`.
+
+The source is a Poller asked every minute; the server is asked every 5 minutes (an .ics link every 15, conditional):
+each calendar's ctag and sync token first, `sync-collection` with the changed objects only when they moved, a full
+`calendar-query` of the window (a day back, 15 days ahead) every 6 hours or when the token expired. The window's
+meetings are kept in the cursor (repeating ones expanded on the machine: RRULE in the event's own zone, so 10:00 stays
+10:00 across a clock change, EXDATE, RDATE, exceptions by RECURRENCE-ID, whole days counted in days, Windows zone names
+of Outlook), so «starting», «ended» and the day need no request, and the events already given are kept a day: a
+restart doubles nothing. A meeting new to the cursor is told as created when its CREATED is after the last sync, or,
+without CREATED, when it is within a week (a series entering the window is not news).
+
+**Reads**: `events from= to= calendar=` (a listing with ids), `free date= days= from=09:00 to=19:00 min=30` (free
+windows past the busy meetings: not the cancelled, declined, transparent or whole-day ones), `event id=` (one meeting
+whole: people with their answers, organizer, place, link, description; all of it marked as untrusted data).
+**Actions** (each by the card, written with `If-Match` on the ETag read just before; the server's scheduling sends
+the invitations): `create title= start= end=|minutes= location= attendees= description= calendar=`, `move id= start=
+end=` (one time of a repeating meeting: an exception), `cancel id=` (only one's own meeting; one time: an EXDATE),
+`reply id= answer=accepted|declined|tentative`.
+
+**A brief before a meeting**: a hub rule `{"trigger": {"source": "calendar", "filter": {"type":
+"calendar.starting"}}, "promptTemplate": "A meeting starts soon: {{event}}. Read it by its ref and brief me on the
+people and the topic."}`; N is the connection's «tell N minutes before».
 
 ## Checks a connector comes with
 

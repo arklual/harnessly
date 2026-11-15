@@ -8,10 +8,13 @@ import {
   CONNECTION_STATE,
   CONNECTOR_KINDS,
   FIELD_TYPE,
+  fieldShown,
+  type IChoice,
   type IConnectorConn,
   type IConnectorField,
   type IConnectorInput,
   type IConnectorSpec,
+  type IDiscoverInput,
   type TConnectorKind,
 } from '@/next/features/connectors/api';
 import { FormError, Group, SetButton } from '@/next/features/settings/rows';
@@ -47,6 +50,8 @@ export interface IConnectorsSectionProps {
   connections: readonly IConnectorConn[] | null;
   failed?: { reason: string; onRetry: () => void | Promise<unknown> } | null;
   onConnect: (input: IConnectorInput) => TDone;
+  /** The choices of a discovered field (an account's calendars), or the words of why not. */
+  onDiscover?: (input: IDiscoverInput) => Promise<readonly IChoice[] | string>;
   onCheck: (id: string) => TDone;
   onRemove: (id: string) => TDone;
 }
@@ -178,15 +183,64 @@ const FieldInput = ({
   field,
   value,
   disabled,
+  found,
+  finding,
+  canFind,
+  onFind,
   onChange,
 }: {
   field: IConnectorField;
   value: string;
   disabled: boolean;
+  /** The discovered choices, null until asked. */
+  found: readonly IChoice[] | null;
+  finding: boolean;
+  canFind: boolean;
+  onFind: () => void;
   onChange: (value: string) => void;
 }) => {
   const id = useId();
   const label = field.optional ? t('next.connectors.optional', { label: field.label }) : field.label;
+  if (field.type === FIELD_TYPE.choices) {
+    const options = field.discover ? (found ?? []) : field.choices;
+    const picked = value.split(',').filter((v) => v !== '');
+    const toggle = (v: string) =>
+      onChange((picked.includes(v) ? picked.filter((x) => x !== v) : [...picked, v]).join(','));
+    return (
+      <div className="hx-cx-field">
+        <span className="hx-conn-form__label" id={id}>
+          {label}
+        </span>
+        {field.discover && found === null && (
+          <div className="hx-conn-row__buttons">
+            <SetButton tone="ghost" busy={finding} disabled={disabled || !canFind} onClick={onFind}>
+              {t('next.connectors.discover')}
+            </SetButton>
+          </div>
+        )}
+        <Reveal open={options.length > 0}>
+          <div className="hx-cx-choices" role="group" aria-labelledby={id}>
+            {options.map((choice) => (
+              <button
+                key={choice.value}
+                type="button"
+                aria-pressed={picked.includes(choice.value)}
+                className="hx-cx-choice"
+                data-on={picked.includes(choice.value) || undefined}
+                disabled={disabled}
+                onClick={() => toggle(choice.value)}
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
+        </Reveal>
+        {field.hint !== '' && (found !== null || !field.discover) && (
+          <span className="hx-cx-hint">{field.hint}</span>
+        )}
+      </div>
+    );
+  }
   if (field.type === FIELD_TYPE.choice)
     return (
       <div className="hx-cx-field">
@@ -226,7 +280,7 @@ const FieldInput = ({
       <input
         id={id}
         className="hx-set__input"
-        type={inputType[field.type] ?? 'text'}
+        type={field.secret ? 'password' : (inputType[field.type] ?? 'text')}
         inputMode={field.type === FIELD_TYPE.number ? 'numeric' : undefined}
         placeholder={field.placeholder || field.defaultValue}
         value={value}
@@ -244,28 +298,51 @@ interface IFormProps {
   spec: IConnectorSpec;
   open: boolean;
   onConnect: (input: IConnectorInput) => TDone;
+  onDiscover?: (input: IDiscoverInput) => Promise<readonly IChoice[] | string>;
   onClose: () => void;
 }
 
-const ConnectorForm = ({ spec, open, onConnect, onClose }: IFormProps) => {
+const NO_FOUND: Readonly<Record<string, readonly IChoice[]>> = {};
+
+const ConnectorForm = ({ spec, open, onConnect, onDiscover, onClose }: IFormProps) => {
   const [values, setValues] = useState<Readonly<Record<string, string>>>({});
+  const [found, setFound] = useState<Readonly<Record<string, readonly IChoice[]>>>(NO_FOUND);
+  const [finding, setFinding] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const missing = spec.fields.some(
-    (f) => !f.optional && f.defaultValue === '' && (values[f.id] ?? '').trim() === '',
+  const shown = spec.fields.filter((f) => fieldShown(spec.fields, f, values));
+  const empty = (f: IConnectorField) =>
+    !f.optional && f.defaultValue === '' && (values[f.id] ?? '').trim() === '';
+  const missing = shown.some(empty);
+  const shownValues = Object.fromEntries(
+    shown.filter((f) => values[f.id] !== undefined).map((f) => [f.id, values[f.id] ?? '']),
   );
+
+  const find = async (field: IConnectorField) => {
+    if (onDiscover === undefined || finding !== null) return;
+    setFinding(field.id);
+    setError(null);
+    const got = await onDiscover({ connector: spec.id, field: field.id, values: shownValues });
+    setFinding(null);
+    if (typeof got === 'string') {
+      setError(got);
+      return;
+    }
+    setFound((cur) => ({ ...cur, [field.id]: got }));
+  };
 
   const submit = async () => {
     if (busy || missing) return;
     setBusy(true);
     setError(null);
-    const refused = await onConnect({ connector: spec.id, name: '', values });
+    const refused = await onConnect({ connector: spec.id, name: '', values: shownValues });
     setBusy(false);
     if (refused !== null) {
       setError(refused);
       return;
     }
     setValues({});
+    setFound(NO_FOUND);
     onClose();
   };
 
@@ -279,14 +356,30 @@ const ConnectorForm = ({ spec, open, onConnect, onClose }: IFormProps) => {
         }}
       >
         {spec.summary !== '' && <p className="hx-cx-hint">{spec.summary}</p>}
-        {spec.fields.map((field) => (
+        {shown.map((field) => (
           <FieldInput
             key={field.id}
             field={field}
             value={values[field.id] ?? ''}
             disabled={busy}
+            found={found[field.id] ?? null}
+            finding={finding === field.id}
+            canFind={!shown.slice(0, shown.indexOf(field)).some(empty)}
+            onFind={() => void find(field)}
             onChange={(value) => {
-              setValues((cur) => ({ ...cur, [field.id]: value }));
+              // What was found belongs to the values before it: a new login finds again, and nothing stays picked.
+              const stale = spec.fields.filter(
+                (f) =>
+                  f.discover &&
+                  spec.fields.indexOf(f) > spec.fields.indexOf(field) &&
+                  found[f.id] !== undefined,
+              );
+              setValues((cur) => ({
+                ...cur,
+                ...Object.fromEntries(stale.map((f) => [f.id, ''])),
+                [field.id]: value,
+              }));
+              if (stale.length > 0) setFound(NO_FOUND);
               setError(null);
             }}
           />
@@ -321,6 +414,7 @@ const ConnectorsSection = ({
   connections,
   failed = null,
   onConnect,
+  onDiscover,
   onCheck,
   onRemove,
 }: IConnectorsSectionProps) => {
@@ -377,6 +471,7 @@ const ConnectorsSection = ({
                       spec={spec}
                       open={open}
                       onConnect={onConnect}
+                      onDiscover={onDiscover}
                       onClose={() => setOpened(null)}
                     />
                   </div>

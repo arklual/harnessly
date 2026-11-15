@@ -59,7 +59,16 @@ const (
 	FieldPassword FieldType = "password"
 	// FieldChoice is one of Choices; the form draws it as a list of its own, not a native select.
 	FieldChoice FieldType = "choice"
+	// FieldChoices is several of Choices, kept as their values joined by commas; the form draws a row of toggles.
+	FieldChoices FieldType = "choices"
 )
+
+// When shows a field only while another field has one of Values: a field of one way to connect (a CalDAV password)
+// is hidden, not asked and not kept while the person chose the other way (a link). The other field is a choice.
+type When struct {
+	Field  string   `json:"field"`
+	Values []string `json:"values"`
+}
 
 // Choice is one value of a FieldChoice.
 type Choice struct {
@@ -79,6 +88,12 @@ type Field struct {
 	Optional    bool     `json:"optional,omitempty"`
 	Default     string   `json:"default,omitempty"`
 	Choices     []Choice `json:"choices,omitempty"`
+	// When, if set, shows the field only while another field has one of its values; a hidden field is neither
+	// required nor kept.
+	When *When `json:"when,omitempty"`
+	// Discover says the choices come from the service, not from Choices: the form asks Discoverer.Discover with the
+	// values filled in so far (the calendars of an account, the folders of a mailbox) and draws them as buttons.
+	Discover bool `json:"discover,omitempty"`
 	// Secret fields are kept in the machine's safe (the secret "connector-<instance id>", a JSON object of the secret
 	// fields), never in connectors.json, never in an answer of the runtime and never shown to an agent.
 	Secret bool `json:"secret,omitempty"`
@@ -209,6 +224,19 @@ type Relay interface {
 	Settle(ctx context.Context, in Instance, p Proposal) error
 }
 
+// Discoverer lists the choices of a field marked Discover from the values the person filled in so far (Instance.Secret
+// reads the form's secret values, not the safe): the calendars of an account, the folders of a mailbox. Its error is
+// shown to the person like Check's.
+type Discoverer interface {
+	Discover(ctx context.Context, in Instance, field string) ([]Choice, error)
+}
+
+// ActGate refuses an action of a connection before a card is shown, when this connection cannot do it at all (a
+// calendar connected by a read-only link): the agent gets the words at once and the person no card that cannot work.
+type ActGate interface {
+	CanAct(in Instance, action string) error
+}
+
 // Cursor is a source's own mark of where it stopped: an opaque string the runtime keeps on the machine.
 type Cursor string
 
@@ -271,6 +299,13 @@ func Register(c Connector) {
 	if len(sp.Actions) > 0 {
 		if _, ok := c.(Actor); !ok {
 			panic("connectors: " + sp.ID + ": actions without Act")
+		}
+	}
+	for _, f := range sp.Fields {
+		if f.Discover {
+			if _, ok := c.(Discoverer); !ok {
+				panic("connectors: " + sp.ID + ": a discovered field without Discover")
+			}
 		}
 	}
 	if len(sp.Events) > 0 && sourceOf(c) == nil {
@@ -339,8 +374,23 @@ func (sp Spec) check() error {
 		if f.Type == FieldPassword && !f.Secret {
 			return fmt.Errorf("field %q: a password field must be secret", f.ID)
 		}
-		if f.Type == FieldChoice && len(f.Choices) == 0 {
+		if (f.Type == FieldChoice || f.Type == FieldChoices) && len(f.Choices) == 0 && !f.Discover {
 			return fmt.Errorf("field %q: a choice without choices", f.ID)
+		}
+		if f.Discover && f.Type != FieldChoices && f.Type != FieldChoice {
+			return fmt.Errorf("field %q: only a choice is discovered", f.ID)
+		}
+	}
+	for _, f := range sp.Fields {
+		if f.When == nil {
+			continue
+		}
+		ok := false
+		for _, g := range sp.Fields {
+			ok = ok || (g.ID == f.When.Field && g.ID != f.ID && g.Type == FieldChoice)
+		}
+		if !ok || len(f.When.Values) == 0 {
+			return fmt.Errorf("field %q: when names no choice field of the spec", f.ID)
 		}
 	}
 	for _, t := range sp.Events {

@@ -19,6 +19,7 @@ import ConnectionsSection from '@/next/features/connections/connections-section'
 import {
   checkConnector,
   connectConnector,
+  discoverConnector,
   isConnectorRefusal,
   loadConnectors,
   removeConnector,
@@ -236,6 +237,10 @@ const ConnectorsPart = ({ machine }: { machine: MachineId }) => {
       connections={state.k === 'ready' ? state.list.connections : null}
       failed={state.k === 'failed' ? { reason: state.text, onRetry: retry } : null}
       onConnect={(input) => replaced(connectConnector(machine, input))}
+      onDiscover={async (input) => {
+        const got = connectorOutcome(await discoverConnector(machine, input));
+        return 'error' in got ? got.error : got.value;
+      }}
       onCheck={(id) => replaced(checkConnector(machine, id))}
       onRemove={async (id) => {
         const got = connectorOutcome(await removeConnector(machine, id));

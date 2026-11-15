@@ -307,6 +307,9 @@ var numberRe = regexp.MustCompile(`^\d{1,9}$`)
 func form(sp Spec, values map[string]string) (config, secret map[string]string, err error) {
 	config, secret = map[string]string{}, map[string]string{}
 	for _, f := range sp.Fields {
+		if !shown(sp, f, values) {
+			continue
+		}
 		v := strings.TrimSpace(values[f.ID])
 		if v == "" {
 			v = f.Default
@@ -336,8 +339,31 @@ func form(sp Spec, values map[string]string) (config, secret map[string]string, 
 			for _, c := range f.Choices {
 				ok = ok || c.Value == v
 			}
-			if !ok {
+			if !ok && !f.Discover {
 				return nil, nil, Sayf("%s: one of the choices", f.Label.En)
+			}
+		case FieldChoices:
+			var picked []string
+			for _, one := range strings.Split(v, ",") {
+				one = strings.TrimSpace(one)
+				if one == "" {
+					continue
+				}
+				ok := f.Discover
+				for _, c := range f.Choices {
+					ok = ok || c.Value == one
+				}
+				if !ok {
+					return nil, nil, Sayf("%s: one of the choices", f.Label.En)
+				}
+				picked = append(picked, one)
+			}
+			v = strings.Join(picked, ",")
+			if v == "" {
+				if !f.Optional {
+					return nil, nil, Sayf("%s: required", f.Label.En)
+				}
+				continue
 			}
 		}
 		if f.Secret {
@@ -347,6 +373,69 @@ func form(sp Spec, values map[string]string) (config, secret map[string]string, 
 		}
 	}
 	return config, secret, nil
+}
+
+// shown says whether a field is asked with these values: a field with When only while its choice has one of the values.
+func shown(sp Spec, f Field, values map[string]string) bool {
+	if f.When == nil {
+		return true
+	}
+	v := strings.TrimSpace(values[f.When.Field])
+	if v == "" {
+		for _, g := range sp.Fields {
+			if g.ID == f.When.Field {
+				v = g.Default
+			}
+		}
+	}
+	for _, want := range f.When.Values {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}
+
+// Discover lists the choices of a field marked Discover from the values of the form filled in so far, without keeping
+// anything: the calendars of an account before the person picks the ones to connect.
+func (s *Service) Discover(ctx context.Context, connector, field string, values map[string]string) ([]Choice, error) {
+	c, ok := Lookup(connector)
+	if !ok {
+		return nil, ErrUnknown
+	}
+	d, ok := c.(Discoverer)
+	if !ok {
+		return nil, ErrUnknownTool
+	}
+	sp := c.Spec()
+	known := false
+	for _, f := range sp.Fields {
+		known = known || (f.ID == field && f.Discover)
+	}
+	if !known {
+		return nil, ErrUnknownTool
+	}
+	// Only the fields before the discovered one are needed: the form asks before the person picked.
+	var before []Field
+	for _, f := range sp.Fields {
+		if f.ID == field {
+			break
+		}
+		before = append(before, f)
+	}
+	config, secret, err := form(Spec{ID: sp.ID, Fields: before}, values)
+	if err != nil {
+		return nil, err
+	}
+	conn := Conn{ID: "discover", Connector: sp.ID, Kind: sp.Kind, Config: config}
+	choices, err := d.Discover(ctx, s.instance(conn, secret), field)
+	if err != nil {
+		return nil, err
+	}
+	if choices == nil {
+		choices = []Choice{}
+	}
+	return choices, nil
 }
 
 // Connect checks the values against the service and keeps the connection: its secret fields in the safe, the others

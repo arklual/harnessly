@@ -20,5 +20,6 @@
   "next.connectors.ask.aria": "An agent asks to confirm a send",
   "next.connectors.ask.lead": "The agent asks to send in your name",
   "next.connectors.ask.yes": "Send",
-  "next.connectors.ask.no": "Don't send"
+  "next.connectors.ask.no": "Don't send",
+  "next.connectors.discover": "Find"
 }

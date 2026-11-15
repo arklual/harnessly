@@ -134,4 +134,84 @@ describe('ConnectorsSection', () => {
     const link = screen.getByRole('link', { name: /Open the link/ });
     expect(link.getAttribute('href')).toBe('https://t.me/my_bot?start=abc');
   });
+
+  it('shows the fields of the chosen way only, finds the calendars and connects the picked ones', async () => {
+    const calendar = readSpec({
+      id: 'caldav',
+      kind: 'calendar',
+      title: { en: 'Calendar' },
+      fields: [
+        {
+          id: 'provider',
+          type: 'choice',
+          default: 'yandex',
+          label: { en: 'Where' },
+          choices: [
+            { value: 'yandex', label: { en: 'Yandex' } },
+            { value: 'ics', label: { en: 'Link .ics' } },
+          ],
+        },
+        {
+          id: 'username',
+          type: 'text',
+          label: { en: 'Login' },
+          when: { field: 'provider', values: ['yandex'] },
+        },
+        {
+          id: 'password',
+          type: 'password',
+          secret: true,
+          label: { en: 'App password' },
+          when: { field: 'provider', values: ['yandex'] },
+        },
+        {
+          id: 'link',
+          type: 'url',
+          secret: true,
+          label: { en: 'Secret address' },
+          when: { field: 'provider', values: ['ics'] },
+        },
+        {
+          id: 'calendars',
+          type: 'choices',
+          discover: true,
+          optional: true,
+          label: { en: 'Calendars' },
+          when: { field: 'provider', values: ['yandex'] },
+        },
+      ],
+    });
+    const onDiscover = vi.fn(async () => [
+      { value: '/c/work/', label: 'Work' },
+      { value: '/c/home/', label: 'Home' },
+    ]);
+    const p = props({ catalog: [calendar], onDiscover });
+    render(<ConnectorsSection {...p} />);
+    fireEvent.click(screen.getByRole('button', { name: /Calendar/ }));
+    expect(screen.queryByLabelText('Secret address')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Login'), { target: { value: 'me@example.com' } });
+    fireEvent.change(screen.getByLabelText('App password'), { target: { value: 'pw' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Work' })).toBeTruthy());
+    expect(onDiscover).toHaveBeenCalledWith({
+      connector: 'caldav',
+      field: 'calendars',
+      values: { username: 'me@example.com', password: 'pw' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Work' }));
+    expect(screen.getByRole('button', { name: 'Work' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() =>
+      expect(p.onConnect).toHaveBeenCalledWith({
+        connector: 'caldav',
+        name: '',
+        values: { username: 'me@example.com', password: 'pw', calendars: '/c/work/' },
+      }),
+    );
+    // The other way: the link, as a password field; the login is not sent.
+    fireEvent.click(screen.getByRole('button', { name: /Calendar/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Link .ics' }));
+    expect(screen.queryByLabelText('Login')).toBeNull();
+    expect((screen.getByLabelText('Secret address') as HTMLInputElement).type).toBe('password');
+  });
 });

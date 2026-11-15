@@ -32,12 +32,19 @@ export const FIELD_TYPE = {
   path: 'path',
   password: 'password',
   choice: 'choice',
+  choices: 'choices',
 } as const;
 export type TFieldType = (typeof FIELD_TYPE)[keyof typeof FIELD_TYPE];
 
 export interface IChoice {
   value: string;
   label: string;
+}
+
+/** A field shown only while another (a choice) has one of these values. */
+export interface IFieldWhen {
+  field: string;
+  values: readonly string[];
 }
 
 export interface IConnectorField {
@@ -50,6 +57,9 @@ export interface IConnectorField {
   defaultValue: string;
   choices: readonly IChoice[];
   secret: boolean;
+  when: IFieldWhen | null;
+  /** The choices come from the service: the form asks for them with the values filled in so far. */
+  discover: boolean;
 }
 
 export interface IConnectorSpec {
@@ -150,7 +160,31 @@ const readField = (v: unknown): IConnectorField => {
       return { value: str(co.value, 'choice.value'), label: word(co.label, 'choice.label') };
     }),
     secret: o.secret === true,
+    when:
+      o.when === undefined || o.when === null
+        ? null
+        : (() => {
+            const w = obj(o.when, 'field.when');
+            return {
+              field: str(w.field, 'when.field'),
+              values: list(w.values, 'when.values', (x) => str(x, 'when.value')),
+            };
+          })(),
+    discover: o.discover === true,
   };
+};
+
+/** Whether a field is asked with these values: a field with when only while its choice has one of the values. */
+export const fieldShown = (
+  fields: readonly IConnectorField[],
+  field: IConnectorField,
+  values: Readonly<Record<string, string>>,
+): boolean => {
+  if (field.when === null) return true;
+  const { field: other, values: allowed } = field.when;
+  const set = (values[other] ?? '').trim();
+  const value = set !== '' ? set : (fields.find((f) => f.id === other)?.defaultValue ?? '');
+  return allowed.includes(value);
 };
 
 export const readSpec = (v: unknown): IConnectorSpec => {
@@ -221,6 +255,12 @@ const readListing = orRefusal((o): IConnectorsList => ({
 }));
 const readOne = orRefusal((o) => readConnectorConn(o.connection));
 const readDone = orRefusal(() => true as const);
+const readChoices = orRefusal((o) =>
+  list(o.choices, 'choices', (c): IChoice => {
+    const co = obj(c, 'choice');
+    return { value: str(co.value, 'choice.value'), label: word(co.label, 'choice.label') };
+  }),
+);
 const readProposals = orRefusal((o) => ({
   proposals: list(o.proposals, 'proposals', readProposal),
   rev: optStr(o.rev, 'rev'),
@@ -242,6 +282,16 @@ export interface IConnectorInput {
 /** Checks the values against the service and keeps the connection; nothing is kept when the check fails. */
 export const connectConnector = (machine: MachineId, input: IConnectorInput) =>
   sendBody('POST', path(machine, '/connectors'), input, readOne, CHECK_TIMEOUT_MS);
+
+export interface IDiscoverInput {
+  connector: string;
+  field: string;
+  values: Readonly<Record<string, string>>;
+}
+
+/** The choices of a discovered field (an account's calendars) from the values filled in so far; nothing is kept. */
+export const discoverConnector = (machine: MachineId, input: IDiscoverInput) =>
+  sendBody('POST', path(machine, '/connectors/discover'), input, readChoices, CHECK_TIMEOUT_MS);
 
 export const checkConnector = (machine: MachineId, id: string) =>
   sendPage('POST', path(machine, one(id, '/check')), readOne, CHECK_TIMEOUT_MS);

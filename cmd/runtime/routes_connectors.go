@@ -7,6 +7,7 @@ package main
 //
 //	GET    <platform>/connectors                          {catalog, connections}
 //	POST   <platform>/connectors                          {connector, name, values} → {connection}
+//	POST   <platform>/connectors/discover                 {connector, field, values} → {choices} (nothing is kept)
 //	POST   <platform>/connectors/<id>/check               → {connection}
 //	PATCH  <platform>/connectors/<id>                     {name} → {connection}
 //	DELETE <platform>/connectors/<id>
@@ -38,6 +39,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/asks"
 	"github.com/ly-solutions/harnessly/internal/connections"
 	"github.com/ly-solutions/harnessly/internal/connectors"
+	_ "github.com/ly-solutions/harnessly/internal/connectors/caldav"
 	_ "github.com/ly-solutions/harnessly/internal/connectors/rss"
 	"github.com/ly-solutions/harnessly/internal/connectors/telegram"
 	"github.com/ly-solutions/harnessly/internal/gate"
@@ -225,6 +227,21 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 		}
 		id, verb, _ := strings.Cut(rest, "/")
 		switch {
+		case id == "discover" && verb == "" && r.Method == http.MethodPost:
+			var b struct {
+				Connector string            `json:"connector"`
+				Field     string            `json:"field"`
+				Values    map[string]string `json:"values"`
+			}
+			if !read(w, r, &b) {
+				return
+			}
+			choices, err := svc.Discover(ctx, b.Connector, b.Field, b.Values)
+			if err != nil {
+				connectorRefusal(w, err)
+				return
+			}
+			secretJSON(w, http.StatusOK, map[string]any{"choices": choices})
 		case verb == "check" && r.Method == http.MethodPost:
 			conn, err := svc.Check(ctx, id)
 			if err != nil {

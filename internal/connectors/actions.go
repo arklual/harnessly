@@ -92,6 +92,11 @@ func (s *Service) Propose(id, action string, args map[string]string, why string,
 	if !ok {
 		return Proposal{}, ErrUnknownTool
 	}
+	if g, ok := c.(ActGate); ok {
+		if err := g.CanAct(s.instance(conn, nil), action); err != nil {
+			return Proposal{}, err
+		}
+	}
 	kept := map[string]string{}
 	var pairs []Pair
 	known := map[string]bool{}
