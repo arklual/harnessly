@@ -38,19 +38,19 @@ func TestPrimerIsOneDeveloperMessageAndItsSizesHoldNoWords(t *testing.T) {
 	if (Primer{}).Items() != nil {
 		t.Fatal("nothing to start with gives no items")
 	}
-	p := Primer{About: "Зовите меня Сергей", Notes: []string{"Отвечать по-русски"}, Screen: "Доска «Roadmap»: Backlog, Doing, Done"}
+	p := Primer{About: "Зовите меня Аня", Notes: []string{"Отвечать по-русски"}, Screen: "Доска «Roadmap»: Backlog, Doing, Done"}
 	items := p.Items()
 	if len(items) != 1 || items[0]["role"] != "developer" {
 		t.Fatalf("items %v", items)
 	}
 	text := p.Text()
-	for _, want := range []string{"Зовите меня Сергей", "- Отвечать по-русски", "Roadmap"} {
+	for _, want := range []string{"Зовите меня Аня", "- Отвечать по-русски", "Roadmap"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("%q not in %q", want, text)
 		}
 	}
 	sizes := p.Sizes()
-	if sizes["about"] != 18 || sizes["notes"] != 1 || sizes["screen"] == 0 {
+	if sizes["about"] != 15 || sizes["notes"] != 1 || sizes["screen"] == 0 {
 		t.Fatalf("sizes %v", sizes)
 	}
 	long := Primer{Screen: strings.Repeat("я", maxScreen)}
@@ -74,7 +74,7 @@ func TestACallStartsKnowingThePersonAndTheScreen(t *testing.T) {
 		},
 		Primed: func(_ string, sizes map[string]int) { primed = sizes },
 	})
-	_ = s.SaveSettings(Settings{Subscription: true, About: "Я Сергей", Delivery: DeliveryResult})
+	_ = s.SaveSettings(Settings{Subscription: true, About: "Я Аня", Delivery: DeliveryResult})
 	if _, err := s.Start(context.Background(), CallInput{SDP: "v=0", Conv: "conv-1", Screen: "Доска «План»"}); err != nil {
 		t.Fatal(err)
 	}
@@ -86,19 +86,19 @@ func TestACallStartsKnowingThePersonAndTheScreen(t *testing.T) {
 		t.Fatalf("initial items %v", sess["initial_items"])
 	}
 	text := items[0].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
-	for _, want := range []string{"Я Сергей", "Отвечать коротко", "Доска «План»"} {
+	for _, want := range []string{"Я Аня", "Отвечать коротко", "Доска «План»"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("%q not in %q", want, text)
 		}
 	}
 	instr := sess["instructions"].(string)
-	if strings.Contains(instr, "Я Сергей") || !strings.Contains(instr, "results only") {
+	if strings.Contains(instr, "Я Аня") || !strings.Contains(instr, "results only") {
 		t.Fatalf("instructions carry the delivery, not the person: %q", instr)
 	}
 	if sess["delegation"].(map[string]any)["ack_filler"] != true {
 		t.Fatalf("delegation %v", sess["delegation"])
 	}
-	if primed["about"] != 8 || primed["notes"] != 1 {
+	if primed["about"] != 5 || primed["notes"] != 1 {
 		t.Fatalf("primed %v", primed)
 	}
 	// Notes off: the person's agents' notes stay out.
