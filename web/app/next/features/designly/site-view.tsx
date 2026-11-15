@@ -515,11 +515,19 @@ const SiteView = ({
   useEffect(() => {
     if (mode?.editing) tourSignal('site:edit');
   }, [mode?.editing]);
+  // A phone only looks (HRN-1490): a design opened for editing there goes back to looking.
+  const leaveEdit = compact && mode?.editing === true && mode.action !== null && !mode.action.ask;
+  const toLooking = useEffectEvent(() => mode?.action?.onClick());
+  useEffect(() => {
+    if (leaveEdit) toLooking();
+  }, [leaveEdit]);
   // The address reads the page and where it is; a site named by its own address shows it once.
   const addrName = page?.name ?? title;
   const addrPath = pagePath ? `${title}/${pagePath}` : title;
   // The full screen shows the page as «Адаптивно» does, over the whole box; the device chosen comes back after it.
-  const device = deviceOf(full ? 'fill' : deviceId);
+  // A phone shows the page at its own width, never a device drawn inside it (HRN-1490).
+  const fitted = full || compact;
+  const device = deviceOf(fitted ? 'fill' : deviceId);
   // The page's tree for DevTools' «Elements», read through the board's own script while that tab is in view.
   const dom = useDomBridge(
     frameRef,
@@ -543,8 +551,8 @@ const SiteView = ({
     ? viewportOf(
         device,
         area,
-        full ? null : size,
-        !full && rot && canRotate(device),
+        fitted ? null : size,
+        !fitted && rot && canRotate(device),
         dockShown ? VP_PAD + paneRoom : VP_PAD,
       )
     : null;
@@ -1474,7 +1482,27 @@ const SiteView = ({
       },
     }),
   );
-  const moreItems = offered.filter((item) => item != null);
+  // A phone's «…» holds what looking needs (HRN-1490): the versions, sharing, the link, the other device, the menu.
+  const versionsItem: IMoreItem | null =
+    compact && mode?.versions
+      ? {
+          id: 'versions',
+          icon: 'history',
+          label: t('next.versions.title'),
+          on: mode.versions.open,
+          pick: () => {
+            pop.close();
+            mode.versions?.onToggle();
+          },
+        }
+      : null;
+  const PHONE_MORE = ['versions', 'share', 'link', 'phone', 'outside', 'drawer'];
+  const moreItems = compact
+    ? [versionsItem, ...offered]
+        .filter((item): item is IMoreItem => item != null && PHONE_MORE.includes(item.id))
+        .sort((a, b) => PHONE_MORE.indexOf(a.id) - PHONE_MORE.indexOf(b.id))
+        .map((item) => (item.id === 'drawer' ? { ...item, sep: true } : item))
+    : offered.filter((item) => item != null);
   // On the phone the bar's menus (pages, device, «…») are bottom sheets: a scrim under them, a swipe down closes them.
   const barMenu = pop.shownPop === POP.pages || pop.shownPop === POP.device || pop.shownPop === POP.more;
   const barMenuOf = useCallback(
@@ -1495,6 +1523,7 @@ const SiteView = ({
       data-variant={pane ? 'pane' : 'site'}
       data-dock={phone ? 'left' : (stage?.dock ?? 'left')}
       data-min={stage?.min ?? false}
+      data-phone={compact}
       data-run={stage?.run ?? 'idle'}
       data-pick={pick}
       data-full={full}
@@ -1685,7 +1714,7 @@ const SiteView = ({
                 {keys && reloadHint && <kbd>{reloadHint}</kbd>}
               </span>
             </button>
-            {mode && <ModeButton mode={mode} compact={compact} />}
+            {mode && !compact && <ModeButton mode={mode} />}
             <div className="hx-browser__addr">
               <button
                 type="button"
@@ -1722,7 +1751,7 @@ const SiteView = ({
                 />
               )}
             </div>
-            {compact && stage && (
+            {compact && stage && stage.mode === 'chat' && (
               <button
                 type="button"
                 className="hx-head-btn hx-site__swap"
@@ -1734,7 +1763,7 @@ const SiteView = ({
                 <Icon name={stage.mode === 'chat' ? 'maximize-2' : 'message-square'} />
               </button>
             )}
-            {stage && (
+            {stage && !compact && (
               <button
                 type="button"
                 className="hx-browser__tool hx-tipped"

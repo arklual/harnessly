@@ -475,3 +475,40 @@
     animation: none;
   }
 }
+
+/* A phone (HRN-1490): «Спросить агента» is a field across the foot, as in a chat. The page ends above it and is never
+   under it (only when there is a field: a board without a chat has none); the field does not float or move. */
+@media (max-width: 900px) {
+  .hx-site[data-phone='true'][data-mode='island']:has(.hx-island) .hx-browser__page {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  .hx-site[data-phone='true'][data-mode='island']:not([data-min='true']):has(.hx-island) .hx-browser__page {
+    padding-bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+  .hx-site[data-phone='true'] .hx-island,
+  .hx-site[data-phone='true'][data-mode='island'][data-scrolling='true'] .hx-island:not(:focus-within) {
+    left: 12px;
+    width: calc(100% - 24px);
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    opacity: 1;
+  }
+  .hx-site[data-phone='true'] .hx-island__mini {
+    left: 0;
+    right: 0;
+    height: 48px;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 0 16px 0 14px;
+    box-shadow: none;
+    color: var(--hx-fg-3);
+    font-weight: var(--hx-weight-regular, 400);
+    font-size: 15px;
+    translate: none !important;
+  }
+  .hx-site[data-phone='true'][data-min='true'] .hx-island__mini {
+    transform: none;
+  }
+  .hx-site[data-phone='true'] .hx-island__grab {
+    display: none;
+  }
+}
