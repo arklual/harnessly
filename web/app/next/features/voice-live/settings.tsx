@@ -12,6 +12,7 @@ import {
 } from '@/next/features/voice-live/api';
 import { Group, MenuRow, Note, SwitchRow } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
+import VoiceSessionSettings from '@/next/features/voice-live/settings-session';
 import type { MachineId } from '@/next/protocol/v2';
 
 const voiceLabel = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
@@ -38,6 +39,10 @@ const VoiceLiveSettings = ({ machine }: { machine: MachineId }) => {
     talk: state.talk,
     head: state.head,
     noBarge: !state.barge,
+    about: state.about,
+    notes: state.notes,
+    delivery: state.delivery,
+    effort: state.effort,
   };
   const save = (change: Partial<IVoiceSettings>) => {
     setBusy(true);
@@ -109,6 +114,7 @@ const VoiceLiveSettings = ({ machine }: { machine: MachineId }) => {
           onChange={(on) => save({ noBarge: !on })}
         />
       )}
+      {state.ready && <VoiceSessionSettings state={state} busy={busy} save={save} />}
       {state.route === VOICE_ROUTE.key && <Note>{t('next.chatgpt.voice.byKey')}</Note>}
       {state.subscription && !state.signedIn && !state.hasKey && (
         <Note>{t('next.chatgpt.voice.noLogin')}</Note>

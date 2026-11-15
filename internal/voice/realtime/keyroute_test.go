@@ -73,7 +73,7 @@ func TestKeyRouteWhenTheSubscriptionIsOff(t *testing.T) {
 		Endpoints: Endpoints{KeyCall: srv.URL + "/v1/realtime/calls", KeyLive: ws + "/v1/realtime"},
 	})
 	// Off: the key route, even with Codex signed in.
-	if st := s.State(); st.Route != RouteKey || !st.Ready || st.Model != "gpt-realtime" || st.Voice != "marin" {
+	if st := s.State(); st.Route != RouteKey || !st.Ready || st.Model != "gpt-realtime-2.1" || st.Voice != "marin" {
 		t.Fatalf("state %+v", st)
 	}
 	started, err := s.Start(context.Background(), CallInput{SDP: "v=0 offer", Mode: ModeAgent, Model: "gpt-realtime-mini", Voice: "cove"})
@@ -84,7 +84,7 @@ func TestKeyRouteWhenTheSubscriptionIsOff(t *testing.T) {
 		t.Fatalf("started %+v", started)
 	}
 	mu.Lock()
-	if auth != "Bearer sk-test" || session["model"] != "gpt-realtime-mini" || session["tools"] == nil ||
+	if auth != "Bearer sk-test" || session["model"] != "gpt-realtime-mini" || session["tools"] == nil || session["reasoning"] != nil ||
 		session["audio"].(map[string]any)["output"].(map[string]any)["voice"] != "marin" {
 		t.Fatalf("auth %q session %v", auth, session)
 	}

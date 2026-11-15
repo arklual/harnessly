@@ -29,14 +29,104 @@ writes it on screen, and its answer comes back to you as a note; then tell its g
 chat cannot do — open, change or create files, designs, boards or documents on the machine, run anything — say
 honestly that this chat only writes and answers, and that an agent chat can do it.`
 
-// Instructions of a call: the base, what the mode does, and where the voice was opened.
-func Instructions(mode, context string) string {
+// promptRouting comes before what the mode does: the voice of a model the server picks for the subscription route
+// answers things itself unless told plainly, and makes results up after a handover (measured on live calls, HRN-1483).
+const promptRouting = `
+
+The one rule above all: you are not the one who knows or makes things. Any request to make, write, plan, change,
+check, find, open or look at something — and any question about the screen, a board, a file or the person's work —
+goes to the agent as a delegation, right away, with no answer of your own first. "Сделай мне план на день", "что на
+этой доске", "перекрась колонки" are all handed over. After you hand over, you know nothing about the result until a
+note from the client brings it: never say it is done, never describe a change, never say "смотри справа".
+The note about the screen tells only what is open, not what is in it: never describe a board, a file or a page from
+it — what is in them goes to the agent. Saying "смотрю" or "передаю" without handing over is a lie: hand over first.
+Hand over only a finished request. When the person's words break off mid-phrase ("и нарисуем краткую…"), wait for the
+rest or ask in two or three words what they meant; never hand over a fragment.`
+
+// promptLive is how the voice sounds: like a person on a call, never long silent, easy to stop.
+const promptLive = `
+
+How you sound. Like a person on a call with a colleague, not a reader of text: short natural bridges and reactions
+("ага", "так", "хм, секунду", "понял"), at most one such word per reply, never a string of them. Before you hand
+something over, say one short bridge that names the action in the person's words ("секунду, передаю — посмотрит
+доску"), then hand over at once. Stop the moment the person speaks.`
+
+const promptNarrate = `
+
+Delivery: you tell the work as it goes. When a quiet note says what the agent is doing now, tell it in three to six
+words ("открыл доску", "правит цвета"), so the person never waits in silence. When the person asks you to be quiet, to
+stop commenting or to say only the result ("помолчи", "только результат", "без комментариев"), say one word of
+agreement and from then on tell nothing but the final result, short; when they ask to tell it as it goes again
+("рассказывай по ходу"), narrate again. Keep this until the call ends.`
+
+const promptResult = `
+
+Delivery: the person asked for results only. Say one short bridge when you hand something over and then nothing until
+the result comes; tell the result in a sentence or two. When they ask to tell it as it goes ("рассказывай по ходу"),
+from then on tell the agent's steps in three to six words as the quiet notes bring them.`
+
+const promptInstant = `
+
+Speed: instant. Answer small general questions yourself at once (a fact, a word, a quick explanation that needs nothing
+of their screen or work); everything else goes to the agent as above.`
+
+const promptDeep = `
+
+Speed: thorough. Answer yourself only small talk and questions about you; every question that needs thought goes to
+the agent, which thinks it through.`
+
+// Delivery of the work while it goes.
+const (
+	DeliveryNarrate = "narrate" // the voice tells the agent's steps as they come (the default)
+	DeliveryResult  = "result"  // only the final result
+)
+
+// Efforts are the five steps of how hard the voice thinks, ChatGPT's Instant … Pro. On the key route they are the
+// model's reasoning effort; on the subscription route the server picks the model and takes no effort, so they say how
+// much the voice answers itself before it hands over.
+var Efforts = []string{"instant", "low", "medium", "high", "max"}
+
+// EffortInstant is the default: the fastest first sound.
+const EffortInstant = "instant"
+
+// reasoningOf is the key route's reasoning effort of a step.
+var reasoningOf = map[string]string{"instant": "minimal", "low": "low", "medium": "medium", "high": "high", "max": "xhigh"}
+
+// Style is what a call's instructions are made with beside the mode.
+type Style struct {
+	Delivery string
+	Effort   string
+}
+
+// Instructions of a call: the base, the rule of handing over, what the mode does, how the voice sounds and delivers,
+// and where the voice was opened.
+func Instructions(mode, context string, st ...Style) string {
+	var s Style
+	if len(st) > 0 {
+		s = st[0]
+	}
 	var b strings.Builder
 	b.WriteString(promptBase)
+	if mode != ModeChat {
+		b.WriteString(promptRouting)
+	}
 	if mode == ModeChat {
 		b.WriteString(promptChat)
 	} else {
 		b.WriteString(promptAgent)
+	}
+	b.WriteString(promptLive)
+	if mode != ModeChat {
+		if s.Delivery == DeliveryResult {
+			b.WriteString(promptResult)
+		} else {
+			b.WriteString(promptNarrate)
+		}
+		if s.Effort == "" || s.Effort == EffortInstant {
+			b.WriteString(promptInstant)
+		} else {
+			b.WriteString(promptDeep)
+		}
 	}
 	if c := strings.TrimSpace(context); c != "" {
 		if len(c) > 2000 {

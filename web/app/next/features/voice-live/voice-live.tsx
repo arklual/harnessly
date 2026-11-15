@@ -35,6 +35,8 @@ import { RoundButton } from '@/next/ui/button';
 import { toast } from '@/next/ui/toast';
 import { dropEcho } from '@/next/features/voice-live/echo';
 import '@/next/styles/voice-live.css';
+import EffortSteps from '@/next/features/voice-live/effort';
+import { resetCallStyle } from '@/next/features/voice-live/style';
 
 const failKey = (fail: TVoiceFail) => `next.chatgpt.voice.fail.${fail}`;
 
@@ -66,6 +68,8 @@ interface IVoiceLiveProps {
   mode: TVoiceMode;
   /** A few lines about where the voice was opened (the chat, the open design). */
   context: () => string;
+  /** What the call starts knowing: the chat it was opened from and the screen (bindings/voice-screen.ts). */
+  primer?: () => { conv?: string; screen?: string };
   /** Something the agent is doing for the voice now: the wave thinks meanwhile. */
   working?: boolean;
   onTask?: (task: IVoiceTask, controls: IVoiceLiveControls) => void;
@@ -91,6 +95,7 @@ const VoiceLive = ({
   machine,
   mode,
   context,
+  primer,
   working = false,
   onTask,
   onLine,
@@ -138,6 +143,7 @@ const VoiceLive = ({
     voice: state?.voice ?? '',
     model: state?.model ?? '',
     context,
+    primer,
     barge: state?.barge ?? true,
     onTask: (task, sayIt) => onTask?.(task, { say: sayIt, note }),
     onEnd,
@@ -151,6 +157,7 @@ const VoiceLive = ({
     setOn(true);
     const st = await loadVoiceState(machine).catch(() => null);
     setState(st);
+    if (st) resetCallStyle(st);
     if (!st) {
       setOn(false);
       toast(t('next.chatgpt.voice.fail.broken'), { tone: 'error' });
@@ -314,6 +321,7 @@ const VoiceLive = ({
   return (
     <span ref={holder} className="hx-voice-holder">
       {quiet}
+      {on && call === CALL.live && <EffortSteps tell={(n) => void say(n, undefined, false)} />}
       {on && call === CALL.live && (
         <RoundButton
           icon={muted ? 'mic-off' : 'mic'}

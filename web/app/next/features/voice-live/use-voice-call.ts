@@ -1,5 +1,6 @@
 // One voice call (HRN-1466): the page's WebRTC peer connection with the microphone going out and the voice coming back,
 // the machine's control socket followed for transcripts and tasks, and the loudness of whoever speaks for the orb.
+import { callStyle, styleFromWords } from '@/next/features/voice-live/style';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { refusalCode } from '@/next/features/chatgpt/api';
 import {
@@ -82,6 +83,8 @@ interface IOptions {
   model: string;
   /** A few lines about where the voice was opened. */
   context: () => string;
+  /** What the call starts knowing beside the context: the chat it was opened from and the screen (voice-screen.ts). */
+  primer?: () => { conv?: string; screen?: string };
   /** Speaking over the voice stops it (barge.ts); off in Settings, the voice talks on. */
   barge?: boolean;
   onTask?: (
@@ -169,6 +172,7 @@ export const useVoiceCall = ({
   voice,
   model,
   context,
+  primer,
   barge: bargeOn = true,
   onTask,
   onEnd,
@@ -191,9 +195,9 @@ export const useVoiceCall = ({
   // The first line not yet handed over with a task.
   const taskFrom = useRef(0);
   const orb = useRef<HTMLSpanElement | null>(null);
-  const handlers = useRef({ onTask, onEnd, context, bargeOn });
+  const handlers = useRef({ onTask, onEnd, context, primer, bargeOn });
   useEffect(() => {
-    handlers.current = { onTask, onEnd, context, bargeOn };
+    handlers.current = { onTask, onEnd, context, primer, bargeOn };
   });
 
   const putLines = (next: IVoiceLine[]) => {
@@ -250,7 +254,15 @@ export const useVoiceCall = ({
       case 'turn':
         setFailText('');
         if (e.role) piece(e.role, e.text ?? '', true);
-        if (e.role === 'user') setFloor(FLOOR.thinking);
+        if (e.role === 'user') {
+          setFloor(FLOOR.thinking);
+          // «Помолчи, скажи просто результат», «думай лучше»: the call's style switches, and the voice is told quietly.
+          const change = styleFromWords(e.text ?? '', callStyle.get());
+          if (change) {
+            callStyle.set(change.style);
+            void say(change.note, undefined, false);
+          }
+        }
         break;
       case 'task':
         if (e.id) {
@@ -392,6 +404,8 @@ export const useVoiceCall = ({
           voice,
           model: withModel ?? model,
           context: handlers.current.context(),
+          ...handlers.current.primer?.(),
+          ...callStyle.get(),
         });
         if (live.current !== l) {
           void hangCall(machine, answer.id).catch(() => undefined);

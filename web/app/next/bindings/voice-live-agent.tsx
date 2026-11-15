@@ -19,6 +19,8 @@ import { useNow } from '@/next/stores/conversation';
 import { progressPhrase, shouldSay } from '@/next/features/voice-live/progress';
 import { useFileSelectionChip } from '@/next/stores/file-selection';
 import { useChatPane } from '@/next/stores/pane-state';
+import { recentLines, screenText } from '@/next/bindings/voice-screen';
+import { callStyle, DELIVERY } from '@/next/features/voice-live/style';
 
 /** «Верни», «отмени», «откати»: the last quick edit put back. */
 const UNDO_RE = /^(верни|отмени|откати|undo|revert)/i;
@@ -61,7 +63,8 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   const [tasks, setTasks] = useState<readonly string[]>([]);
   const controls = useRef<IVoiceLiveControls | null>(null);
   // A file open beside the chat takes the quick edits when the host (a design) offers none.
-  const paneFile = paneFileOf(useChatPane(conv));
+  const pane = useChatPane(conv);
+  const paneFile = paneFileOf(pane);
   const fileChip = useFileSelectionChip(conv);
   const paneEdit: IDockExtra['voiceEdit'] = paneFile
     ? {
@@ -84,6 +87,8 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
     if (tasks.length === 0) saidStep.current = null;
     const at = Date.now();
     if (!shouldSay(phrase, saidStep.current, at) || phrase === null) return;
+    // «Помолчи, скажи просто результат»: the steps are not told (style.ts).
+    if (callStyle.get().delivery === DELIVERY.result) return;
     saidStep.current = { text: phrase, at };
     void controls.current?.say(`How the work goes; say just this, in a few words, nothing more: «${phrase}»`);
   }, [phrase, tasks.length]);
@@ -203,7 +208,16 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
     <VoiceLive
       machine={machine}
       mode={VOICE_MODE.agent}
-      context={() => extra?.voiceContext ?? (paneFile ? `file open beside the chat: ${paneFile}` : '')}
+      context={() => ''}
+      primer={() => ({
+        conv,
+        screen: screenText({
+          tab: pane.open ? pane.tabs.find((x) => x.id === pane.active) : undefined,
+          selection: fileChip?.selection.content,
+          host: extra?.voiceContext,
+          lines: recentLines(conv, machine),
+        }),
+      })}
       working={tasks.length > 0}
       controlsRef={controls}
       onTask={(piece, { say, note }) => {

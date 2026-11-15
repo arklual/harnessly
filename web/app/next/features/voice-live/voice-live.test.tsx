@@ -35,6 +35,11 @@ const base: IVoiceState = {
   talk: 'text',
   head: 'h',
   barge: true,
+  about: '',
+  notes: true,
+  delivery: 'narrate',
+  effort: 'instant',
+  efforts: ['instant', 'low', 'medium', 'high', 'max'],
 };
 const machine = 'm1' as MachineId;
 

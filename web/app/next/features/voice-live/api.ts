@@ -25,6 +25,15 @@ export interface IVoiceState {
   head: THeadKind;
   /** Speaking over the voice stops it. */
   barge: boolean;
+  /** What the person tells the voice about themselves and how to answer them (only into their own calls). */
+  about: string;
+  /** The voice also knows their agents' notes about them (memories of type user or feedback). */
+  notes: boolean;
+  /** How the work is told while it goes by default (style.ts DELIVERY). */
+  delivery: string;
+  /** The default step of how hard the voice thinks (style.ts EFFORT_STEPS). */
+  effort: string;
+  efforts: string[];
 }
 
 export const HEAD_KIND = { h: 'h', face: 'face' } as const;
@@ -40,6 +49,10 @@ export interface IVoiceSettings {
   talk: TVoiceTalk;
   head: THeadKind;
   noBarge: boolean;
+  about: string;
+  notes: boolean;
+  delivery: string;
+  effort: string;
 }
 
 export const VOICE_MODE = { agent: 'agent', chat: 'chat' } as const;
@@ -67,7 +80,17 @@ export const saveVoiceSettings = (m: MachineId, body: IVoiceSettings) =>
 
 export const startCall = (
   m: MachineId,
-  body: { sdp: string; mode: TVoiceMode; voice: string; model: string; context: string },
+  body: {
+    sdp: string;
+    mode: TVoiceMode;
+    voice: string;
+    model: string;
+    context: string;
+    conv?: string;
+    screen?: string;
+    delivery?: string;
+    effort?: string;
+  },
 ) =>
   runtimeJson<{ id: string; sdp: string; route: TVoiceRoute; model: string }>(
     m,

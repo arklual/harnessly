@@ -18,7 +18,7 @@ type protocol interface {
 	// parse is what the page sees of a frame, and the frames to answer it with at once.
 	parse(raw []byte) ([]Event, [][]byte)
 	say(text, task string, speak bool) [][]byte
-	// typed is what the person typed instead of saying: the voice answers it out loud.
+	// typed is what the person typed instead of saying: the voice takes it as their words.
 	typed(text string) [][]byte
 }
 
@@ -68,7 +68,8 @@ func (w *subscriptionWire) say(text, task string, speak bool) [][]byte {
 }
 
 func (w *subscriptionWire) typed(text string) [][]byte {
-	return w.say("The person typed this instead of saying it; answer it out loud as if they had said it: "+text, "", true)
+	// "Answer it out loud" made the voice answer requests itself instead of handing them over (HRN-1483).
+	return w.say("The person typed this instead of saying it; treat it as their words: "+text, "", true)
 }
 
 // handOver is the key route's one tool: what the voice gives the chat's agent to do.

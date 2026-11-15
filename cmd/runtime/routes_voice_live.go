@@ -1,7 +1,10 @@
 package main
 
 import (
+	"fmt"
+
 	"github.com/ly-solutions/harnessly/internal/journal"
+	"github.com/ly-solutions/harnessly/internal/memsync"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,6 +50,8 @@ func voiceLiveService(d deps) *realtime.Service {
 		Key:       openAIKey(d.DataDir),
 		Endpoints: voiceLiveEndpoints(os.Getenv),
 		Handoff:   voiceHandoff,
+		Notes:     voiceNotes(d),
+		Primed:    voicePrimed,
 	})
 	voiceLiveFor[d.DataDir] = s
 	return s
@@ -121,4 +126,31 @@ func voiceLiveRoutes(d deps) []gate.Route {
 func voiceHandoff(step, mode, task, text string) {
 	journal.Add(journal.Entry{At: time.Now().UnixMilli(), Level: journal.Info, Source: journal.SourceRuntime,
 		Event: "voice.handoff", Tool: mode + "/" + step, Trace: task, Text: strconv.Itoa(len([]rune(text))) + " chars"})
+}
+
+// voiceNotes are the person's agents' notes about them in the project of the chat a call was opened from: the
+// descriptions of their Claude Code memories of type user or feedback (realtime.MemoryNotes).
+func voiceNotes(d deps) func(conv string) []string {
+	projects := filepath.Join(env("CLAUDE_CONFIG_DIR", filepath.Join(d.Home, ".claude")), "projects")
+	return func(conv string) []string {
+		if d.ChatWork == nil {
+			return nil
+		}
+		cw := d.ChatWork()
+		if cw == nil {
+			return nil
+		}
+		cwd, ok := cw.chatCwd(conv)
+		if !ok || cwd == "" {
+			return nil
+		}
+		return realtime.MemoryNotes(memsync.MemoryDir(projects, cwd))
+	}
+}
+
+// voicePrimed journals how much a call started knowing (voice.primer): the sizes, never the words.
+func voicePrimed(route string, sizes map[string]int) {
+	journal.Add(journal.Entry{At: time.Now().UnixMilli(), Level: journal.Info, Source: journal.SourceRuntime,
+		Event: "voice.primer", Tool: route, Text: fmt.Sprintf("about %d chars, notes %d, screen %d chars",
+			sizes["about"], sizes["notes"], sizes["screen"])})
 }

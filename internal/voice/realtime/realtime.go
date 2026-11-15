@@ -72,6 +72,11 @@ type Config struct {
 	// Handoff hears every task the voice handed over (step "task") and every result told back for one (step
 	// "result"), with the call's mode: the runtime writes them into its journal.
 	Handoff func(step, mode, task, text string)
+	// Notes gives the person's agents' notes about them for the chat a call was opened from (MemoryNotes of its
+	// project); nil gives none.
+	Notes func(conv string) []string
+	// Primed hears the sizes of what a call started knowing (Primer.Sizes): the runtime journals them, never the words.
+	Primed func(route string, sizes map[string]int)
 }
 
 // Mode says what the voice does with a request.
@@ -92,7 +97,7 @@ const Model = "gpt-live-1.1-codex"
 // Models each route offers; the first is the default.
 var Models = map[string][]string{
 	RouteSubscription: {Model},
-	RouteKey:          {"gpt-realtime", "gpt-realtime-mini"},
+	RouteKey:          {"gpt-realtime-2.1", "gpt-realtime-2", "gpt-realtime", "gpt-realtime-mini"},
 }
 
 // Voices each route speaks with; the first is the default.
@@ -134,6 +139,15 @@ type Settings struct {
 	Head string `json:"head,omitempty"`
 	// NoBarge keeps the voice talking when the person speaks over it (barge-in is on by default).
 	NoBarge bool `json:"noBarge,omitempty"`
+	// About is what the person tells the voice about themselves and how to answer them, like ChatGPT's custom
+	// instructions; it goes only into their own calls.
+	About string `json:"about,omitempty"`
+	// Notes: the voice also knows their agents' notes about them (memories of type user or feedback). Nil is on.
+	Notes *bool `json:"notes,omitempty"`
+	// Delivery is how the work is told while it goes by default: DeliveryNarrate (empty) or DeliveryResult.
+	Delivery string `json:"delivery,omitempty"`
+	// Effort is the default step of Efforts; empty is EffortInstant.
+	Effort string `json:"effort,omitempty"`
 }
 
 // The voice agent's look in the field (Settings.Head).
@@ -141,6 +155,8 @@ const (
 	HeadH    = "h"
 	HeadFace = "face"
 )
+
+func (st Settings) notesOn() bool { return st.Notes == nil || *st.Notes }
 
 // How a call shows in the field (Settings.Talk).
 const (
@@ -162,6 +178,11 @@ type State struct {
 	Talk         string   `json:"talk"`
 	Head         string   `json:"head"`
 	Barge        bool     `json:"barge"` // speaking over the voice stops it
+	About        string   `json:"about"`
+	Notes        bool     `json:"notes"`
+	Delivery     string   `json:"delivery"`
+	Effort       string   `json:"effort"`
+	Efforts      []string `json:"efforts"`
 }
 
 // Service makes calls and keeps their control sockets.
@@ -274,6 +295,9 @@ func (s *Service) State() State {
 		Model: pick("", st.Model, Models[view]), Models: Models[view],
 		Talk: pick("", st.Talk, []string{TalkText, TalkVoice}),
 		Head: pick("", st.Head, []string{HeadH, HeadFace}), Barge: !st.NoBarge,
+		About: st.About, Notes: st.notesOn(),
+		Delivery: pick("", st.Delivery, []string{DeliveryNarrate, DeliveryResult}),
+		Effort:   pick("", st.Effort, Efforts), Efforts: Efforts,
 	}
 }
 
@@ -286,6 +310,13 @@ type CallInput struct {
 	// Context is a few lines about where the voice was opened (the chat's title, the open design), for the voice to
 	// know what "this" means.
 	Context string `json:"context"`
+	// Conv is the chat the voice was opened from: its project's notes about the person go in.
+	Conv string `json:"conv"`
+	// Screen is what is in front of the person (Primer.Screen).
+	Screen string `json:"screen"`
+	// Delivery and Effort of this call; empty takes the settings'.
+	Delivery string `json:"delivery"`
+	Effort   string `json:"effort"`
 }
 
 // Started is the answer to a call: the page applies the SDP to its peer connection.
@@ -321,7 +352,18 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 	if mode != ModeChat {
 		mode = ModeAgent
 	}
-	instructions := Instructions(mode, in.Context)
+	style := Style{
+		Delivery: pick(in.Delivery, st.Delivery, []string{DeliveryNarrate, DeliveryResult}),
+		Effort:   pick(in.Effort, st.Effort, Efforts),
+	}
+	instructions := Instructions(mode, in.Context, style)
+	primer := Primer{About: st.About, Screen: in.Screen}
+	if st.notesOn() && s.cfg.Notes != nil && in.Conv != "" {
+		primer.Notes = s.cfg.Notes(in.Conv)
+	}
+	if s.cfg.Primed != nil {
+		s.cfg.Primed(r, primer.Sizes())
+	}
 	var (
 		proto protocol
 		req   *http.Request
@@ -329,15 +371,18 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 	)
 	if r == RouteSubscription {
 		session := newID()
-		body, _ := json.Marshal(map[string]any{
-			"sdp": in.SDP,
-			"session": map[string]any{
-				"instructions": instructions,
-				"audio":        map[string]any{"output": map[string]any{"voice": voice}},
-				"delegation":   map[string]any{"type": "client"},
-				"model":        model,
-			},
-		})
+		sess := map[string]any{
+			"instructions": instructions,
+			"audio":        map[string]any{"output": map[string]any{"voice": voice}},
+			// ack_filler: the voice says a short "секунду, передаю" of its own as it hands a task over, as ChatGPT's does.
+			"delegation": map[string]any{"type": "client", "ack_filler": true},
+			"model":      model,
+		}
+		// The call starts knowing the person and the screen (the instructions can not change once it is made).
+		if items := primer.Items(); items != nil {
+			sess["initial_items"] = items
+		}
+		body, _ := json.Marshal(map[string]any{"sdp": in.SDP, "session": sess})
 		u := strings.TrimRight(s.cfg.Endpoints.Call, "/") + "/realtime/calls?intent=quicksilver&architecture=avas"
 		req, err = http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 		if err == nil {
@@ -346,7 +391,14 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 		}
 		proto = &subscriptionWire{tok: tok, session: session, live: s.cfg.Endpoints.Live}
 	} else {
-		req, err = keyCallRequest(ctx, s.cfg.Endpoints.KeyCall, key, in.SDP, keySession(model, voice, mode, instructions))
+		if !primer.Empty() {
+			instructions += "\n\n" + primer.Text()
+		}
+		ks := keySession(model, voice, mode, instructions)
+		if strings.HasPrefix(model, "gpt-realtime-2") {
+			ks["reasoning"] = map[string]any{"effort": reasoningOf[style.Effort]}
+		}
+		req, err = keyCallRequest(ctx, s.cfg.Endpoints.KeyCall, key, in.SDP, ks)
 		proto = &keyWire{key: key, live: s.cfg.Endpoints.KeyLive}
 	}
 	if err != nil {
