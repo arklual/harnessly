@@ -261,6 +261,10 @@ func (c *cli) run(args []string) error {
 		return c.chat(rest)
 	case "connections", "connection":
 		return c.connections(rest)
+	case "connectors":
+		return c.connectorsList(rest)
+	case "connector":
+		return c.connector(rest)
 	case "issues":
 		return c.issues(rest)
 	case "issue":

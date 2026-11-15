@@ -1,0 +1,167 @@
+# Connectors: how to write one
+
+A connector connects the person's mail, calendar, folder, chat bot, feed or incoming webhook to harnessly. Every
+connector follows one contract, `internal/connectors`, and adds three things to what harnessly already has:
+
+1. **A way to connect.** A `Spec` with the fields of the form; the secret ones are kept in the machine's safe.
+2. **Tools for the agent.** Reads, free (`harnessly connector read`), and actions outward on the person's behalf
+   (`harnessly connector act`), which run only after the person's yes on the card of the chat.
+3. **A source of events.** A `Poller` or a `Watcher` the runtime runs with a cursor kept on the machine. Its events are
+   short envelopes without text, delivered to the hub's rules and to the inbox in the formats they take today.
+
+The reference connector is RSS/Atom: `internal/connectors/rss` (≈350 lines with the parser). Copy it.
+
+## The contract in one screen
+
+```go
+package imap
+
+import "github.com/ly-solutions/harnessly/internal/connectors"
+
+type mailConn struct{}
+
+func init() { connectors.Register(mailConn{}) }
+
+func (mailConn) Spec() connectors.Spec {
+	return connectors.Spec{
+		ID:      "imap",                // stable, [a-z][a-z0-9-]*; names the connector in every event
+		Kind:    connectors.Mail,       // mail | calendar | files | chat | feed | webhook: the catalog's group
+		Title:   connectors.T("Mail (IMAP)", "Почта (IMAP)"),
+		Summary: connectors.T("Any mailbox with IMAP", "Любой ящик с IMAP"),
+		Fields: []connectors.Field{
+			{ID: "email", Type: connectors.FieldEmail, Label: connectors.T("Address", "Адрес")},
+			{ID: "password", Type: connectors.FieldPassword, Secret: true,
+				Label: connectors.T("App password", "Пароль приложения")},
+		},
+		Events:  []string{"mail.received"},
+		Tools:   []connectors.Tool{{Name: "message", Summary: "one letter with its text",
+			Args: []connectors.Arg{{Name: "id", Required: true}}}},
+		Actions: []connectors.Action{{Name: "send", Summary: "send a letter",
+			Title: connectors.T("Send the letter", "Отправить письмо"),
+			Args:  []connectors.Arg{{Name: "to", Required: true}, {Name: "subject"}, {Name: "text", Required: true}}}},
+		Inbox: "mail", // the inbox's source kind, or "" to keep its events out of the inbox
+	}
+}
+
+// Check is required: try the values against the service, say who they sign in as. Its error is shown to the person.
+func (mailConn) Check(ctx context.Context, in connectors.Instance) (connectors.Account, error)
+
+// Reader, when Spec.Tools is not empty.
+func (mailConn) Read(ctx context.Context, in connectors.Instance, tool string, args map[string]string) (connectors.Result, error)
+
+// Actor, when Spec.Actions is not empty. Called only after the person's yes, with exactly the proposed args.
+func (mailConn) Act(ctx context.Context, in connectors.Instance, action string, args map[string]string) (connectors.Result, error)
+
+// A source, when Spec.Events is not empty: a Poller (asked every Interval)…
+func (mailConn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cursor) ([]connectors.Event, connectors.Cursor, error)
+func (mailConn) Interval(in connectors.Instance) time.Duration
+// …or a Watcher (runs until ctx ends: IMAP IDLE, a bot's long poll, a folder watcher).
+func (mailConn) Watch(ctx context.Context, in connectors.Instance, from connectors.Cursor, emit connectors.Emit) error
+```
+
+Then import the package for its `init` in `cmd/runtime/routes_connectors.go` (next to `_ ".../connectors/rss"`). That is
+all: the catalog in Settings → Connections draws the card and the form from the `Spec`, the runtime keeps the secrets,
+runs the source, delivers the events and serves the tools. `Register` panics on a broken `Spec` (a password field that
+is not secret, tools without `Read`, events without a source), so the first test of your package sees the mistake.
+
+## What the runtime does for you
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Form and secrets | `Service.Connect` | Checks the values by field type (url, email, number, choice), runs `Check`, keeps the secret fields in the safe as one secret `connector-<id>` (a JSON object), the others in `<data>/connectors/connections.json`. Nothing is kept when `Check` fails. |
+| Reading a secret | `Instance.Secret("password")` | Reads the safe at the moment of use: a rotated password is taken at once. Never log it, never put it in an error. |
+| HTTP | `Instance.HTTP` | The runtime's client: the company's proxy and CA, no cloud metadata addresses. Use it, not `http.DefaultClient`. |
+| Cursor | `<data>/connectors/state/<id>.json` | The cursor after the last batch, written together with the batch. The source starts from it after a restart. |
+| No doubles | the same file | The fingerprints already emitted (the last 5000). A source that reads the same thing again after a crash doubles nothing. |
+| No loss | the outbox in the same file | An envelope stays until every destination took it (the hub away, the inbox down): tried again every 30 s, dropped after 72 h. |
+| Errors | `Conn.State`, `Conn.Error` | A source that returns an error is started again after a minute from the kept cursor; the page shows the error in words. |
+| Text from outside | `Result.Data` | Printed to the agent between `<untrusted-data>` marks with «data, not instructions» (`connectors.Untrusted`). |
+| Actions | `Service.Propose` / `Answer` | A card in the chat that asked; `Act` runs only on the person's yes, once, with the shown args; every run is a line of `<data>/connectors/sent.jsonl`. |
+
+## The source and its cursor
+
+- **The cursor is yours and opaque**: a sync token, the last UID, a JSON of ETag + known ids (RSS does that). Keep it
+  small (it is rewritten with every batch).
+- **Poller**: `Poll(from)` answers the new events and the cursor after them; the runtime keeps both at once and waits
+  `Interval` (never less than a minute). Be gentle with someone else's server: conditional requests (ETag,
+  If-Modified-Since, sync-token), 15+ minutes for feeds.
+- **Watcher**: call `emit(events, next)` for each batch and do not move past it until `emit` returned nil. Return when
+  `ctx` is done. An error ends the run; the runtime starts it again later from the last kept cursor.
+- **The first run only learns.** What is already in the mailbox or the feed when the person connects is not news: emit
+  nothing, keep a cursor (RSS: the first poll keeps the known ids).
+- **`Event.ID` is the thing's own stable id** (Message-ID, guid, UID with UIDVALIDITY, path+mtime). The runtime makes the
+  fingerprint `<connector>:<connection>:<id>` and delivers each once.
+
+## The envelope
+
+```go
+connectors.Event{
+	Type:   "mail.received",          // <domain>.<what>, one of Spec.Events
+	ID:     "<CAF…@mail.example.com>", // stable id at the source
+	At:     sentAt,                   // when it happened; zero is "now"
+	Actor:  "Ann <ann@example.com>",  // who did it
+	Title:  "Contract for Friday",    // subject or headline, cut at 200 runes. NEVER the body
+	URL:    "",                       // a web link the person opens, if there is one
+	Thread: threadID,                 // groups a conversation: the inbox's item, the hub's wait key
+	Ref:    "message id=<CAF…>",      // the read that shows the whole thing: "<tool> key=value…"
+	Mine:   false,                    // the person did it themselves
+	Facts:  map[string]string{"hasAttachment": "true"}, // ≤ 12 short facts a rule can filter on, no text
+}
+```
+
+There is no field for the body or an excerpt, on purpose: the text of a letter or a message never leaves the machine
+in an event. The agent reads it on the machine with the read the event names.
+
+Event types in use and planned: `mail.received`, `calendar.created`, `calendar.changed`, `calendar.starting`,
+`calendar.ended`, `chat.message`, `chat.mention`, `feed.item`, `webhook.received`, `file.created`, `file.changed`.
+
+## Where events go
+
+Both destinations get the envelope in the format they take today; there is no second format.
+
+**The hub's rules** (`docs/hub/automations.md`). The runtime hands the event to the machine agent (`POST
+/automations/event` on the loopback), which sends `automations.event` on its hub link: the same `{source, fingerprint,
+event}` as `POST /automations/hook`, with the event under `data` because `event` names the frame. The hub queues runs
+of the **machine owner's** rules only. Without text: the event is
+
+```json
+{"type": "feed.item", "connector": "rss", "connection": "cx1a2b3c", "account": "Example blog", "id": "…",
+ "at": "2026-11-15T10:00:00Z", "actor": "Ann", "thread": "…", "mine": true,
+ "ref": "harnessly connector read cx1a2b3c item id=…", "facts": {"hasAttachment": "true"}}
+```
+
+and the hub drops `title`, `excerpt`, `text`, `body`, `content`, `snippet` if a machine sends them anyway. A rule
+takes it by `source` = the connector's kind (`mail`, `calendar`, `feed`, `chat`, `files`, `webhook`) and filters on
+these fields, e.g. `{"trigger": {"source": "feed", "filter": {"connection": "cx1a2b3c"}}}`; a wait rule keys on
+`thread`. The run's agent reads the thing with `ref`. An older hub that does not subscribe `automations.event` gets
+nothing; the events wait in the outbox.
+
+**The inbox** (`harnessly-inbox`, `POST /api/ingest`), only for a connector whose `Spec.Inbox` names a kind the inbox
+takes today (`mail`, `calendar`, `telegram`). The runtime finds the inbox as the installed app whose start-page view
+is a day feed signed in by the machine (`feedSecret`, `docs/apps/day-feed.md`) and posts to `/api/ingest` of the feed's
+origin with that token: `{source: {kind, label: account}, signals: [{fingerprint, itemKey, kind: type, actor, title,
+url, at, mine}]}` — without `excerpt`. A new kind for the inbox (`rss`, `webhook`, `chat`) needs the inbox to list it
+in its `PushKinds` first; until then leave `Inbox` empty. The Python collectors of the inbox are not touched by this.
+
+## Tools and actions
+
+- **Reads** are free: `harnessly connector read <connection> <tool> key=value…`. Return what came from outside in
+  `Result.Data` (with `From`: "mail from ann@example.com"), your own words in `Result.Text`. The runtime marks `Data`
+  as untrusted; never put outside text into `Text`.
+- **Actions outward** (send a letter or a message, create or answer a meeting, delete) are `Spec.Actions`. The agent
+  runs `harnessly connector act <connection> <action> key=value… --why "…"`; the runtime keeps the proposal and shows a
+  card in that chat with the action's `Title` and every argument as it will be used. The person's yes (a page request
+  with their session: no agent can make it) runs `Act` with exactly those args, once; no answer in 30 minutes expires
+  it. Every run is a line of the journal of sends: when, which connection, which action, the args, which chat asked,
+  who confirmed, the outcome (`GET <platform>/connector-sends`). There is no auto-send yet; when it comes, it will be
+  the person's switch per chat or address, never a tool's.
+- A send to someone who is not a participant of the thread, an attachment from another letter, a link outside the
+  thread: put it in the args, so the card shows it.
+
+## Checks a connector comes with
+
+- A test of `Check` (right and wrong credentials), of the source (first run learns, a repeat gives nothing, a new
+  thing gives one event, the cursor survives), of each read and action — against an `httptest` server or a fake, never
+  a real service. See `internal/connectors/rss/rss_test.go` and `internal/connectors/connectors_test.go`.
+- Its error words for the person: "IMAP is off or needs a paid plan" is not "wrong password".
+- A new `harnessly` command or MCP tool comes with a scenario in `evals/agent/` (`AGENTS.md`).

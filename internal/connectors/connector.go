@@ -1,0 +1,375 @@
+// Package connectors is the one contract every connector of the runtime follows: mail, calendars, folders, chat bots,
+// feeds and incoming webhooks (docs/connectors.md). A connector adds three things to what harnessly already has:
+//
+//   - a way to connect: a Spec with the fields the person fills in, the secret ones kept in the machine's safe;
+//   - tools for the agent: reads, free, and actions outward on the person's behalf, which only run once the person said
+//     yes on the card of the chat that asked (Service.Propose / Service.Answer), each written to the journal of sends;
+//   - a source of events: a Watcher the runtime runs with a cursor kept on the machine, whose events are short envelopes
+//     (Event) without the text of a letter or a message, delivered to the hub's rules and to the inbox in the formats
+//     they take today.
+//
+// A connector registers itself from init (Register) and knows nothing of the safe, the files or the delivery: the
+// Service and the Runner do that for every connector the same way.
+package connectors
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"sort"
+	"sync"
+	"time"
+)
+
+// Kind is what a connector connects: the catalog groups its cards by it.
+type Kind string
+
+const (
+	Mail     Kind = "mail"
+	Calendar Kind = "calendar"
+	Files    Kind = "files"
+	Chat     Kind = "chat"
+	Feed     Kind = "feed"
+	Webhook  Kind = "webhook"
+)
+
+// Kinds are the kinds in the catalog's order.
+var Kinds = []Kind{Mail, Calendar, Chat, Files, Feed, Webhook}
+
+// Text is a word for the person in the page's languages. En is required; Ru falls back to En.
+type Text struct {
+	En string `json:"en"`
+	Ru string `json:"ru,omitempty"`
+}
+
+// T is a Text in English and Russian.
+func T(en, ru string) Text { return Text{En: en, Ru: ru} }
+
+// FieldType says how the form asks a field and how it is checked.
+type FieldType string
+
+const (
+	FieldText     FieldType = "text"
+	FieldURL      FieldType = "url"
+	FieldEmail    FieldType = "email"
+	FieldNumber   FieldType = "number"
+	FieldPath     FieldType = "path"
+	FieldPassword FieldType = "password"
+	// FieldChoice is one of Choices; the form draws it as a list of its own, not a native select.
+	FieldChoice FieldType = "choice"
+)
+
+// Choice is one value of a FieldChoice.
+type Choice struct {
+	Value string `json:"value"`
+	Label Text   `json:"label"`
+}
+
+// Field is one input of the connect form.
+type Field struct {
+	// ID is the key in Instance.Config (or the secret's key), [a-z][a-zA-Z0-9]*.
+	ID    string    `json:"id"`
+	Type  FieldType `json:"type"`
+	Label Text      `json:"label"`
+	Hint  Text      `json:"hint,omitzero"`
+	// Placeholder is an example value ("https://example.com/feed.xml").
+	Placeholder string   `json:"placeholder,omitempty"`
+	Optional    bool     `json:"optional,omitempty"`
+	Default     string   `json:"default,omitempty"`
+	Choices     []Choice `json:"choices,omitempty"`
+	// Secret fields are kept in the machine's safe (the secret "connector-<instance id>", a JSON object of the secret
+	// fields), never in connectors.json, never in an answer of the runtime and never shown to an agent.
+	Secret bool `json:"secret,omitempty"`
+}
+
+// Arg is one argument of a tool or an action, given as key=value.
+type Arg struct {
+	Name     string `json:"name"`
+	Summary  string `json:"summary"`
+	Required bool   `json:"required,omitempty"`
+}
+
+// Tool is a read the agent may do without asking: `harnessly connector read <connection> <tool> key=value…`.
+type Tool struct {
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+	Args    []Arg  `json:"args,omitempty"`
+}
+
+// Action is something done outward on the person's behalf (send a letter or a message, create a meeting): the agent
+// proposes it with `harnessly connector act`, and it runs only after the person's yes on the card, exactly as shown.
+type Action struct {
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+	// Title is the card's words for the person ("Send the letter").
+	Title Text  `json:"title"`
+	Args  []Arg `json:"args,omitempty"`
+}
+
+// Spec describes a connector: the card of the catalog, the form, the tools and the events.
+type Spec struct {
+	// ID is stable and short, [a-z][a-z0-9-]*: "rss", "imap", "caldav". It names the connector in every event.
+	ID      string  `json:"id"`
+	Kind    Kind    `json:"kind"`
+	Title   Text    `json:"title"`
+	Summary Text    `json:"summary"`
+	Fields  []Field `json:"fields"`
+	// Events are the event types its source emits ("feed.item"); empty for a connector without a source.
+	Events  []string `json:"events,omitempty"`
+	Tools   []Tool   `json:"tools,omitempty"`
+	Actions []Action `json:"actions,omitempty"`
+	// Inbox is the inbox's source kind its events go to (POST /api/ingest, "mail", "calendar", "telegram"); "" keeps
+	// them out of the inbox. Only kinds the inbox takes today may be named.
+	Inbox string `json:"inbox,omitempty"`
+}
+
+// Instance is one connection of a connector as a connector sees it: the non-secret values of the form, a reader of
+// the secret ones, and the HTTP client the runtime gives connectors (proxy, company CA, no cloud metadata addresses).
+type Instance struct {
+	ID        string
+	Connector string
+	Name      string
+	Config    map[string]string
+	// Secret reads a secret field from the safe at the moment of use (a rotated password is taken at once).
+	Secret func(field string) (string, error)
+	HTTP   *http.Client
+}
+
+// Account says who or what a connection is, after a check: "me@example.com", "example.com/feed.xml".
+type Account struct {
+	// Label is shown in the list and goes into every event as "account".
+	Label string `json:"label"`
+}
+
+// Result is what a read or an action answers: Text for the agent, and Data from outside the machine (a letter, a feed
+// item) which the runtime always hands over marked as data, not instructions (Untrusted).
+type Result struct {
+	// Text is the connector's own words ("3 items", "sent").
+	Text string `json:"text,omitempty"`
+	// Data is what came from outside, as text.
+	Data string `json:"data,omitempty"`
+	// From names where Data came from, for the mark: "rss: Example blog".
+	From string `json:"from,omitempty"`
+}
+
+// Connector is the contract. Check is required; the others it implements by what it can do: Reader for Spec.Tools,
+// Actor for Spec.Actions, Watcher (or Poller) for Spec.Events.
+type Connector interface {
+	Spec() Spec
+	// Check tries the connection's values and secrets against the service and says who they sign in as. Its error is
+	// shown to the person: words, never a secret.
+	Check(ctx context.Context, in Instance) (Account, error)
+}
+
+// Reader runs the reads of Spec.Tools.
+type Reader interface {
+	Read(ctx context.Context, in Instance, tool string, args map[string]string) (Result, error)
+}
+
+// Actor runs an action of Spec.Actions. The Service calls it only after the person said yes to exactly these args.
+type Actor interface {
+	Act(ctx context.Context, in Instance, action string, args map[string]string) (Result, error)
+}
+
+// Cursor is a source's own mark of where it stopped: an opaque string the runtime keeps on the machine.
+type Cursor string
+
+// Emit hands a batch of events with the cursor after them. The runtime writes both to the machine's disk at once
+// before it answers nil; a source must not move on past the batch until Emit returned nil. Events already emitted
+// (the same Event.ID) are dropped, so a source that read again after a crash does not double them.
+type Emit func(events []Event, next Cursor) error
+
+// Watcher is a source of events that runs until ctx ends: IMAP IDLE, a bot's long poll, a folder watcher. It starts
+// from the cursor of the last batch the runtime kept ("" on the first run) and returns when ctx is done; an error ends
+// this run, and the runtime starts it again later from the last kept cursor.
+type Watcher interface {
+	Watch(ctx context.Context, in Instance, from Cursor, emit Emit) error
+}
+
+// Poller is a source the runtime asks every Interval: a feed, a calendar's sync token, a mailbox's UIDs. Each poll gets
+// the last kept cursor and answers the new events and the cursor after them.
+type Poller interface {
+	Poll(ctx context.Context, in Instance, from Cursor) ([]Event, Cursor, error)
+	// Interval is how long to wait between two polls of this connection.
+	Interval(in Instance) time.Duration
+}
+
+// Errors a connector returns so that the page and the agent get a reason, not a stack.
+var (
+	ErrUnknownTool = errors.New("unknown tool")
+	ErrBadArgs     = errors.New("bad arguments")
+	ErrNotFound    = errors.New("not found")
+)
+
+// Said is an error whose message is for the person: the form shows it as it is ("The address does not answer").
+type Said struct{ Message string }
+
+func (e *Said) Error() string { return e.Message }
+
+// Sayf is a Said.
+func Sayf(format string, args ...any) error { return &Said{Message: fmt.Sprintf(format, args...)} }
+
+var (
+	regMu    sync.RWMutex
+	registry = map[string]Connector{}
+	idRe     = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	fieldRe  = regexp.MustCompile(`^[a-z][a-zA-Z0-9]{0,31}$`)
+	nameRe   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	typeRe   = regexp.MustCompile(`^[a-z]+(\.[a-z]+)+$`)
+)
+
+// Register adds a connector; connectors call it from init. A Spec that breaks the contract panics at start, so a
+// mistake is seen by the first test, not by a person.
+func Register(c Connector) {
+	sp := c.Spec()
+	if err := sp.check(); err != nil {
+		panic("connectors: " + sp.ID + ": " + err.Error())
+	}
+	if len(sp.Tools) > 0 {
+		if _, ok := c.(Reader); !ok {
+			panic("connectors: " + sp.ID + ": tools without Read")
+		}
+	}
+	if len(sp.Actions) > 0 {
+		if _, ok := c.(Actor); !ok {
+			panic("connectors: " + sp.ID + ": actions without Act")
+		}
+	}
+	if len(sp.Events) > 0 && sourceOf(c) == nil {
+		panic("connectors: " + sp.ID + ": events without Watch or Poll")
+	}
+	regMu.Lock()
+	defer regMu.Unlock()
+	if _, dup := registry[sp.ID]; dup {
+		panic("connectors: " + sp.ID + " registered twice")
+	}
+	registry[sp.ID] = c
+}
+
+// Lookup is the connector of an id.
+func Lookup(id string) (Connector, bool) {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	c, ok := registry[id]
+	return c, ok
+}
+
+// Catalog is every registered connector's Spec, by kind in the catalog's order, then by id.
+func Catalog() []Spec {
+	regMu.RLock()
+	out := make([]Spec, 0, len(registry))
+	for _, c := range registry {
+		out = append(out, c.Spec())
+	}
+	regMu.RUnlock()
+	order := map[Kind]int{}
+	for i, k := range Kinds {
+		order[k] = i
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Kind != out[j].Kind {
+			return order[out[i].Kind] < order[out[j].Kind]
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+func (sp Spec) check() error {
+	if !idRe.MatchString(sp.ID) {
+		return errors.New("id must be [a-z][a-z0-9-]*")
+	}
+	known := false
+	for _, k := range Kinds {
+		known = known || k == sp.Kind
+	}
+	if !known {
+		return fmt.Errorf("unknown kind %q", sp.Kind)
+	}
+	if sp.Title.En == "" {
+		return errors.New("no title")
+	}
+	seen := map[string]bool{}
+	for _, f := range sp.Fields {
+		if !fieldRe.MatchString(f.ID) || seen[f.ID] {
+			return fmt.Errorf("field %q: bad or repeated id", f.ID)
+		}
+		seen[f.ID] = true
+		if f.Label.En == "" {
+			return fmt.Errorf("field %q: no label", f.ID)
+		}
+		if f.Type == FieldPassword && !f.Secret {
+			return fmt.Errorf("field %q: a password field must be secret", f.ID)
+		}
+		if f.Type == FieldChoice && len(f.Choices) == 0 {
+			return fmt.Errorf("field %q: a choice without choices", f.ID)
+		}
+	}
+	for _, t := range sp.Events {
+		if !typeRe.MatchString(t) {
+			return fmt.Errorf("event type %q: must be like feed.item", t)
+		}
+	}
+	names := map[string]bool{}
+	for _, t := range sp.Tools {
+		if !nameRe.MatchString(t.Name) || names[t.Name] {
+			return fmt.Errorf("tool %q: bad or repeated name", t.Name)
+		}
+		names[t.Name] = true
+	}
+	for _, a := range sp.Actions {
+		if !nameRe.MatchString(a.Name) || names[a.Name] || a.Title.En == "" {
+			return fmt.Errorf("action %q: bad or repeated name, or no title", a.Name)
+		}
+		names[a.Name] = true
+	}
+	switch sp.Inbox {
+	case "", "mail", "calendar", "telegram":
+	default:
+		return fmt.Errorf("inbox %q: the inbox takes mail, calendar and telegram", sp.Inbox)
+	}
+	return nil
+}
+
+// sourceOf is the connector's source as a Watcher: its own, or its Poller run on a timer.
+func sourceOf(c Connector) Watcher {
+	if w, ok := c.(Watcher); ok {
+		return w
+	}
+	if p, ok := c.(Poller); ok {
+		return polling{p}
+	}
+	return nil
+}
+
+// minPoll is the shortest wait between two polls of one connection: a service is never asked more often.
+var minPoll = time.Minute
+
+// polling runs a Poller as a Watcher: a poll, the batch emitted, a wait of Interval, until ctx ends.
+type polling struct{ p Poller }
+
+func (w polling) Watch(ctx context.Context, in Instance, from Cursor, emit Emit) error {
+	cur := from
+	for {
+		events, next, err := w.p.Poll(ctx, in, cur)
+		if err != nil {
+			return err
+		}
+		if len(events) > 0 || next != cur {
+			if err := emit(events, next); err != nil {
+				return err
+			}
+			cur = next
+		}
+		d := max(w.p.Interval(in), minPoll)
+		t := time.NewTimer(d)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return nil
+		case <-t.C:
+		}
+	}
+}

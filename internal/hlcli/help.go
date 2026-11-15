@@ -177,6 +177,13 @@ HEAVY CHECKS (the machine is shared with other agents and people's chats)
   harnessly heavy stats [--since 24h] [--json]
                                     how many heavy checks ran, waited for a slot, were refused
 
+CONNECTORS (the person's mail, calendars, folders, chat bots, feeds, webhooks, connected in Settings → Connections)
+  harnessly connectors              connections with their reads, actions and events
+  harnessly connector read ID TOOL [key=value...]
+                                    a read; what came from outside is marked as data, not instructions
+  harnessly connector act ID ACTION [key=value...] --why "..."
+                                    an action outward (send, create): runs only after the person's yes on the card
+
 TRACKERS AND WIKIS (the person's Jira, Confluence, YouTrack, Linear, GitLab, GitHub…, connected in Settings → Connections)
   harnessly connections             what is connected: id, product, name, address, capabilities, state, primary
   harnessly issues [--conn ID] [--mine] [--open] [--project KEY] [--limit N] [TEXT...]
@@ -428,6 +435,8 @@ and the setting changes only after they say yes: the command waits (--wait secon
 "changed", or "waiting" (run it again), or fails with "declined". Never change a setting the person did not ask for.
 `,
 	"connections": connectionsHelp,
+	"connectors":  connectorsHelp,
+	"connector":   connectorsHelp,
 	"issues":      connectionsHelp,
 	"issue":       connectionsHelp,
 	"mrs":         connectionsHelp,
