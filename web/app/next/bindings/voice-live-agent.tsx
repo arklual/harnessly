@@ -5,7 +5,12 @@ import { spokenResult, spokenTask } from '@/next/features/voice-live/spoken';
 import { ItemsBuilder } from '@/next/bindings/feed-items';
 import { decidePermission, sendMessage } from '@/next/commands';
 import { useConversationChannel } from '@/next/core/realtime/hub';
-import { permissionOption, permissionWhat, voicePermission } from '@/next/features/voice-live/permission';
+import {
+  permissionOption,
+  permissionWhat,
+  sayable,
+  voicePermission,
+} from '@/next/features/voice-live/permission';
 import type { Permission } from '@/next/protocol/v2';
 import { chatLines } from '@/next/features/app-views/host-handlers';
 import { quickEdit, undoQuickEdit, VOICE_MODE, warmQuickEdit } from '@/next/features/voice-live/api';
@@ -137,24 +142,29 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
     },
     [machine, conv],
   );
+  // The permission said last: each is told once.
+  const toldPermission = useRef<string | null>(null);
   useEffect(() => {
     if (!asked) {
       heldPermission.current = null;
       return;
     }
-    if (heldPermission.current?.id === asked.id) return;
+    if (toldPermission.current === asked.id) return;
+    toldPermission.current = asked.id;
+    const c = controls.current;
+    const task = tasks[tasks.length - 1];
+    // A long or chained command is not allowed by voice: a «да» would cover what was not said (security review).
+    if (!sayable(asked)) return void c?.say(t('next.chatgpt.voice.permission.onScreen'), task);
     heldPermission.current = asked;
     const what = permissionWhat(asked) || t('next.chatgpt.voice.permission.something');
     const ask = t('next.chatgpt.voice.permission.ask', { what });
-    const c = controls.current;
-    void c?.say(ask, tasks[tasks.length - 1]);
+    void c?.say(ask, task);
     c?.note(ask, {
       label: t('next.chatgpt.voice.confirm.yes'),
       run: async () => {
         if (heldPermission.current?.id === asked.id) answerPermission(true);
       },
     });
-    // The same permission is asked once: a new render or a new task does not ask again.
   }, [asked, tasks, answerPermission]);
 
   /** A spoken task, let go: a quick edit of the open board, or a message to the chat's agent. */

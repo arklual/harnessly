@@ -171,5 +171,6 @@
   "next.chatgpt.welcome.title": "Вы используете свою подписку ChatGPT",
   "next.chatgpt.voice.permission.ask": "Агент хочет выполнить «{what}» — это уходит наружу. Делаем?",
   "next.chatgpt.voice.permission.something": "действие вне машины",
-  "next.chatgpt.voice.permission.allowed": "Делаю."
+  "next.chatgpt.voice.permission.allowed": "Делаю.",
+  "next.chatgpt.voice.permission.onScreen": "Агент ждёт разрешения на длинную команду — посмотрите её на экране и ответьте там."
 }
