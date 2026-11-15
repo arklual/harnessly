@@ -1788,6 +1788,10 @@ button.hx-project__add {
   flex: none;
   margin-left: auto;
 }
+/* The folded rail keeps only the avatar at the bottom: the bell lives in the open sidebar. */
+.hx-app[data-side='closed'] .hx-user__bell {
+  display: none;
+}
 /* Something in the notification centre is unread: one accent dot on the bell. */
 .hx-user__dot {
   position: absolute;
