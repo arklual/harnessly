@@ -774,6 +774,7 @@ const Composer = (props: IComposerProps) => {
             {/* In a live voice call the voice's own buttons stand here (mute, end): dictation would be a third mic. */}
             {props.onMic && !voice && (
               <RoundButton
+                className="hx-dictate-btn"
                 icon="mic"
                 label={t('next.composer.voice')}
                 keys={dictateHint ? [dictateHint] : undefined}

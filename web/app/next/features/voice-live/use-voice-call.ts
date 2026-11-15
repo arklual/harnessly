@@ -7,9 +7,11 @@ import {
   hangCall,
   sayInCall,
   startCall,
+  VOICE_ROUTE,
   type IVoiceEvent,
   type TVoiceMode,
 } from '@/next/features/voice-live/api';
+import { BARGE_START, bargeStep } from '@/next/features/voice-live/barge';
 import type { MachineId } from '@/next/protocol/v2';
 
 export const CALL = {
@@ -131,6 +133,8 @@ interface ILive {
   unfollow: () => void;
   timer: ReturnType<typeof setTimeout> | undefined;
   frame: number;
+  /** The route the call took: the key route takes cancels on its data channel. */
+  route: string;
 }
 
 export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onEnd }: IOptions) => {
@@ -251,7 +255,7 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         });
         for (const track of mic.getTracks()) pc.addTrack(track, mic);
-        pc.createDataChannel('oai-events', { ordered: true });
+        const events = pc.createDataChannel('oai-events', { ordered: true });
         const l: ILive = {
           id: null,
           pc,
@@ -261,6 +265,7 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
           unfollow: () => undefined,
           frame: 0,
           timer: undefined,
+          route: '',
         };
         live.current = l;
         const own = meter(ctx, mic);
@@ -289,12 +294,39 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
           }
         });
         let shown = 0;
+        // Barge-in (barge.ts): the person speaking over the voice silences its sound on the next frame; the key route
+        // also cancels the answer and drops what the server still has to send.
+        let barge = BARGE_START;
+        const cutAnswer = () => {
+          if (l.route !== VOICE_ROUTE.key || events.readyState !== 'open') return;
+          events.send(JSON.stringify({ type: 'response.cancel' }));
+          events.send(JSON.stringify({ type: 'output_audio_buffer.clear' }));
+        };
+        events.addEventListener('message', (m: MessageEvent<string>) => {
+          // The server's own turn detection, when it is quicker than the page's.
+          if (barge.ducked !== null || performance.now() - loudAt >= 350) return;
+          const type = (() => {
+            try {
+              return (JSON.parse(m.data) as { type?: string }).type;
+            } catch {
+              return undefined;
+            }
+          })();
+          if (type !== 'input_audio_buffer.speech_started') return;
+          barge = { over: null, ducked: performance.now(), loudAt };
+          audio.muted = true;
+          cutAnswer();
+        });
         const tick = () => {
           const them = theirs ? theirs() : 0;
           const me = own();
           const now = performance.now();
           if (them > 0.04) loudAt = now;
           const speaking = now - loudAt < 350;
+          const [next, cut] = bargeStep(barge, me, them, now, speaking);
+          barge = next;
+          audio.muted = barge.ducked !== null;
+          if (cut) cutAnswer();
           setFloor((f) => {
             if (speaking) return FLOOR.speaking;
             return f === FLOOR.speaking ? FLOOR.listening : f;
@@ -320,6 +352,7 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
           return;
         }
         l.id = answer.id;
+        l.route = answer.route;
         await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
         l.unfollow = followCall(machine, answer.id, onEvent);
         // Live only when the sound flows; a call that never connects says so instead of listening to nothing.

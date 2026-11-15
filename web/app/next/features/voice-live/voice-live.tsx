@@ -309,7 +309,7 @@ const VoiceLive = ({
         />
       )}
       <RoundButton
-        icon="audio-lines"
+        icon={on ? 'audio-lines' : 'mic'}
         className="hx-voice-btn"
         label={t(on ? 'next.chatgpt.voice.close' : 'next.chatgpt.voice.button')}
         keys={on ? ['Esc'] : ['⌥', 'Space']}
