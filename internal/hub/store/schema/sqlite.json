@@ -2234,6 +2234,10 @@
         {
           "name": "trashed_by",
           "type": "TEXT"
+        },
+        {
+          "name": "trash_sync",
+          "type": "BIGINT"
         }
       ],
       "primaryKey": [

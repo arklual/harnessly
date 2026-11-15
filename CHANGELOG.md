@@ -31,6 +31,11 @@ All notable changes to this project are documented here. The format follows
   for a person with the shared secret and the person's platform token (`X-Harnessly-Token`), never as an
   administrator; the trash revokes a document's public link. Migration 0074 adds `doc_meta.kind`, `trashed_at`,
   `trashed_by`.
+- The documents service learns of the trash from the hub (HRN-1478): putting a document into the trash or taking it out
+  posts `{trashed}` to `/api/v1/artifacts/{slug}/trash`, so `/a/{slug}` answers `404` for everybody; when the service
+  does not confirm, the hub logs it and the leader sends the state again every minute and at start (migration 0075,
+  `doc_meta.trash_sync`). The agent of the owner's machine puts its document into the trash through `POST /docs/acl`
+  with a route ending in `/trash`.
 - Apps of the environment follow their branch (HRN-1478): a machine looks at the branch of each `app` item of a
   repository outside the list every ten minutes and installs a new commit by itself; the run's step says the app's
   `version`, «Окружение» shows the version and when it came, and a view on screen starts anew on a new version with

@@ -241,11 +241,10 @@ func (s *Service) RunHealth(ctx context.Context) { s.runHealth(ctx) }
 
 // RunSweep tries the comments not yet handed over again every minute until ctx ends: with several replicas only the
 // leader does it (docs/hub/replicas.md).
+// It also sends the documents service the trash it has not confirmed yet (trashsync.go), at start and every minute.
 func (s *Service) RunSweep(ctx context.Context) {
 	s.reportLoose(ctx)
-	if s.links == nil {
-		return
-	}
+	s.syncTrash(ctx)
 	t := time.NewTicker(sweepEvery)
 	defer t.Stop()
 	for {
@@ -253,7 +252,10 @@ func (s *Service) RunSweep(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			s.sweep(ctx)
+			s.syncTrash(ctx)
+			if s.links != nil {
+				s.sweep(ctx)
+			}
 		}
 	}
 }

@@ -401,25 +401,66 @@ func (s *Service) trashRoute(w http.ResponseWriter, r *http.Request, p *auth.Pri
 			return err
 		}
 	}
-	if doc.Kind == kindBoard {
-		if _, err := s.boardCall(ctx, "/b/api/boards/"+url.PathEscape(doc.Slug)+"/trash", map[string]any{"author": displayName(p.User)}); err != nil {
-			return err
-		}
-	} else if _, public, err := s.art.access(ctx, doc.Slug); err != nil {
+	out, err := s.toTrash(ctx, doc.Slug, doc.Kind, displayName(p.User))
+	if err != nil {
 		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// toTrash puts a document or a board into the trash, for a person or the agent of the owner's machine: the boards
+// service hides a board, a document loses its public link, and the documents service learns of it (trashsync.go). The
+// record must exist.
+func (s *Service) toTrash(ctx context.Context, slug, kind, by string) (map[string]any, error) {
+	if kind == kindBoard {
+		if _, err := s.boardCall(ctx, "/b/api/boards/"+url.PathEscape(slug)+"/trash", map[string]any{"author": by}); err != nil {
+			return nil, err
+		}
+	} else if _, public, err := s.art.access(ctx, slug); err != nil {
+		return nil, err
 	} else if public {
 		// The public link is revoked, not hidden: taking the document out of the trash does not bring it back.
-		if _, _, err := s.art.setPublic(ctx, doc.Slug, false); err != nil {
+		if _, _, err := s.art.setPublic(ctx, slug, false); err != nil {
+			return nil, err
+		}
+	}
+	now := s.now().UnixMilli()
+	// A document waits for the documents service to confirm its trash: until then the hub alone hides it.
+	var sync any
+	if kind != kindBoard {
+		sync = now
+	}
+	if _, err := s.db.S().Q().Exec(ctx, `UPDATE doc_meta SET kind = ?, trashed_at = ?, trashed_by = ?, trash_sync = ?, updated_at = ? WHERE slug = ?`,
+		kind, now, by, sync, now, slug); err != nil {
+		return nil, err
+	}
+	out := map[string]any{"slug": slug, "kind": kind, "trashedAt": ts(now), "trashedBy": by}
+	if kind != kindBoard {
+		out["serviceConfirmed"] = s.tellTrash(ctx, slug, true, by, now)
+	}
+	return out, nil
+}
+
+// fromTrash takes a document or a board out of the trash; the public link of a document does not come back.
+func (s *Service) fromTrash(ctx context.Context, m *meta, by string) error {
+	if m.Kind == kindBoard {
+		if _, err := s.boardCall(ctx, "/b/api/boards/"+url.PathEscape(m.Slug)+"/restore", map[string]any{"author": by}); err != nil {
 			return err
 		}
 	}
 	now := s.now().UnixMilli()
-	by := displayName(p.User)
-	if _, err := s.db.S().Q().Exec(ctx, `UPDATE doc_meta SET kind = ?, trashed_at = ?, trashed_by = ?, updated_at = ? WHERE slug = ?`,
-		doc.Kind, now, by, now, doc.Slug); err != nil {
+	var sync any
+	if m.Kind != kindBoard {
+		sync = now
+	}
+	if _, err := s.db.S().Q().Exec(ctx, `UPDATE doc_meta SET trashed_at = NULL, trashed_by = NULL, trash_sync = ?, updated_at = ? WHERE slug = ?`,
+		sync, now, m.Slug); err != nil {
 		return err
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"slug": doc.Slug, "kind": doc.Kind, "trashedAt": ts(now), "trashedBy": by})
+	if m.Kind != kindBoard {
+		s.tellTrash(ctx, m.Slug, false, by, now)
+	}
 	return nil
 }
 
@@ -445,13 +486,7 @@ func (s *Service) restoreRoute(w http.ResponseWriter, r *http.Request, p *auth.P
 		return err
 	}
 	ctx := r.Context()
-	if m.Kind == kindBoard {
-		if _, err := s.boardCall(ctx, "/b/api/boards/"+url.PathEscape(m.Slug)+"/restore", map[string]any{"author": displayName(p.User)}); err != nil {
-			return err
-		}
-	}
-	if _, err := s.db.S().Q().Exec(ctx, `UPDATE doc_meta SET trashed_at = NULL, trashed_by = NULL, updated_at = ? WHERE slug = ?`,
-		s.now().UnixMilli(), m.Slug); err != nil {
+	if err := s.fromTrash(ctx, m, displayName(p.User)); err != nil {
 		return err
 	}
 	doc, err := s.one(ctx, p, m.Slug)

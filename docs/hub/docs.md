@@ -154,9 +154,16 @@ person's only space (several spaces and no `spaceId`: `400 space_required` namin
 document is made from `html`, from `markdown`, from a `template` (`meeting`, `plan`, `review`, the app's three) or, with
 none, as an empty page with its title; a board from the boards service's `template`. A copy takes the current version
 of a document or the scene of a board as it is now and gets the title `<title> (копия)` unless one is given. A thing in
-the trash opens for nobody, a guest link included, leaves every list, and the documents service is told the right
-`none`; a board in the trash is also closed by the boards service itself (`POST /b/api/boards/{slug}/trash`). Nothing is
-deleted for good: the trash keeps everything until it is taken out.
+the trash opens for nobody, a guest link included, and leaves every list. The services close it themselves too: a board
+through `POST /b/api/boards/{slug}/trash|restore`, a document through `POST <documents>/api/v1/artifacts/{slug}/trash
+{trashed, by}` with the hub's editor token, after which `/a/{slug}`, `/embed/{slug}` and the API answer `404` to all
+but that token. The documents service may not answer: the hub hides the document anyway, answers
+`serviceConfirmed: false`, writes the failure to its log and keeps `doc_meta.trash_sync` set; the leader sends the current
+state again at start and every minute (`trashsync.go`) until the service confirms it. Nothing is deleted for good: the
+trash keeps everything until it is taken out.
+
+The agent of the owner's machine reaches the same trash through its sharing route (`POST /docs/acl` of the machine,
+`route` ending in `/trash`, body `{trashed: true|false}`): the machine's owner must own the document.
 
 The documents and boards apps call the same routes on a person's behalf: `Authorization: Bearer <HUB_ARTIFACTS_ACCESS_TOKEN
 or HUB_BOARD_EVENTS_SECRET>` and `X-Harnessly-Token: <the person's platform token>` — the `harnessly-app+jwt` the hub

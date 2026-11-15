@@ -1,6 +1,7 @@
 package docs
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,11 +21,15 @@ type fakeServices struct {
 	boards map[string]map[string]any // slug → {title, author, trashed}
 	public map[string]bool
 	calls  []string
+	// trashed is what the documents service was told of the trash; down makes it refuse to hear it.
+	trashed map[string]bool
+	down    bool
+	old     bool // a documents service without the trash route
 }
 
 func newFakeServices(t *testing.T, s *Service) *fakeServices {
 	f := &fakeServices{docs: map[string]map[string]any{"plan": {"title": "plan", "markdown": "# plan\n\nтекст"}},
-		boards: map[string]map[string]any{"wall": {"title": "wall", "author": "author@example.com"}}, public: map[string]bool{}}
+		boards: map[string]map[string]any{"wall": {"title": "wall", "author": "author@example.com"}}, public: map[string]bool{}, trashed: map[string]bool{}}
 	art := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -34,6 +39,18 @@ func newFakeServices(t *testing.T, s *Service) *fakeServices {
 		f.calls = append(f.calls, "art "+r.Method+" "+r.URL.Path)
 		slug := strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/artifacts/"), "/content"), "/access")
 		switch {
+		case f.old && r.Method == "GET" && r.URL.Path == "/api/v1/artifacts/plan":
+			_ = json.NewEncoder(w).Encode(map[string]any{"artifact": map[string]any{"slug": "plan"}})
+		case f.old && strings.HasSuffix(r.URL.Path, "/trash"):
+			http.NotFound(w, r)
+		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/trash"):
+			if f.down || r.Header.Get("Authorization") != "Bearer t" {
+				http.Error(w, `{"error":"unavailable"}`, http.StatusServiceUnavailable)
+				return
+			}
+			slug := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/artifacts/"), "/trash")
+			f.trashed[slug] = body["trashed"] == true
+			_ = json.NewEncoder(w).Encode(map[string]any{"slug": slug, "trashed": f.trashed[slug]})
 		case r.Method == "GET" && r.URL.Path == "/api/v1/artifacts":
 			items := []artifact{}
 			for slug, d := range f.docs {
@@ -280,5 +297,101 @@ func TestServiceActsForAPerson(t *testing.T) {
 	}
 	if s.serviceToken("wrong") || s.serviceToken("") {
 		t.Fatal("a wrong secret passes for a service")
+	}
+}
+
+// The documents service learns of the trash from the hub: when it does not answer, the trash waits and the sweep
+// sends the current state again until the service confirms it; the agent of the owner's machine uses the same trash.
+func TestTrashReachesTheDocumentsService(t *testing.T) {
+	s, who, logs := circleRig(t, true, false)
+	f := newFakeServices(t, s)
+	ctx := context.Background()
+	call := func(h func(http.ResponseWriter, *http.Request, *auth.Principal) error, slug string) (int, map[string]any) {
+		t.Helper()
+		r := httptest.NewRequest("POST", "/x", nil)
+		r.SetPathValue("slug", slug)
+		w := httptest.NewRecorder()
+		if err := h(w, r, who["author"]); err != nil {
+			s.answer(w, r, err)
+		}
+		out := map[string]any{}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	waiting := func() bool {
+		t.Helper()
+		var n int
+		if err := s.db.S().Q().QueryRow(ctx, `SELECT COUNT(*) FROM doc_meta WHERE slug = 'plan' AND trash_sync IS NOT NULL`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 1
+	}
+
+	// Heard at once.
+	if code, out := call(s.trashRoute, "plan"); code != 200 || out["serviceConfirmed"] != true || !f.trashed["plan"] || waiting() {
+		t.Fatalf("trash: %d %v %v", code, out, f.trashed)
+	}
+	if code, _ := call(s.restoreRoute, "plan"); code != 200 || f.trashed["plan"] || waiting() {
+		t.Fatalf("restore: %d %v", code, f.trashed)
+	}
+
+	// Not heard: the hub hides it anyway, says so in the log, and the sweep tells the service when it is back.
+	f.down = true
+	if code, out := call(s.trashRoute, "plan"); code != 200 || out["serviceConfirmed"] != false || f.trashed["plan"] || !waiting() {
+		t.Fatalf("trash while the service is down: %d %v", code, out)
+	}
+	if !strings.Contains(logs.String(), "did not confirm the trash") {
+		t.Fatalf("the failure is not in the log: %s", logs)
+	}
+	s.syncTrash(ctx)
+	if !waiting() || !strings.Contains(logs.String(), "still does not confirm") {
+		t.Fatal("the sweep forgot a trash the service did not hear")
+	}
+	f.down = false
+	s.syncTrash(ctx)
+	if !f.trashed["plan"] || waiting() {
+		t.Fatalf("the sweep did not tell the service: %v", f.trashed)
+	}
+
+	// Out of the trash while the service is down, then back: the service hears the latest state.
+	f.down = true
+	if code, _ := call(s.restoreRoute, "plan"); code != 200 || !waiting() {
+		t.Fatalf("restore while the service is down: %d", code)
+	}
+	f.down = false
+	s.syncTrash(ctx)
+	if f.trashed["plan"] || waiting() {
+		t.Fatalf("the service still has it in the trash: %v", f.trashed)
+	}
+
+	// A service without the trash route answers 404 as for a document it does not have: the hub keeps waiting.
+	f.old = true
+	if code, out := call(s.trashRoute, "plan"); code != 200 || out["serviceConfirmed"] != false || !waiting() {
+		t.Fatalf("trash on an old service: %d %v", code, out)
+	}
+	f.old = false
+	if code, _ := call(s.restoreRoute, "plan"); code != 200 || f.trashed["plan"] || waiting() {
+		t.Fatalf("restore after the old service: %d", code)
+	}
+
+	// The agent of the owner's machine puts the owner's document into the trash and takes it out; nobody else's.
+	owner := Who{OwnerID: who["author"].User.ID}
+	if rep := s.acl(ctx, Who{OwnerID: who["mate"].User.ID}, aclEvent{Slug: "plan", Route: "/plan/trash", Body: json.RawMessage(`{"trashed":true}`)}); rep.Status != http.StatusForbidden {
+		t.Fatalf("not the owner's machine: %d", rep.Status)
+	}
+	if rep := s.acl(ctx, owner, aclEvent{Slug: "plan", Route: "/plan/trash", Body: json.RawMessage(`{}`)}); rep.Status != http.StatusBadRequest {
+		t.Fatalf("no trashed: %d", rep.Status)
+	}
+	if rep := s.acl(ctx, owner, aclEvent{Slug: "plan", Route: "/plan/trash", Body: json.RawMessage(`{"trashed":true}`)}); rep.Status != 200 || !f.trashed["plan"] {
+		t.Fatalf("the agent trashes: %d %v", rep.Status, rep.Body)
+	}
+	if code, _ := call(s.detail, "plan"); code != http.StatusNotFound {
+		t.Fatalf("a document the agent trashed opens: %d", code)
+	}
+	if rep := s.acl(ctx, owner, aclEvent{Slug: "plan", Route: "/plan/access", Body: json.RawMessage(`{"public":true}`)}); rep.Status != http.StatusNotFound {
+		t.Fatalf("a trashed document is shared: %d", rep.Status)
+	}
+	if rep := s.acl(ctx, owner, aclEvent{Slug: "plan", Route: "/plan/trash", Body: json.RawMessage(`{"trashed":false}`)}); rep.Status != 200 || f.trashed["plan"] {
+		t.Fatalf("the agent restores: %d %v", rep.Status, rep.Body)
 	}
 }
