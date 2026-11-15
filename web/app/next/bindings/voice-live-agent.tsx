@@ -207,6 +207,7 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   return (
     <VoiceLive
       machine={machine}
+      conv={conv}
       mode={VOICE_MODE.agent}
       context={() => ''}
       primer={() => ({

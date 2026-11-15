@@ -3,7 +3,7 @@
 // the field shows who has the floor, what is heard and the voice's reply line by line. Esc, or the voice's button, ends
 // it and the field leaves.
 import { useEffect, useRef, useState } from 'react';
-import VoiceLiveAgent from '@/next/bindings/voice-live-agent';
+import { VoiceSlot } from '@/next/features/voice-live/voice-layer';
 import { RecordingWave } from '@/next/features/composer/recording';
 import { askVoiceStart, FIELD_FLOOR, useVoiceField } from '@/next/features/voice-live/field';
 import { t } from '@/next/i18n';
@@ -73,7 +73,7 @@ const VoiceFloat = ({ machine, conv, onClose }: IVoiceFloatProps) => {
           />
         )}
         <div className="hx-voice-float__tools">
-          <VoiceLiveAgent machine={machine} conv={conv} />
+          <VoiceSlot machine={machine} conv={conv} />
         </div>
       </div>
     </div>

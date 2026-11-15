@@ -3,6 +3,7 @@
 // time; the field knows it is its own by the element the voice's button stands in.
 import { useSyncExternalStore, type RefObject } from 'react';
 import type { THeadKind } from '@/next/features/voice-live/api';
+import type { ConvId, MachineId } from '@/next/protocol/v2';
 
 export const FIELD_FLOOR = {
   listening: 'listening',
@@ -15,8 +16,13 @@ export const FIELD_FLOOR = {
 export type TFieldFloor = (typeof FIELD_FLOOR)[keyof typeof FIELD_FLOOR];
 
 export interface IVoiceField {
-  /** The field (.hx-composer) the voice was started from. */
-  host: HTMLElement;
+  /** The field (.hx-composer) the voice stands in now; null while its chat is not on screen (the voice goes on). */
+  host: HTMLElement | null;
+  /** The chat the talk belongs to (voice-layer.tsx): it lives while the person goes elsewhere. */
+  conv: ConvId | null;
+  machine: MachineId;
+  /** Ends the talk (the bar's «Завершить»). */
+  end: () => void;
   floor: TFieldFloor;
   /** Loudness of whoever speaks now, 0…1; null while nobody does. */
   level: (() => number) | null;
@@ -55,6 +61,20 @@ export const useVoiceField = (root: RefObject<HTMLElement | null>): IVoiceField 
   return field && root.current && field.host === root.current ? field : null;
 };
 
+/** The voice that is on now, read once (⌥ Space during a talk goes back to its chat). */
+export const voiceNow = (): IVoiceField | null => current;
+
+/** The voice that is on now, wherever its field is: the sidebar's row and the bar away from its chat. */
+export const useVoiceNow = (): IVoiceField | null =>
+  useSyncExternalStore(
+    subscribe,
+    () => current,
+    () => null,
+  );
+
+/** The voice's place moved between its chat's field and the layer's hidden place (voice-layer.tsx). */
+export const VOICE_MOVED_EVENT = 'hx-voice-moved';
+
 /** The event a field's voice listens to: ⌥ Space asked it to start. */
 export const VOICE_START_EVENT = 'hx-voice-start';
 let startAsked = false;
@@ -74,3 +94,22 @@ export const takeVoiceStart = (): boolean => {
   startAsked = false;
   return asked;
 };
+
+/** How the voice of a chat looks from afar (the sidebar's row, the bar): who has the floor, in three. */
+export const VOICE_LOOK = { speak: 'speak', listen: 'listen', think: 'think' } as const;
+export type TVoiceLook = (typeof VOICE_LOOK)[keyof typeof VOICE_LOOK];
+
+/** The look of a floor: the agent speaks (accent), the person (red), the agent thinks or the voice starts (grey). */
+export const lookOf = (floor: TFieldFloor): TVoiceLook => {
+  if (floor === FIELD_FLOOR.speaking) return VOICE_LOOK.speak;
+  if (floor === FIELD_FLOOR.listening) return VOICE_LOOK.listen;
+  return VOICE_LOOK.think;
+};
+
+/** The look of the voice of this chat, null when the talk is not its: a row re-renders only when that changes. */
+export const useVoiceLookOf = (conv: string): TVoiceLook | null =>
+  useSyncExternalStore(
+    subscribe,
+    () => (current?.conv === conv ? lookOf(current.floor) : null),
+    () => null,
+  );

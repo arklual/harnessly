@@ -10,7 +10,6 @@ import {
   loadVoiceState,
   onVoiceState,
   voiceStateRetryDelay,
-  HEAD_KIND,
   VOICE_TALK,
   type IVoiceState,
   type TVoiceMode,
@@ -18,6 +17,7 @@ import {
 import {
   FIELD_FLOOR,
   setVoiceField,
+  VOICE_MOVED_EVENT,
   takeVoiceStart,
   VOICE_START_EVENT,
   type TFieldFloor,
@@ -31,7 +31,8 @@ import {
   type IVoiceTask,
   type TVoiceFail,
 } from '@/next/features/voice-live/use-voice-call';
-import type { MachineId } from '@/next/protocol/v2';
+import type { ConvId, MachineId } from '@/next/protocol/v2';
+import { useVoiceMascot } from '@/next/stores/me';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { RoundButton } from '@/next/ui/button';
 import { toast } from '@/next/ui/toast';
@@ -82,6 +83,8 @@ interface IVoiceLiveProps {
   onBegin?: () => void;
   /** Lets the owner reach the call (to say results) while it is on. */
   controlsRef?: { current: IVoiceLiveControls | null };
+  /** The chat the talk belongs to (an agent's chat): the sidebar and the bar away from it know it by this. */
+  conv?: ConvId | null;
 }
 
 const floorOf = (call: string, floor: string, muted: boolean, working: boolean): TFieldFloor => {
@@ -104,7 +107,16 @@ const VoiceLive = ({
   onEnd,
   onBegin,
   controlsRef,
+  conv = null,
 }: IVoiceLiveProps) => {
+  const mascot = useVoiceMascot();
+  // The voice's place moved (voice-layer.tsx: its chat came on screen or left): the field it stands in is looked up anew.
+  const [moved, setMoved] = useState(0);
+  useEffect(() => {
+    const onMoved = () => setMoved((n) => n + 1);
+    window.addEventListener(VOICE_MOVED_EVENT, onMoved);
+    return () => window.removeEventListener(VOICE_MOVED_EVENT, onMoved);
+  }, []);
   const [on, setOn] = useState(false);
   const [state, setState] = useState<IVoiceState | null>(null);
   const holder = useRef<HTMLSpanElement>(null);
@@ -286,23 +298,34 @@ const VoiceLive = ({
   const said = lines.findLast((l) => l.role === 'assistant' && !l.done)?.text.trim() ?? '';
   // Only voice (Settings): nothing is written on the field's line, no quiet notes; the wave alone shows who speaks.
   const voiceOnly = state?.talk === VOICE_TALK.voice;
+  const endRef = useRef<() => void>(() => undefined);
   useEffect(() => {
-    const host = holder.current?.closest<HTMLElement>('.hx-composer');
-    if (!on || !host) return;
+    endRef.current = end;
+  });
+  useEffect(() => {
+    if (!on) return;
+    // Away from its chat the voice has no field and goes on: the sidebar's row and the bar show it.
+    const host = holder.current?.closest<HTMLElement>('.hx-composer') ?? null;
     setVoiceField({
       host,
+      conv,
+      machine,
+      end: () => endRef.current(),
       floor: fieldFloor,
       level,
       heard: voiceOnly ? '' : heard,
       said: voiceOnly ? '' : said,
       typed: type,
-      head: state?.head ?? HEAD_KIND.h,
+      head: mascot,
       interrupted,
     });
-  }, [on, fieldFloor, level, heard, said, type, voiceOnly, state?.head, interrupted]);
+  }, [on, fieldFloor, level, heard, said, type, voiceOnly, mascot, interrupted, conv, machine, moved]);
   useEffect(() => {
     if (!on) return;
-    return () => setVoiceField(null);
+    return () => {
+      setVoiceField(null);
+      setNotes([]);
+    };
   }, [on]);
   useEffect(() => {
     const host = holder.current?.closest<HTMLElement>('.hx-composer');
@@ -314,9 +337,8 @@ const VoiceLive = ({
     return () => {
       place.remove();
       setNotesAt(null);
-      setNotes([]);
     };
-  }, [on]);
+  }, [on, moved]);
 
   if (!state?.ready && !state?.subscription && !on) return null;
   // Without the Codex sign-in the button stays and says what to do; a click opens the sign-in.

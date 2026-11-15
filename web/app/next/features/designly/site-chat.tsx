@@ -33,6 +33,7 @@ import { ChatTerminalButton } from '@/next/features/terminal/chat-terminal';
 import LinkCard, { type TCardKind } from '@/next/features/chat/link-card';
 import Icon from '@/next/ui/icon';
 import { plural, t } from '@/next/i18n';
+import FieldHead from '@/next/features/voice-live/field-head';
 import '@/next/styles/island.css';
 import type { ISpaceLine } from '@/next/features/space-field/line';
 
@@ -410,16 +411,19 @@ export interface ISiteIslandProps {
 const STATUS_EXIT_MS = 420;
 const BLUR_MS = 140;
 /** A result line goes by itself after this; a question stays until it is answered or dismissed. */
-const LINE_MS = 12_000;
+const LINE_MS = 6_000;
 
 /** The space's one line: the result or the agent's question, with what can be done about it. */
 const SpaceLineRow = ({
   line,
+  head,
   onAnswer,
   onDismiss,
   onExpand,
 }: {
   line: ISpaceLine;
+  /** The voice's head while the voice of this field is on. */
+  head: ReactNode;
   onAnswer: (words: string) => void;
   onDismiss: () => void;
   onExpand: () => void;
@@ -435,6 +439,7 @@ const SpaceLineRow = ({
   };
   return (
     <div className="hx-island__now hx-island__line" data-question={line.question === true}>
+      {head}
       <span className="hx-island__step">{line.text}</span>
       <span className="hx-spacer" />
       {line.question && (
@@ -577,12 +582,14 @@ export const SiteIsland = (props: ISiteIslandProps) => {
           {space && spaceLine && (
             <SpaceLineRow
               line={spaceLine}
+              head={<FieldHead root={rootRef} />}
               onAnswer={space.onAnswer}
               onDismiss={space.onDismissLine}
               onExpand={props.onExpand}
             />
           )}
           <div className="hx-island__now" hidden={spaceLine !== null}>
+            <FieldHead root={rootRef} />
             <span className="hx-island__ic">
               <Icon name="loader-circle" size="sm" className="hx-island__spin" />
               <Icon name="circle-check" size="sm" className="hx-island__ok" />

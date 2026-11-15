@@ -162,7 +162,8 @@ import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
 import LearnPage from '@/next/features/learn/learn-page';
 import ChatGptScreen from '@/next/features/chatgpt/chat-screen';
-import { askVoiceStart } from '@/next/features/voice-live/field';
+import { askVoiceStart, voiceNow } from '@/next/features/voice-live/field';
+import VoiceLayer from '@/next/features/voice-live/voice-layer';
 import { gptChatsChanged, useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
 import { deleteChat as deleteGptChat, renameChat as renameGptChat } from '@/next/features/chatgpt/api';
 import LearnWelcome from '@/next/features/learn/learn-welcome';
@@ -191,6 +192,7 @@ import { countRender } from '@/next/core/perf-journal';
 
 /** ⌥ Space away from a chat: the voice's field over the screen, loaded when asked. */
 const VoiceFloat = lazy(() => import('@/next/features/voice-live/voice-float'));
+const VoiceBar = lazy(() => import('@/next/features/voice-live/voice-bar'));
 
 const CHAT_LEAVE_MS = 180;
 const NO_CHATS: readonly ISidebarChat[] = [];
@@ -812,13 +814,19 @@ const Shell = ({ owner }: IShellProps) => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.code !== 'Space') return;
       event.preventDefault();
+      // During a talk ⌥ Space goes back to its chat (it belongs to the chat it was started in).
+      const talk = voiceNow();
+      if (talk?.conv) {
+        if (!talk.host) navigate({ kind: ROUTE.chat, id: talk.conv });
+        return;
+      }
       const inChat = route.kind === ROUTE.chat || route.kind === ROUTE.chatgpt;
       if (inChat) return askVoiceStart();
       if (lastChat) setVoiceFloat((was) => was ?? { machine: lastChat.machineId, conv: lastChat.id });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [route.kind, lastChat]);
+  }, [route.kind, lastChat, navigate]);
   const openChat = useCallback(
     (id: string) => {
       navigate({ kind: ROUTE.chat, id });
@@ -1609,6 +1617,13 @@ const Shell = ({ owner }: IShellProps) => {
       <WhatsNew ready={boot.k === 'ready'} updating={update.available} />
       <LearnWelcome fresh={boot.k === 'ready' && model.chats !== null && model.chats.length === 0} />
       <TourOverlay />
+      <VoiceLayer />
+      <Suspense fallback={null}>
+        <VoiceBar
+          titleOf={(id) => model.conversations?.find((c) => c.id === id)?.title ?? null}
+          onBack={(id) => navigate({ kind: ROUTE.chat, id })}
+        />
+      </Suspense>
       {voiceFloat && (
         <Suspense fallback={null}>
           <VoiceFloat

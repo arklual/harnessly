@@ -35,7 +35,7 @@ import { deviceId } from '@/next/core/device';
 import { HOME, ROUTE, goTo } from '@/next/routes/routes';
 import { UI_REQUEST, requestContinue, requestUi } from '@/next/stores/ui-requests';
 import { useSlashSource } from '@/next/bindings/slash-source';
-import VoiceLiveAgent from '@/next/bindings/voice-live-agent';
+import { VoiceSlot } from '@/next/features/voice-live/voice-layer';
 import { appCommandsOf } from '@/next/features/composer/app-commands';
 import { AppButtons, AppStarters, appButtonsOf, appStartersOf } from '@/next/features/composer/app-parts';
 import type { ISlashActions } from '@/next/features/composer/slash-model';
@@ -696,7 +696,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
           <>
             {extra?.tools}
             {appButtons.length > 0 && <AppButtons buttons={appButtons} onField={intoField} />}
-            <VoiceLiveAgent machine={machine} conv={conv} extra={extra} />
+            <VoiceSlot machine={machine} conv={conv} extra={extra} />
           </>
         }
         {...voice}
