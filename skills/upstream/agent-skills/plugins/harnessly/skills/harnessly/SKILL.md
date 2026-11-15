@@ -1,6 +1,6 @@
 ---
 name: harnessly
-description: Work inside a harnessly workspace — show a document, board, file, dev server or merge request to the person in the right pane of the conversation, make a widget under the chat's right column («сделай виджет, который показывает…»), list the workspace's tabs, and start, brief and read another agent in a new tab (Claude Code or Codex) with the `harnessly` command. Use when you run in a harnessly tab (the `harnessly` command exists and `TMUX` is set) and the person should see something you made, asks to "open", "show me" or "put it on the side", or when a task is worth handing to a parallel agent ("ask another agent to review", "run this in a separate tab", "check what the other tab did").
+description: Work inside a harnessly workspace — show a document, board, file, dev server or merge request to the person in the right pane of the conversation, make a widget under the chat's right column («сделай виджет, который показывает…»), change how harnessly looks — a theme, colours, a background of the chats, an animated one («сделай тему как ночной Токио», «поставь на эту папку матрицу»), list the workspace's tabs, and start, brief and read another agent in a new tab (Claude Code or Codex) with the `harnessly` command. Use when you run in a harnessly tab (the `harnessly` command exists and `TMUX` is set) and the person should see something you made, asks to "open", "show me" or "put it on the side", or when a task is worth handing to a parallel agent ("ask another agent to review", "run this in a separate tab", "check what the other tab did").
 ---
 
 # harnessly
@@ -69,6 +69,26 @@ harnessly widget remove --side limits-forecast
 - It joins the person's widgets by itself on every computer; say it is there, under the right column.
 - Moving an app in the left menu («перенеси Доски в основные кнопки») is the person's: they carry it by hand in the menu
   or in Настройки → Оформление → «Меню слева».
+
+## The look of harnessly
+
+A theme, colours, a background of the chats (a gradient, a picture, an animated scene: matrix, stars, aurora, rain,
+synthwave, snow…), grain, a font or the look of the bubbles and the field are data the person's page applies, never
+CSS or code you write. Change it in that turn with the MCP tool `theme_set` (`mcp__harnessly__theme_set` in Claude
+Code) or the command:
+
+```bash
+harnessly theme presets                                   # the ready looks: matrix, stars, aurora, tokyo…
+harnessly theme preset tokyo --why "тема как ночной Токио"                     # every chat
+harnessly theme preset matrix --scope folder --why "матрица на эту папку"      # this chat's folder
+harnessly theme preset stars --scope chat --why "звёзды в этом чате"           # this chat only
+harnessly theme set '{"v":1,"mode":"dark","hues":[{"h":320,"s":80}],"intensity":70,"bg":{"kind":"scene","scene":"rain"},"grain":10,"dim":20,"blur":0,"parts":{}}' --why "…"
+harnessly theme reset --scope chat --why "…"              # the chat inherits again
+```
+
+A chat wears its own look, else its folder's, else the one for all. The page shows «Применено · Отменить»; the answer
+is `applied`, or `waiting` when no page of the person is open (it applies when they open harnessly within 10 minutes). `harnessly theme` alone
+prints every field of a look.
 
 ## Work with other tabs
 

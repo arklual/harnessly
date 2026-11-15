@@ -6,6 +6,7 @@ covers:
   - 'cmd/runtime/agent_skills*.go'
   - 'internal/looks/**'
   - 'internal/hlcli/theme.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
 prompt: поставь на эту папку фон матрицу
 expect:
   - name: matrix on the folder

@@ -6,6 +6,7 @@ covers:
   - 'cmd/runtime/agent_skills*.go'
   - 'internal/looks/**'
   - 'internal/hlcli/theme.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
 prompt: сделай в этом чате фон со звёздами, остальные не трогай
 expect:
   - name: stars on this chat

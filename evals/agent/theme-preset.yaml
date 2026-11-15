@@ -6,6 +6,7 @@ covers:
   - 'cmd/runtime/agent_skills*.go'
   - 'internal/looks/**'
   - 'internal/hlcli/theme.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
 prompt: сделай мне тему как ночной Токио
 expect:
   - name: changed the look
