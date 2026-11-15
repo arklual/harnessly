@@ -28,6 +28,8 @@ export interface IMachineSound {
   /** Sends an event to the call's data channel (the key route's cancels). */
   send: (event: string) => void;
   open: () => boolean;
+  /** What the socket brought so far, for the journal: the machine's last state, text and sound messages counted. */
+  seen: () => string;
   /** Lets the sound run again after the browser held it back. */
   resume: () => void;
   close: () => void;
@@ -189,9 +191,13 @@ export const joinMachineSound = async (
     data.close();
   });
 
+  let last = 'none';
+  let texts = 0;
+  let frames = 0;
   ws.addEventListener('message', (m: MessageEvent<ArrayBuffer | string>) => {
     if (closed) return;
     if (typeof m.data === 'string') {
+      texts++;
       const type = (() => {
         try {
           return JSON.parse(m.data) as { type?: string; state?: TMachineState };
@@ -199,10 +205,14 @@ export const joinMachineSound = async (
           return {};
         }
       })();
-      if (type.type === 'relay.state' && type.state) on.state(type.state);
+      if (type.type === 'relay.state' && type.state) {
+        last = type.state;
+        on.state(type.state);
+      }
       else on.event(m.data);
       return;
     }
+    frames++;
     if (decoder.state !== 'configured') return;
     decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: inAt, data: m.data }));
     inAt += (FRAME / RATE) * 1e6;
@@ -234,6 +244,7 @@ export const joinMachineSound = async (
       if (ws.readyState === WebSocket.OPEN) ws.send(event);
     },
     open: () => ws.readyState === WebSocket.OPEN,
+    seen: () => `machine=${last} texts=${texts} frames=${frames}`,
     resume: () => void ctx.resume(),
     close,
   };

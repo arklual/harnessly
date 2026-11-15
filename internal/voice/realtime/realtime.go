@@ -77,6 +77,9 @@ type Config struct {
 	Notes func(conv string) []string
 	// Primed hears the sizes of what a call started knowing (Primer.Sizes): the runtime journals them, never the words.
 	Primed func(route string, sizes map[string]int)
+	// Relayed hears how the machine's own connection of a call over the machine goes (relay.go): its states, the
+	// page joining, the frames counted; never the sound or the words.
+	Relayed func(level, text string)
 	// Live hears when a call opened from a chat begins (true) and ends (false): while it lasts, the chat's agent asks
 	// the person before it reaches outside (internal/voice/consent).
 	Live func(conv string, on bool)
@@ -378,7 +381,7 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 	var rl *relay
 	if in.Relay {
 		var err error
-		if rl, err = newRelay(); err == nil {
+		if rl, err = newRelay(s.cfg.Relayed); err == nil {
 			in.SDP, err = rl.offer(ctx)
 		}
 		if err != nil {

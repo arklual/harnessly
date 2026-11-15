@@ -53,6 +53,7 @@ func voiceLiveService(d deps) *realtime.Service {
 		Handoff:   voiceHandoff,
 		Notes:     voiceNotes(d),
 		Primed:    voicePrimed,
+		Relayed:   voiceRelayed,
 		Live:      voiceLiveFlag(d),
 		// The team's deployment turns the subscription route on for everyone who never turned it (15.11, the owner's
 		// decision); any other installation keeps it off until its person turns it.
@@ -158,6 +159,16 @@ func voicePrimed(route string, sizes map[string]int) {
 	journal.Add(journal.Entry{At: time.Now().UnixMilli(), Level: journal.Info, Source: journal.SourceRuntime,
 		Event: "voice.primer", Tool: route, Text: fmt.Sprintf("about %d chars, notes %d, screen %d chars",
 			sizes["about"], sizes["notes"], sizes["screen"])})
+}
+
+// voiceRelayed journals how the machine's connection of a call over the machine goes (voice.relay).
+func voiceRelayed(level, text string) {
+	l := journal.Info
+	if level == "warn" {
+		l = journal.Warn
+	}
+	journal.Add(journal.Entry{At: time.Now().UnixMilli(), Level: l, Source: journal.SourceRuntime,
+		Event: "voice.relay", Text: text})
 }
 
 // voiceLiveFlag marks the chat a call is opened from while it lasts: a file named by the agent's tmux session under

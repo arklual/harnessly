@@ -461,7 +461,7 @@ export const useVoiceCall = ({
         const diag = () =>
           pc
             ? `ice=${pc.iceConnectionState} conn=${pc.connectionState} gather=${pc.iceGatheringState} route=${l.route} local=[${candidateKinds(pc.localDescription?.sdp)}] remote=[${candidateKinds(pc.remoteDescription?.sdp)}]`
-            : `via=machine route=${l.route} socket=${l.sound ? (l.sound.open() ? 'open' : 'shut') : 'joining'}`;
+            : `via=machine route=${l.route} socket=${l.sound ? `${l.sound.open() ? 'open' : 'shut'} ${l.sound.seen()}` : 'joining'}`;
         if (pc) {
           pc.addEventListener('track', (e) => {
             const [stream] = e.streams;

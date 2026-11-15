@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -50,6 +52,12 @@ type relay struct {
 	mic    *webrtc.TrackLocalStaticSample
 	events *webrtc.DataChannel
 
+	// note tells the runtime's journal how the machine's connection goes (Config.Relayed); never the sound.
+	note  func(level, text string)
+	start time.Time
+	// fromPageN, toPageN count the frames each way, for the journal's last line.
+	fromPageN, toPageN atomic.Int64
+
 	mu    sync.Mutex
 	state string
 	out   chan relayOut // to the page that holds the socket now; nil while none does
@@ -59,7 +67,10 @@ type relay struct {
 
 // newRelay makes the machine's peer: a send-and-receive Opus track and the oai-events data channel, as the page's own
 // peer connection would have.
-func newRelay() (*relay, error) {
+func newRelay(note func(level, text string)) (*relay, error) {
+	if note == nil {
+		note = func(string, string) {}
+	}
 	m := &webrtc.MediaEngine{}
 	if err := m.RegisterCodec(webrtc.RTPCodecParameters{
 		RTPCodecCapability: webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2,
@@ -72,7 +83,7 @@ func newRelay() (*relay, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &relay{pc: pc, state: RelayConnecting}
+	r := &relay{pc: pc, state: RelayConnecting, note: note, start: time.Now()}
 	fail := func(err error) (*relay, error) {
 		_ = pc.Close()
 		return nil, err
@@ -115,7 +126,24 @@ func newRelay() (*relay, error) {
 			}
 		}
 	})
+	pc.OnICEConnectionStateChange(func(s webrtc.ICEConnectionState) {
+		level, text := "info", fmt.Sprintf("ice=%s after %s", s, r.since())
+		switch s {
+		case webrtc.ICEConnectionStateConnected:
+			if p, err := pc.SCTP().Transport().ICETransport().GetSelectedCandidatePair(); err == nil && p != nil {
+				text += fmt.Sprintf(" pair=%s %s → %s %s", p.Local.Protocol, p.Local.Typ, p.Remote.Protocol, p.Remote.Typ)
+			}
+		case webrtc.ICEConnectionStateFailed, webrtc.ICEConnectionStateDisconnected:
+			level = "warn"
+		}
+		r.note(level, text)
+	})
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
+		level := "info"
+		if s == webrtc.PeerConnectionStateFailed {
+			level = "warn"
+		}
+		r.note(level, fmt.Sprintf("conn=%s after %s", s, r.since()))
 		switch s {
 		case webrtc.PeerConnectionStateConnected:
 			r.setState(RelayConnected)
@@ -127,6 +155,8 @@ func newRelay() (*relay, error) {
 	})
 	return r, nil
 }
+
+func (r *relay) since() time.Duration { return time.Since(r.start).Round(10 * time.Millisecond) }
 
 // offer is the machine's offer with its candidates gathered (the voice's server takes no trickled ones).
 func (r *relay) offer(ctx context.Context) (string, error) {
@@ -201,6 +231,7 @@ func (r *relay) attach(drop func()) (<-chan relayOut, string, bool) {
 	}
 	r.out = make(chan relayOut, relayOutQueue)
 	r.drop = drop
+	r.note("info", fmt.Sprintf("page joined after %s, state=%s", r.since(), r.state))
 	return r.out, r.state, true
 }
 
@@ -216,6 +247,7 @@ func (r *relay) detach(out <-chan relayOut) {
 func (r *relay) fromPage(kind websocket.MessageType, data []byte) {
 	if kind == websocket.MessageBinary {
 		if len(data) > 0 && len(data) <= relayMaxFrame {
+			r.fromPageN.Add(1)
 			_ = r.mic.WriteSample(media.Sample{Data: data, Duration: relayFrame})
 		}
 		return
@@ -233,7 +265,10 @@ func (r *relay) close() {
 	}
 	r.done = true
 	drop := r.drop
+	state := r.state
 	r.mu.Unlock()
+	r.note("info", fmt.Sprintf("closed after %s, state=%s, frames from page %d, to page %d",
+		r.since(), state, r.fromPageN.Load(), r.toPageN.Load()))
 	r.setState(RelayClosed)
 	if drop != nil {
 		drop()
