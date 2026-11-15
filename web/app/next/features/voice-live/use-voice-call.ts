@@ -12,6 +12,7 @@ import {
   type TVoiceMode,
 } from '@/next/features/voice-live/api';
 import { BARGE_START, bargeStep } from '@/next/features/voice-live/barge';
+import { dropEcho } from '@/next/features/voice-live/echo';
 import type { MachineId } from '@/next/protocol/v2';
 
 export const CALL = {
@@ -53,14 +54,25 @@ export interface IVoiceTask {
   said?: string;
 }
 
-/** The person's words since the line `from`: what they said for the task the voice hands over now. */
-export const saidSince = (lines: readonly { role: string; text: string }[], from: number): string =>
-  lines
+/** How many of the voice's last lines its echo is looked for in. */
+const ECHO_LINES = 6;
+
+/**
+ * The person's words since the line `from`: what they said for the task the voice hands over now, without the voice's
+ * own words the microphone heard back (echo.ts).
+ */
+export const saidSince = (lines: readonly { role: string; text: string }[], from: number): string => {
+  const voice = lines
+    .filter((l) => l.role === 'assistant')
+    .slice(-ECHO_LINES)
+    .map((l) => l.text);
+  return lines
     .slice(from)
     .filter((l) => l.role === 'user')
-    .map((l) => l.text.trim())
+    .map((l) => dropEcho(l.text, voice))
     .filter(Boolean)
     .join(' ');
+};
 
 interface IOptions {
   machine: MachineId;

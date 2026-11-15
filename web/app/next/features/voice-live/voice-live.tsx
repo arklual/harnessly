@@ -33,6 +33,7 @@ import type { MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { RoundButton } from '@/next/ui/button';
 import { toast } from '@/next/ui/toast';
+import { dropEcho } from '@/next/features/voice-live/echo';
 import '@/next/styles/voice-live.css';
 
 const failKey = (fail: TVoiceFail) => `next.chatgpt.voice.fail.${fail}`;
@@ -240,7 +241,16 @@ const VoiceLive = ({
       return;
     }
     const done = lines.filter((l) => l.done);
-    for (const line of done.slice(told.current)) onLine?.(line);
+    // The person's line without what the microphone heard of the voice itself (echo.ts).
+    const voiceSaid = lines.filter((l) => l.role === 'assistant').map((l) => l.text);
+    for (const line of done.slice(told.current)) {
+      if (line.role !== 'user') {
+        onLine?.(line);
+        continue;
+      }
+      const text = dropEcho(line.text, voiceSaid.slice(-6));
+      if (text) onLine?.({ ...line, text });
+    }
     told.current = done.length;
   }, [on, lines, onLine]);
 
