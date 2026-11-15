@@ -29,7 +29,13 @@ import ChatRow, {
   type IRowHandlers,
   type TRename,
   type TRowVariant,
+  HEAD_OF_LOOK,
+  useRowVoice,
 } from '@/next/features/sidebar/chat-row';
+import MiniWave from '@/next/features/voice-live/mini-wave';
+import VoiceHead from '@/next/features/voice-live/voice-head';
+import { gptConv } from '@/next/features/chatgpt/voice-bridge';
+import { useVoiceMascot } from '@/next/stores/me';
 import FavoritesSection, {
   GROUP_STATE,
   groupKey,
@@ -509,6 +515,9 @@ const GptRow = ({
   gpt: ISidebarGpt;
 }) => {
   const title = row.title || t('next.chatgpt.newChat');
+  // The talk going on in this chat is lit as an agent chat's is (chat-row.tsx).
+  const voice = useRowVoice(gptConv(row.id));
+  const mascot = useVoiceMascot();
   const menuActions = useMenuActions();
   const [renaming, setRenaming] = useState<{ saving: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -531,7 +540,12 @@ const GptRow = ({
     });
   };
   return (
-    <div className="hx-item" aria-current={current ? 'page' : undefined} aria-busy={busy || undefined}>
+    <div
+      className="hx-item"
+      aria-current={current ? 'page' : undefined}
+      aria-busy={busy || undefined}
+      data-voice={voice ? (voice.closing ? 'out' : 'on') : undefined}
+    >
       <span className="hx-item__mark" aria-hidden="true">
         <span className="hx-mono">{title.slice(0, 1).toUpperCase()}</span>
       </span>
@@ -539,11 +553,17 @@ const GptRow = ({
         <RenameField title={title} saving={renaming.saving} onDone={renamed} />
       ) : (
         <button type="button" className="hx-item__open" data-tip={title} onClick={() => gpt.onOpen(row.id)}>
+          {voice && (
+            <span className="hx-item__voice-head">
+              <VoiceHead state={HEAD_OF_LOOK[voice.look]} kind={mascot} />
+            </span>
+          )}
           <span className="hx-item__title">{title}</span>
         </button>
       )}
       {!renaming && (
         <span className="hx-item__end">
+          {voice && <MiniWave look={voice.look} />}
           <Menu.Root actionsRef={menuActions}>
             <Menu.Trigger
               render={

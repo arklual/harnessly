@@ -345,3 +345,26 @@ body:has(.hx-voice-bar:not([data-closing])) .hx-toasts {
   animation: none;
   opacity: 0.5;
 }
+
+/* «Разговор прервался · Продолжить» (cut-talk.ts): after a reload, in the field of the chat the talk was in. */
+.hx-voice-cut {
+  flex: none;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hx-accent) 13%, transparent);
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  animation: hx-voice-pop 0.3s var(--hx-ease-out) backwards;
+  transition: background 0.2s var(--hx-ease-out);
+}
+.hx-voice-cut b {
+  font-weight: 500;
+  color: var(--hx-fg-1);
+}
+.hx-voice-cut:hover {
+  background: color-mix(in srgb, var(--hx-accent) 22%, transparent);
+}

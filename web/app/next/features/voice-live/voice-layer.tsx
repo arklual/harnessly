@@ -7,7 +7,11 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from 'react-dom';
 import type { IDockExtra } from '@/next/bindings/chat-dock';
 import VoiceLiveAgent from '@/next/bindings/voice-live-agent';
-import { useVoiceNow, VOICE_MOVED_EVENT } from '@/next/features/voice-live/field';
+import VoiceLiveGpt from '@/next/bindings/voice-live-gpt';
+import { gptIdOf } from '@/next/features/chatgpt/voice-bridge';
+import { askVoiceStart, useVoiceNow, VOICE_MOVED_EVENT } from '@/next/features/voice-live/field';
+import { dropCutTalk, keepTalk, useCutTalk } from '@/next/features/voice-live/cut-talk';
+import { t } from '@/next/i18n';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import '@/next/styles/voice-layer.css';
 
@@ -66,7 +70,24 @@ export const VoiceSlot = ({
     docks = docks.map((d) => (d.id === id.current ? { ...d, extra } : d));
     emit();
   }, [extra]);
-  return <span ref={ref} className="hx-voice-slot" />;
+  const cut = useCutTalk(conv);
+  return (
+    <>
+      {cut && (
+        <button
+          type="button"
+          className="hx-voice-cut"
+          onClick={() => {
+            dropCutTalk();
+            askVoiceStart();
+          }}
+        >
+          {t('next.chatgpt.voice.cut.text')} · <b>{t('next.chatgpt.voice.cut.go')}</b>
+        </button>
+      )}
+      <span ref={ref} className="hx-voice-slot" />
+    </>
+  );
 };
 
 /** The chat's field on screen now, if one is: the last place it lent that is shown. */
@@ -115,7 +136,16 @@ const VoiceHome = ({
     window.dispatchEvent(new Event(VOICE_MOVED_EVENT));
   }, [slot, parking, node]);
   useEffect(() => () => node.remove(), [node]);
-  return createPortal(<VoiceLiveAgent machine={entry.machine} conv={entry.conv} extra={entry.extra} />, node);
+  // A ChatGPT chat's talk (voice-bridge.ts) has its own voice; an agent chat's goes to its agent.
+  const gpt = gptIdOf(entry.conv);
+  return createPortal(
+    gpt === null ? (
+      <VoiceLiveAgent machine={entry.machine} conv={entry.conv} extra={entry.extra} />
+    ) : (
+      <VoiceLiveGpt machine={entry.machine} conv={entry.conv} id={gpt} />
+    ),
+    node,
+  );
 };
 
 const useNodeOnce = (): HTMLElement =>
@@ -130,6 +160,14 @@ const VoiceLayer = () => {
   const list = useDocks();
   const now = useVoiceNow();
   const [parking, setParking] = useState<HTMLDivElement | null>(null);
+  // The talk going on is kept for the page after a reload, which then says it was cut (cut-talk.ts).
+  const talk = now?.conv ?? null;
+  const was = useRef<string | null>(null);
+  useEffect(() => {
+    if (talk === was.current) return;
+    if (talk !== null || was.current !== null) keepTalk(talk);
+    was.current = talk;
+  }, [talk]);
 
   const entries = new Map<ConvId, IVoiceEntry>();
   for (const d of list) entries.set(d.conv, { machine: d.machine, conv: d.conv, extra: d.extra });

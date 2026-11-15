@@ -17,11 +17,6 @@ vi.mock('@/next/features/voice-live/voice-live', () => ({
     return null;
   },
 }));
-vi.mock('@/next/features/composer/composer', () => ({
-  default: (p: { tools?: React.ReactNode }) => <div>{p.tools}</div>,
-}));
-vi.mock('@/next/features/chatgpt/model-chip', () => ({ default: () => null }));
-vi.mock('@/next/features/chatgpt/chat-menu', () => ({ default: () => null }));
 
 const PLAN = '## План на день\n- 9:00 почта\n- 10:00 созвон\n- 14:00 доска «Путь покупателя»';
 const api = vi.hoisted(() => ({
@@ -31,8 +26,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/next/features/chatgpt/api', async (orig) => ({
   ...(await orig<typeof import('@/next/features/chatgpt/api')>()),
-  loadState: () => Promise.resolve({ signedIn: true }),
-  loadModels: () => Promise.resolve([]),
+  loadChats: () => Promise.resolve([]),
   loadChat: () =>
     Promise.resolve({
       chat: { id: 'c1', title: '', createdAt: 0, updatedAt: 0, messages: [...api.messages] },
@@ -51,20 +45,15 @@ vi.mock('@/next/features/chatgpt/api', async (orig) => ({
   appendSpoken: () => Promise.resolve({}),
 }));
 
-import ChatScreen from '@/next/features/chatgpt/chat-screen';
+import VoiceLiveGpt from '@/next/bindings/voice-live-gpt';
+import type { ConvId } from '@/next/protocol/v2';
 
 afterEach(cleanup);
 
 describe('a task said in a ChatGPT chat', () => {
   it('is written by the chat, and the voice tells only what is on screen', async () => {
-    render(
-      <ChatScreen
-        machine={'m1' as MachineId}
-        id="c1"
-        onOpenSettings={() => undefined}
-        onOpenDrawer={() => undefined}
-      />,
-    );
+    // The voice lives in the app's layer, not in the chat's screen: it is the same away from the chat.
+    render(<VoiceLiveGpt machine={'m1' as MachineId} conv={'gpt:c1' as ConvId} id="c1" />);
     await act(async () => {});
     expect(voice.onTask).not.toBeNull();
     const said: { text: string; task?: string }[] = [];

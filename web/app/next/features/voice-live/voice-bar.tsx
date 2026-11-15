@@ -4,6 +4,8 @@
 // A narrow window keeps the head, the chat's name and two round buttons: ← back, × end.
 import { useEffect, useRef, useState } from 'react';
 import { sendMessage } from '@/next/commands';
+import { sendMessage as sendGpt } from '@/next/features/chatgpt/api';
+import { GPT_VOICE_EVENT, gptIdOf, gptPickOf, tellGptScreen } from '@/next/features/chatgpt/voice-bridge';
 import VoiceHead, { HEAD, headOf } from '@/next/features/voice-live/voice-head';
 import MiniWave from '@/next/features/voice-live/mini-wave';
 import { lookOf, useVoiceNow, type IVoiceField } from '@/next/features/voice-live/field';
@@ -66,7 +68,22 @@ const VoiceBarBody = ({
   const send = () => {
     const words = text.trim();
     if (!words) return;
-    sendMessage(voice.machine, { conversationId: conv, text: words, attachments: [], mode: 'queue' });
+    // A ChatGPT chat's talk: the words go to that chat, with what its screen picked (voice-bridge.ts).
+    const gpt = gptIdOf(conv);
+    if (gpt === null) {
+      sendMessage(voice.machine, { conversationId: conv, text: words, attachments: [], mode: 'queue' });
+    } else {
+      const pick = gptPickOf(gpt);
+      void sendGpt(voice.machine, gpt, {
+        text: words,
+        model: pick.model,
+        effort: pick.effort,
+        files: [],
+      }).then(
+        () => tellGptScreen(gpt, GPT_VOICE_EVENT.sent),
+        () => undefined,
+      );
+    }
     setText('');
     setWriting(false);
   };

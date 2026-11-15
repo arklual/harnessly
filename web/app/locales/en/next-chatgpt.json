@@ -172,5 +172,7 @@
   "next.chatgpt.voice.permission.ask": "The agent wants to run «{what}» — this goes outside. Go ahead?",
   "next.chatgpt.voice.permission.something": "an action outside the machine",
   "next.chatgpt.voice.permission.allowed": "Doing it.",
-  "next.chatgpt.voice.permission.onScreen": "The agent waits for a permission for a long command — please read it on screen and answer there."
+  "next.chatgpt.voice.permission.onScreen": "The agent waits for a permission for a long command — please read it on screen and answer there.",
+  "next.chatgpt.voice.cut.text": "The talk was cut",
+  "next.chatgpt.voice.cut.go": "Continue"
 }

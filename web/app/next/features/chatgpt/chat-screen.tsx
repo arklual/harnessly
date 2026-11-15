@@ -6,7 +6,6 @@ import Composer from '@/next/features/composer/composer';
 import type { ComposerAttachment, ComposerMode } from '@/next/features/composer/types';
 import CopyButton from '@/next/features/chat/copy-button';
 import {
-  appendSpoken,
   fileUrl,
   followAnswer,
   deleteChat,
@@ -35,9 +34,8 @@ import { gptChatsChanged, takeDraft } from '@/next/features/chatgpt/store';
 import { t } from '@/next/i18n';
 import { useMe } from '@/next/stores/me';
 import { goTo, HOME } from '@/next/routes/routes';
-import { VOICE_MODE } from '@/next/features/voice-live/api';
-import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/voice-live';
-import { spokenResult, spokenTask } from '@/next/features/voice-live/spoken';
+import { GPT_VOICE_EVENT, gptConv, onGptVoice, setGptPick } from '@/next/features/chatgpt/voice-bridge';
+import { VoiceSlot } from '@/next/features/voice-live/voice-layer';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
@@ -198,9 +196,6 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
     [machine, id],
   );
 
-  // What the voice asked this chat to write (HRN-1466): the answer, once it is over, goes back to the voice as a note,
-  // so the voice tells what is really on screen and never what it imagines.
-  const voiceTask = useRef<{ id: string; say: IVoiceLiveControls['say'] } | null>(null);
   const follow = useCallback(() => {
     unfollow.current?.();
     setRunning(true);
@@ -209,23 +204,24 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
       onDelta: (delta) => setLive((was) => was + delta),
       onDone: () => {
         unfollow.current = null;
-        void read().then((answer) => {
+        void read().then(() => {
           setRunning(false);
           setLive('');
           gptChatsChanged();
-          const asked = voiceTask.current;
-          if (!asked) return;
-          voiceTask.current = null;
-          const last = answer?.chat.messages?.findLast((m) => m.role === 'assistant');
-          const said = last?.text ? spokenResult(last.text) : '';
-          void asked.say(
-            said ? `The chat wrote this on screen: ${said}` : 'The chat finished without an answer.',
-            asked.id,
-          );
         });
       },
     });
   }, [machine, id, read]);
+
+  // The voice lives in the app's layer (voice-live-gpt.tsx): what it sends is followed here, what it keeps is read.
+  useEffect(
+    () =>
+      onGptVoice(id, (event) => {
+        void read();
+        if (event === GPT_VOICE_EVENT.sent) follow();
+      }),
+    [id, follow, read],
+  );
 
   useEffect(() => {
     let live = true;
@@ -260,6 +256,11 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
   let effort = chosen?.defaultEffort ?? '';
   if (pick && pick.model === chosen?.slug) effort = pick.effort;
   else if (!pick && kept?.effort && kept.model === chosen?.slug) effort = kept.effort;
+  // The voice writes with what is picked here.
+  const pickedModel = chosen?.slug ?? '';
+  useEffect(() => {
+    setGptPick(id, pickedModel ? { model: pickedModel, effort } : null);
+  }, [id, pickedModel, effort]);
 
   const messages = load.k === 'ready' ? (load.chat.messages ?? []) : [];
   // The feed follows the answer as it grows, unless the person scrolled up.
@@ -448,56 +449,7 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
                     if (chosen) setPick({ model: chosen.slug, effort: e });
                   }}
                 />
-                <VoiceLive
-                  machine={machine}
-                  mode={VOICE_MODE.chat}
-                  onTask={(task, { say }) => {
-                    const words = spokenTask(task);
-                    if (!words) return;
-                    if (running) {
-                      void say(
-                        'The chat is still writing its previous answer; ask again in a moment.',
-                        task.id,
-                      );
-                      return;
-                    }
-                    voiceTask.current = { id: task.id, say };
-                    sendMessage(machine, id, {
-                      text: words,
-                      model: chosen?.slug ?? '',
-                      effort,
-                      files: [],
-                    }).then(
-                      (answer) => {
-                        setLoad((l) =>
-                          l.k === 'ready'
-                            ? {
-                                k: 'ready',
-                                chat: { ...l.chat, messages: [...(l.chat.messages ?? []), answer.message] },
-                              }
-                            : l,
-                        );
-                        gptChatsChanged();
-                        follow();
-                      },
-                      () => {
-                        voiceTask.current = null;
-                        void say('The chat refused to take it; nothing was written.', task.id);
-                      },
-                    );
-                  }}
-                  context={() =>
-                    load.k === 'ready' && load.chat.title ? `ChatGPT chat «${load.chat.title}»` : ''
-                  }
-                  onLine={(line) => {
-                    // Each line said goes to the feed as it is over, the person's and ChatGPT's.
-                    if (!line.text.trim()) return;
-                    void appendSpoken(machine, id, [line]).then(() => {
-                      gptChatsChanged();
-                      return read();
-                    });
-                  }}
-                />
+                <VoiceSlot machine={machine} conv={gptConv(id)} />
               </>
             }
             attachments={[...picked]}

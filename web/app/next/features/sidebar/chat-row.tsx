@@ -16,7 +16,7 @@ import { PRESENCE, usePresence } from '@/next/ui/presence';
 
 /** The talk's mark leaves the row in this long (hx-voice-row-out). */
 const VOICE_ROW_EXIT_MS = 300;
-const HEAD_OF_LOOK = {
+export const HEAD_OF_LOOK = {
   [VOICE_LOOK.speak]: HEAD.speak,
   [VOICE_LOOK.listen]: HEAD.listen,
   [VOICE_LOOK.think]: HEAD.think,
@@ -24,7 +24,7 @@ const HEAD_OF_LOOK = {
 
 /** The talk going on in this chat (HRN-1466, «Голос — в другом чате»): the row is lit with the accent, the voice's head
  *  stands before the title and a small wave at the end; it all fades out when the talk ends. */
-const useRowVoice = (conv: string): { look: TVoiceLook; closing: boolean } | null => {
+export const useRowVoice = (conv: string): { look: TVoiceLook; closing: boolean } | null => {
   const { value, state } = usePresence(useVoiceLookOf(conv), VOICE_ROW_EXIT_MS);
   return value ? { look: value, closing: state === PRESENCE.closing } : null;
 };

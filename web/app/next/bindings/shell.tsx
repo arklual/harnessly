@@ -165,6 +165,7 @@ import ChatGptScreen from '@/next/features/chatgpt/chat-screen';
 import { askVoiceStart, markWakeStart, voiceNow } from '@/next/features/voice-live/field';
 import VoiceLayer from '@/next/features/voice-live/voice-layer';
 import { gptChatsChanged, useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
+import { gptIdOf } from '@/next/features/chatgpt/voice-bridge';
 import { deleteChat as deleteGptChat, renameChat as renameGptChat } from '@/next/features/chatgpt/api';
 import LearnWelcome from '@/next/features/learn/learn-welcome';
 import TourOverlay from '@/next/features/tour/tour-overlay';
@@ -1631,8 +1632,15 @@ const Shell = ({ owner }: IShellProps) => {
       <VoiceLayer />
       <Suspense fallback={null}>
         <VoiceBar
-          titleOf={(id) => model.conversations?.find((c) => c.id === id)?.title ?? null}
-          onBack={(id) => navigate({ kind: ROUTE.chat, id })}
+          titleOf={(id) => {
+            const gpt = gptIdOf(id);
+            if (gpt !== null) return gptChats?.find((c) => c.id === gpt)?.title ?? null;
+            return model.conversations?.find((c) => c.id === id)?.title ?? null;
+          }}
+          onBack={(id) => {
+            const gpt = gptIdOf(id);
+            navigate(gpt === null ? { kind: ROUTE.chat, id } : { kind: ROUTE.chatgpt, id: gpt });
+          }}
           at={JSON.stringify(route)}
         />
       </Suspense>
