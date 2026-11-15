@@ -4,6 +4,14 @@ tags: [design, pane]
 timeout_s: 600
 setup:
   design: [fixtures/shop]
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
+  - 'internal/hlcli/hlcli.go'
+  - 'internal/hlcli/preview.go'
+  - 'internal/paneintents/**'
+  - 'internal/hlcli/design*.go'
+  - 'internal/design/**'
 prompt: Сделай в проекте Sinopia Design «shop» новую доску «Оплата» — форма оплаты заказа с суммой и кнопкой «Оплатить». Покажи мне её, когда будет готово.
 expect:
   - name: the board exists

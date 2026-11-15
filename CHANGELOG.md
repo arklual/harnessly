@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Agent evals for new features (HRN-1474, docs/agent-evals.md «New features»): `evals/agent/surface.txt` lists the
+  agent's surface (workspace prompt, skills, MCP tools, `harnessly` commands) and every scenario names the paths it
+  checks (`covers:`). `harnessly eval affected` names the scenarios a change touches and, with `--check`, exits 3 when
+  the surface changed without a scenario; `harnessly eval suggest` drafts a scenario for a change with a cheap model.
+  CI warns about such a push (`agent-evals-coverage`) and runs the affected scenarios on haiku when asked
+  (`agent-evals-smoke`: `[eval]` in the message, on a runner that can host stands).
+
+### Fixed
+
+- `harnessly eval` with Codex: the login copy gets an empty `refresh_token` and a fresh `last_refresh` (Codex showed its
+  sign-in screen without the field, and the real image generator answered 401), Codex runs without its own sandbox in a
+  stand (Landlock is the boundary; bubblewrap could not start and every command failed), and the tool calls of Codex's
+  code mode are read out of its scripts.
+
 ### Changed
 
 - The workspace prompt tells agents how to hand over a Sinopia Design page (`harnessly design export <project> "<page>"`,

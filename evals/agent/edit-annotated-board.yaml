@@ -4,6 +4,11 @@ tags: [design]
 timeout_s: 420
 setup:
   design: [fixtures/shop]
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
+  - 'internal/hlcli/design*.go'
+  - 'internal/design/**'
 prompt: |
   <annotation>
   template: shop/project/Каталог.dc.html:18

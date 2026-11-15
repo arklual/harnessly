@@ -84,3 +84,35 @@ wrapper that sets its libraries) in a `--tools` folder and name it in the setup'
 agent environment both, with `RUNTIME_DESIGN_CHROME_ARGS: --no-sandbox` under Landlock). Without it the agent calls
 `harnessly design export` rightly and the export fails, which is the stand's fault, not the agent's. Pick a
 `--port-base` whose next ports are free: a stand that cannot bind its port is an infrastructure failure.
+
+## New features
+
+A change of what agents are told or given changes what they do, so it is measured like one. The agent's surface is
+listed in `evals/agent/surface.txt` (globs): the workspace prompt, the skills, the MCP tools, the `harnessly` commands.
+Each scenario names the paths it checks in `covers:`.
+
+- **In the same commit**: a change of the surface brings a new scenario or changes one (its words, expectations or
+  covers). `harnessly eval affected [--base REF]` lists the changed surface, the scenarios whose covers it touches and
+  the scenarios changed with it; `--names` prints them for `eval run --scenarios`.
+- **A draft to start from**: `harnessly eval suggest [--base REF] [--write]` gives the diff of the surface to a cheap
+  model (haiku) with one scenario as the example, and writes the YAML it answers when it reads as a scenario and no file
+  of that id exists. It is a draft: check that its expectations are facts the change makes true, and add covers.
+- **CI**: `agent-evals-coverage` runs `eval affected --check` on every push to main that touches code or scenarios and
+  turns yellow (exit 3, allowed to fail) when the surface changed without a scenario. A warning, not a block, while the
+  set is small.
+- **Smoke run**: `agent-evals-smoke` runs the affected scenarios once each on haiku (at most $2), only when asked —
+  `[eval]` in the commit message or `AGENT_EVAL_SMOKE=1` on a pipeline — and only where a runner can host stands:
+  Landlock, the agents' CLIs (`AGENT_EVAL_TOOLS`), a login copy without refresh tokens (`AGENT_EVAL_LOGIN`), named by
+  `AGENT_EVAL_RUNNER_TAG`. Without that variable the job is not created; run the same by hand on the build machine.
+- **Proof of a fix**: the affected scenarios before and after, on a cheap and a strong model, ≤14 runs per cell
+  (variants and repeats), the same stand for both arms.
+
+Codex in a stand: the login copy has an empty `refresh_token` (Codex refuses an auth.json without the field, and the
+real one would be rotated) and a fresh `last_refresh`; Codex runs without its own sandbox
+(`RUNTIME_CODEX_SANDBOX=container`), since Landlock is the boundary and its bubblewrap cannot start inside it. Its code
+mode puts tool calls in a script (`tools.exec_command({cmd: …})`); each is judged as a call of its own.
+
+Models that are not Anthropic's run in Claude Code through the setup's agent environment: `ANTHROPIC_BASE_URL`,
+`ANTHROPIC_AUTH_TOKEN` and the `ANTHROPIC_DEFAULT_*_MODEL` names, with `--models sonnet` (the runtime launches only the
+models of its catalog; the setup maps sonnet to the provider's model). Keep such a setup file private (0600) and out of
+the repository.

@@ -681,6 +681,55 @@ oss-leak-check:
     - git branch -D oss/ci-check 2>/dev/null || true
     - OSS_BASE=HEAD OSS_BRANCH=oss/ci-check OSS_AUTHOR_NAME=ci OSS_AUTHOR_EMAIL=ci@example.com GITLEAKS=/tmp/gitleaks tools/oss-export.sh HEAD
 
+# The agent's surface (evals/agent/surface.txt: the workspace prompt, skills, MCP tools, harnessly commands) changed
+# without a new or changed scenario of evals/agent: a warning (exit 3), not a block, while the set is small.
+# docs/agent-evals.md, «New features».
+agent-evals-coverage:
+  extends: .hl-go
+  stage: verify
+  allow_failure:
+    exit_codes: [3]
+  cache: []
+  needs: []
+  timeout: 10m
+  variables:
+    GIT_DEPTH: "0"
+  rules:
+    - if: *hl-direct-push
+      changes: [cmd/**/*, internal/**/*, skills/**/*, evals/agent/**/*]
+  script:
+    - BASE="$CI_COMMIT_BEFORE_SHA"; case "$BASE" in ""|0000000000000000000000000000000000000000) BASE=HEAD~1;; esac
+    - go run ./cmd/harnessly eval affected --base "$BASE" --check
+
+# A smoke run of the scenarios a push touches, on haiku, once each: real agent runs cost money, so only when asked
+# (AGENT_EVAL_SMOKE=1 on the pipeline, or "[eval]" in the commit message) and only on a runner that has Landlock, the
+# agents' CLIs and a login copy without refresh tokens (AGENT_EVAL_RUNNER_TAG, AGENT_EVAL_TOOLS, AGENT_EVAL_LOGIN).
+agent-evals-smoke:
+  stage: verify
+  tags: [$AGENT_EVAL_RUNNER_TAG]
+  allow_failure: true
+  interruptible: true
+  needs: []
+  timeout: 30m
+  variables:
+    GIT_DEPTH: "0"
+  rules:
+    - if: '$AGENT_EVAL_RUNNER_TAG && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && ($AGENT_EVAL_SMOKE == "1" || $CI_COMMIT_MESSAGE =~ /\[eval\]/)'
+    - if: '$AGENT_EVAL_RUNNER_TAG && $CI_PIPELINE_SOURCE == "web" && $AGENT_EVAL_SMOKE == "1"'
+  script:
+    - BASE="$CI_COMMIT_BEFORE_SHA"; case "$BASE" in ""|0000000000000000000000000000000000000000) BASE=HEAD~1;; esac
+    - go build -o "$CI_PROJECT_DIR/.eval/harnessly" ./cmd/harnessly && go build -o "$CI_PROJECT_DIR/.eval/runtime" ./cmd/runtime
+    - S=$("$CI_PROJECT_DIR/.eval/harnessly" eval affected --base "$BASE" --names); echo "scenarios: ${S:-none}"
+    - '[ -n "$S" ] || exit 0'
+    - >-
+      "$CI_PROJECT_DIR/.eval/harnessly" eval run --models haiku --scenarios "$S" --repeats 1 --parallel 2 --max-usd 2
+      --runtime "$CI_PROJECT_DIR/.eval/runtime" --tools "$AGENT_EVAL_TOOLS" --login "$AGENT_EVAL_LOGIN"
+      --root "$CI_PROJECT_DIR/.eval"
+  artifacts:
+    when: always
+    paths: [.eval/runs/*/report.md, .eval/runs/*/results.jsonl]
+    expire_in: 2 weeks
+
 # The render kit on a Debian bookworm base like the image's (HRN-744): installs the pinned Chromium, ffmpeg and fonts from
 # deploy/renderkit/versions.env with the same apt command as the Dockerfile, and `harnessly doctor render` must draw a
 # real picture and a 2 s video. Not allowed to fail: a pin that no longer installs, or a Chromium that draws nothing,

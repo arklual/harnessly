@@ -159,6 +159,9 @@ func (s *Stand) writeHome(cfg StandConfig) error {
 		return err
 	}
 	if b, err := os.ReadFile(filepath.Join(cfg.Login, "codex-auth.json")); err == nil {
+		if b, err = codexStandAuth(b, time.Now()); err != nil {
+			return fmt.Errorf("codex-auth.json: %v", err)
+		}
 		if err := os.WriteFile(filepath.Join(s.Home, ".codex", "auth.json"), b, 0o600); err != nil {
 			return err
 		}
@@ -209,7 +212,10 @@ func (s *Stand) start(cfg StandConfig) error {
 		"HARNESSLY_DATA_DIR=" + s.Data, "AGENT_DATA_DIR=" + s.Data,
 		"RUNTIME_GATE_LISTEN=127.0.0.1:" + strconv.Itoa(s.Port), "RUNTIME_GATE_UPSTREAM=",
 		"RUNTIME_TMUX_SOCKET=" + s.socket(), "TMUX_TMPDIR=" + s.Dir,
-		"RUNTIME_UPDATE_CHECK=0", "RUNTIME_PREVIEW_LISTEN=off", "RUNTIME_DESIGN_LIBRARY_DIR=" + s.Library}
+		"RUNTIME_UPDATE_CHECK=0", "RUNTIME_PREVIEW_LISTEN=off", "RUNTIME_DESIGN_LIBRARY_DIR=" + s.Library,
+		// Landlock is the stand's boundary, as a container is: Codex's own bubblewrap sandbox cannot start inside it
+		// (nor on machines without user namespaces), and with it every command of Codex fails.
+		"RUNTIME_CODEX_SANDBOX=container"}
 	keys := make([]string, 0, len(cfg.RuntimeEnv))
 	for k := range cfg.RuntimeEnv {
 		keys = append(keys, k)
@@ -481,4 +487,20 @@ func killByHome(home string) {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
 	}
+}
+
+// codexStandAuth makes a login copy without a refresh token one Codex accepts: Codex refuses an auth.json without the
+// refresh_token field (and shows its sign-in screen), so the field is there but empty, and last_refresh is now, so Codex
+// does not try to refresh an access token that is still good. The real refresh token never reaches a stand: using it
+// there would rotate it and sign the person's own Codex out.
+func codexStandAuth(raw []byte, now time.Time) ([]byte, error) {
+	var auth map[string]any
+	if err := json.Unmarshal(raw, &auth); err != nil {
+		return nil, err
+	}
+	if tokens, ok := auth["tokens"].(map[string]any); ok {
+		tokens["refresh_token"] = ""
+	}
+	auth["last_refresh"] = now.UTC().Format(time.RFC3339Nano)
+	return json.MarshalIndent(auth, "", "  ")
 }

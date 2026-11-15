@@ -28,6 +28,12 @@ const evalHelp = `harnessly eval: does harnessly by itself make an agent behave 
                           [--runtime PATH] [--tools DIR:DIR] [--login DIR] [--root DIR] [--port-base 19400]
   harnessly eval report   [--run DIR] [--against DIR] [--root DIR]
   harnessly eval variants SCENARIO.yaml [--n 6] [--model haiku] [--write]
+  harnessly eval affected [--base REF] [--head REF] [--check] [--names] [--json]
+  harnessly eval suggest  [--base REF] [--head REF] [--model haiku] [--write]
+
+A change of the agent's surface (evals/agent/surface.txt: the workspace prompt, skills, MCP tools, harnessly
+commands) comes with a scenario: affected names the scenarios a change touches (their covers) and, with --check, exits 3
+when the surface changed and no scenario did; suggest drafts one for the change with a cheap model.
 
 A run starts a disposable stand per run (its own home, runtime, port and workspace, no memory, no plugins), asks the
 agent the scenario's words, and judges the facts the run left. Results, transcripts and the report go to
@@ -48,6 +54,10 @@ func (c *cli) eval(args []string) error {
 		return c.evalReport(args[1:])
 	case "variants":
 		return c.evalVariants(args[1:])
+	case "affected":
+		return c.evalAffected(args[1:])
+	case "suggest":
+		return c.evalSuggest(args[1:])
 	case "fake-imagegen":
 		return agenteval.FakeImagegen(args[1:], c.env.Stdout)
 	case "sandbox":

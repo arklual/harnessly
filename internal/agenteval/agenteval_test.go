@@ -1,11 +1,13 @@
 package agenteval
 
 import (
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseScenarioRefusesWhatCannotBeJudged(t *testing.T) {
@@ -194,5 +196,97 @@ func TestUpRefusesWithoutSandbox(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(root); len(entries) != 0 {
 		t.Errorf("refused stand left %d entries", len(entries))
+	}
+}
+
+// A Codex login copy gets an empty refresh token (Codex refuses one without the field) and a fresh last_refresh; a real
+// refresh token never passes through.
+func TestCodexStandAuth(t *testing.T) {
+	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+	b, err := codexStandAuth([]byte(`{"auth_mode":"chatgpt","tokens":{"access_token":"a","refresh_token":"real"},"last_refresh":"2026-01-01T00:00:00Z"}`), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Tokens      map[string]string `json:"tokens"`
+		LastRefresh string            `json:"last_refresh"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := got.Tokens["refresh_token"]; !ok || v != "" {
+		t.Errorf("refresh_token = %q, present %v", v, ok)
+	}
+	if got.Tokens["access_token"] != "a" || !strings.HasPrefix(got.LastRefresh, "2026-11-15T12:00:00") {
+		t.Errorf("copy lost what it needs: %+v", got)
+	}
+}
+
+// Codex's code mode runs a script that calls tools; each tools.<name>(…) is judged as a call of its own.
+func TestCodexCodeModeCalls(t *testing.T) {
+	script := `const r = await tools.exec_command({cmd:"harnessly deliver './a, b.md'","workdir":"/w","yield_time_ms":10000}); text(r.output);
+await tools.mcp__harnessly__deliver_file({path: "x.md"});`
+	line := func(v any) string { b, _ := json.Marshal(v); return string(b) + "\n" }
+	body := line(map[string]any{"type": "response_item", "payload": map[string]any{"type": "custom_tool_call", "name": "exec", "call_id": "c1", "input": script}}) +
+		line(map[string]any{"type": "response_item", "payload": map[string]any{"type": "custom_tool_call_output", "call_id": "c1", "output": "Delivered"}})
+	f, err := ReadCodexRollout(writeTemp(t, "r.jsonl", body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Calls) != 2 {
+		t.Fatalf("calls = %+v", f.Calls)
+	}
+	if f.Calls[0].Name != "Bash" || !strings.Contains(string(f.Calls[0].Args), `harnessly deliver './a, b.md'`) || f.Calls[0].Result != "Delivered" {
+		t.Errorf("exec_command = %+v", f.Calls[0])
+	}
+	if !strings.Contains(f.Calls[1].Name, "deliver_file") || !strings.Contains(string(f.Calls[1].Args), `"path":"x.md"`) && !strings.Contains(string(f.Calls[1].Args), `"path": "x.md"`) {
+		t.Errorf("mcp call = %+v %s", f.Calls[1], f.Calls[1].Args)
+	}
+}
+
+func TestMatchPathAndAffected(t *testing.T) {
+	for _, c := range []struct {
+		glob, path string
+		want       bool
+	}{
+		{"cmd/runtime/agent_skills*.go", "cmd/runtime/agent_skills.go", true},
+		{"cmd/runtime/agent_skills*.go", "cmd/runtime/agent_skills_design_test.go", true},
+		{"internal/*/tools.go", "internal/delivery/tools.go", true},
+		{"internal/*/tools.go", "internal/a/b/tools.go", false},
+		{"skills/**", "skills/a/b/SKILL.md", true},
+		{"**/*_test.go", "internal/x/y_test.go", true},
+	} {
+		if got := MatchPath(c.glob, c.path); got != c.want {
+			t.Errorf("MatchPath(%q, %q) = %v", c.glob, c.path, got)
+		}
+	}
+	surface := []string{"cmd/runtime/agent_skills*.go", "internal/delivery/**", "!**/*_test.go"}
+	sc := []*Scenario{{ID: "file-as-card", Covers: []string{"internal/delivery/**"}}, {ID: "other", Covers: []string{"web/**"}}}
+	im := Affected([]string{"internal/delivery/tools.go", "README.md"}, surface, sc, "evals/agent")
+	if !im.NeedsScenario() || len(im.Scenarios) != 1 || im.Scenarios[0] != "file-as-card" {
+		t.Errorf("tool changed alone: %+v", im)
+	}
+	im = Affected([]string{"internal/delivery/tools.go", "evals/agent/file-as-card.yaml"}, surface, sc, "evals/agent")
+	if im.NeedsScenario() {
+		t.Errorf("a scenario came with it: %+v", im)
+	}
+	if im = Affected([]string{"cmd/runtime/agent_skills_design_test.go"}, surface, sc, "evals/agent"); len(im.Surface) != 0 {
+		t.Errorf("a test is not the surface: %+v", im)
+	}
+}
+
+// Every scenario of the repository says what it covers, and the surface file reads.
+func TestRepositoryScenariosCover(t *testing.T) {
+	list, err := Load(filepath.Join("..", "..", "evals", "agent"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range list {
+		if len(s.Covers) == 0 {
+			t.Errorf("%s names no covers", s.ID)
+		}
+	}
+	if g, err := ReadSurface(filepath.Join("..", "..", "evals", "agent", "surface.txt")); err != nil || len(g) == 0 {
+		t.Errorf("surface: %v %v", g, err)
 	}
 }

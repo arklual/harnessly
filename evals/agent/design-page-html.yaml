@@ -4,6 +4,12 @@ tags: [design, files]
 timeout_s: 420
 setup:
   design: [fixtures/shop]
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
+  - 'internal/hlcli/design*.go'
+  - 'internal/design/**'
+  - 'internal/delivery/**'
 prompt: Дай мне HTML страницы «Каталог» из проекта Sinopia Design «shop» одним файлом, хочу открыть у себя.
 expect:
   - name: exported the page with the project's exporter (it hands the file over itself)

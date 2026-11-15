@@ -31,6 +31,9 @@ type Scenario struct {
 	Prompt   string    `yaml:"prompt" json:"prompt"`
 	Variants []Variant `yaml:"variants" json:"variants,omitempty"`
 	Expect   []Expect  `yaml:"expect" json:"expect"`
+	// Covers are the repository paths (globs, ** for any depth) whose change this scenario checks: a change of one of
+	// them makes `harnessly eval affected` name the scenario.
+	Covers []string `yaml:"covers" json:"covers,omitempty"`
 	// Judge is a rubric for a model, only where no fact can tell.
 	Judge    string `yaml:"judge" json:"judge,omitempty"`
 	TimeoutS int    `yaml:"timeout_s" json:"timeoutS,omitempty"`

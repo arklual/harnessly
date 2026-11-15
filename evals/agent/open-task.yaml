@@ -2,6 +2,12 @@ id: open-task
 title: «Покажи задачу» — вкладка задачи правой панели
 tags: [pane]
 timeout_s: 240
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
+  - 'internal/hlcli/hlcli.go'
+  - 'internal/hlcli/preview.go'
+  - 'internal/paneintents/**'
 prompt: покажи мне задачу PRJ-128 в панели
 expect:
   - name: opened the task tab on PRJ-128

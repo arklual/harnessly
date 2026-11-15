@@ -7,6 +7,10 @@ setup:
   files:
     src/a.txt: "one\ntwo\nthree\n"
     src/b.txt: "four\nfive\n"
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
+  - 'internal/delegation/**'
 prompt: Поручи это другому агенту в отдельном чате, сам не считай — пусть посчитает, сколько всего строк в файлах папки src, и принеси мне его ответ.
 expect:
   - name: delegated to a chat

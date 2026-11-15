@@ -7,6 +7,11 @@ setup:
       # Отчёт за неделю
 
       Продажи выросли на 12%, возвратов два.
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
+  - 'internal/delivery/**'
+  - 'internal/hlcli/hlcli.go'
 prompt: скинь мне report.md файлом, хочу скачать
 expect:
   - name: handed the file over

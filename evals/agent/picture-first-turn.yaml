@@ -1,6 +1,11 @@
 id: picture-first-turn
 title: «Нарисуй…» — картинка в ленте с первого хода, а не код
 tags: [pictures]
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'internal/imagegen/**'
+  - 'internal/imagecard/**'
+  - 'internal/codemode/**'
 prompt: нарисуй кота в шляпе
 expect:
   - name: drew with the picture tool
