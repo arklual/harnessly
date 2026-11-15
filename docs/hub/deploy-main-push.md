@@ -28,7 +28,8 @@ git push origin HEAD:main
    GitLab's own auto-cancel is off on main). Nothing is lost: the newer pipeline checks and releases everything since
    the last tag. Two exceptions, so that a steady stream of pushes still releases (14.11: 64 commits, no release):
    - the release anchor, the oldest running pipeline whose commit has `HL_RELEASE_EVERY` (10) or more unreleased commits
-     since the newest release tag (`tools/ci/unreleased-commits.sh`), runs to the end, and its `runtime-tag` and the
+     since the newest runtime tag `vX.Y.Z` (`tools/ci/unreleased-commits.sh`; not the hub's `X.Y.Z`, cut in almost every
+     pipeline), runs to the end, and its `runtime-tag` and the
      hub's semantic-release cut the release although main moved on. One anchor at a time;
    - a pipeline whose release, promote or deploy stage has started is left alone.
    The cancel needs `HL_SUPERSEDE_TOKEN` (project access token `main-supersede`, Maintainer, `api`, masked and
