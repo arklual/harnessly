@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"path"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -65,15 +64,29 @@ func isStylesheet(segs []string) bool {
 // serveSheet answers a stylesheet of the store with its fonts inside; read is the viewer's answer for a file of the
 // same revision.
 func serveSheet(w http.ResponseWriter, r *http.Request, segs []string, read func(w http.ResponseWriter, r *http.Request, segs []string) error) error {
+	out, pass, err := buildSheet(r, segs, read)
+	if err != nil {
+		return err
+	}
+	if pass != nil {
+		copyAnswer(w, r, pass)
+		return nil
+	}
+	out.write(w, r)
+	return nil
+}
+
+// buildSheet works out the sheet with its fonts inside; pass is the viewer's own answer when it is not a sheet to work
+// on (missing, refused, packed some way the hub does not unpack), to go out as it came.
+func buildSheet(r *http.Request, segs []string, read func(w http.ResponseWriter, r *http.Request, segs []string) error) (*sheetOut, *bufferedAnswer, error) {
 	plain := plainRead(r)
 	sheet := &bufferedAnswer{header: http.Header{}}
 	if err := read(sheet, plain, segs); err != nil {
-		return err
+		return nil, nil, err
 	}
 	raw, ok := plainBody(sheet, inlineSheetMax)
 	if sheet.status != http.StatusOK || !ok {
-		copyAnswer(w, r, sheet)
-		return nil
+		return nil, sheet, nil
 	}
 	dir := path.Dir(path.Join(segs...))
 	budget := inlineSheetMax
@@ -114,18 +127,7 @@ func serveSheet(w http.ResponseWriter, r *http.Request, segs []string, read func
 		fonts[at] = data
 		return []byte(`url("` + data + `")`)
 	})
-	h := w.Header()
-	for _, k := range []string{"Content-Type", "Cache-Control", "Last-Modified"} {
-		if v := sheet.header.Get(k); v != "" {
-			h.Set(k, v)
-		}
-	}
-	h.Set("Content-Length", strconv.Itoa(len(body)))
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(body)
-	}
-	return nil
+	return newSheetOut(sheet.header, body), nil, nil
 }
 
 // plainBody is the answer's body as the file's own bytes. The viewer gzips a file for a request that names no encoding

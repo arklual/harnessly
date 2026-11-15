@@ -13,19 +13,20 @@ import (
 const variantFile = "variant.json"
 
 // serveOrSource answers a file of the project; a file a conflict variant does not hold is answered from the project it
-// was split from, when the person may open that one too (HRN-1460).
+// was split from, when the person may open that one too (HRN-1460). True when the answer came from that project: it
+// is not decided by this project's revision alone, nor the same for everyone.
 func (s *Service) serveOrSource(w http.ResponseWriter, r *http.Request, t *txn, u store.User, spaceID, project string,
-	head int64, segs []string) error {
+	head int64, segs []string) (bool, error) {
 	miss := &missWriter{w: w, header: http.Header{}}
 	if err := s.view.Serve(miss, r, spaceID, project, head, segs, nil, false); err != nil || !miss.missed {
-		return err
+		return false, err
 	}
 	of, ofHead := s.variantSource(r.Context(), t, u, spaceID, project)
 	if of == "" {
 		miss.flush()
-		return nil
+		return false, nil
 	}
-	return s.view.Serve(w, r, spaceID, of, ofHead, segs, nil, false)
+	return true, s.view.Serve(w, r, spaceID, of, ofHead, segs, nil, false)
 }
 
 // variantSource is the project a variant was split from and its head, when the person may open it; "" otherwise.
