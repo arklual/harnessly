@@ -47,8 +47,20 @@ export interface IVoiceLine {
 
 export interface IVoiceTask {
   id: string;
+  /** The voice's instruction for the task (its own words). */
   text: string;
+  /** What the person said for it, word for word, as heard: the agent gets these, the voice's words only as a note. */
+  said?: string;
 }
+
+/** The person's words since the line `from`: what they said for the task the voice hands over now. */
+export const saidSince = (lines: readonly { role: string; text: string }[], from: number): string =>
+  lines
+    .slice(from)
+    .filter((l) => l.role === 'user')
+    .map((l) => l.text.trim())
+    .filter(Boolean)
+    .join(' ');
 
 interface IOptions {
   machine: MachineId;
@@ -151,6 +163,8 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
   const [muted, setMuted] = useState(false);
   const live = useRef<ILive | null>(null);
   const linesRef = useRef<IVoiceLine[]>([]);
+  // The first line not yet handed over with a task.
+  const taskFrom = useRef(0);
   const orb = useRef<HTMLSpanElement | null>(null);
   const handlers = useRef({ onTask, onEnd, context });
   useEffect(() => {
@@ -214,7 +228,11 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
         if (e.role === 'user') setFloor(FLOOR.thinking);
         break;
       case 'task':
-        if (e.id) handlers.current.onTask?.({ id: e.id, text: e.text ?? '' }, say);
+        if (e.id) {
+          const said = saidSince(linesRef.current, taskFrom.current);
+          taskFrom.current = linesRef.current.length;
+          handlers.current.onTask?.({ id: e.id, text: e.text ?? '', said }, say);
+        }
         break;
       case 'error':
         // Not every refusal ends the call: its words stand under the status until the next turn.
@@ -243,6 +261,7 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
       setSoundHeld(false);
       setMuted(false);
       putLines([]);
+      taskFrom.current = 0;
       setFloor(FLOOR.listening);
       setCall(CALL.connecting);
       let mic: MediaStream | null = null;

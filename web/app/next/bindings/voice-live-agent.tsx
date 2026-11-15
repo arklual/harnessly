@@ -1,7 +1,7 @@
 // The voice mode in an agent's chat (HRN-1466): what the person asks for out loud goes to the chat's agent as a message,
 // and when the agent's turn is over its answer goes back to the voice, which tells it in a sentence or two.
 import { useEffect, useRef, useState } from 'react';
-import { spokenResult } from '@/next/features/voice-live/spoken';
+import { spokenResult, spokenTask } from '@/next/features/voice-live/spoken';
 import { ItemsBuilder } from '@/next/bindings/feed-items';
 import { sendMessage } from '@/next/commands';
 import { chatLines } from '@/next/features/app-views/host-handlers';
@@ -102,7 +102,7 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   const run = (task: IVoiceTask, say: IVoiceLiveControls['say'], note: IVoiceLiveControls['note']) => {
     const toAgent = () => {
       setTasks((was) => [...was, task.id]);
-      const text = extra ? extra.wrap(task.text) : task.text;
+      const text = extra ? extra.wrap(spokenTask(task)) : spokenTask(task);
       sendMessage(machine, { conversationId: conv, text, attachments: [], mode: 'queue' });
       extra?.onSent();
     };
@@ -128,7 +128,12 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
       if (!done) return setLiveMark(null);
       window.setTimeout(() => setLiveMark({ tpl, phase: LIVE_PHASE.done }), SETTLE_EDIT_MS);
     };
-    quickEdit(machine, { file: edit.file, selection: edit.selection(), ask: task.text, chat: conv }).then(
+    quickEdit(machine, {
+      file: edit.file,
+      selection: edit.selection(),
+      ask: task.said?.trim() || task.text,
+      chat: conv,
+    }).then(
       (res) => {
         unmark(res.changed);
         if (!res.changed) return toAgent();

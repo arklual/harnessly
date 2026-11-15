@@ -36,7 +36,7 @@ import { t } from '@/next/i18n';
 import { goTo, HOME } from '@/next/routes/routes';
 import { VOICE_MODE } from '@/next/features/voice-live/api';
 import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/voice-live';
-import { spokenResult } from '@/next/features/voice-live/spoken';
+import { spokenResult, spokenTask } from '@/next/features/voice-live/spoken';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
@@ -446,7 +446,7 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
                   machine={machine}
                   mode={VOICE_MODE.chat}
                   onTask={(task, { say }) => {
-                    const words = task.text.trim();
+                    const words = spokenTask(task);
                     if (!words) return;
                     if (running) {
                       void say(
