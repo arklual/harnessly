@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/ly-solutions/harnessly/internal/hub/proxy"
 )
 
 func frameRequest(site string) *http.Request {
@@ -119,5 +121,26 @@ func TestFrameSafeKeepsOtherSitesRefused(t *testing.T) {
 	whole.Header.Set("Sec-Fetch-Dest", "document")
 	if w := framedBy(t, frameSafe(deny), whole); w.Header().Get("X-Frame-Options") != "DENY" {
 		t.Fatal("a whole page lost the hub's DENY")
+	}
+}
+
+// A board's page in its sandbox went to the library's address past its slot (/a/<project>/p/<board>): a cross-site
+// frame's navigation, answered with the page that asks the pane to open it again. The hub's frame ban on the path
+// outside /agents/ must not ride on it, or the browser shows «hub refused to connect» (HRN-1482, show_board → reload).
+func TestReloadPageOfABoardPastItsSlotShowsInTheFrame(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/a/harnessly/p/%D0%93%D0%BE%D0%BB%D0%BE%D1%81.dc.html", nil)
+	r.Header.Set("Sec-Fetch-Dest", "iframe")
+	r.Header.Set("Sec-Fetch-Mode", "navigate")
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	if !proxy.ReloadAsked(r) {
+		t.Fatal("the navigation past the slot is not taken for a reload")
+	}
+	h := frameSafe(securityHeaders(true, http.HandlerFunc(proxy.ServeReload)))
+	w := framedBy(t, h, r)
+	if w.Code != http.StatusOK || w.Header().Get("X-Frame-Options") != "" {
+		t.Fatalf("status %d, X-Frame-Options %q", w.Code, w.Header().Get("X-Frame-Options"))
+	}
+	if !strings.Contains(w.Body.String(), "hl-preview-reload") {
+		t.Fatalf("body %q", w.Body.String())
 	}
 }
