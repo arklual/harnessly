@@ -21,7 +21,7 @@ import {
   type RefObject,
 } from 'react';
 import { isStashKey, KEY_ACTION, keyAction } from '@/next/features/composer/keys';
-import LimitsChip from '@/next/features/limits/limits-chip';
+import LimitsChip, { paysBySpend } from '@/next/features/limits/limits-chip';
 import { useHeld } from '@/next/ui/use-held';
 import type { LimitsView } from '@/next/features/limits/model';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
@@ -770,10 +770,17 @@ const Composer = (props: IComposerProps) => {
             )}
             {shownPicker.value && (
               <span className="hx-composer__held" inert={shownPicker.held || undefined}>
-                <ModelPicker {...shownPicker.value} />
+                <ModelPicker
+                  {...shownPicker.value}
+                  limits={shownLimits.value && !paysBySpend(shownLimits.value) ? shownLimits.value : null}
+                />
               </span>
             )}
-            {shownLimits.value && <LimitsChip view={shownLimits.value} />}
+            {/* The limit is the pill's outline and its popover's card (HRN-1496); a chip of its own only for a machine
+                that pays by the API (the day's spend), or where no pill stands. */}
+            {shownLimits.value && (!shownPicker.value || paysBySpend(shownLimits.value)) && (
+              <LimitsChip view={shownLimits.value} />
+            )}
             <span className="hx-spacer" />
             {shownRing.value && <ContextRing {...shownRing.value} />}
             {props.tools}

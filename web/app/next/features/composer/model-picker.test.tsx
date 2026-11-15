@@ -297,3 +297,43 @@ describe('ChatGPT beside the agents', () => {
     expect(view.getByText('Войти')).toBeTruthy();
   });
 });
+
+describe('the limit on the pill (HRN-1496)', () => {
+  const now = Math.floor(Date.now() / 1000);
+  const limits = {
+    state: 'ready',
+    provider: 'claude',
+    limits: {
+      fiveHour: { usedPct: 82, resetsAt: now + 3600, forecast: null },
+      sevenDay: { usedPct: 49, resetsAt: now + 3 * 86400, forecast: null },
+      month: null,
+      balance: null,
+      estimate: false,
+      unofficial: false,
+      updatedAt: null,
+      plan: null,
+      error: null,
+      rejected: false,
+    },
+    spend: null,
+  } as const;
+
+  it('fills the outline by the spent five hours and shows both windows in the popover', () => {
+    const view = render(
+      <ModelPicker value={choice()} agents={[agent]} locked onChange={vi.fn()} limits={limits} />,
+    );
+    const pill = view.container.querySelector<HTMLButtonElement>('.hx-model');
+    expect(pill?.dataset.ring).toBe('low');
+    const ring = view.container.querySelector<SVGElement>('.hx-model__ring');
+    expect(ring?.style.getPropertyValue('--hx-ring-used')).toBe('82');
+    act(() => pill?.click());
+    const gauges = view.container.querySelectorAll('.hx-picker__limits .hx-gauge');
+    expect(gauges).toHaveLength(2);
+  });
+
+  it('draws a plain border without limits', () => {
+    const view = render(<ModelPicker value={choice()} agents={[agent]} locked onChange={vi.fn()} />);
+    expect(view.container.querySelector('.hx-model__ring')).toBeNull();
+    expect(view.container.querySelector('.hx-model')?.hasAttribute('data-ring')).toBe(false);
+  });
+});

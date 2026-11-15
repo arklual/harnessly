@@ -18,6 +18,7 @@ import type { INoteChipGroup } from '@/next/ui/notes/note-chips';
 import { useContextWindow } from '@/next/bindings/use-context-window';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { limitsOwnerOf } from '@/next/features/limits/model';
+import { useLimitAlerts } from '@/next/features/limits/alerts';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   answerQuestion,
@@ -334,6 +335,8 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     machine,
     limitsOwnerOf(record ? { provider: record.provider, profile: record.model?.profile } : null),
   );
+  // A limit running out is told at the top as it reaches each step (HRN-1496).
+  useLimitAlerts(limits);
   const compacting = chatState?.k === 'working' && chatState.compacting;
   const idle = chatState?.k === 'idle' || chatState?.k === 'ready';
   const compact = useMemo(

@@ -41,6 +41,9 @@ import {
   type PermissionMode,
 } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
+import PillRing from '@/next/features/composer/pill-ring';
+import { LimitsCard, useNow } from '@/next/features/limits/limits-chip';
+import { leftOf, ringOf, windowShort, windowsOf, type LimitsView } from '@/next/features/limits/model';
 import Tooltip from '@/next/ui/tooltip';
 import { usePresentFlag } from '@/next/ui/presence';
 import { useGlide } from '@/next/ui/use-glide';
@@ -111,6 +114,11 @@ export interface IModelPickerProps {
    * hands over; `signIn` stands in the tab while no account is signed in. Absent: neither shows.
    */
   extra?: IPickerExtra | null;
+  /**
+   * The chat's limits (HRN-1496): the pill's outline fills as the five-hour window is spent, and the popover shows the
+   * windows with their resets under the depth. Absent: a plain border and no card.
+   */
+  limits?: LimitsView | null;
 }
 
 export interface IPickerExtra {
@@ -166,6 +174,7 @@ const ModelPicker = ({
   handoff = null,
   machine = null,
   extra = null,
+  limits = null,
 }: IModelPickerProps) => {
   const [open, setOpen] = useState(false);
   useCoverField(open);
@@ -352,6 +361,16 @@ const ModelPicker = ({
     'width',
   );
 
+  // The limit on the pill: its outline.
+  const nowSec = useNow() / 1000;
+  const ring = ringOf(limits, nowSec);
+  const limitsTip =
+    limits?.state === 'ready'
+      ? windowsOf(limits.limits, nowSec)
+          .map((w) => `${windowShort(w.kind)} ${leftOf(w.window)}%`)
+          .join(' · ')
+      : '';
+
   const hint = (): string => {
     if (blocked) return blocked;
     if (stops.length === 0) return t('next.picker.effortNone');
@@ -365,12 +384,18 @@ const ModelPicker = ({
         type="button"
         className="hx-model hx-tipped"
         data-ultracode={ultracode || undefined}
+        data-ring={ring ? ring.level : undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-busy={busy || undefined}
         onClick={toggle}
       >
-        {!open && <span className="hx-tip">{t('next.composer.modelTip')}</span>}
+        {!open && (
+          <span className="hx-tip">
+            {limitsTip ? `${t('next.composer.modelTip')} · ${limitsTip}` : t('next.composer.modelTip')}
+          </span>
+        )}
+        {ring && <PillRing host={pill} used={ring.used} level={ring.level} />}
         <i className="hx-agent" data-agent={agent.vendor ?? value.provider} aria-hidden="true" />
         {ultracode && (
           <i
@@ -577,6 +602,11 @@ const ModelPicker = ({
                   </span>
                   <Icon name="chevron-right" size="sm" className="hx-picker__vm-chev" />
                 </button>
+              )}
+              {limits && (
+                <div className="hx-picker__limits">
+                  <LimitsCard view={limits} />
+                </div>
               )}
             </div>
 
