@@ -117,9 +117,11 @@ var Models = map[string][]string{
 	RouteKey:          {"gpt-realtime-2.1", "gpt-realtime-2", "gpt-realtime", "gpt-realtime-mini"},
 }
 
-// Voices each route speaks with; the first is the default.
+// Voices each route speaks with; the first is the default. The subscription route speaks only ChatGPT's own voices:
+// with any other name (the API's marin, cedar, verse…) the call is made and answered, but OpenAI's media server
+// never answers a connectivity check, so the call dies with no error anywhere (live probes, 15.11).
 var Voices = map[string][]string{
-	RouteSubscription: {"cove", "marin", "cedar", "sage", "verse", "coral", "ash", "ballad", "alloy", "echo", "shimmer"},
+	RouteSubscription: {"cove", "arbor", "breeze", "ember", "juniper", "maple", "sol", "spruce", "vale"},
 	RouteKey:          {"marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"},
 }
 
