@@ -24,6 +24,12 @@ All notable changes to this project are documented here. The format follows
   (`GET <platform api>/docs/{slug}/card`, `…/{slug}/preview`) only to a person who may read it, and the board's key
   never reaches the browser. A click on a board link opens the «Доски» app in the right pane on that board, signed in by
   the app's view itself; without the app it opens as before.
+- Documents and boards are made, copied, renamed and put into the trash through the hub (HRN-1478): `POST <p>`,
+  `POST <p>/{slug}/duplicate`, `PATCH <p>/{slug}`, `DELETE <p>/{slug}`, `POST <p>/{slug}/restore`, `GET <p>/_trash`
+  under `/api/platform/docs`, with the boards' rights (anybody in a space makes one, the owner or an administrator
+  trashes it); a thing in the trash opens for nobody until it is taken out. The documents and boards apps call them
+  for a person with the shared secret and `X-Harnessly-User`. Migration 0074 adds `doc_meta.kind`, `trashed_at`,
+  `trashed_by`.
 - Apps of the environment follow their branch (HRN-1478): a machine looks at the branch of each `app` item of a
   repository outside the list every ten minutes and installs a new commit by itself; the run's step says the app's
   `version`, «Окружение» shows the version and when it came, and a view on screen starts anew on a new version with

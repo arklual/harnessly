@@ -132,6 +132,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("GET "+p+"/{slug}/access", s.guard(s.getAccess))
 	mux.Handle("POST "+p+"/{slug}/access", s.guard(s.postAccess))
 	s.mountAccess(mux)
+	s.mountManage(mux)
 	mux.Handle("GET "+p+"/{slug}/source", s.guard(s.source))
 	mux.Handle("PUT "+p+"/{slug}/source", s.guard(s.saveSource))
 	mux.Handle("PUT "+p+"/{slug}/source/block", s.guard(func(http.ResponseWriter, *http.Request, *auth.Principal) error {
@@ -279,6 +280,9 @@ func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string)
 		if m, ok := metas[it.slug]; ok {
 			mp = &m
 		}
+		if mp != nil && mp.TrashedAt != 0 {
+			continue
+		}
 		if s.rank(ctx, it.slug, mp, it.author, p, c) < levelRank[levelView] {
 			continue
 		}
@@ -335,6 +339,10 @@ func (s *Service) open(r *http.Request, p *auth.Principal, need int) (summary, *
 	}
 	if elsewhere {
 		return summary{}, nil, errNoAccess
+	}
+	if m != nil && m.TrashedAt != 0 {
+		// In the trash: it opens for nobody until it is taken out (manage.go).
+		return summary{}, nil, errNoDoc
 	}
 	if m == nil {
 		// Who may read a document the hub has no record of depends on its author, whom only the list names; the list

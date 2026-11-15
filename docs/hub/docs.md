@@ -133,6 +133,35 @@ administrators, and the hub's log names such documents once at the start, so tha
 Agent visibility maps to levels: `private` none, `team` or `view` view, `comment`, `edit`, and
 `public` view with a public link.
 
+## Make, copy, rename and the trash
+
+The hub owns the records of the installation's documents and boards, so documents and boards are made, copied, renamed
+and put into the trash through it (HRN-1478, `internal/hub/docs/manage.go`); the hub then asks the documents or boards
+service with its own token. The rights are the boards' ones:
+
+| Route | Body | Who | Answer |
+| --- | --- | --- | --- |
+| `POST <p>` | `{kind?: "artifact" \| "board", title?, markdown? \| html? \| template?, spaceId?}` | anybody in the space | `201 {doc}` |
+| `POST <p>/{slug}/duplicate` | `{title?, spaceId?}` (may be empty) | who may read it | `201 {doc}` |
+| `PATCH <p>/{slug}` | `{title}` (2 to 200 characters) | who may edit it | `200 {doc}` |
+| `DELETE <p>/{slug}` | none | the owner or an administrator | `200 {slug, kind, trashedAt, trashedBy}` |
+| `POST <p>/{slug}/restore` | none | the owner or an administrator | `200 {doc}` |
+| `GET <p>/_trash` | none | the owner (an administrator sees all) | `200 {docs: [{slug, kind, title, owner, trashedAt, trashedBy}]}` |
+
+`<p>` is `<platform api>/docs` (`/api/platform/docs`). `{doc}` is the record the list shows (`slug, kind, title, url,
+owner, openThreads, lastActivityAt, …`). A new document or board belongs to whoever made it, sits in `spaceId` or in the
+person's only space (several spaces and no `spaceId`: `400 space_required` naming them) and the space edits it. A
+document is made from `html`, from `markdown`, from a `template` (`meeting`, `plan`, `review`, the app's three) or, with
+none, as an empty page with its title; a board from the boards service's `template`. A copy takes the current version
+of a document or the scene of a board as it is now and gets the title `<title> (копия)` unless one is given. A thing in
+the trash opens for nobody, a guest link included, leaves every list, and the documents service is told the right
+`none`; a board in the trash is also closed by the boards service itself (`POST /b/api/boards/{slug}/trash`). Nothing is
+deleted for good: the trash keeps everything until it is taken out.
+
+The documents and boards apps call the same routes on a person's behalf: `Authorization: Bearer <HUB_ARTIFACTS_ACCESS_TOKEN
+or HUB_BOARD_EVENTS_SECRET>` and `X-Harnessly-User: <the person's hub user id>` (the `sub` of the app's token). A person
+switched off or unknown is `401`.
+
 ## Comments reach the conversation
 
 A document published from a conversation is bound to it: after the publish the agent sends `docs.bound` with the tab,

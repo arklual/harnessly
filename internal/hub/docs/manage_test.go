@@ -1,0 +1,258 @@
+package docs
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/ly-solutions/harnessly/internal/hub/auth"
+)
+
+// fakeServices are a documents and a boards service that keep what the hub makes, and say what they were asked.
+type fakeServices struct {
+	mu     sync.Mutex
+	docs   map[string]map[string]any // slug → {title, markdown, html, author}
+	boards map[string]map[string]any // slug → {title, author, trashed}
+	calls  []string
+}
+
+func newFakeServices(t *testing.T, s *Service) *fakeServices {
+	f := &fakeServices{docs: map[string]map[string]any{"plan": {"title": "plan", "markdown": "# plan\n\nтекст"}},
+		boards: map[string]map[string]any{"wall": {"title": "wall", "author": "author@example.com"}}}
+	art := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		body := map[string]any{}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		f.calls = append(f.calls, "art "+r.Method+" "+r.URL.Path)
+		slug := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/artifacts/"), "/content")
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/api/v1/artifacts":
+			items := []artifact{}
+			for slug, d := range f.docs {
+				items = append(items, artifact{Slug: slug, Title: d["title"].(string)})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
+		case r.Method == "POST" && r.URL.Path == "/api/v1/artifacts":
+			if body["new"] != true {
+				http.Error(w, `{"error":"duplicate"}`, http.StatusConflict)
+				return
+			}
+			slug := "doc-" + string(rune('a'+len(f.docs)))
+			f.docs[slug] = body
+			_ = json.NewEncoder(w).Encode(map[string]any{"created": true, "version": map[string]any{"n": 1}, "artifact": map[string]any{"slug": slug}})
+		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/content"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"markdown": f.docs[slug]["markdown"], "html": f.docs[slug]["html"]})
+		case r.Method == "PATCH":
+			f.docs[slug]["title"] = body["title"]
+			_ = json.NewEncoder(w).Encode(map[string]any{"artifact": map[string]any{"slug": slug}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(art.Close)
+	boards := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer t" {
+			http.Error(w, `{"error":"token"}`, http.StatusUnauthorized)
+			return
+		}
+		body := map[string]any{}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		f.calls = append(f.calls, "boards "+r.Method+" "+r.URL.Path)
+		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/b/api/boards/"), "/")
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/b/api/boards":
+			list := []board{}
+			for slug, b := range f.boards {
+				if b["trashed"] != true {
+					list = append(list, board{Slug: slug, Title: b["title"].(string), Author: b["author"].(string)})
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"boards": list})
+		case r.Method == "POST" && r.URL.Path == "/b/api/boards":
+			slug := "board-" + string(rune('a'+len(f.boards)))
+			f.boards[slug] = map[string]any{"title": body["title"], "author": body["author"]}
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"slug": slug})
+		case r.Method == "POST" && len(parts) == 2 && parts[1] == "copy":
+			slug := "board-" + string(rune('a'+len(f.boards)))
+			f.boards[slug] = map[string]any{"title": body["title"], "author": body["author"]}
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"slug": slug})
+		case r.Method == "POST" && len(parts) == 2 && (parts[1] == "trash" || parts[1] == "restore"):
+			f.boards[parts[0]]["trashed"] = parts[1] == "trash"
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/meta"):
+			slug := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/b/"), "/meta")
+			f.boards[slug]["title"] = body["title"]
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(boards.Close)
+	s.art = newArtifacts(art.URL, "t", nil)
+	s.cfg.BoardsURL = boards.URL
+	return f
+}
+
+// Documents and boards are made, copied, renamed and put into the trash through the hub with the boards' rights; a
+// thing in the trash opens for nobody until its owner takes it out (HRN-1478).
+func TestMakeCopyRenameTrashAndRestore(t *testing.T) {
+	s, who, _ := circleRig(t, true, false)
+	f := newFakeServices(t, s)
+	call := func(h func(http.ResponseWriter, *http.Request, *auth.Principal) error, person, slug, body string) (int, map[string]any) {
+		t.Helper()
+		r := httptest.NewRequest("POST", "/x", strings.NewReader(body))
+		if slug != "" {
+			r.SetPathValue("slug", slug)
+		}
+		w := httptest.NewRecorder()
+		if err := h(w, r, who[person]); err != nil {
+			s.answer(w, r, err)
+		}
+		out := map[string]any{}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	slugOf := func(out map[string]any) string {
+		t.Helper()
+		doc, _ := out["doc"].(map[string]any)
+		slug, _ := doc["slug"].(string)
+		if slug == "" {
+			t.Fatalf("no doc in %v", out)
+		}
+		return slug
+	}
+
+	// A document from a template, owned by the mate, in the mate's space, edited by the space.
+	code, out := call(s.createRoute, "mate", "", `{"template":"plan"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	doc := slugOf(out)
+	if f.docs[doc]["markdown"] == nil || !strings.HasPrefix(f.docs[doc]["markdown"].(string), "# План работ") || f.docs[doc]["author"] != "mate@example.com" {
+		t.Fatalf("published: %v", f.docs[doc])
+	}
+	if code, _ := call(s.createRoute, "stranger", "", `{"kind":"artifact","title":"x"}`); code != http.StatusCreated {
+		t.Fatalf("a stranger makes one in their own space: %d", code)
+	}
+	if code, _ := call(s.createRoute, "admin", "", `{"title":"x"}`); code != http.StatusForbidden {
+		t.Fatalf("an administrator in no space without spaceId: %d", code)
+	}
+	if code, _ := call(s.createRoute, "mate", "", `{"kind":"page","title":"x"}`); code != http.StatusBadRequest {
+		t.Fatalf("an unknown kind: %d", code)
+	}
+
+	// Renaming needs the right to edit: the space edits, a stranger does not even see it.
+	if code, out := call(s.renameRoute, "author", doc, `{"title":"План на квартал"}`); code != 200 || f.docs[doc]["title"] != "План на квартал" {
+		t.Fatalf("rename by the space: %d %v", code, out)
+	}
+	if code, _ := call(s.renameRoute, "stranger", doc, `{"title":"Чужое"}`); code < 400 {
+		t.Fatalf("a stranger renames: %d", code)
+	}
+
+	// Only the owner or an administrator puts it into the trash; then it opens for nobody and leaves the list.
+	if code, _ := call(s.trashRoute, "author", doc, ``); code != http.StatusForbidden {
+		t.Fatalf("not the owner trashes: %d", code)
+	}
+	if code, out := call(s.trashRoute, "mate", doc, ``); code != 200 || out["trashedBy"] != "mate" || out["kind"] != "artifact" {
+		t.Fatalf("trash: %d %v", code, out)
+	}
+	if code, _ := call(s.detail, "mate", doc, ``); code != http.StatusNotFound {
+		t.Fatalf("a trashed document opens: %d", code)
+	}
+	list, _ := s.summaries(t.Context(), who["admin"], "")
+	for _, d := range list {
+		if d.Slug == doc {
+			t.Fatal("a trashed document is listed")
+		}
+	}
+	rights, err := s.rightsOf(httptest.NewRequest("POST", "/", nil), rightsRequest{Sub: who["mate"].User.ID, Slugs: []string{doc}})
+	if err != nil || rights[doc] != RightNone {
+		t.Fatalf("the documents service is told %v %v", rights, err)
+	}
+	for person, want := range map[string]int{"mate": 1, "author": 0} {
+		_, out := call(s.trashList, person, "", ``)
+		if got := len(out["docs"].([]any)); got != want {
+			t.Fatalf("%s sees %d in the trash: %v", person, got, out)
+		}
+	}
+	if code, _ := call(s.restoreRoute, "author", doc, ``); code < 400 {
+		t.Fatalf("not the owner restores: %d", code)
+	}
+	if code, out := call(s.restoreRoute, "mate", doc, ``); code != 200 || slugOf(out) != doc {
+		t.Fatalf("restore: %d %v", code, out)
+	}
+	if code, _ := call(s.detail, "author", doc, ``); code != 200 {
+		t.Fatalf("a restored document does not open: %d", code)
+	}
+
+	// A copy needs the right to read and belongs to whoever made it.
+	code, out = call(s.duplicateRoute, "author", doc, ``)
+	if code != http.StatusCreated {
+		t.Fatalf("duplicate: %d %v", code, out)
+	}
+	copied := slugOf(out)
+	if f.docs[copied]["title"] != "План на квартал (копия)" || f.docs[copied]["markdown"] != f.docs[doc]["markdown"] {
+		t.Fatalf("the copy: %v", f.docs[copied])
+	}
+	if owner := out["doc"].(map[string]any)["owner"].(map[string]any)["email"]; owner != "author@example.com" {
+		t.Fatalf("the copy's owner: %v", owner)
+	}
+
+	// Boards go the same way, through the boards service with the hub's token.
+	code, out = call(s.createRoute, "mate", "", `{"kind":"board","title":"Схема","template":"retro"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("a board: %d %v", code, out)
+	}
+	b := slugOf(out)
+	if code, _ := call(s.duplicateRoute, "mate", b, `{"title":"Схема 2"}`); code != http.StatusCreated {
+		t.Fatalf("a board's copy: %d", code)
+	}
+	if code, _ := call(s.trashRoute, "mate", b, ``); code != 200 || f.boards[b]["trashed"] != true {
+		t.Fatalf("a board into the trash: %d %v", code, f.boards[b])
+	}
+	if code, _ := call(s.restoreRoute, "mate", b, ``); code != 200 || f.boards[b]["trashed"] != false {
+		t.Fatalf("a board out of the trash: %d %v", code, f.boards[b])
+	}
+	joined := strings.Join(f.calls, "\n")
+	for _, want := range []string{"boards POST /b/api/boards\n", "boards POST /b/api/boards/" + b + "/copy", "boards POST /b/api/boards/" + b + "/trash", "boards POST /b/api/boards/" + b + "/restore"} {
+		if !strings.Contains(joined+"\n", want) {
+			t.Fatalf("the boards service was not asked %q:\n%s", want, joined)
+		}
+	}
+}
+
+// A service acts for a person with the shared secret and the person's id; a wrong secret is a person without a session.
+func TestServiceActsForAPerson(t *testing.T) {
+	s, who, _ := circleRig(t, true, false)
+	newFakeServices(t, s)
+	s.cfg.ArtifactsAccessToken = "svc-secret"
+	h := s.asPerson(s.createRoute)
+	send := func(token, user string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/api/platform/docs", strings.NewReader(`{"title":"Из приложения"}`))
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set(userHeader, user)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := send("svc-secret", who["mate"].User.ID); w.Code != http.StatusCreated || !strings.Contains(w.Body.String(), `"email":"mate@example.com"`) {
+		t.Fatalf("the service for the mate: %d %s", w.Code, w.Body.String())
+	}
+	if w := send("svc-secret", "nobody"); w.Code != http.StatusUnauthorized {
+		t.Fatalf("an unknown person: %d", w.Code)
+	}
+	if s.serviceToken("wrong") || s.serviceToken("") {
+		t.Fatal("a wrong secret passes for a service")
+	}
+}
