@@ -45,6 +45,9 @@ import { useTabTitle } from '@/next/stores/tabs';
 import { toast } from '@/next/ui/toast';
 import { appBasePath } from '@/platform/config';
 import { DOCS_APP, docsReaderPath } from '@/platform/router';
+import { claimSpaceOpens } from '@/next/features/pane/space-claim';
+import { BOARDS_APP } from '@/next/features/pane/board-link';
+import { cardKindOf, cardSlugOf } from '@/next/features/chat/link-card';
 import { t } from '@/next/i18n';
 import { useAppsDebug } from '@/next/features/app-views/debug-mode';
 
@@ -79,6 +82,9 @@ interface IAppStagePageProps extends Omit<IAppMainPageProps, 'machine'>, IStageA
   /** The person's spaces with a window (boards, documents): each one's window is kept once opened (HRN-1469). */
   spaces: readonly IStageApp[];
 }
+
+/** The space that opens each kind of our links. */
+const SPACE_OF_CARD = { board: BOARDS_APP, doc: DOCS_APP } as const;
 
 /** The one layout of the spaces' chat window, whichever space is open. */
 const SPACE_LAYOUT = 'app:spaces';
@@ -264,6 +270,19 @@ const AppStagePage = ({
     [conv],
   );
   const go = useCallback((to: string | null) => goIn(id, to), [goIn, id]);
+  // What the agent opens of the spaces (`harnessly open` a board or a document) opens here, in the space's own window,
+  // not in the right pane beside it (HRN-1469).
+  useEffect(() => {
+    if (!space || conv === null) return;
+    return claimSpaceOpens(conv, (href) => {
+      const kind = cardKindOf(href);
+      const slug = cardSlugOf(href);
+      const to = kind === null ? null : SPACE_OF_CARD[kind];
+      if (to === null || slug === null || !spaceIds.includes(to)) return false;
+      goIn(to, slug);
+      return true;
+    });
+  }, [space, conv, spaceIds, goIn]);
   const { ask, fill, context, anchor, fold } = stage;
   // What each space's view has open inside itself (HRN-1452): a board opened in the view never reaches the page's
   // address, and a view kept hidden keeps it while the person is in another space.

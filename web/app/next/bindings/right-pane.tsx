@@ -98,6 +98,7 @@ import {
   type TTab,
 } from '@/next/features/pane/pane-tabs';
 import { boardPlaceOf } from '@/next/features/pane/board-link';
+import { claimedBySpace } from '@/next/features/pane/space-claim';
 import {
   liftedTitle,
   requestOf,
@@ -1509,7 +1510,11 @@ export const useRightPane = (
     }
     bumpMarks((n) => n + 1);
   };
-  const applyIntents = (intents: IPaneIntent[]) => {
+  const applyIntents = (all: IPaneIntent[]) => {
+    // A board or a document the space on screen opens itself never comes here (HRN-1469).
+    const intents = conv
+      ? all.filter(({ command }) => !(command.kind === 'open' && claimedBySpace(conv.id, command.target)))
+      : all;
     for (const { command } of intents)
       if (command.kind === 'open' && command.target && command.place) {
         // A board of a design opens the design on that board; any other place is a file's (a range, a time, a page).

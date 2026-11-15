@@ -825,7 +825,9 @@ export const useSiteStage = ({
   const boardName = boardFileOf(design, pageUrl);
   const boardPath = dir && boardName ? `${dir.replace(/\/project\/?$/, '')}/project/${boardName}` : null;
   const extra: IDockExtra = {
-    quotes: deckCtx ? [deckContextQuote(deckCtx)] : [],
+    // Over a space no chip ties the open board to the chat: what is open and selected goes with each message by itself
+    // (wrap), and another board opened is what the next message says (HRN-1469).
+    quotes: deckCtx && !space ? [deckContextQuote(deckCtx)] : [],
     notes: {
       key: 'design',
       notes: notes.map(noteChip),
