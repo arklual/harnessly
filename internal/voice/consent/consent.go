@@ -48,7 +48,12 @@ var shellOut = []struct {
 	{regexp.MustCompile(`\b(glab|gh)\s+(release|issue|repo)\s+(create|delete|edit|close)\b`), "изменить репозиторий или задачу"},
 	{regexp.MustCompile(`\b(kubectl|helm)\s+(\S+\s+)*(apply|delete|rollout|scale|upgrade|install|uninstall|patch|edit)\b`), "изменить кластер"},
 	{regexp.MustCompile(`\b(npm|pnpm|yarn)\s+publish\b|\bcargo\s+publish\b|\btwine\s+upload\b|\bdocker\s+push\b`), "опубликовать пакет или образ"},
-	{regexp.MustCompile(`\bcurl\b[^|;&]*(-X\s*(POST|PUT|PATCH|DELETE)|--request\s+(POST|PUT|PATCH|DELETE)|\s-d\s|--data\b|\s-F\s|--form\b)`), "отправить запрос во внешний сервис"},
+	{regexp.MustCompile(`\bcurl\b[^|;&]*(-X\s*(POST|PUT|PATCH|DELETE)|--request[\s=]+(POST|PUT|PATCH|DELETE)|\s-[a-zA-Z]*[dFT]|--data|--form|--json|--upload-file)`), "отправить запрос во внешний сервис"},
+	{regexp.MustCompile(`\bwget\b[^|;&]*--(post|method|body)`), "отправить запрос во внешний сервис"},
+	{regexp.MustCompile(`\b(glab|gh)\s+api\b[^|;&]*(-X\s*(POST|PUT|PATCH|DELETE)|--method[\s=]+(POST|PUT|PATCH|DELETE)|\s-[fF]\s|--field|--raw-field|--input)`), "изменить репозиторий или задачу"},
+	{regexp.MustCompile(`\b(scp|sftp|nc|ncat|socat|telnet)\s|\brsync\b[^|;&]*\S+:`), "передать данные на другую машину"},
+	{regexp.MustCompile(`\b(aws|gcloud|gsutil|az|yc|s3cmd|terraform|pulumi)\s`), "изменить облако"},
+	{regexp.MustCompile(`\bbase64\s+(-d|--decode)\b[^;&]*\|\s*(ba|z)?sh\b|\beval\s+["'$]`), "выполнить скрытую команду"},
 	{regexp.MustCompile(`\b(sendmail|mail|mutt)\s`), "отправить письмо"},
 	{regexp.MustCompile(`\b(tg-send|alerter|slack-send|notify-send-team)\b`), "написать людям"},
 	{regexp.MustCompile(`\bharnessly\s+(secret\s+ask|share|publish)\b|\bartifact\s+(publish|share|delete)\b`), "опубликовать или поделиться"},
@@ -69,11 +74,12 @@ var mcpOut = []struct {
 	{regexp.MustCompile(`(^|_)(create|update|add|set|change|manage|assign|link|log|comment|upsert|write|edit|execute|run|batch)(_|$)`), "изменить данные во внешней системе"},
 }
 
-// mcpLook are MCP tools of our own that only look or open, whatever their names say.
+// mcpLook are MCP tools that only look or open, by the first word of their names; checked after mcpOut.
 var mcpLook = regexp.MustCompile(`(^|_)(get|list|find|search|query|read|show|open|describe|count|snapshot|screenshot|wait|status|logs|tables|freshness|ping|navigate|scroll|hover|press|click|type|back|kit|preview)(_|$)`)
 
 // mcpOwn are MCP tools of the machine itself that change only the person's own things.
-var mcpOwn = regexp.MustCompile(`(^|_)(conversation|delegate|deliver|generate|images|notice|file_selection|file_show)(_|$)|^(delegate_task|deliver_file|generate_images|send_to_conversation)$`)
+// Exact names only: a word inside another server's tool name («send_conversation_reply») does not make it ours.
+var mcpOwn = regexp.MustCompile(`^(delegate_task|deliver_file|generate_images|wait_images|send_to_conversation|read_conversation|wait_conversation|list_children|notice_(show|update|close|ask)|file_selection|file_show|preview_[a-z_]+)$`)
 
 // Classify sorts one call: the tool's name as the agent's CLI names it and the command of a shell call ("" for any
 // other tool).
@@ -109,13 +115,15 @@ func mcp(tool string) Verdict {
 	if mcpOwn.MatchString(name) {
 		return Verdict{Class: Local}
 	}
-	if mcpLook.MatchString(name) {
-		return Verdict{Class: Read}
-	}
+	// What reaches outside wins over a looking word: «get_and_delete» asks.
 	for _, m := range mcpOut {
 		if m.re.MatchString(name) {
 			return Verdict{Class: External, What: m.what}
 		}
 	}
-	return Verdict{Class: Read}
+	if mcpLook.MatchString(name) {
+		return Verdict{Class: Read}
+	}
+	// A name that says nothing: outside, to be safe.
+	return Verdict{Class: External, What: "вызвать инструмент " + name}
 }

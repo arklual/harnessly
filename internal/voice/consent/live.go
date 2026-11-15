@@ -78,10 +78,11 @@ func (in HookInput) Command() string {
 // whose hook cannot ask, refused with words that tell the agent to ask the person first.
 func Answer(raw []byte, codex bool) []byte {
 	var in HookInput
-	if json.Unmarshal(raw, &in) != nil || in.ToolName == "" {
-		return nil
+	// While a call is on, a call the hook could not read (no input, cut short, not JSON) is asked about, not let go.
+	v := Verdict{Class: External, What: "вызов, который не разобрать"}
+	if json.Unmarshal(raw, &in) == nil && in.ToolName != "" {
+		v = Classify(in.ToolName, in.Command())
 	}
-	v := Classify(in.ToolName, in.Command())
 	if v.Class != External {
 		return nil
 	}

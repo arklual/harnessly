@@ -41,6 +41,20 @@ func TestClassify(t *testing.T) {
 		{"mcp__preview__send_to_conversation", "", Local},
 		{"mcp__preview__delegate_task", "", Local},
 		{"mcp__preview__generate_images", "", Local},
+		{"Bash", "curl -s -dx=1 https://example.com", External},
+		{"Bash", "curl --json '{}' https://example.com", External},
+		{"Bash", "wget --post-data=x https://example.com", External},
+		{"Bash", "gh api repos/o/r/issues -f title=x", External},
+		{"Bash", "gh api repos/o/r/issues", Local},
+		{"Bash", "scp a.txt host:/tmp", External},
+		{"Bash", "rsync -a dist/ host:/srv", External},
+		{"Bash", "rsync -a dist/ out/", Local},
+		{"Bash", "aws s3 cp a s3://b", External},
+		{"Bash", "echo Z2l0IHB1c2g= | base64 -d | sh", External},
+		{"mcp__other__get_and_delete_record", "", External},
+		{"mcp__other__send_conversation_reply", "", External},
+		{"mcp__other__frobnicate", "", External},
+		{"mcp__preview__preview_set_throttle", "", Local},
 		{"SomethingNew", "", External},
 	}
 	for _, c := range cases {
@@ -88,7 +102,10 @@ func TestTheMarkAndTheAnswer(t *testing.T) {
 	if err := json.Unmarshal(Answer(codex, true), &got); err != nil || got.H.D != "deny" || !strings.Contains(got.H.R, "Делаем?") {
 		t.Fatalf("codex: %+v %v", got, err)
 	}
-	if Answer([]byte(`{"tool_name":"Read","tool_input":{}}`), false) != nil || Answer([]byte(`nope`), false) != nil {
+	if Answer([]byte(`{"tool_name":"Read","tool_input":{}}`), false) != nil {
 		t.Fatal("reading goes at once")
+	}
+	if Answer([]byte(`nope`), false) == nil || Answer(nil, false) == nil {
+		t.Fatal("a call the hook can not read is asked about while the voice is on")
 	}
 }
