@@ -276,6 +276,8 @@ export interface ISiteChatProps {
   more: readonly IChatMoreItem[];
   /** On a phone: the site over the chat. */
   onOpenSite: () => void;
+  /** «К чату»: out of the full screen to the chat's own page (HRN-1501); absent while the design has no chat yet. */
+  onToChat?: () => void;
 }
 
 /** The chat's fade, as long as .hx-site__chat's opacity transition in site.css. */
@@ -297,6 +299,7 @@ export const SiteChat = ({
   onMode,
   more,
   onOpenSite,
+  onToChat,
 }: ISiteChatProps) => {
   const shown = mode === 'chat' || mode === 'float';
   // The feed and its field are there while the chat is open and while it fades away, not under the folded island: one
@@ -330,6 +333,19 @@ export const SiteChat = ({
           >
             <Icon name="app-window" />
           </button>
+          {onToChat && (
+            <button
+              type="button"
+              className="hx-head-btn hx-tipped hx-site__to-chat"
+              aria-label={t('next.site.toChat')}
+              onClick={onToChat}
+            >
+              <Icon name="message-square" />
+              <span className="hx-tip" data-pos="below" data-align="end">
+                {t('next.site.toChat')}
+              </span>
+            </button>
+          )}
           <ChatPlacement mode={mode} onMode={place} />
           {more.length > 0 && <ChatMore items={more} />}
           <ChatTerminalButton />

@@ -956,6 +956,7 @@ export const useSiteStage = ({
     onMode: changeMode,
     more,
     onOpenSite: () => setSview(true),
+    onToChat: convId ? openChatPage : undefined,
   };
 
   return {

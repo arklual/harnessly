@@ -109,6 +109,8 @@ import {
 } from '@/next/features/pane/intents';
 import { liftedFrom, liftedFromLegacy, markLifted } from '@/next/features/pane/lifted-from';
 import { usePaneIntents } from '@/next/bindings/pane-intents';
+import { designWorksOf, NO_WORKS, sameWorks, useDesignFull } from '@/next/bindings/design-full';
+import type { IDesignWork } from '@/next/features/designly/edit-ask';
 import { usePhone } from '@/next/ui/use-media';
 import { KEY_SCOPE } from '@/next/features/keys/commands';
 import { useKeys } from '@/next/features/keys/use-keys';
@@ -137,12 +139,13 @@ const DesignlyPane = later(() => import('@/next/bindings/designly-pane'));
 
 /** A design opened beside the chat, full screen: Sinopia Design with this chat; a document of an app's type, its own page.
  *  Without a chat (the start page's pane) the design opens on its own. */
-export const openDesignFull = async (machine: MachineId, design: string, chat?: ConvId) => {
+export const openDesignFull = async (machine: MachineId, design: string, chat?: ConvId, edit = false) => {
   const docs = await loadKindDocs(machine).catch(() => []);
+  const editing = edit ? { edit: true } : {};
   goTo(
     docs.some((d) => d.document === design)
-      ? { kind: ROUTE.appDoc, id: design, chat }
-      : { kind: ROUTE.site, id: design, chat, machine },
+      ? { kind: ROUTE.appDoc, id: design, chat, ...editing }
+      : { kind: ROUTE.site, id: design, chat, machine, ...editing },
   );
 };
 const FilesView = later(() => import('@/next/features/pane/files-view'));
@@ -1548,7 +1551,16 @@ export const useRightPane = (
     const { asked, quiet } = requestsOf(intents);
     applyRequests([...quiet, ...asked], false, new Set(quiet));
   };
-  usePaneIntents(conv?.machineId ?? null, legacy.tabId, applyIntents, markIntents);
+  // The designs the chat's agent works on (HRN-1501): with the person's words asking to edit one, it opens full screen.
+  const [works, setWorks] = useState<{ conv: string | null; works: readonly IDesignWork[] }>(NO_WORKS);
+  const listIntents = (intents: IPaneIntent[]) => {
+    markIntents(intents);
+    const next = designWorksOf(intents);
+    setWorks((was) =>
+      was.conv === convId && sameWorks(was.works, next) ? was : { conv: convId, works: next },
+    );
+  };
+  usePaneIntents(conv?.machineId ?? null, legacy.tabId, applyIntents, listIntents);
   // What was asked for this chat while the person was in another one is placed now that they are back; a tab of
   // Legacy's pane waits for it to come.
   const applyPending = useEffectEvent(applyRequests);
@@ -1736,6 +1748,13 @@ export const useRightPane = (
       return { ...s, tabs: [...s.tabs, added], active: added.id };
     });
   };
+  // Asked in words to edit a design (HRN-1501): Sinopia Design on the whole screen with this chat, in «Редактирование»;
+  // on the phone the design's sheet, which covers the whole screen.
+  useDesignFull(conv, works.conv === convId ? works.works : NO_WORKS.works, (design) => {
+    if (!conv) return;
+    if (phone) openDesign(design);
+    else void openDesignFull(conv.machineId, design, conv.id, true);
+  });
   // A card of what a turn made opens where its kind lives: a design in Designly, a document of the repository in the
   // Files, a page, a merge request or a stand where the runtime says (the catalogue's tab, GitLab, the browser).
   const openOutput = (output: TurnOutput) => {
