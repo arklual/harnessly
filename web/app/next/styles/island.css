@@ -438,3 +438,40 @@
   gap: 6px;
   padding: 4px 4px 6px;
 }
+
+/* Over a space (HRN-1469): the result's one line wraps to two at most, the question whole; no pill. */
+.hx-island__now[hidden],
+.hx-island__mini[hidden] {
+  display: none;
+}
+.hx-island__line {
+  height: auto;
+  min-height: 38px;
+  padding-block: 5px;
+  animation: hx-island-line-in 220ms var(--hx-ease-out) backwards;
+}
+.hx-island__line .hx-island__step {
+  min-width: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--hx-text-sm);
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.hx-island__line[data-question='true'] .hx-island__step {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+@keyframes hx-island-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-island__line {
+    animation: none;
+  }
+}

@@ -306,6 +306,8 @@ export interface ISiteStage {
   chatW: number;
   chat: ReactNode;
   island: ReactNode;
+  /** A space's finished turn, said as the field's one line (renders nothing itself; HRN-1469). */
+  spaceTurn?: ReactNode;
   /** Over the page: the note at a picked block, the bar of the edits. */
   overlay: ReactNode;
   /** On the page, in its viewport's pixels: the pins of the notes. */

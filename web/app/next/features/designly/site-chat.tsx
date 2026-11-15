@@ -34,6 +34,7 @@ import LinkCard, { type TCardKind } from '@/next/features/chat/link-card';
 import Icon from '@/next/ui/icon';
 import { plural, t } from '@/next/i18n';
 import '@/next/styles/island.css';
+import type { ISpaceLine } from '@/next/features/space-field/line';
 
 export const SITE_MODES = ['island', 'float', 'chat', 'notes'] as const;
 export type TSiteMode = (typeof SITE_MODES)[number];
@@ -362,6 +363,8 @@ export const SiteChat = ({
   );
 };
 
+const noFold = () => undefined;
+
 export const ISLAND_STATUS = { run: 'run', wait: 'wait', done: 'done' } as const;
 
 /** The agent's state over the folded chat's field. */
@@ -392,11 +395,81 @@ export interface ISiteIslandProps {
   onZone: TDropZone;
   /** How many notes go with the words: the folded pill says so. */
   notes: number;
+  /**
+   * Over a space (boards, documents; HRN-1469): only the field, never folded into a pill, and the result as one line
+   * (features/space-field/line.ts) with «Отменить» and «В чат»; an agent's question is answered «Да» or «Нет» here.
+   */
+  space?: {
+    line: ISpaceLine | null;
+    onAnswer: (words: string) => void;
+    onDismissLine: () => void;
+  };
 }
 
 /** The status's fold, as long as .hx-island__status's transition in island.css. */
 const STATUS_EXIT_MS = 420;
 const BLUR_MS = 140;
+/** A result line goes by itself after this; a question stays until it is answered or dismissed. */
+const LINE_MS = 12_000;
+
+/** The space's one line: the result or the agent's question, with what can be done about it. */
+const SpaceLineRow = ({
+  line,
+  onAnswer,
+  onDismiss,
+  onExpand,
+}: {
+  line: ISpaceLine;
+  onAnswer: (words: string) => void;
+  onDismiss: () => void;
+  onExpand: () => void;
+}) => {
+  useEffect(() => {
+    if (line.question) return;
+    const id = window.setTimeout(onDismiss, LINE_MS);
+    return () => window.clearTimeout(id);
+  }, [line, onDismiss]);
+  const answer = (words: string) => {
+    onDismiss();
+    onAnswer(words);
+  };
+  return (
+    <div className="hx-island__now hx-island__line" data-question={line.question === true}>
+      <span className="hx-island__step">{line.text}</span>
+      <span className="hx-spacer" />
+      {line.question && (
+        <>
+          <button type="button" className="hx-island__act" onClick={() => answer(t('next.space.yes'))}>
+            {t('next.space.yes')}
+          </button>
+          <button type="button" className="hx-island__act" onClick={() => answer(t('next.space.no'))}>
+            {t('next.space.no')}
+          </button>
+        </>
+      )}
+      {line.undo && (
+        <button
+          type="button"
+          className="hx-island__act"
+          onClick={() => {
+            onDismiss();
+            void line.undo?.();
+          }}
+        >
+          {t('next.space.undo')}
+        </button>
+      )}
+      {line.toChat !== false && (
+        <button type="button" className="hx-island__act" onClick={onExpand}>
+          {t('next.space.toChat')}
+        </button>
+      )}
+      <button type="button" className="hx-island__x" aria-label={t('next.site.dismiss')} onClick={onDismiss}>
+        <Icon name="x" size="sm" />
+      </button>
+    </div>
+  );
+};
 
 export interface IIslandCard {
   kind: TCardKind;
@@ -436,7 +509,11 @@ export const IslandLast = ({
 };
 
 export const SiteIsland = (props: ISiteIslandProps) => {
-  const { status, min, onMin, mode, holding } = props;
+  const { status, mode, holding, space } = props;
+  // Over a space the field never folds into a pill: the pill covered the space's own tools (HRN-1469).
+  const min = space ? false : props.min;
+  const onMin = space ? noFold : props.onMin;
+  const spaceLine = space && status === null ? space.line : null;
   const rootRef = useRef<HTMLDivElement>(null);
   // The status folds away with what it said: its words stay while it leaves.
   const { value: held } = usePresence(status, STATUS_EXIT_MS);
@@ -492,12 +569,20 @@ export const SiteIsland = (props: ISiteIslandProps) => {
     <div className="hx-island" ref={rootRef}>
       <div
         className="hx-island__status"
-        data-shown={status !== null}
+        data-shown={status !== null || spaceLine !== null}
         data-done={held?.k === ISLAND_STATUS.done}
       >
         <div className="hx-island__status-in">
-          {props.last}
-          <div className="hx-island__now">
+          {!space && props.last}
+          {space && spaceLine && (
+            <SpaceLineRow
+              line={spaceLine}
+              onAnswer={space.onAnswer}
+              onDismiss={space.onDismissLine}
+              onExpand={props.onExpand}
+            />
+          )}
+          <div className="hx-island__now" hidden={spaceLine !== null}>
             <span className="hx-island__ic">
               <Icon name="loader-circle" size="sm" className="hx-island__spin" />
               <Icon name="circle-check" size="sm" className="hx-island__ok" />
@@ -511,7 +596,7 @@ export const SiteIsland = (props: ISiteIslandProps) => {
             )}
             {held?.k === ISLAND_STATUS.wait && (
               <button type="button" className="hx-island__act" onClick={props.onExpand}>
-                {t('next.site.answerInChat')}
+                {t(space ? 'next.space.toChat' : 'next.site.answerInChat')}
               </button>
             )}
             {held?.k === ISLAND_STATUS.done && (
@@ -540,6 +625,7 @@ export const SiteIsland = (props: ISiteIslandProps) => {
       <button
         type="button"
         className="hx-island__mini"
+        hidden={space !== undefined}
         tabIndex={min ? 0 : -1}
         onPointerDown={(event) => dragPill(event, expand)}
         onClick={onPillClick}

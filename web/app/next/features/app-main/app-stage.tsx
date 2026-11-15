@@ -109,6 +109,7 @@ const AppStage = ({
       data-full={false}
       data-dev={false}
       data-sview={stage.sview && stage.mode === 'chat'}
+      data-space={space}
     >
       {stage.chat}
       <div className="hx-site__view">
@@ -215,6 +216,7 @@ const AppStage = ({
         </div>
       </div>
       {stage.island}
+      {stage.spaceTurn}
       {stage.overlay}
     </section>
   );

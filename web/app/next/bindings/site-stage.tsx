@@ -57,6 +57,13 @@ import { requestContinue } from '@/next/stores/ui-requests';
 import { requestMoveVm, useMoveEnabled } from '@/next/stores/chat-move';
 import type { IFloat, TDock, TZone } from '@/next/features/designly/site-drag';
 import type { ISiteStage } from '@/next/features/designly/site-view';
+import {
+  clearSpaceLine,
+  gistOf,
+  questionOf,
+  showSpaceLine,
+  useSpaceLine,
+} from '@/next/features/space-field/line';
 import { formatAnnotation, withAnnotations } from '@/next/features/designly/annotation';
 import {
   DECK_CTX_ID,
@@ -154,6 +161,23 @@ const ConvLast = ({
   const items = useFeedItems(conv, machine);
   const md = lastAnswerMd(items);
   return <IslandLast text={md && lastLineOf(md)} card={md ? cardOf(md) : null} onExpand={onExpand} />;
+};
+
+/**
+ * A space's finished turn says its result as the field's one line: the gist of the answer, or the question it ends
+ * with, to be answered «Да» or «Нет» (HRN-1469). Said once per answer.
+ */
+const SpaceTurnLine = ({ conv, machine, done }: { conv: ConvId; machine: MachineId; done: boolean }) => {
+  const items = useFeedItems(conv, machine);
+  const md = done ? lastAnswerMd(items) : null;
+  const said = useRef<string | null>(null);
+  useEffect(() => {
+    if (md === null || said.current === md) return;
+    said.current = md;
+    const question = questionOf(md);
+    showSpaceLine({ text: question ?? gistOf(md), question: question !== null, toChat: true });
+  }, [md]);
+  return null;
 };
 
 /** The card of a note with its own microphone: what is dictated lands in the card's field; `onTextChange` keeps the
@@ -638,7 +662,10 @@ export const useSiteStage = ({
     openPlainOnce(convId);
     goTo({ kind: ROUTE.chat, id: convId });
   };
-  const status = statusOf(conv, now, sawRun, creating !== undefined);
+  const turnStatus = statusOf(conv, now, sawRun, creating !== undefined);
+  // Over a space a finished turn says its result as the field's one line (SpaceTurnLine), not «Готово» beside it.
+  const status = space && turnStatus?.k === ISLAND_STATUS.done ? null : turnStatus;
+  const spaceLine = useSpaceLine();
 
   /** The typed words with the notes as the agent reads them. */
   const wrap = (typed: string) =>
@@ -657,6 +684,7 @@ export const useSiteStage = ({
     ]);
   const afterSend = () => {
     setSawRun(false);
+    if (space) clearSpaceLine();
     setNotes([]);
     setPicking(false);
   };
@@ -744,15 +772,8 @@ export const useSiteStage = ({
     leaveTo(opened === 'float' ? 'float' : 'chat');
     setMin(false);
   };
-  // `@harnessly` typed in the folded field calls the chat over the space, with the words in its field.
-  const called = space !== undefined && mode === 'island' && MENTION_RE.test(text);
-  const callRef = useRef(callOver);
-  useEffect(() => {
-    callRef.current = callOver;
-  });
-  useEffect(() => {
-    if (called) callRef.current();
-  }, [called]);
+  // `@harnessly` in the field over a space is the field itself: the words go to the agent and the window stays shut;
+  // the chat's window opens only by «В чат» (HRN-1469). The mention is taken out of the words as they go (wrap).
   // A lesson that edits the design keeps its chat docked beside the page: the field over the page hides what changes.
   const sideChat = useTourStep()?.sideChat === true;
   // Only when the step comes (adjusted while rendering): the person may move the chat back while it is on.
@@ -822,8 +843,6 @@ export const useSiteStage = ({
     wrap,
     onSent: () => {
       afterSend();
-      // The first words over a space open its chat: the answer is read where it was asked.
-      if (space) callOver();
     },
     tools: pickTool,
     voiceContext: [
@@ -1022,12 +1041,15 @@ export const useSiteStage = ({
       sendFirst(words, []);
     },
     fill: (words) => {
-      setText(words);
-      // A space's view (a call written on the board) opens the chat over it, beside the place; a design's at its edge.
+      // A call written on a space (a comment's @harnessly) goes to the agent at once: the person asked already, and
+      // the answer comes as the field's line and in the comment's thread (HRN-1469).
       if (space) {
-        callOver();
+        if (convId) sendMessage(machine, { conversationId: convId, text: words, mode: 'queue' });
+        else sendFirst(words, []);
+        afterSend();
         return;
       }
+      setText(words);
       leaveTo('chat');
       setMin(false);
     },
@@ -1105,7 +1127,23 @@ export const useSiteStage = ({
         mode={mode}
         onZone={onZone}
         notes={notes.length}
+        {...(space
+          ? {
+              space: {
+                line: spaceLine,
+                onAnswer: (words: string) => {
+                  if (convId) sendMessage(machine, { conversationId: convId, text: words, mode: 'queue' });
+                  afterSend();
+                },
+                onDismissLine: () => clearSpaceLine(spaceLine),
+              },
+            }
+          : {})}
       />
     ),
+    spaceTurn:
+      space && convId ? (
+        <SpaceTurnLine conv={convId} machine={machine} done={turnStatus?.k === ISLAND_STATUS.done} />
+      ) : null,
   };
 };
