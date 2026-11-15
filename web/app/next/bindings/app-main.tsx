@@ -338,9 +338,9 @@ const AppStagePage = ({
       // the field for the person's send.
       const message = callMessage(ctx);
       if (message === null) now.fill?.(ctx.call);
-      // A board's comment that calls the agent is the hub's (board_call.go, HRN-1469): it reaches the agent with the
-      // board closed too, so the page does not send it a second time.
-      else if (appId !== BOARDS_APP) now.ask?.(message);
+      // A board's or a document's comment that calls the agent is the hub's (board_call.go, HRN-1469): it reaches the
+      // agent with the board or the document closed too, so the page does not send it a second time.
+      else if (appId !== BOARDS_APP && appId !== DOCS_APP) now.ask?.(message);
     },
     [setInView],
   );
