@@ -130,7 +130,7 @@ export const withAdded = (
       seen: state.seen.includes(key) ? state.seen : [...state.seen, key].slice(-MAX_SEEN),
     };
   }
-  if (kind !== WIDGET_KIND.app && !canAdd(state, kind)) return null;
+  if (!canAdd(state, kind)) return null;
   return { ...state, items: [...state.items, { id: freshId(state, kind), kind }] };
 };
 

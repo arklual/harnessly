@@ -111,7 +111,7 @@ const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / who
 
 const MachineBody = ({ machine }: { machine: MachineId }) => {
   const load = useMachineLoad(machine);
-  const name = useMachine(machine)?.name ?? '';
+  const name = useMachine(machine)?.machine.name ?? '';
   if (!load) return <div className="hx-wg__wait" />;
   const rows = [
     { key: 'cpu', label: t('next.widgets.machine.cpu'), used: Math.round(load.cpu * 100) },
@@ -136,7 +136,7 @@ const ACTIVE: ReadonlySet<string> = new Set(['starting', 'working', 'waiting-que
 const SUBS_SHOWN = 5;
 
 const activeSubchats = (list: readonly Conversation[] | null): Conversation[] =>
-  (list ?? []).filter((c) => c.parentId !== undefined && ACTIVE.has(c.state.kind)).slice(0, SUBS_SHOWN);
+  (list ?? []).filter((c) => c.parentId !== undefined && ACTIVE.has(c.state.k)).slice(0, SUBS_SHOWN);
 
 const SubagentsBody = ({ onOpenChat }: { onOpenChat: (id: string) => void }) => {
   const subs = activeSubchats(useConversationList(null));
@@ -145,7 +145,7 @@ const SubagentsBody = ({ onOpenChat }: { onOpenChat: (id: string) => void }) => 
     <div className="hx-wgr">
       {subs.map((c) => (
         <button key={c.id} type="button" className="hx-wgr__row" onClick={() => onOpenChat(c.id)}>
-          <span className="hx-wgr__dot" data-state={c.state.kind.startsWith('waiting') ? 'wait' : 'run'} />
+          <span className="hx-wgr__dot" data-state={c.state.k.startsWith('waiting') ? 'wait' : 'run'} />
           <span className="hx-wgr__title">{c.title || t('next.widgets.subagents.untitled')}</span>
         </button>
       ))}
@@ -288,7 +288,7 @@ const useSources = (machine: MachineId, sources: readonly string[]) => {
       }));
     if (sources.includes('machine') && load) out.machine = machineSummary(load);
     if (wantSubs)
-      out.subagents = activeSubchats(convs).map((c) => ({ title: c.title, state: c.state.kind }));
+      out.subagents = activeSubchats(convs).map((c) => ({ title: c.title, state: c.state.k }));
     return out;
   }, [sources, limits, load, convs, wantSubs]);
 };
