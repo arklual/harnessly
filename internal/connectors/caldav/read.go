@@ -3,6 +3,8 @@ package caldav
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -263,9 +265,16 @@ func (a *account) owns(href string) bool {
 	return a.calendarOf(href).Href != ""
 }
 
+// An object's href must be a plain path right inside the calendar (decoded too): no "..", no query, no deeper path, so
+// an id cannot walk out of the connected calendars.
 func (a *account) calendarOf(href string) calendar {
+	plain, err := url.PathUnescape(href)
+	if err != nil || !strings.HasPrefix(href, "/") || strings.ContainsAny(plain, "?#\\") || path.Clean(plain) != plain || path.Clean(href) != href {
+		return calendar{}
+	}
 	for _, c := range a.cals {
-		if strings.HasPrefix(href, strings.TrimSuffix(c.Href, "/")+"/") {
+		rest, ok := strings.CutPrefix(plain, strings.TrimSuffix(c.Href, "/")+"/")
+		if ok && rest != "" && !strings.Contains(rest, "/") && rest != "." && rest != ".." {
 			return c
 		}
 	}

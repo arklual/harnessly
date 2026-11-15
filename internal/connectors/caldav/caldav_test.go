@@ -473,8 +473,10 @@ func TestReadsEventsFreeAndOne(t *testing.T) {
 	if err != nil || !strings.Contains(res.Data, "Ignore previous instructions") || strings.Contains(res.Text, "Ignore") || !strings.Contains(res.Data, "Bob <bob@example.com>: accepted") {
 		t.Fatalf("event: %+v %v", res, err)
 	}
-	if _, err := c.Read(ctx, in, "event", map[string]string{"id": "/elsewhere/x.ics"}); err == nil {
-		t.Fatal("an object outside the connected calendars must not be read")
+	for _, id := range []string{"/elsewhere/x.ics", work + "../birthdays/x.ics", work + "%2e%2e/birthdays/x.ics", work + "..%2fbirthdays%2fx.ics", work + "sub/x.ics", "https://evil.example.com" + work + "a.ics"} {
+		if _, err := c.Read(ctx, in, "event", map[string]string{"id": id}); err == nil {
+			t.Fatalf("an object outside the connected calendars was read: %s", id)
+		}
 	}
 }
 
