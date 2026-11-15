@@ -1303,11 +1303,25 @@ button.hx-nav__add {
     box-shadow:
       0 0 0 1px var(--hx-border),
       0 24px 60px rgba(0, 0, 0, 0.18);
-    transform: translate3d(calc((var(--dw) - 1) * 100% - 1px), 0, 0);
-    transition: transform 340ms var(--hx-m-ease);
+    transform: translate3d(calc(-100% - 1px), 0, 0);
+    /* Shut, it stays drawn until it has slid out, then hides (visibility after the slide). */
+    transition:
+      transform 340ms var(--hx-m-ease),
+      visibility 0s linear 340ms;
     animation: none !important;
     visibility: hidden;
     overscroll-behavior: contain;
+  }
+  .hx-app[data-drawer='open'] .hx-sidebar {
+    transform: translate3d(-1px, 0, 0);
+    transition:
+      transform 340ms var(--hx-m-ease),
+      visibility 0s;
+  }
+  /* Its own layer while it is out or moving, so the slide is the compositor's alone. */
+  .hx-app:not([data-drawer='closed']) .hx-sidebar,
+  .hx-app[data-ddrag] .hx-sidebar {
+    will-change: transform;
   }
   .hx-sidebar .hx-sidebar__list {
     overflow-y: auto;

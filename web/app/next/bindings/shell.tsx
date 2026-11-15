@@ -525,10 +525,18 @@ const legacyChatId = (search: string): string | null => {
 const isConvId = (id: string): id is ConvId => id.startsWith('tab-');
 
 /**
- * How many chats stay mounted after they are left (HRN-1449): enough for going back and forth between a few; two on a
- * device that keeps two screens (a phone, HRN-1471), where every hidden chat's feed weighs on each input.
+ * How many chats stay mounted after they are left (HRN-1449): enough for going back and forth between a few on a
+ * computer. A phone, a device that keeps two screens (HRN-1471) or one with little memory keeps only the chat on view:
+ * in Safari every hidden chat's feed weighed on each open and close of the drawer (worst frame 123 → 460 ms).
  */
-const KEPT_CHATS_MAX = KEPT_MAX <= 2 ? 2 : 3;
+const KEPT_CHATS_WIDE = 3;
+const LOW_MEMORY_GB = 4;
+const keptChatsMax = (): number => {
+  if (typeof window === 'undefined' || KEPT_MAX <= 2) return 1;
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  if (window.matchMedia(PHONE_QUERY).matches || (memory !== undefined && memory <= LOW_MEMORY_GB)) return 1;
+  return KEPT_CHATS_WIDE;
+};
 
 interface IKeptChat {
   id: ConvId;
@@ -544,10 +552,22 @@ const keepChat = (
   seen: number,
 ): readonly IKeptChat[] => {
   const now = { ...chat, seen };
-  if (kept.some((k) => k.id === chat.id)) return kept.map((k) => (k.id === chat.id ? now : k));
-  if (kept.length < KEPT_CHATS_MAX) return [...kept, now];
-  const oldest = kept.reduce((old, k) => (k.seen < old.seen ? k : old));
-  return kept.map((k) => (k === oldest ? now : k));
+  const max = keptChatsMax();
+  // A window that became a phone lets go of the chats it kept beyond its share, the ones seen longest ago first.
+  const newest = [...kept]
+    .filter((k) => k.id !== chat.id)
+    .sort((a, b) => b.seen - a.seen)
+    .slice(0, max - 1);
+  const stays = new Set([...newest.map((k) => k.id), chat.id]);
+  const left = kept.filter((k) => stays.has(k.id)).map((k) => (k.id === chat.id ? now : k));
+  if (left.some((k) => k.id === chat.id)) return left;
+  if (left.length < kept.length) {
+    // Into the place of one that left: the order of the rest stays.
+    const at = kept.findIndex((k) => !stays.has(k.id));
+    const placed = kept.map((k, index) => (index === at ? now : k)).filter((k) => stays.has(k.id) || k === now);
+    return placed;
+  }
+  return [...left, now];
 };
 
 interface IChatCalls {

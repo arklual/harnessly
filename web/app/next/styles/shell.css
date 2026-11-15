@@ -1605,16 +1605,12 @@ html:has(.hx-app) body {
 }
 @media (max-width: 900px) {
   .hx-app {
-    --dw: 0;
     position: fixed;
     left: 0;
     right: 0;
     top: var(--vvt, 0);
     height: var(--vvh, 100dvh);
     -webkit-tap-highlight-color: transparent;
-  }
-  .hx-app[data-drawer='open'] {
-    --dw: 1;
   }
   .hx-main,
   .hx-scrim {
@@ -1633,11 +1629,14 @@ html:has(.hx-app) body {
     inset: 0;
     z-index: 85;
     background: rgba(8, 8, 12, 0.4);
-    opacity: var(--dw);
+    opacity: 0;
     pointer-events: none;
     transition: opacity 340ms var(--hx-m-ease);
   }
+  /* The open state is written on the scrim and the drawer themselves (sidebar.css), not as a variable on the window:
+     a custom property changed on .hx-app restyled the whole page on every open and close (HRN-1449). */
   .hx-app[data-drawer='open'] .hx-scrim {
+    opacity: 1;
     pointer-events: auto;
   }
   /* Black on a dark window dims little: the drawer's backdrop is heavier there, so the window behind reads as shut. */
