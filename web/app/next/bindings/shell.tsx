@@ -258,7 +258,9 @@ const screenOfPath = (path: string): TRoute => designPlaceOf(parseRoute(path));
  */
 const keptScreenOf = (route: TRoute): string | null => {
   if (route.kind === ROUTE.site) return `site:${route.id}`;
-  if (route.kind === ROUTE.app) return `app:${route.id}/${route.object ?? ''}/${route.chat ?? ''}`;
+  // The spaces are one screen whatever is open in them (HRN-1469): a board, a document, their lists.
+  if (route.kind === ROUTE.app)
+    return isSpaceApp(route.id) ? 'app:spaces' : `app:${route.id}/${route.object ?? ''}/${route.chat ?? ''}`;
   if (route.kind === ROUTE.appDoc) return `doc:${route.id}`;
   if (route.kind === ROUTE.review && route.url !== undefined)
     return `review:${route.url}/${route.chat ?? ''}`;
@@ -327,10 +329,11 @@ const KeptPage = ({
   if (route.kind === ROUTE.app)
     return (
       <AppMainPage
-        key={`${route.id}/${route.object ?? ''}/${route.chat ?? ''}`}
+        key={isSpaceApp(route.id) ? 'spaces' : `${route.id}/${route.object ?? ''}/${route.chat ?? ''}`}
         machine={machine}
         id={route.id}
         object={route.object ?? null}
+        thread={route.thread ?? null}
         chat={route.chat ?? null}
         open={open}
         toolPane={toolPane}

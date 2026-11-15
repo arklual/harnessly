@@ -434,6 +434,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The boards and the documents are one stage (HRN-1469): one screen, one island, one draft and one chat over both; their
+  windows stay alive, hidden, once opened, so going between a board, a document and their lists loads nothing again. A
+  view on the app's own server keeps its frame and its bridge when the chat changes (the first message makes it): only
+  its session follows the chat; page tools and the published context offered before go to the new chat.
+
 - `HUB_ORGS` is `off` or `on` (HRN-1107): the value `shadow` (instance administrators only) is gone, and a hub that
   still has it in its environment stops at start and says which values to set. Every variable the hub reads is in one
   registry (`internal/hub/config/flags.go`) with the area that owns it; a temporary switch carries the day it is due to

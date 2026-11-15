@@ -54,6 +54,8 @@ export interface IAppMainPageProps {
   id: string;
   /** One of the app's objects open (`?o=`); null: the app's home. */
   object: string | null;
+  /** A comment thread on the object to open (`?th=`, a mention in the bell, HRN-1469). */
+  thread?: string | null;
   chat: string | null;
   onOpenDrawer: () => void;
   /** Where a link, a file or a card of the chat opens (the pane beside the app). */
@@ -64,32 +66,129 @@ export interface IAppMainPageProps {
 
 const isConvId = (id: string): id is ConvId => id.startsWith('tab-');
 
-interface IAppStagePageProps extends Omit<IAppMainPageProps, 'machine'> {
-  machine: MachineId;
+interface IStageApp {
   app: IInstalledApp;
   view: IAppView;
   target: 'app' | 'pane';
-  viewPort: number;
-  agentWalled: boolean;
 }
 
-/** The app in Sinopia's stage, once the app and its view are known. */
+interface IAppStagePageProps extends Omit<IAppMainPageProps, 'machine'>, IStageApp {
+  machine: MachineId;
+  viewPort: number;
+  agentWalled: boolean;
+  /** The person's spaces with a window (boards, documents): each one's window is kept once opened (HRN-1469). */
+  spaces: readonly IStageApp[];
+}
+
 /** The one layout of the spaces' chat window, whichever space is open. */
 const SPACE_LAYOUT = 'app:spaces';
 
 /** What each space's view has open inside itself, kept past a new mount of the page (a chat put in its address). */
 const openInView = new Map<string, string>();
 
+/** The data a space's window is given: what to open in it, and the thread on it (a mention in the bell). */
+const useSpaceData = (opens: string | null, thread: string | null) =>
+  useMemo(() => (opens ? { object: opens, ...(thread ? { thread } : {}) } : undefined), [opens, thread]);
+
+interface IStageFrameProps extends IStageApp {
+  machine: MachineId;
+  viewPort: number;
+  conv: ConvId | null;
+  reload: number;
+  space: boolean;
+  /** On screen: the others of the spaces wait hidden, alive, with what they had open. */
+  active: boolean;
+  object: string | null;
+  opens: string | null;
+  thread: string | null;
+  /** The page's calls, the same for every window: each window names itself. */
+  sendFrom: (name: string, text: string) => Promise<void>;
+  goIn: (app: string, object: string | null) => void;
+  publish?: (app: string, data: unknown, frame: DOMRect | null) => void;
+}
+
+/** One app's window on the stage: its view, or why its service does not open now. */
+const StageFrame = ({
+  machine,
+  app,
+  view,
+  target,
+  viewPort,
+  conv,
+  reload,
+  space,
+  active,
+  object,
+  opens,
+  thread,
+  sendFrom,
+  goIn,
+  publish,
+}: IStageFrameProps) => {
+  // Handlers that never change for the window: its bridge keeps the port it shook hands on (HRN-1391).
+  const handlers = useMemo(
+    () => ({ chatSend: (text: string) => sendFrom(app.name, text) }),
+    [sendFrom, app.name],
+  );
+  const onOpenObject = useCallback((to: string | null) => goIn(app.id, to), [goIn, app.id]);
+  const onPublish = useMemo(
+    () => (publish ? (data: unknown, frame: DOMRect | null) => publish(app.id, data, frame) : undefined),
+    [publish, app.id],
+  );
+  // A built-in app whose service is down shows «сейчас не открывается» in place of its view, and the view once it is back.
+  const service = appService(app.id);
+  const health = useAppService(machine, app.id);
+  const data = useSpaceData(opens, thread);
+  // The app's own page is its one view: a pane view of it kept out of sight goes, rather than two players sounding.
+  useEffect(() => keptFrames.dropApp(app.id), [app.id]);
+  const body =
+    service !== null && health.state === SERVICE_STATE.down ? (
+      <AppUnavailable
+        service={service}
+        object={object !== null}
+        icon={app.icon || 'layout-grid'}
+        checking={health.checking}
+        onRetry={health.retry}
+      />
+    ) : (
+      <ConsentStage machine={machine} app={app}>
+        <AppFrame
+          machine={machine}
+          app={app}
+          view={view}
+          target={target}
+          viewPort={viewPort}
+          conversation={conv}
+          reloadToken={reload}
+          data={data}
+          handlers={handlers}
+          onOpenObject={onOpenObject}
+          skeleton={space ? <SpaceSkeleton object={object !== null} /> : undefined}
+          onPublish={onPublish}
+        />
+      </ConsentStage>
+    );
+  if (!space) return body;
+  return (
+    <div className="hx-spaceframe" data-on={active} inert={!active} aria-hidden={!active}>
+      {body}
+    </div>
+  );
+};
+
+/** The app in Sinopia's stage, once the app and its view are known. */
 const AppStagePage = ({
   machine,
   id,
   object,
+  thread,
   chat,
   app,
   view,
   target,
   viewPort,
   agentWalled,
+  spaces,
   onOpenDrawer,
   open,
   toolPane = null,
@@ -102,10 +201,11 @@ const AppStagePage = ({
   const defaultCwd = useDefaultCwd(machine);
   const fromChat = chat !== null && isConvId(chat) ? chat : null;
   const record = useConversation(fromChat);
-  // The chats the app is on in are its own, as a design's chats are the design's.
+  // The spaces share one chat: the chats any of them is on in are theirs, as a design's chats are the design's.
+  const spaceIds = useMemo(() => (space ? spaces.map((s) => s.app.id) : [id]), [space, spaces, id]);
   const tied = useMemo(
-    () => (chats ?? []).filter((c) => c.apps?.includes(id)).map((c) => c.id as string),
-    [chats, id],
+    () => (chats ?? []).filter((c) => c.apps?.some((a) => spaceIds.includes(a))).map((c) => c.id as string),
+    [chats, spaceIds],
   );
   const address = useMemo(
     () => ({ kind: ROUTE.app, id, ...(object ? { object } : {}) }) as const,
@@ -126,18 +226,13 @@ const AppStagePage = ({
     ...(space ? { space: { layoutKey: SPACE_LAYOUT } } : {}),
     app: {
       address,
-      onCreated: (made) => void settled(setConversationApps(machine, made, [id])).catch(() => undefined),
+      // A chat made over a space is the chat of all of them: each space's window gets it, wherever the person goes.
+      onCreated: (made) => void settled(setConversationApps(machine, made, spaceIds)).catch(() => undefined),
     },
   });
   const conv = stage.conv ?? null;
   const chatApps = useChatApps(machine, conv);
-  // A built-in app whose service is down shows «сейчас не открывается» in place of its view, and the view once it is back.
-  const service = appService(id);
-  const health = useAppService(machine, id);
   useTabTitle(routePath({ kind: ROUTE.app, id, ...(object ? { object } : {}) }), object ?? app.name);
-
-  // The app's own page is its one view: a pane view of it kept out of sight goes, rather than two players sounding.
-  useEffect(() => keptFrames.dropApp(id), [id]);
 
   // A card's «Открыть в панели» of another app takes this page to that app; this one is already open. The chat goes
   // along only where that app is on.
@@ -155,50 +250,65 @@ const AppStagePage = ({
       }),
     [id, conv, chatOn],
   );
+  // A chat of one space that another space is not on in yet gets it when the person goes there: one chat over all.
+  useEffect(() => {
+    if (!space || conv === null || chatOn === undefined || chatOn.includes(id)) return;
+    if (!chatOn.some((a) => spaceIds.includes(a))) return;
+    void settled(setConversationApps(machine, conv, [...new Set([...chatOn, id])])).catch(() => undefined);
+  }, [space, conv, chatOn, id, spaceIds, machine]);
 
   // The chat goes along to the object and back home: it is the one the person works in.
-  const go = useCallback(
-    (to: string | null) =>
-      goTo({ kind: ROUTE.app, id, ...(to ? { object: to } : {}), ...(conv ? { chat: conv } : {}) }),
-    [id, conv],
+  const goIn = useCallback(
+    (appId: string, to: string | null) =>
+      goTo({ kind: ROUTE.app, id: appId, ...(to ? { object: to } : {}), ...(conv ? { chat: conv } : {}) }),
+    [conv],
   );
+  const go = useCallback((to: string | null) => goIn(id, to), [goIn, id]);
   const { ask, fill, context, anchor, fold } = stage;
-  // What the view has open inside itself (HRN-1452): a board opened in the view never reaches the page's address, and
-  // the frame starts anew when the first message makes the chat; the view then reopens it rather than its list.
-  const [inView, setInViewState] = useState<string | null>(() => openInView.get(id) ?? null);
-  const setInView = useCallback(
-    (slug: string | null) => {
-      if (slug === null) openInView.delete(id);
-      else openInView.set(id, slug);
-      setInViewState(slug);
-    },
-    [id],
+  // What each space's view has open inside itself (HRN-1452): a board opened in the view never reaches the page's
+  // address, and a view kept hidden keeps it while the person is in another space.
+  const [inView, setInViewState] = useState<Readonly<Record<string, string>>>(() =>
+    Object.fromEntries(openInView),
   );
-  const opens = object ?? inView;
+  const setInView = useCallback((appId: string, slug: string | null) => {
+    if (slug === null) openInView.delete(appId);
+    else openInView.set(appId, slug);
+    setInViewState((was) => {
+      if ((was[appId] ?? null) === slug) return was;
+      const next = { ...was };
+      if (slug === null) delete next[appId];
+      else next[appId] = slug;
+      return next;
+    });
+  }, []);
   const on = conv !== null && (chatOn?.includes(id) ?? false);
   // The stage's calls are new on each of its renders; the view's bridge is rebuilt when its handlers change, and a view
   // that already shook hands keeps the old bridge's port: so the frame gets handlers that never change (HRN-1391).
-  const live = useRef({ ask, fill, context, anchor, fold, on });
+  const live = useRef({ ask, fill, context, anchor, fold, on, id });
   useLayoutEffect(() => {
-    live.current = { ask, fill, context, anchor, fold, on };
+    live.current = { ask, fill, context, anchor, fold, on, id };
   });
   // A space's view says what is open and selected (HRN-1391): the chip of the chat's next message, and the place its
   // window opens beside. A call written on the board puts its words in the field, over the board, for the person.
-  const onPublish = useCallback(
-    (data: unknown, frame: DOMRect | null) => {
+  // Only the space on screen speaks to the chat; a hidden one only keeps what it has open.
+  const publish = useCallback(
+    (appId: string, data: unknown, frame: DOMRect | null) => {
       const now = live.current;
+      const shown = now.id === appId;
       const ctx = spaceContextOf(data);
       if (!ctx) {
         // Back to the list: nothing is open, the chip and the place go.
         if (spaceCleared(data)) {
+          setInView(appId, null);
+          if (!shown) return;
           now.context?.(null);
           now.anchor?.(null);
           now.fold?.();
-          setInView(null);
         }
         return;
       }
-      if (ctx.object !== null) setInView(ctx.object);
+      if (ctx.object !== null) setInView(appId, ctx.object);
+      if (!shown) return;
       now.context?.(spaceChatContext(ctx));
       now.anchor?.(onPage(ctx.rect, frame));
       if (ctx.call === null) return;
@@ -210,18 +320,26 @@ const AppStagePage = ({
     },
     [setInView],
   );
-  const handlers = useMemo(
-    () => ({
-      // The view's words go to the chat beside it where the app is on. Elsewhere they wait in the chat's field: the
-      // person's own send makes the chat and turns the app on in it, never the view.
-      chatSend: async (text: string) => {
-        const now = live.current;
-        if (now.on) now.ask?.(fromApp(app.name, text));
-        else now.fill?.(text);
-      },
-    }),
-    [app.name],
+  // The windows on the stage: the app's own, or each space opened on this page so far, kept alive (HRN-1469).
+  const [visited, setVisited] = useState<readonly string[]>([id]);
+  if (space && !visited.includes(id)) setVisited([...visited, id]);
+  const frames = useMemo(
+    () =>
+      space
+        ? [
+            ...spaces.filter((s) => visited.includes(s.app.id)),
+            ...(spaces.some((s) => s.app.id === id) ? [] : [{ app, view, target } satisfies IStageApp]),
+          ]
+        : [{ app, view, target } satisfies IStageApp],
+    [space, spaces, visited, app, view, target, id],
   );
+  // The view's words go to the chat beside it where the app is on. Elsewhere they wait in the chat's field: the person's
+  // own send makes the chat and turns the app on in it, never the view.
+  const sendFrom = useCallback(async (name: string, text: string) => {
+    const now = live.current;
+    if (now.on) now.ask?.(fromApp(name, text));
+    else now.fill?.(text);
+  }, []);
 
   const share = () => {
     // The page's own base (/m/<machine> on the hub) goes into the link, as the chat's «Скопировать ссылку» does.
@@ -289,34 +407,29 @@ const AppStagePage = ({
         toolPane={toolPane}
         onOpenDrawer={onOpenDrawer}
         space={space}
-        frame={
-          service !== null && health.state === SERVICE_STATE.down ? (
-            <AppUnavailable
-              service={service}
-              object={object !== null}
-              icon={app.icon || 'layout-grid'}
-              checking={health.checking}
-              onRetry={health.retry}
+        frame={frames.map((f) => {
+          const shown = f.app.id === id;
+          return (
+            <StageFrame
+              key={f.app.id}
+              machine={machine}
+              app={f.app}
+              view={f.view}
+              target={f.target}
+              viewPort={viewPort}
+              conv={conv}
+              reload={shown ? reload : 0}
+              space={space}
+              active={shown}
+              object={shown ? object : null}
+              opens={shown ? (object ?? inView[f.app.id] ?? null) : (inView[f.app.id] ?? null)}
+              thread={shown ? (thread ?? null) : null}
+              sendFrom={sendFrom}
+              goIn={goIn}
+              publish={space ? publish : undefined}
             />
-          ) : (
-            <ConsentStage machine={machine} app={app}>
-              <AppFrame
-                machine={machine}
-                app={app}
-                view={view}
-                target={target}
-                viewPort={viewPort}
-                conversation={conv}
-                reloadToken={reload}
-                data={opens ? { object: opens } : undefined}
-                handlers={handlers}
-                onOpenObject={go}
-                skeleton={space ? <SpaceSkeleton object={object !== null} /> : undefined}
-                onPublish={space ? onPublish : undefined}
-              />
-            </ConsentStage>
-          )
-        }
+          );
+        })}
         inspector={
           inspector === 'closed' ? null : (
             <AppInspector
@@ -341,6 +454,7 @@ const AppMainPage = ({
   machine: screen,
   id,
   object,
+  thread = null,
   chat,
   onOpenDrawer,
   open,
@@ -361,6 +475,16 @@ const AppMainPage = ({
   // An app with no screen of its own opens its pane view here, so a press in the sidebar never ends on a blank page.
   const own = app?.views.find((v) => v.targets.includes('app'));
   const view = own ?? app?.views.find((v) => v.targets.includes('pane')) ?? null;
+  // The person's spaces with a window of their own: their windows stay alive on one stage (HRN-1469).
+  const spaces = useMemo(
+    () =>
+      (list?.apps ?? []).flatMap((a): IStageApp[] => {
+        if (!isSpaceApp(a.id)) return [];
+        const v = a.views.find((x) => x.targets.includes('app'));
+        return v ? [{ app: a, view: v, target: 'app' }] : [];
+      }),
+    [list],
+  );
 
   if (error) return <p className="hx-appview__error">{error}</p>;
   // The chat named by the address is not known yet: the page waits for the list rather than showing the app alone and
@@ -384,10 +508,12 @@ const AppMainPage = ({
       machine={machine}
       id={id}
       object={object}
+      thread={thread}
       chat={chat}
       app={app}
       view={view}
       target={own ? 'app' : 'pane'}
+      spaces={spaces}
       viewPort={list.viewPort}
       agentWalled={list.agentWalled}
       onOpenDrawer={onOpenDrawer}
