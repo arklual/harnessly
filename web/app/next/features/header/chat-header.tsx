@@ -136,13 +136,6 @@ const ChatHeader = ({
   const switching = pending.get(MACHINE_KEY);
 
   const extras: IChatMenuExtra[] = [];
-  if (machine.onManage)
-    extras.push({
-      key: 'machine',
-      icon: 'server',
-      label: t('next.header.machine'),
-      onClick: machine.onManage,
-    });
   if (pane)
     extras.push({
       key: 'pane',
@@ -156,6 +149,13 @@ const ChatHeader = ({
       icon: 'layers',
       label: t('next.header.layers'),
       onClick: background.onToggle,
+    });
+  if (machine.onManage)
+    extras.push({
+      key: 'machine',
+      icon: 'server',
+      label: t('next.header.machine'),
+      onClick: machine.onManage,
     });
 
   const menu = chat && !rename && busy === undefined && (

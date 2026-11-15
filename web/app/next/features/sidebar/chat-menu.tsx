@@ -11,7 +11,7 @@ const NO_GROUPS: readonly { id: string; name: string }[] = [];
 const VIEW = { root: 'root', move: 'move', favorite: 'favorite', remove: 'remove', stop: 'stop' } as const;
 type TView = (typeof VIEW)[keyof typeof VIEW];
 
-/** An item the phone's header moves into «⋯» (the machine, the right pane, «Слои»): drawn after the chat's own ones. */
+/** An item the phone's header moves into «⋯» (the machine, the right pane, «Слои»): drawn first: on the phone they are the most used. */
 export interface IChatMenuExtra {
   key: string;
   icon: string;
@@ -162,10 +162,35 @@ const ChatMenu = ({
                 <Menu.Separator className="hx-cmenu__sep hx-cmenu__term" />
               </>
             )}
+            {extras.map((extra) => (
+              <Menu.Item key={extra.key} className="hx-cmenu__item" onClick={extra.onClick}>
+                <Icon name={extra.icon} size="sm" />
+                <span className="hx-cmenu__txt">{extra.label}</span>
+              </Menu.Item>
+            ))}
+            {extras.length > 0 && <Menu.Separator className="hx-cmenu__sep" />}
             {onOpenInNewTab && (
               <Menu.Item className="hx-cmenu__item" onClick={onOpenInNewTab}>
                 <Icon name="external-link" size="sm" />
                 <span className="hx-cmenu__txt">{t('next.rowMenu.openInNewTab')}</span>
+              </Menu.Item>
+            )}
+            {onContinue && (
+              <Menu.Item className="hx-cmenu__item" onClick={onContinue}>
+                <Icon name="arrow-left-right" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.continue')}</span>
+              </Menu.Item>
+            )}
+            {onFork && (
+              <Menu.Item className="hx-cmenu__item" onClick={onFork}>
+                <Icon name="git-fork" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.fork')}</span>
+              </Menu.Item>
+            )}
+            {onGoal && (
+              <Menu.Item className="hx-cmenu__item" onClick={onGoal}>
+                <Icon name="locate" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.goal')}</span>
               </Menu.Item>
             )}
             {actions.onRename && onStartRename && (
@@ -178,36 +203,6 @@ const ChatMenu = ({
               <Menu.Item className="hx-cmenu__item" onClick={onRetitle}>
                 <Icon name="sparkles" size="sm" />
                 <span className="hx-cmenu__txt">{t('next.rowMenu.retitle')}</span>
-              </Menu.Item>
-            )}
-            {onFork && (
-              <Menu.Item className="hx-cmenu__item" onClick={onFork}>
-                <Icon name="git-fork" size="sm" />
-                <span className="hx-cmenu__txt">{t('next.rowMenu.fork')}</span>
-              </Menu.Item>
-            )}
-            {onMerge && (
-              <Menu.Item className="hx-cmenu__item" onClick={onMerge}>
-                <Icon name="git-merge" size="sm" />
-                <span className="hx-cmenu__txt">{t('next.rowMenu.merge')}</span>
-              </Menu.Item>
-            )}
-            {onContinue && (
-              <Menu.Item className="hx-cmenu__item" onClick={onContinue}>
-                <Icon name="arrow-left-right" size="sm" />
-                <span className="hx-cmenu__txt">{t('next.rowMenu.continue')}</span>
-              </Menu.Item>
-            )}
-            {onGoal && (
-              <Menu.Item className="hx-cmenu__item" onClick={onGoal}>
-                <Icon name="locate" size="sm" />
-                <span className="hx-cmenu__txt">{t('next.rowMenu.goal')}</span>
-              </Menu.Item>
-            )}
-            {onShare && (
-              <Menu.Item className="hx-cmenu__item" onClick={onShare}>
-                <Icon name="share" size="sm" />
-                <span className="hx-cmenu__txt">{t('next.rowMenu.share')}</span>
               </Menu.Item>
             )}
             {actions.onPin && !grouping && (
@@ -241,6 +236,18 @@ const ChatMenu = ({
                 <span className="hx-cmenu__txt">{t('next.rowMenu.down')}</span>
               </Menu.Item>
             )}
+            {onCopyLink && (
+              <Menu.Item className="hx-cmenu__item" onClick={onCopyLink}>
+                <Icon name="share" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.copyLink')}</span>
+              </Menu.Item>
+            )}
+            {onShare && (
+              <Menu.Item className="hx-cmenu__item" onClick={onShare}>
+                <Icon name="share" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.share')}</span>
+              </Menu.Item>
+            )}
             {actions.onMove && (
               <Menu.Item
                 className="hx-cmenu__item"
@@ -253,19 +260,12 @@ const ChatMenu = ({
                 <Icon name="chevron-right" size="sm" className="hx-cmenu__chev" />
               </Menu.Item>
             )}
-            {onCopyLink && (
-              <Menu.Item className="hx-cmenu__item" onClick={onCopyLink}>
-                <Icon name="share" size="sm" />
-                <span className="hx-cmenu__txt">{t('next.rowMenu.copyLink')}</span>
+            {onMerge && (
+              <Menu.Item className="hx-cmenu__item" onClick={onMerge}>
+                <Icon name="git-merge" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.merge')}</span>
               </Menu.Item>
             )}
-            {extras.length > 0 && <Menu.Separator className="hx-cmenu__sep" />}
-            {extras.map((extra) => (
-              <Menu.Item key={extra.key} className="hx-cmenu__item" onClick={extra.onClick}>
-                <Icon name={extra.icon} size="sm" />
-                <span className="hx-cmenu__txt">{extra.label}</span>
-              </Menu.Item>
-            ))}
             {(actions.onDelete || onStopTerminal) && <Menu.Separator className="hx-cmenu__sep" />}
             {onStopTerminal && (
               <Menu.Item
