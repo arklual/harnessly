@@ -58,7 +58,7 @@ import { usePresence } from '@/next/ui/presence';
 import { DictationMirror, RecordingTime, RecordingWave } from '@/next/features/composer/recording';
 import { FIELD_FLOOR, useVoiceField } from '@/next/features/voice-live/field';
 import VoiceHead, { HEAD, headOf } from '@/next/features/voice-live/voice-head';
-import { chordOf } from '@/next/features/keys/chord';
+import { chordOf, isMac } from '@/next/features/keys/chord';
 import { KEY_SCOPE } from '@/next/features/keys/commands';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import { commandsOfChord, isDefault } from '@/next/features/keys/keymap';
@@ -82,6 +82,8 @@ const SHORT_PLACEHOLDER_KEYS: Partial<Record<ComposerMode, string>> = {
   stopped: 'next.composer.placeholderStoppedShort',
   working: 'next.composer.placeholderWorkingShort',
 };
+/** The key that sends into the running turn, as the hints write it: ⌘ on a Mac, ⌃ elsewhere (keys.ts takes both). */
+const SEND_NOW_MOD = isMac() ? '⌘' : '⌃';
 /** Narrower than this, the field's own text box takes the short placeholder. */
 const NARROW_FIELD_PX = 480;
 /** A file this big shows its percent, speed and time left on its chip; a small one only its bar. */
@@ -532,7 +534,7 @@ const Composer = (props: IComposerProps) => {
     void distinctFiles(pastedFiles(files)).then(onFiles);
   };
 
-  let fullPlaceholder = props.placeholder ?? t(PLACEHOLDER_KEYS[mode]);
+  let fullPlaceholder = props.placeholder ?? t(PLACEHOLDER_KEYS[mode], { mod: SEND_NOW_MOD });
   if (bar) fullPlaceholder = t(bar.preparing ? 'next.voice.preparing' : 'next.voice.listening');
   const shortKey = SHORT_PLACEHOLDER_KEYS[mode];
   let placeholder =
@@ -812,7 +814,11 @@ const Composer = (props: IComposerProps) => {
               <RoundButton
                 icon="arrow-up"
                 variant="accent"
-                label={working ? t('next.composer.queueTip') : (props.sendLabel ?? t('next.composer.send'))}
+                label={
+                  working
+                    ? t('next.composer.queueTip', { mod: SEND_NOW_MOD })
+                    : (props.sendLabel ?? t('next.composer.send'))
+                }
                 keys={['↵']}
                 disabled={!canSend}
                 onClick={() => submit('now')}
