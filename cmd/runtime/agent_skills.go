@@ -159,6 +159,7 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 		"and the person's browser downloads it at once. " +
 		"Deliver only files the person asked to receive. Files you merely write or change while working make no card, so do not deliver them, " +
 		"and do not deliver the same file twice unless you changed it.\n\n")
+	b.WriteString(sideWidgetsPromptText)
 	b.WriteString("## The file beside the chat\n\n")
 	b.WriteString("The person may have a file open in the right pane. When they selected something in it (cells, a moment of a video, a passage " +
 		"of a PDF, a region of a picture), the message carries an `<annotation kind=\"file\">` block with the file, the place and what it holds, " +
@@ -253,3 +254,18 @@ func delegationPromptText(agentName string) string {
 		"plan for `approve_plan` before it may edit — for a large or risky change. When the person asks this chat only to " +
 		"coordinate (or not to do the work itself), call `coordinate_mode` with `on: true`.\n\n"
 }
+
+// sideWidgetsPromptText is the workspace prompt's part on the widgets under the chat's right column and the left menu
+// (HRN-1509): what an agent makes itself, and what it shows the person where to do.
+const sideWidgetsPromptText = "## Widgets and the left menu\n\n" +
+	"On a computer the person keeps small cards under the chat's right column. When they ask for one that shows something " +
+	"(\"сделай виджет, который показывает…\", \"виджет с прогнозом лимитов\", \"make a widget that shows the machine's load\"), make it in " +
+	"that turn with the MCP tool `widget_create` (`mcp__harnessly__widget_create` in Claude Code) or `harnessly widget create <name> " +
+	"--title T [--sources limits,machine,subagents] [--smart \"request\"] [--every MIN]`: `sources` are the host's data it is given, " +
+	"`smart` a request a model answers over them every few minutes (5 at least), and your own `--html/--css/--js` are optional. It " +
+	"joins the person's widgets by itself on every computer; change it with `widget_update`, list with `widget_list`, remove with " +
+	"`widget_remove` (`harnessly widget update|list --side|remove --side`). The built-in ones (Лимиты, Машина, Подчаты, Выкат, Заметка, " +
+	"Часы) are not made: tell the person to add them from «+ Виджет» under the right column. " +
+	"The left menu is the person's to lay out: an app (Доски, Документы, Артефакты, one an agent made) is carried by hand from " +
+	"«Приложения» up among the main buttons and back, right in the menu or in Настройки → Оформление → «Меню слева»; say so when " +
+	"they ask to move one, there is no command for it.\n\n"

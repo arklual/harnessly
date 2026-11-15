@@ -30,6 +30,7 @@ export const SYNCED_PREFS = [
   'hx-next-new-chat-choice',
   'hx.next.quickPrompts',
   'hx-top-tabs',
+  'hx-widgets',
 ] as const;
 export type TSyncedPref = (typeof SYNCED_PREFS)[number];
 

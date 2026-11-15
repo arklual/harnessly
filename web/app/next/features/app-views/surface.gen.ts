@@ -177,6 +177,7 @@ export const APP_TARGETS = [
   'chat',
   'pane',
   'app',
+  'side',
   'settings',
   'onboarding',
   'object-action',

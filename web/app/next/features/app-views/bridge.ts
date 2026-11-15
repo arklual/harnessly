@@ -122,6 +122,7 @@ export type TTarget =
   | 'chat'
   | 'pane'
   | 'app'
+  | 'side'
   | 'settings'
   | 'onboarding'
   | 'object-action'

@@ -96,6 +96,7 @@ var surfaceTargets = []SurfaceTarget{
 	{Name: TargetChat, Doc: "The chat: the agent profile, /-commands of the palette, cards and widgets in the feed."},
 	{Name: TargetPane, Doc: "A tab of the right pane beside the chat."},
 	{Name: TargetApp, Doc: "A full screen of its own, opened from the apps page or by link."},
+	{Name: TargetSide, Doc: "A widget under the chat's right column on a computer: a small card the person adds from «+ Виджет», moves, folds and removes. The view's `widget` block sets its height (s, m, l), how often the host gives it its data again, which of the host's data it gets (limits, machine, subagents) and a `smart` request the host puts to a model now and then; the view reads them in hl.context.data."},
 	{Name: TargetSettings, Doc: "A page in the settings.", Slot: true},
 	{Name: TargetOnboarding, Doc: "A step of the first run.", Slot: true},
 	{Name: TargetObjectAction, Doc: "A button at an object (a machine, a chat) that opens the view.", Slot: true},

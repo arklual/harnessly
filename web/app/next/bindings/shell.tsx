@@ -178,7 +178,7 @@ import { conversationsStore, useConversation, useConvsAnswered } from '@/next/st
 import NextChatPull from '@/next/features/chat/next-chat-pull';
 import usePaneEdgeSwipe from '@/next/features/shell/use-pane-edge-swipe';
 import { linkReason, useConnection } from '@/next/stores/connection';
-import { useMe } from '@/next/stores/me';
+import { patchSettings, useMe, type NavSettings } from '@/next/stores/me';
 import { useHomeMachine, useMachineLoad } from '@/next/stores/machines';
 import { useCentral } from '@/next/stores/central';
 import { useFeed } from '@/next/stores/conversation';
@@ -750,6 +750,12 @@ const LoadedChatHeader = ({ shown, ...props }: IChatHeaderProps & { shown: IShow
       machine={card === props.machine.card ? props.machine : { ...props.machine, card }}
     />
   );
+};
+
+/** HRN-1512. The menu the person laid out by hand in the rail: kept in their settings, the same on every device. */
+const saveNav = async (nav: NavSettings): Promise<void> => {
+  const res = await patchSettings({ nav });
+  if (res.r !== 'accepted') throw new Error(res.r);
 };
 
 const Shell = ({ owner }: IShellProps) => {
@@ -1405,6 +1411,7 @@ const Shell = ({ owner }: IShellProps) => {
       people={<PeopleBlock machine={noV2 ? null : model.active} />}
       apps={sidebarApps}
       nav={me.k === 'ready' ? me.me.settings.nav : undefined}
+      onNav={saveNav}
       gpt={sidebarGpt}
       designs={
         workingDesigns && {

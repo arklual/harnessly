@@ -25,6 +25,7 @@ import NoticeStack from '@/next/features/smart-notice/stack';
 import { SMART_KIND } from '@/next/features/smart-notice/smart-notice';
 import { NOTIFICATION_KIND } from '@/next/features/notifications/kinds';
 import MachineDrop from '@/next/bindings/machine-drop';
+import SideWidgetsBinding from '@/next/bindings/side-widgets';
 import { WaitBinding } from '@/next/bindings/notification-center';
 import { askDropBack, dismissDrops, useDrops, type IDrop } from '@/next/stores/smart-drops';
 import { useConversationList } from '@/next/stores/conversations';
@@ -112,11 +113,19 @@ export const useChatBackground = (
   const shown = has && (override ?? auto);
   // A chat with nothing for the column takes it away with its slide and fade (data-shown), not from one frame to the next.
   const hasMounted = usePresentFlag(has, SIDE_EXIT_MS).mounted;
+  // HRN-1510. The person's widgets stand under the column on a computer, where it has room beside the chat and the pane
+  // is shut, or where the person opened them by the header's button; on a phone there is no room beside the chat (the limits are on the model's pill there). Away, they are not
+  // drawn at all: no frame, no ask.
+  const widgetsWanted = !phone && conv !== null && machine !== null;
+  const widgetsShown = widgetsWanted && !pane && (override ?? room);
+  // A chat with nothing for the column but the widgets: the header's button folds and unfolds them.
+  const open = has ? shown : widgetsShown;
+  const widgetsMounted = usePresentFlag(widgetsShown, SIDE_EXIT_MS).mounted;
 
   // What the button asks for: what the room already says is no ask at all, so the column keeps following the room.
   const toggle = () => {
-    const next = !shown;
-    setAsked(next === auto ? null : { conv, shown: next });
+    const next = !open;
+    setAsked(next === (has ? auto : room && !pane) ? null : { conv, shown: next });
   };
 
   const onStop = (task: BackgroundTask) => {
@@ -143,13 +152,14 @@ export const useChatBackground = (
   );
 
   const header: IHeaderBackground | null =
-    conv && has
+    conv && (has || widgetsWanted)
       ? {
           running: tasks.filter((x) => x.status === 'running').length,
           total: tasks.length,
           recap: recap !== null,
           waits: drops.length > 0,
-          open: shown,
+          widgets: !has,
+          open,
           onToggle: toggle,
         }
       : null;
@@ -164,7 +174,7 @@ export const useChatBackground = (
   };
 
   const panel =
-    hasMounted || machineMounted ? (
+    hasMounted || machineMounted || widgetsWanted ? (
       <BackgroundPanel
         ref={setRail}
         chat={conv}
@@ -178,15 +188,24 @@ export const useChatBackground = (
         onStop={onStop}
         onHide={shown ? toggle : undefined}
         below={
-          machineMounted ? (
-            <NoticeStack
-              drops={machineDrops}
-              now={now}
-              label={t('next.smart.stack.machine')}
-              onBack={askDropBack}
-              onDismiss={dismissDrops}
-              renderAnswer={renderMachine}
-            />
+          machineMounted || widgetsMounted ? (
+            <>
+              {machineMounted && (
+                <NoticeStack
+                  drops={machineDrops}
+                  now={now}
+                  label={t('next.smart.stack.machine')}
+                  onBack={askDropBack}
+                  onDismiss={dismissDrops}
+                  renderAnswer={renderMachine}
+                />
+              )}
+              {widgetsMounted && machine && (
+                <div className="hx-wgs-wrap" data-shown={widgetsShown}>
+                  <SideWidgetsBinding machine={machine} onOpenChat={onOpenChat} />
+                </div>
+              )}
+            </>
           ) : null
         }
         codes={

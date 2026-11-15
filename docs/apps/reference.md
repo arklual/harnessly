@@ -11,6 +11,7 @@ Everything an app can use, from the one table the manifest check and the bridge 
 | `chat` | The chat: the agent profile, /-commands of the palette, cards and widgets in the feed. |
 | `pane` | A tab of the right pane beside the chat. |
 | `app` | A full screen of its own, opened from the apps page or by link. |
+| `side` | A widget under the chat's right column on a computer: a small card the person adds from «+ Виджет», moves, folds and removes. The view's `widget` block sets its height (s, m, l), how often the host gives it its data again, which of the host's data it gets (limits, machine, subagents) and a `smart` request the host puts to a model now and then; the view reads them in hl.context.data. |
 | `settings` | A page in the settings. |
 | `onboarding` | A step of the first run. |
 | `object-action` | A button at an object (a machine, a chat) that opens the view. |
@@ -26,7 +27,7 @@ The host's own kinds, then the points the builtin apps declare.
 
 | Kind | Declared in | Shows in | What it is |
 | --- | --- | --- | --- |
-| `view` | `views[]` | `pane`, `app`, `chat`, `settings`, `onboarding`, `object-action`, `hub-settings`, `home`, `sinopia.<kind>` | A page of the app in a frame. |
+| `view` | `views[]` | `pane`, `app`, `side`, `chat`, `settings`, `onboarding`, `object-action`, `hub-settings`, `home`, `sinopia.<kind>` | A page of the app in a frame. |
 | `chat.command` | `chat.commands[]` | `chat` | A /-command of the chat's palette. |
 | `chat.card` | `chat.cards[]` | `chat` | A view of the app the chat's feed shows as a card. |
 | `chat.starter` | `chat.starters[]` | `chat` | A line an empty chat offers under its field; a click puts it into the field. |

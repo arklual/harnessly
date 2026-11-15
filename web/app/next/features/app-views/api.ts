@@ -49,6 +49,16 @@ export interface IAppView {
   feed?: string;
   /** The feed through the machine's runtime, which signs it in with the app's secret (`feedSecret`): read it there. */
   feedPath?: string;
+  /** A widget under the chat's right column (the `side` target, HRN-1511): its height, refresh, data and smart request. */
+  widget?: IViewWidget;
+}
+
+export interface IViewWidget {
+  size?: 's' | 'm' | 'l';
+  /** Seconds between the host's data given again; none: once. */
+  refresh?: number;
+  sources?: ('limits' | 'machine' | 'subagents')[];
+  smart?: { prompt: string; every?: number };
 }
 
 export interface IBranding {
