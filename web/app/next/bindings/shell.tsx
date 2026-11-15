@@ -1151,13 +1151,31 @@ const Shell = ({ owner }: IShellProps) => {
         {bg.header && <BackgroundButton background={bg.header} />}
       </>
     ) : null;
+  // The pane stays what it was while a page without one is on screen (settings, home, a list): it waits hidden with
+  // its frames (a board of Sinopia, a browser) and comes back at once, not opened anew, which met a frame whose
+  // address had gone stale («hub refused to connect», HRN-1482).
+  const paneLive = route.kind === ROUTE.chat || route.kind === ROUTE.site || route.kind === ROUTE.app;
+  const paneNow = {
+    conv: paneConvOf(route, record ?? null, designRecord ?? null),
+    beside: route.kind === ROUTE.site || route.kind === ROUTE.app,
+    design: route.kind === ROUTE.site ? route.id : null,
+  };
+  const [paneHeld, setPaneHeld] = useState(paneNow);
+  if (
+    paneLive &&
+    (paneHeld.conv !== paneNow.conv ||
+      paneHeld.beside !== paneNow.beside ||
+      paneHeld.design !== paneNow.design)
+  )
+    setPaneHeld(paneNow);
+  const paneArgs = paneLive ? paneNow : paneHeld;
   const pane = useRightPane(
-    paneConvOf(route, record ?? null, designRecord ?? null),
+    paneArgs.conv,
     machineName,
     term.reveal,
     paneStrip,
-    route.kind === ROUTE.site || route.kind === ROUTE.app,
-    route.kind === ROUTE.site ? route.id : null,
+    paneArgs.beside,
+    paneArgs.design,
   );
   useLayoutEffect(() => {
     chatCalls.current = {
@@ -1621,11 +1639,12 @@ const Shell = ({ owner }: IShellProps) => {
       sidebar={sidebar}
       tabs={tabs.strip}
       aside={
-        boot.k !== 'failed' &&
-        !noV2 &&
-        (route.kind === ROUTE.chat || route.kind === ROUTE.site || route.kind === ROUTE.app)
-          ? pane.drawer
-          : homePane.drawer || null
+        <>
+          <Activity mode={boot.k !== 'failed' && !noV2 && paneLive ? 'visible' : 'hidden'}>
+            {pane.drawer}
+          </Activity>
+          {!(boot.k !== 'failed' && !noV2 && paneLive) && (homePane.drawer || null)}
+        </>
       }
       overlays={overlays}
       textSize={me.k === 'ready' ? me.me.settings.textSize : undefined}
