@@ -1,9 +1,12 @@
 // The voice mode in an agent's chat (HRN-1466): what the person asks for out loud goes to the chat's agent as a message,
 // and when the agent's turn is over its answer goes back to the voice, which tells it in a sentence or two.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { spokenResult, spokenTask } from '@/next/features/voice-live/spoken';
 import { ItemsBuilder } from '@/next/bindings/feed-items';
-import { sendMessage } from '@/next/commands';
+import { decidePermission, sendMessage } from '@/next/commands';
+import { useConversationChannel } from '@/next/core/realtime/hub';
+import { permissionOption, permissionWhat, voicePermission } from '@/next/features/voice-live/permission';
+import type { Permission } from '@/next/protocol/v2';
 import { chatLines } from '@/next/features/app-views/host-handlers';
 import { quickEdit, undoQuickEdit, VOICE_MODE, warmQuickEdit } from '@/next/features/voice-live/api';
 import { ANSWER, answerOf, needsYes } from '@/next/features/voice-live/confirm';
@@ -15,7 +18,7 @@ import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/v
 import type { IVoiceTask } from '@/next/features/voice-live/use-voice-call';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { useAgentState, sendModeNow } from '@/next/stores/chat-state';
-import { useNow } from '@/next/stores/conversation';
+import { openGates, useGates, useNow } from '@/next/stores/conversation';
 import { progressPhrase, shouldSay } from '@/next/features/voice-live/progress';
 import { useFileSelectionChip } from '@/next/stores/file-selection';
 import { useChatPane } from '@/next/stores/pane-state';
@@ -60,6 +63,8 @@ interface IVoiceLiveAgentProps {
 const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) => {
   const agent = useAgentState(conv);
   const working = agent?.k === 'working';
+  // The agent waits for a permission (HRN-1483: an action that goes outside, during a call): its task is not over.
+  const waitsPermission = agent?.k === 'waiting-permission';
   const [tasks, setTasks] = useState<readonly string[]>([]);
   const controls = useRef<IVoiceLiveControls | null>(null);
   // A file open beside the chat takes the quick edits when the host (a design) offers none.
@@ -97,7 +102,7 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   // lands in the feed a little after the state, and a turn may pause between steps.
   useEffect(() => {
     if (tasks.length === 0) return;
-    if (working) {
+    if (working || waitsPermission) {
       started.current = true;
       return;
     }
@@ -111,7 +116,46 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
       void controls.current?.say(text || 'The agent finished without an answer.', task);
     }, SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [working, tasks, conv, machine]);
+  }, [working, waitsPermission, tasks, conv, machine]);
+
+  // The permission the agent of a spoken task waits for is said and answered by voice («да» / «нет»), not on a card.
+  useConversationChannel(waitsPermission ? machine : null, waitsPermission ? conv : null);
+  const gates = useGates(waitsPermission ? conv : null);
+  const asked = tasks.length > 0 && waitsPermission ? voicePermission(openGates(gates).permissions) : null;
+  const heldPermission = useRef<Permission | null>(null);
+  const answerPermission = useCallback(
+    (allow: boolean, task?: string) => {
+      const p = heldPermission.current;
+      heldPermission.current = null;
+      if (!p) return;
+      const option = permissionOption(p, allow);
+      if (option) void decidePermission(machine, conv, p.id, option);
+      void controls.current?.say(
+        t(allow ? 'next.chatgpt.voice.permission.allowed' : 'next.chatgpt.voice.confirm.dropped'),
+        task,
+      );
+    },
+    [machine, conv],
+  );
+  useEffect(() => {
+    if (!asked) {
+      heldPermission.current = null;
+      return;
+    }
+    if (heldPermission.current?.id === asked.id) return;
+    heldPermission.current = asked;
+    const what = permissionWhat(asked) || t('next.chatgpt.voice.permission.something');
+    const ask = t('next.chatgpt.voice.permission.ask', { what });
+    const c = controls.current;
+    void c?.say(ask, tasks[tasks.length - 1]);
+    c?.note(ask, {
+      label: t('next.chatgpt.voice.confirm.yes'),
+      run: async () => {
+        if (heldPermission.current?.id === asked.id) answerPermission(true);
+      },
+    });
+    // The same permission is asked once: a new render or a new task does not ask again.
+  }, [asked, tasks, answerPermission]);
 
   /** A spoken task, let go: a quick edit of the open board, or a message to the chat's agent. */
   const run = (task: IVoiceTask, say: IVoiceLiveControls['say'], note: IVoiceLiveControls['note']) => {
@@ -179,6 +223,11 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
 
   /** A whole spoken task: a «да»/«нет» to the held one, held itself for a «да», or let go. */
   const decide = (spoken: IVoiceTask, say: IVoiceLiveControls['say'], note: IVoiceLiveControls['note']) => {
+    if (heldPermission.current) {
+      const answer = answerOf(spoken.text);
+      if (answer === ANSWER.yes) return answerPermission(true, spoken.id);
+      if (answer === ANSWER.no) return answerPermission(false, spoken.id);
+    }
     const waiting = held.current;
     held.current = null;
     if (waiting) {
@@ -225,7 +274,7 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
         if (!piece.text.trim() && !piece.said?.trim()) return;
         // A phrase cut by a pause comes as two tasks (15.11: «и нарисуем краткую» + «нормальную интеграцию…»): the
         // pieces said within MERGE_MS are one task. A «да» or «нет» to a held task is not waited for.
-        if (!held.current) {
+        if (!held.current && !heldPermission.current) {
           const was = pending.current;
           window.clearTimeout(was?.timer);
           const spoken = was ? joinTasks(was.task, piece) : piece;

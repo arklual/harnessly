@@ -168,5 +168,8 @@
   "next.chatgpt.voice.working": "The agent is on it",
   "next.chatgpt.welcome.ok": "Got it",
   "next.chatgpt.welcome.text": "Chats here use your ChatGPT plan and count toward its limits.",
-  "next.chatgpt.welcome.title": "You're using your ChatGPT plan"
+  "next.chatgpt.welcome.title": "You're using your ChatGPT plan",
+  "next.chatgpt.voice.permission.ask": "The agent wants to run «{what}» — this goes outside. Go ahead?",
+  "next.chatgpt.voice.permission.something": "an action outside the machine",
+  "next.chatgpt.voice.permission.allowed": "Doing it."
 }

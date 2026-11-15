@@ -168,5 +168,8 @@
   "next.chatgpt.voice.working": "Агент работает над задачей",
   "next.chatgpt.welcome.ok": "Понятно",
   "next.chatgpt.welcome.text": "Чаты здесь идут из вашей подписки ChatGPT и расходуют её лимиты.",
-  "next.chatgpt.welcome.title": "Вы используете свою подписку ChatGPT"
+  "next.chatgpt.welcome.title": "Вы используете свою подписку ChatGPT",
+  "next.chatgpt.voice.permission.ask": "Агент хочет выполнить «{what}» — это уходит наружу. Делаем?",
+  "next.chatgpt.voice.permission.something": "действие вне машины",
+  "next.chatgpt.voice.permission.allowed": "Делаю."
 }
