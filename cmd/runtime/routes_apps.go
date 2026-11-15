@@ -883,6 +883,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 	routes = append(routes, appConsentRoutes(d, reg)...)
 	routes = append(routes, appViewLogRoutes(d, reg)...)
 	routes = append(routes, appMentionRoutes(d, reg, chats)...)
+	routes = append(routes, appQuickEditRoutes(d, reg)...)
 	routes = append(routes, appHookRoutes(d, reg, chats)...)
 	routes = append(routes, appLiveRoutes(d, reg, chats)...)
 	routes = append(routes, []gate.Route{

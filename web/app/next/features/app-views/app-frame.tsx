@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { watchQuickEdits } from '@/next/features/app-views/quick-edit-flash';
 import { slotLeases } from '@/next/features/pane/slot-lease';
 import { appStamp, watchAppUpdate } from '@/next/features/app-views/app-updates';
 import { openPreview } from '@/next/core/net/preview';
@@ -652,8 +653,11 @@ const AppFrame = ({
     // The chat's events reach the view only for the kinds it subscribed to and holds events:<kind> for.
     const offChat =
       chat === null ? null : watchChatEvents(chat, (kind, params) => bridge.current?.event(kind, params));
+    // A voice quick edit of the app's object (HRN-1466): the view lights up what changed.
+    const offEdits = watchQuickEdits(app.id, (flash) => bridge.current?.quickEdit(flash));
     return () => {
       offChat?.();
+      offEdits();
       if (offerRef.current === offer) offerRef.current = null;
       offer?.drop();
     };

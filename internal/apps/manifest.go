@@ -116,9 +116,9 @@ type Manifest struct {
 type QuickEdit struct {
 	// Read answers {text, version} of an object: {object, selection?}.
 	Read string `json:"read"`
-	// Apply takes {object, version, edits: [{old, new}], confirmed?} and answers {changed, hint, ids?}.
+	// Apply takes {object, version, edits: [{old, new}], confirmed?} and answers {changed, version, hint, ids?}.
 	Apply string `json:"apply"`
-	// Undo takes {object} back to before the last quick edit; empty: the host sends the reverse edits through Apply.
+	// Undo takes {object, version}: the apply that answered that version is put back; empty: no undo.
 	Undo string `json:"undo,omitempty"`
 }
 

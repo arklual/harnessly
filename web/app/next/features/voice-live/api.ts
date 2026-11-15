@@ -1,5 +1,6 @@
 // The voice mode's routes on a machine (cmd/runtime/routes_voice_live.go, HRN-1466). The machine makes the call with its
 // Codex sign-in and keeps the control socket; the page holds only the WebRTC media. No token comes here.
+import { flashQuickEdit } from '@/next/features/app-views/quick-edit-flash';
 import { platformPath, runtimePath } from '@/next/core/net/machine';
 import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import type { MachineId } from '@/next/protocol/v2';
@@ -164,3 +165,32 @@ export const warmQuickEdit = (m: MachineId) =>
 /** «Верни»: the file's last quick edit put back. */
 export const undoQuickEdit = (m: MachineId, file: string) =>
   runtimeJson<IQuickEdit>(m, editPath('/undo'), postJson({ file }));
+
+/** A quick edit of an app's object (a board, a document): what changed and the elements to light up. */
+export interface IQuickEditApp extends IQuickEdit {
+  ids?: string[];
+}
+
+/** The object of an app a quick edit goes to: the app's own quickEdit tools read and change it. */
+export interface IAppObject {
+  app: string;
+  object: string;
+}
+
+/**
+ * A small change said over an app's object, planned by the fast model and applied by the app (manifest quickEdit). A
+ * removal is refused with `edit_needs_yes` and the planned words: after «да» the same call with confirm applies it.
+ */
+export const quickEditApp = (
+  m: MachineId,
+  body: IAppObject & { selection?: string; ask: string; confirm?: boolean },
+) =>
+  runtimeJson<IQuickEditApp>(m, editPath('/app'), postJson(body)).then((res) => {
+    // The app's open views light up what changed.
+    if (res.changed) flashQuickEdit(body.app, { object: body.object, ids: res.ids ?? [], hint: res.hint ?? '' });
+    return res;
+  });
+
+/** «Верни»: the app object's last quick edit put back. */
+export const undoQuickEditApp = (m: MachineId, body: IAppObject) =>
+  runtimeJson<IQuickEditApp>(m, editPath('/app/undo'), postJson(body));

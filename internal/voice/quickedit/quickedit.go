@@ -98,6 +98,8 @@ type Service struct {
 	last map[string]undo
 	// one run at a time per file: two edits said one after another go in that order.
 	files map[string]*sync.Mutex
+	// obj keeps the app objects' edits waiting for «да» and their undo (object.go).
+	obj *objects
 }
 
 type undo struct{ before, after []byte }
