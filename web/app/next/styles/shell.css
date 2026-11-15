@@ -592,6 +592,15 @@ html:has(.hx-app) body {
   font-size: var(--hx-text-xs);
   font-weight: var(--hx-weight-medium);
 }
+/* A part of a group by time («Сегодня», «Вчера»): quieter than the group's own name. */
+.hx-srch__part {
+  padding: 10px 10px 2px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-srch__label + .hx-srch__part {
+  padding-top: 2px;
+}
 .hx-srch__row {
   width: 100%;
   display: flex;

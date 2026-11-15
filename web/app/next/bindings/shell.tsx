@@ -1067,7 +1067,6 @@ const Shell = ({ owner }: IShellProps) => {
     query,
     scope,
     chats: shownChats,
-    projects: model.projects ?? NO_PROJECTS,
     appsGroup,
     now,
   });

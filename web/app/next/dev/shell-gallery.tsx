@@ -1136,7 +1136,7 @@ const Gallery = () => {
             scope={scope}
             onScope={setScope}
             results={[
-              ...searchChats(chats, projects, query),
+              ...searchChats(chats, query, undefined, now),
               ...messageGroups(
                 query.trim().length < 2
                   ? []
@@ -1150,7 +1150,7 @@ const Gallery = () => {
                 now,
               ),
             ]}
-            recent={recentChats(chats, projects)}
+            recent={recentChats(chats, false, now)}
             onPick={(row) => {
               setSearchOpen(false);
               setCurrentId(row.id);
