@@ -55,6 +55,9 @@ const (
 // HeightStage: a home view that fills the start page under the field, as the page of the day it brings.
 const HeightStage = "stage"
 
+// ChromeNone is a view of the app's own screen that draws its own bar: the host shows none of its own above it.
+const ChromeNone = "none"
+
 var SlotTargets = []string{TargetSettings, TargetOnboarding, TargetObjectAction, TargetHubSettings, TargetBranding, TargetHome}
 
 // IsSlot says whether a target is one of the slots.
@@ -209,6 +212,10 @@ type View struct {
 	// Height is "stage" for a view of the start page (home) that takes the whole stage under the field instead of a
 	// block there; nothing else is run.
 	Height string `json:"height,omitempty"`
+	// Chrome "none": the app's own screen (target app) has its own bar, and the host draws none above it (HRN-1498). The
+	// host's actions — share, the right pane, its menu — reach the view through hl.host.actions / hl.host.run, and the
+	// view shows them in its own bar or menu.
+	Chrome string `json:"chrome,omitempty"`
 	// Label, Icon, Order and Objects are for the slots: the name on the settings entry, the step or the button (Title when
 	// empty), a name from the icon set, the place among its neighbours, and the kinds of object an object-action view is
 	// shown at (machine, chat; every kind when empty).
@@ -721,6 +728,13 @@ func (m *Manifest) Check() Problems {
 			}
 		} else if v.Height != "" {
 			notYet(path + ".height")
+		}
+		if v.Chrome != "" {
+			if v.Chrome != ChromeNone {
+				add(path+".chrome", "the one value is %q", ChromeNone)
+			} else if !contains(v.Targets, TargetApp) {
+				add(path+".chrome", "%q is for a view of the app's own screen (target app)", ChromeNone)
+			}
 		}
 		if v.Feed != "" {
 			if v.Height != HeightStage {

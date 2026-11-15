@@ -5,7 +5,7 @@
 // first words sent from the field or from the view (`hl.chat.send`) make the chat, with the app on in it. The strip's
 // «…» holds the app's rights, the debug section of a dev install and turning the app off in the chat.
 import { useSpaceDir } from '@/next/features/space-field/space-dir';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import AppAsks from '@/next/features/app-views/asks';
 import AppFrame, { fromApp } from '@/next/features/app-views/app-frame';
 import AppUnavailable from '@/next/features/app-views/app-unavailable';
@@ -31,6 +31,7 @@ import { onOpenAppTab } from '@/next/features/app-views/open';
 import { keptFrames } from '@/next/features/app-views/kept-frames';
 import { parseAppTarget } from '@/next/features/app-views/target';
 import type { IAppMenuItem } from '@/next/features/app-main/app-menu';
+import type { IHostAction } from '@/next/features/app-views/bridge';
 import AppStage, { appStageDesign } from '@/next/features/app-main/app-stage';
 import type { TChatOpeners } from '@/next/bindings/chat-view';
 import { startFolder } from '@/next/bindings/home-composer';
@@ -97,6 +98,12 @@ const openInView = new Map<string, string>();
 const useSpaceData = (opens: string | null, thread: string | null) =>
   useMemo(() => (opens ? { object: opens, ...(thread ? { thread } : {}) } : undefined), [opens, thread]);
 
+/** What the host's own strip offers, for a view that draws its own bar instead (HRN-1498). */
+interface IHostActions {
+  actions: readonly IHostAction[];
+  run: (id: string) => void;
+}
+
 interface IStageFrameProps extends IStageApp {
   machine: MachineId;
   viewPort: number;
@@ -112,6 +119,8 @@ interface IStageFrameProps extends IStageApp {
   sendFrom: (name: string, text: string) => Promise<void>;
   goIn: (app: string, object: string | null) => void;
   publish?: (app: string, data: unknown, frame: DOMRect | null) => void;
+  /** The host's actions for a view that draws its own bar, read when the view asks (HRN-1498). */
+  host: RefObject<IHostActions>;
 }
 
 /** One app's window on the stage: its view, or why its service does not open now. */
@@ -131,11 +140,16 @@ const StageFrame = ({
   sendFrom,
   goIn,
   publish,
+  host,
 }: IStageFrameProps) => {
   // Handlers that never change for the window: its bridge keeps the port it shook hands on (HRN-1391).
   const handlers = useMemo(
-    () => ({ chatSend: (text: string) => sendFrom(app.name, text) }),
-    [sendFrom, app.name],
+    () => ({
+      chatSend: (text: string) => sendFrom(app.name, text),
+      hostActions: () => host.current.actions,
+      hostRun: (id: string) => host.current.run(id),
+    }),
+    [sendFrom, app.name, host],
   );
   const onOpenObject = useCallback((to: string | null) => goIn(app.id, to), [goIn, app.id]);
   const onPublish = useMemo(
@@ -423,9 +437,41 @@ const AppStagePage = ({
       : []),
   ];
 
+  // A space, or a view that draws its own bar, shows no strip of the host: the view shows these actions in its own bar.
+  const bare = space || (target === 'app' && view.chrome === 'none');
+  const host = useRef<IHostActions>({ actions: [], run: () => undefined });
+  useLayoutEffect(() => {
+    const items = [
+      { id: 'share', label: t('next.appmain.share'), icon: 'share', run: share },
+      ...(toolPane
+        ? [
+            {
+              id: 'pane',
+              label: t('next.header.pane'),
+              icon: 'panel-right',
+              pressed: toolPane.open,
+              run: toolPane.onToggle,
+            },
+          ]
+        : []),
+      ...menu.map((m) => ({
+        id: m.id,
+        label: m.label,
+        icon: m.icon,
+        ...(m.danger ? { danger: true } : {}),
+        run: m.onSelect,
+      })),
+    ];
+    host.current = {
+      actions: items.map(({ run: _run, ...action }) => action),
+      run: (id) => items.find((i) => i.id === id)?.run(),
+    };
+  });
+
   return (
     <>
       <AppStage
+        bare={bare}
         title={object ?? (space ? app.name : t('next.appmain.home'))}
         onBack={object ? () => go(null) : undefined}
         stage={stage}
@@ -454,6 +500,7 @@ const AppStagePage = ({
               sendFrom={sendFrom}
               goIn={goIn}
               publish={space ? publish : undefined}
+              host={host}
             />
           );
         })}

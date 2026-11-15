@@ -217,6 +217,8 @@ var surfaceMethods = []SurfaceMethod{
 	{Name: "harnessly/chat.read", Permission: "chat.read", SDK: "hl.chat.read({last})", Doc: "The chat's last messages."},
 	{Name: "harnessly/chat.card", Permission: "chat.card", SDK: "hl.chat.card(view, data)", Doc: "A card of the app in the feed."},
 	{Name: "harnessly/pane.open", Permission: "pane.open", SDK: "hl.pane.open(target)", Doc: "Open a view of the app in the right pane."},
+	{Name: "harnessly/host.actions", SDK: "hl.host.actions()", Doc: "The host's actions for a view that draws its own bar (chrome none): [{id, label, icon, pressed, danger}] — share, the right pane, the host's menu — for the view to show in its bar or menu."},
+	{Name: "harnessly/host.run", SDK: "hl.host.run(id)", Doc: "Run one of hl.host.actions() by its id, as the host's own button would."},
 	{Name: "harnessly/agents.list", Permission: "agents.read", SDK: "hl.agents.list()", Doc: "The agents of the workspace."},
 	{Name: "harnessly/agents.run", Permission: "agents.run", SDK: "hl.agents.run(prompt, {title})", Doc: "Start a task in a new chat under this one: {id}. The person sees it in the sidebar; counts against budget.runsPerDay."},
 	{Name: "harnessly/ai.complete", Permission: "ai", SDK: "hl.ai.complete(prompt, {system, maxTokens, model})", Doc: "One answer of a model, no tools: {text, usd, spentToday, budget}. model is fast (default) or smart; refused as over_budget when the day's budget is spent."},

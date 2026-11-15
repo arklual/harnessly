@@ -13,6 +13,8 @@ export const METHOD_PERMISSION = {
   'harnessly/chat.read': 'chat.read',
   'harnessly/chat.card': 'chat.card',
   'harnessly/pane.open': 'pane.open',
+  'harnessly/host.actions': '',
+  'harnessly/host.run': '',
   'harnessly/agents.list': 'agents.read',
   'harnessly/agents.run': 'agents.run',
   'harnessly/ai.complete': 'ai',

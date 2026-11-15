@@ -29,6 +29,8 @@ export interface IAppView {
   title?: string;
   targets: string[];
   height?: string;
+  /** none: the view draws its own bar on the app's screen, and the host shows none above it (HRN-1498). */
+  chrome?: 'none';
   /** The view's entry on the runtime's view server, for a view the package carries. */
   path?: string;
   /** The address of a view the app's own server hosts. */

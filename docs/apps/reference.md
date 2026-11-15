@@ -108,6 +108,8 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/chat.read` | `chat.read` | `hl.chat.read({last})` | The chat's last messages. |
 | `harnessly/chat.card` | `chat.card` | `hl.chat.card(view, data)` | A card of the app in the feed. |
 | `harnessly/pane.open` | `pane.open` | `hl.pane.open(target)` | Open a view of the app in the right pane. |
+| `harnessly/host.actions` | — | `hl.host.actions()` | The host's actions for a view that draws its own bar (chrome none): [{id, label, icon, pressed, danger}] — share, the right pane, the host's menu — for the view to show in its bar or menu. |
+| `harnessly/host.run` | — | `hl.host.run(id)` | Run one of hl.host.actions() by its id, as the host's own button would. |
 | `harnessly/agents.list` | `agents.read` | `hl.agents.list()` | The agents of the workspace. |
 | `harnessly/agents.run` | `agents.run` | `hl.agents.run(prompt, {title})` | Start a task in a new chat under this one: {id}. The person sees it in the sidebar; counts against budget.runsPerDay. |
 | `harnessly/ai.complete` | `ai` | `hl.ai.complete(prompt, {system, maxTokens, model})` | One answer of a model, no tools: {text, usd, spentToday, budget}. model is fast (default) or smart; refused as over_budget when the day's budget is spent. |
