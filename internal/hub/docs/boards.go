@@ -116,18 +116,22 @@ func writeEventAnswer(w http.ResponseWriter, status int, body any) {
 // boardBinding is the conversation a board was drawn in.
 type boardBinding struct {
 	Slug, Machine, Owner, Title string
+	// Called: the board was bound by a call of the agent on it (board_call.go): the hub takes its events by itself.
+	Called bool
 }
 
 func (s *Service) boardBinding(ctx context.Context, slug string) (*boardBinding, error) {
 	var b boardBinding
-	err := s.db.S().Q().QueryRow(ctx, `SELECT slug, machine_id, owner_email, title FROM board_bindings WHERE slug = ?`, slug).
-		Scan(&b.Slug, &b.Machine, &b.Owner, &b.Title)
+	var session sql.NullString
+	err := s.db.S().Q().QueryRow(ctx, `SELECT slug, machine_id, owner_email, title, session_name FROM board_bindings WHERE slug = ?`, slug).
+		Scan(&b.Slug, &b.Machine, &b.Owner, &b.Title, &session)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	b.Called = session.String == newBoardTab
 	return &b, nil
 }
 
@@ -157,9 +161,18 @@ func (s *Service) applyBoardEvent(ctx context.Context, ev boardEvent, raw []byte
 	if err != nil {
 		return "", err
 	}
-	if b == nil || b.Owner == "" || s.gate == nil || !s.gate.On(ctx, SwitchBoardEvents, b.Owner, b.Machine) {
+	// @harnessly on a board no conversation drew: the caller's machine takes it (board_call.go, HRN-1469).
+	called := calledAgent(ev)
+	if b == nil && called {
+		if b, err = s.bindCalledBoard(ctx, ev); err != nil {
+			return "", err
+		}
+	}
+	taken := called || (b != nil && b.Called) || (b != nil && s.gate != nil && s.gate.On(ctx, SwitchBoardEvents, b.Owner, b.Machine))
+	if b == nil || b.Owner == "" || !taken {
 		return s.forwardBoardEvent(ctx, raw), nil
 	}
+	defer s.ringAgentAnswer(ctx, b, ev)
 	externalID := clip(ev.Thread.ID, 128)
 	q := s.db.S().Q()
 	var threadID string

@@ -177,12 +177,17 @@ func (s *Service) deliver(ctx context.Context, id string, local bool) {
 	}
 	params := map[string]any{"tabId": nullable(p.tabID), "sessionName": nullable(p.session), "agentSessionId": nullable(p.agentSession),
 		"cwd": nullable(p.cwd), "message": msg}
-	_, err = s.links.Do(ctx, p.machine, hubproto.OpDocsDeliver, params, deliverTimeout)
+	answer, err := s.links.Do(ctx, p.machine, hubproto.OpDocsDeliver, params, deliverTimeout)
 	q := s.db.S().Q()
 	switch {
 	case err == nil:
+		if p.board {
+			s.keepBoardTab(ctx, p.slug, answer)
+		}
 		_, err = q.Exec(ctx, `UPDATE doc_comments SET delivered_at = ? WHERE id = ?`, s.now().UnixMilli(), id)
 	case retryable(err) && s.now().Sub(time.UnixMilli(p.created)) < deliverGiveUp:
+		// The person hears once that the agent waits for the machine (board_call.go).
+		s.ringAwaited(ctx, p)
 		return
 	default:
 		_, err = q.Exec(ctx, `UPDATE doc_comments SET delivery_error = ? WHERE id = ?`, deliveryText(err), id)

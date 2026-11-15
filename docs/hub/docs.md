@@ -235,6 +235,24 @@ the agent, not a person the hub does not know or has switched off, at most ten a
 is put only for a person with the switch `hub-notices` on for every machine (`*`); without it there is nothing to show
 it in yet. An older boards service sent plain names in `mentions`: they name nobody.
 
+## @harnessly on a board
+
+A person who calls `@harnessly` in a comment (`mentions` has `{agent: true}`, or an older service left `@harnessly` in
+the words) gets the agent with the board closed (HRN-1469, `internal/hub/docs/board_call.go`):
+
+- a board no conversation drew (made in the boards app) is bound to the caller's machine seen last, neither revoked nor
+  switched off; the caller is `message.authorId` (`hub:`/`mail:` as for mentions) or `authorEmail` of a hub user. A
+  caller the hub does not know, or one without a machine, binds nothing, and the event goes as before;
+- the binding names no chat yet (`tab_id` and `session_name` `board-call`): the machine starts a conversation for the
+  first comment and the hub keeps the id it answers (`tabId`), so the next comments go to the same chat. A board bound
+  this way is taken by the hub without the `hub-board-events` switch, replies without `@harnessly` too;
+- the comment goes as any comment on a bound board: typed into the chat, queued while it works, tried every minute
+  while the machine is away, given up after a day. While it waits the caller's bell says so once
+  (`wait:<comment id>`, «Ждёт машину · «<title>»»);
+- the agent answers in the thread through the boards command or the app's tools, as the person; its answer rings the
+  bell of the person the board is bound to (`agent:<slug>:<message id>`, «Агент ответил на доске «<title>»»), with the
+  link that opens the thread.
+
 ## What it does not do yet
 
 - Editing a block in place (`/source/block`) answers 501 `not_supported`; save the whole source instead.
