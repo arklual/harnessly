@@ -1672,8 +1672,8 @@
   "next.header.chats": "Chats",
   "next.header.chatsSearch": "Find a chat",
   "next.header.chatsEmpty": "Nothing found",
+  "next.chat.nextPull": "Next chat: {title}",
   "next.header.switchChat": "Switch chat",
   "next.header.machine": "Machine",
-  "next.header.paneShort": "Right pane",
   "next.header.layers": "Layers"
 }

@@ -174,7 +174,9 @@ import WhatsNew from '@/next/features/whats-new/whats-new';
 import { REFS_MAX, type Conversation, type ConvId, type MachineId } from '@/next/protocol/v2';
 import { chatRef } from '@/next/features/composer/chat-sources';
 import { addDraftRef } from '@/next/stores/drafts';
-import { useConversation, useConvsAnswered } from '@/next/stores/conversations';
+import { conversationsStore, useConversation, useConvsAnswered } from '@/next/stores/conversations';
+import NextChatPull from '@/next/features/chat/next-chat-pull';
+import usePaneEdgeSwipe from '@/next/features/shell/use-pane-edge-swipe';
 import { linkReason, useConnection } from '@/next/stores/connection';
 import { useMe } from '@/next/stores/me';
 import { useHomeMachine, useMachineLoad } from '@/next/stores/machines';
@@ -1248,6 +1250,9 @@ const Shell = ({ owner }: IShellProps) => {
     conversations: model.conversations,
     enabled: boot.k !== 'failed' && !noV2 && route.kind === ROUTE.home,
   });
+  // On the phone a swipe from the chat's right side towards the middle brings the right pane up (HRN-1491).
+  const paneHeader = route.kind === ROUTE.chat ? pane.header : null;
+  usePaneEdgeSwipe(phone && paneHeader && !paneHeader.open ? paneHeader.onToggle : null);
   // A view of an app that takes the start page's stage under the field (HRN-1430): the page of the day it brings.
   const homeStage = useHomeStage(startOn);
   // Not one machine can take a new chat: the field says so instead of a pill with nothing in it.
@@ -1744,6 +1749,17 @@ const Shell = ({ owner }: IShellProps) => {
             chats={{ list: shownChats, onOpen: openChat }}
           />
         )}
+      {/* The chat read to its end and pulled further: the next active chat, as in Telegram (HRN-1491). */}
+      <NextChatPull
+        enabled={phone && route.kind === ROUTE.chat}
+        chats={shownChats}
+        currentId={currentId}
+        contextOf={(id) => {
+          const conv = conversationsStore.get(id as ConvId);
+          return conv?.recap?.text ?? conv?.lastTurn?.snippet ?? null;
+        }}
+        onOpen={openChat}
+      />
       {(boot.k === 'failed' || noV2) && <BootNotice kind={boot.k === 'failed' ? 'failed' : 'no-v2'} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.home && (
         <Greeting

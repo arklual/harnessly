@@ -157,7 +157,8 @@
   .hx-header__term {
     display: none;
   }
-  .hx-header__bell {
+  .hx-header__bell,
+  .hx-header__more {
     display: grid;
     position: relative;
   }

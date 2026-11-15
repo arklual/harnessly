@@ -7,7 +7,7 @@ import ChatShareDialog, { type IChatShare } from '@/next/features/chat-share/sha
 import GoalDialog, { type IHeaderGoal } from '@/next/features/header/goal-dialog';
 import ChatMenu, { type IChatMenuExtra } from '@/next/features/sidebar/chat-menu';
 import ChatsSheet from '@/next/features/header/chats-sheet';
-import { useMedia } from '@/next/ui/use-media';
+import { useMedia, usePhone } from '@/next/ui/use-media';
 import {
   BackgroundButton,
   TerminalButton,
@@ -92,6 +92,10 @@ const ChatHeader = ({
   const narrow = useMedia(NARROW_QUERY);
   // On the greeting there is no «⋯» to take the buttons: they stay where they are.
   const compact = narrow && chat !== null;
+  // On the phone the right pane matters more than the bell (HRN-1491): the pane's button takes the bell's place and
+  // the notifications go into «⋯».
+  const phone = usePhone();
+  const paneFirst = phone && chat !== null && pane !== null;
   const [chatsOpen, setChatsOpen] = useState(false);
   const { pending, run } = usePendingList();
   const [rename, setRename] = useState<{ value: string; saving: boolean } | null>(null);
@@ -136,26 +140,29 @@ const ChatHeader = ({
   const switching = pending.get(MACHINE_KEY);
 
   const extras: IChatMenuExtra[] = [];
-  if (pane)
-    extras.push({
-      key: 'pane',
-      icon: 'panel-right',
-      label: t('next.header.paneShort'),
-      onClick: pane.onToggle,
-    });
-  if (background)
+  if (background && compact)
     extras.push({
       key: 'layers',
       icon: 'layers',
       label: t('next.header.layers'),
       onClick: background.onToggle,
     });
-  if (machine.onManage)
+  if (machine.onManage && compact)
     extras.push({
       key: 'machine',
       icon: 'server',
       label: t('next.header.machine'),
       onClick: machine.onManage,
+    });
+  if (paneFirst)
+    extras.push({
+      key: 'bell',
+      icon: 'bell',
+      label: t('next.header.bell'),
+      onClick: () => {
+        const anchor = document.querySelector<HTMLElement>('.hx-header__more, .hx-header');
+        if (anchor) bell.onToggle(anchor);
+      },
     });
 
   const menu = chat && !rename && busy === undefined && (
@@ -215,14 +222,15 @@ const ChatHeader = ({
       onMoveVm={actions.onMoveVm && chat.canMoveVm ? () => actions.onMoveVm?.(chat.id) : undefined}
       onGoal={goal ? () => setGoalOpen(true) : undefined}
       onShare={share ? () => setShareOpen(true) : undefined}
-      extras={compact ? extras : undefined}
+      extras={extras.length > 0 ? extras : undefined}
       trigger={
         <button
           type="button"
           className="hx-head-btn hx-item__menu hx-header__more"
-          aria-label={t('next.rowMenu.label')}
+          aria-label={paneFirst && bell.unread ? t('next.header.bellUnread') : t('next.rowMenu.label')}
         >
           <Icon name="ellipsis" size="sm" />
+          {paneFirst && bell.unread && <span className="hx-header__dot" />}
         </button>
       }
     />
@@ -328,7 +336,7 @@ const ChatHeader = ({
       <div className="hx-header__end">
         {terminal && !compact && !pane?.open && <TerminalButton terminal={terminal} />}
 
-        {pane && !compact && !pane.open && (
+        {pane && !compact && !paneFirst && !pane.open && (
           <button
             type="button"
             className="hx-head-btn hx-tipped hx-header__tools"
@@ -360,16 +368,29 @@ const ChatHeader = ({
 
         {background && !compact && !pane?.open && <BackgroundButton background={background} />}
 
-        <button
-          type="button"
-          className="hx-head-btn hx-header__bell"
-          aria-expanded={bell.open}
-          aria-label={bell.unread ? t('next.header.bellUnread') : t('next.header.bell')}
-          onClick={(event) => bell.onToggle(event.currentTarget)}
-        >
-          <Icon name="bell" />
-          {bell.unread && <span className="hx-header__dot" />}
-        </button>
+        {paneFirst && pane && (
+          <button
+            type="button"
+            className="hx-head-btn hx-header__tools"
+            aria-pressed={pane.open}
+            aria-label={t('next.header.pane')}
+            onClick={pane.onToggle}
+          >
+            <Icon name="panel-right" />
+          </button>
+        )}
+        {!paneFirst && (
+          <button
+            type="button"
+            className="hx-head-btn hx-header__bell"
+            aria-expanded={bell.open}
+            aria-label={bell.unread ? t('next.header.bellUnread') : t('next.header.bell')}
+            onClick={(event) => bell.onToggle(event.currentTarget)}
+          >
+            <Icon name="bell" />
+            {bell.unread && <span className="hx-header__dot" />}
+          </button>
+        )}
         {compact && menu}
       </div>
       {chats && (

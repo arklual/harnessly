@@ -1736,8 +1736,8 @@
   "next.header.chats": "Чаты",
   "next.header.chatsSearch": "Найти чат",
   "next.header.chatsEmpty": "Ничего не нашлось",
+  "next.chat.nextPull": "Следующий чат: {title}",
   "next.header.switchChat": "Переключить чат",
   "next.header.machine": "Машина",
-  "next.header.paneShort": "Правая панель",
   "next.header.layers": "Слои"
 }

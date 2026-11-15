@@ -1775,6 +1775,7 @@ export const useRightPane = (
       wide={maxed}
       width={state.width}
       onWidth={(width) => setState((s) => (s.width === width ? s : { ...s, width }))}
+      full={state.tabs.find((x) => x.id === state.active)?.kind === 'designly'}
     >
       <PaneBody
         conv={conv}
