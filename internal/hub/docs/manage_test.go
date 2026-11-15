@@ -2,6 +2,7 @@ package docs
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,12 +18,13 @@ type fakeServices struct {
 	mu     sync.Mutex
 	docs   map[string]map[string]any // slug → {title, markdown, html, author}
 	boards map[string]map[string]any // slug → {title, author, trashed}
+	public map[string]bool
 	calls  []string
 }
 
 func newFakeServices(t *testing.T, s *Service) *fakeServices {
 	f := &fakeServices{docs: map[string]map[string]any{"plan": {"title": "plan", "markdown": "# plan\n\nтекст"}},
-		boards: map[string]map[string]any{"wall": {"title": "wall", "author": "author@example.com"}}}
+		boards: map[string]map[string]any{"wall": {"title": "wall", "author": "author@example.com"}}, public: map[string]bool{}}
 	art := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -30,7 +32,7 @@ func newFakeServices(t *testing.T, s *Service) *fakeServices {
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &body)
 		f.calls = append(f.calls, "art "+r.Method+" "+r.URL.Path)
-		slug := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/artifacts/"), "/content")
+		slug := strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/artifacts/"), "/content"), "/access")
 		switch {
 		case r.Method == "GET" && r.URL.Path == "/api/v1/artifacts":
 			items := []artifact{}
@@ -48,6 +50,11 @@ func newFakeServices(t *testing.T, s *Service) *fakeServices {
 			_ = json.NewEncoder(w).Encode(map[string]any{"created": true, "version": map[string]any{"n": 1}, "artifact": map[string]any{"slug": slug}})
 		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/content"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"markdown": f.docs[slug]["markdown"], "html": f.docs[slug]["html"]})
+		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/access"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"public": f.public[slug]})
+		case r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/access"):
+			f.public[slug] = body["public"] == true
+			_ = json.NewEncoder(w).Encode(map[string]any{"public": f.public[slug]})
 		case r.Method == "PATCH":
 			f.docs[slug]["title"] = body["title"]
 			_ = json.NewEncoder(w).Encode(map[string]any{"artifact": map[string]any{"slug": slug}})
@@ -100,6 +107,7 @@ func newFakeServices(t *testing.T, s *Service) *fakeServices {
 	}))
 	t.Cleanup(boards.Close)
 	s.art = newArtifacts(art.URL, "t", nil)
+	s.cfg.ArtifactsURL = art.URL
 	s.cfg.BoardsURL = boards.URL
 	return f
 }
@@ -164,7 +172,8 @@ func TestMakeCopyRenameTrashAndRestore(t *testing.T) {
 	if code, _ := call(s.trashRoute, "author", doc, ``); code != http.StatusForbidden {
 		t.Fatalf("not the owner trashes: %d", code)
 	}
-	if code, out := call(s.trashRoute, "mate", doc, ``); code != 200 || out["trashedBy"] != "mate" || out["kind"] != "artifact" {
+	f.public[doc] = true
+	if code, out := call(s.trashRoute, "mate", doc, ``); code != 200 || f.public[doc] || out["trashedBy"] != "mate" || out["kind"] != "artifact" {
 		t.Fatalf("trash: %d %v", code, out)
 	}
 	if code, _ := call(s.detail, "mate", doc, ``); code != http.StatusNotFound {
@@ -232,25 +241,42 @@ func TestMakeCopyRenameTrashAndRestore(t *testing.T) {
 	}
 }
 
-// A service acts for a person with the shared secret and the person's id; a wrong secret is a person without a session.
+// A service acts for a person with the shared secret and the person's platform token the hub signed for that
+// service; the secret alone, a token for another audience or of nobody name nobody, and a service never acts as an
+// administrator.
 func TestServiceActsForAPerson(t *testing.T) {
 	s, who, _ := circleRig(t, true, false)
 	newFakeServices(t, s)
 	s.cfg.ArtifactsAccessToken = "svc-secret"
-	h := s.asPerson(s.createRoute)
-	send := func(token, user string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "/api/platform/docs", strings.NewReader(`{"title":"Из приложения"}`))
+	aud := strings.TrimRight(s.art.base, "/")
+	s.appToken = func(token, audience string) (string, error) {
+		if audience != aud || !strings.HasPrefix(token, "signed:") {
+			return "", errors.New("invalid")
+		}
+		return strings.TrimPrefix(token, "signed:"), nil
+	}
+	send := func(h func(http.ResponseWriter, *http.Request, *auth.Principal) error, method, slug, token, person string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/api/platform/docs", strings.NewReader(`{"title":"Из приложения"}`))
+		if slug != "" {
+			r.SetPathValue("slug", slug)
+		}
 		r.Header.Set("Authorization", "Bearer "+token)
-		r.Header.Set(userHeader, user)
+		r.Header.Set(tokenHeader, person)
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
+		s.asPerson(h).ServeHTTP(w, r)
 		return w
 	}
-	if w := send("svc-secret", who["mate"].User.ID); w.Code != http.StatusCreated || !strings.Contains(w.Body.String(), `"email":"mate@example.com"`) {
+	if w := send(s.createRoute, "POST", "", "svc-secret", "signed:"+who["mate"].User.ID); w.Code != http.StatusCreated || !strings.Contains(w.Body.String(), `"email":"mate@example.com"`) {
 		t.Fatalf("the service for the mate: %d %s", w.Code, w.Body.String())
 	}
-	if w := send("svc-secret", "nobody"); w.Code != http.StatusUnauthorized {
-		t.Fatalf("an unknown person: %d", w.Code)
+	for _, person := range []string{"signed:nobody", who["mate"].User.ID, "forged:" + who["mate"].User.ID} {
+		if w := send(s.createRoute, "POST", "", "svc-secret", person); w.Code != http.StatusUnauthorized {
+			t.Fatalf("%q: %d", person, w.Code)
+		}
+	}
+	// The administrator trashes anything by themselves; a service with the administrator's token cannot.
+	if w := send(s.trashRoute, "DELETE", "plan", "svc-secret", "signed:"+who["admin"].User.ID); w.Code < 400 {
+		t.Fatalf("a service acted as an administrator: %d %s", w.Code, w.Body.String())
 	}
 	if s.serviceToken("wrong") || s.serviceToken("") {
 		t.Fatal("a wrong secret passes for a service")

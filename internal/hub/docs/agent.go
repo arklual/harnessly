@@ -150,7 +150,7 @@ func (s *Service) acl(ctx context.Context, who Who, e aclEvent) Reply {
 	if err != nil {
 		return reply(http.StatusInternalServerError, "internal", "Что-то пошло не так")
 	}
-	if m == nil {
+	if m == nil || m.TrashedAt != 0 {
 		return reply(http.StatusNotFound, "not_found", "Документ не найден")
 	}
 	if owner, ok := s.user(ctx, who.OwnerID); !ok || !strings.EqualFold(owner.Email, m.OwnerEmail) {

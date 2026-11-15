@@ -159,8 +159,11 @@ the trash opens for nobody, a guest link included, leaves every list, and the do
 deleted for good: the trash keeps everything until it is taken out.
 
 The documents and boards apps call the same routes on a person's behalf: `Authorization: Bearer <HUB_ARTIFACTS_ACCESS_TOKEN
-or HUB_BOARD_EVENTS_SECRET>` and `X-Harnessly-User: <the person's hub user id>` (the `sub` of the app's token). A person
-switched off or unknown is `401`.
+or HUB_BOARD_EVENTS_SECRET>` and `X-Harnessly-Token: <the person's platform token>` — the `harnessly-app+jwt` the hub
+signed for that service (audience: the documents' or boards' origin), alive. The secret alone names nobody; a token for
+another audience, an expired one or one of a person switched off is `401`; a service acts with the person's own rights,
+never as an administrator. Putting a document into the trash revokes its public link; taking it out does not bring the
+link back.
 
 ## Comments reach the conversation
 

@@ -37,14 +37,16 @@ import (
 //	GET    <p>/_trash            what the person may take out of the trash → {docs: [...]}
 //
 // A service calls them as a person: Authorization: Bearer <the documents' access token or the boards' event secret>
-// and X-Harnessly-User: <the person's hub user id, the sub of the app's token>.
+// and X-Harnessly-Token: <the person's platform token the hub signed for that service (its origin is the audience)>.
+// The secret alone names nobody: only a live token the hub signed for the person does, and a service never acts as an
+// administrator, whoever the person is.
 
 const (
 	kindArtifact = "artifact"
 	kindBoard    = "board"
-	// userHeader names the person a service acts for.
-	userHeader = "X-Harnessly-User"
-	titleMax   = 200
+	// tokenHeader carries the platform token of the person a service acts for.
+	tokenHeader = "X-Harnessly-Token"
+	titleMax    = 200
 )
 
 // docTemplates are the documents a person starts from; the app shows the same three.
@@ -76,7 +78,7 @@ func (s *Service) asPerson(fn func(http.ResponseWriter, *http.Request, *auth.Pri
 	person := s.guard(fn)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || r.Header.Get(userHeader) == "" || !s.serviceToken(strings.TrimSpace(got)) {
+		if !ok || r.Header.Get(tokenHeader) == "" || !s.serviceToken(strings.TrimSpace(got)) {
 			person.ServeHTTP(w, r)
 			return
 		}
@@ -84,7 +86,7 @@ func (s *Service) asPerson(fn func(http.ResponseWriter, *http.Request, *auth.Pri
 			httpx.WriteJSON(w, http.StatusServiceUnavailable, s.notConfigured())
 			return
 		}
-		p, err := s.principalOf(r.Context(), r.Header.Get(userHeader))
+		p, err := s.principalOf(r.Context(), r.Header.Get(tokenHeader))
 		if err == nil {
 			err = fn(w, r, p)
 		}
@@ -104,8 +106,22 @@ func (s *Service) serviceToken(got string) bool {
 	return false
 }
 
-// principalOf is the person a service names: a user of the hub who is not switched off.
-func (s *Service) principalOf(ctx context.Context, id string) (*auth.Principal, error) {
+// principalOf is the person whose platform token a service sends: signed by the hub for one of the services' origins,
+// alive, of a user who is not switched off. Never an administrator: a service acts with the person's own rights only.
+func (s *Service) principalOf(ctx context.Context, token string) (*auth.Principal, error) {
+	if s.appToken == nil {
+		return nil, httpx.ErrUnauthenticated
+	}
+	id := ""
+	for _, aud := range s.serviceOrigins() {
+		if sub, err := s.appToken(token, aud); err == nil && sub != "" {
+			id = sub
+			break
+		}
+	}
+	if id == "" {
+		return nil, httpx.ErrUnauthenticated
+	}
 	u, err := s.db.S().UserByID(ctx, id)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && u.DisabledAt != nil) {
 		return nil, httpx.ErrUnauthenticated
@@ -113,13 +129,25 @@ func (s *Service) principalOf(ctx context.Context, id string) (*auth.Principal, 
 	if err != nil {
 		return nil, err
 	}
-	admin := false
-	if s.auth != nil {
-		if admin, err = s.auth.IsInstanceAdmin(ctx, u.ID); err != nil {
-			return nil, err
+	return &auth.Principal{User: u}, nil
+}
+
+// serviceOrigins are the audiences a service's token for a person may name: the documents' and boards' origins.
+func (s *Service) serviceOrigins() []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range []string{s.cfg.ArtifactsPublicURL, s.cfg.ArtifactsURL, s.cfg.BoardsPublicURL, s.cfg.BoardsURL} {
+		u, err := url.Parse(raw)
+		if raw == "" || err != nil || u.Scheme == "" || u.Host == "" {
+			continue
+		}
+		o := u.Scheme + "://" + u.Host
+		if !seen[o] {
+			seen[o] = true
+			out = append(out, o)
 		}
 	}
-	return &auth.Principal{User: u, Admin: admin}, nil
+	return out
 }
 
 // homeSpace is the space a new thing goes to: the one asked for, when the person is in it, else the person's only one.
@@ -375,6 +403,13 @@ func (s *Service) trashRoute(w http.ResponseWriter, r *http.Request, p *auth.Pri
 	}
 	if doc.Kind == kindBoard {
 		if _, err := s.boardCall(ctx, "/b/api/boards/"+url.PathEscape(doc.Slug)+"/trash", map[string]any{"author": displayName(p.User)}); err != nil {
+			return err
+		}
+	} else if _, public, err := s.art.access(ctx, doc.Slug); err != nil {
+		return err
+	} else if public {
+		// The public link is revoked, not hidden: taking the document out of the trash does not bring it back.
+		if _, _, err := s.art.setPublic(ctx, doc.Slug, false); err != nil {
 			return err
 		}
 	}

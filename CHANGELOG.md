@@ -28,7 +28,8 @@ All notable changes to this project are documented here. The format follows
   `POST <p>/{slug}/duplicate`, `PATCH <p>/{slug}`, `DELETE <p>/{slug}`, `POST <p>/{slug}/restore`, `GET <p>/_trash`
   under `/api/platform/docs`, with the boards' rights (anybody in a space makes one, the owner or an administrator
   trashes it); a thing in the trash opens for nobody until it is taken out. The documents and boards apps call them
-  for a person with the shared secret and `X-Harnessly-User`. Migration 0074 adds `doc_meta.kind`, `trashed_at`,
+  for a person with the shared secret and the person's platform token (`X-Harnessly-Token`), never as an
+  administrator; the trash revokes a document's public link. Migration 0074 adds `doc_meta.kind`, `trashed_at`,
   `trashed_by`.
 - Apps of the environment follow their branch (HRN-1478): a machine looks at the branch of each `app` item of a
   repository outside the list every ten minutes and installs a new commit by itself; the run's step says the app's
