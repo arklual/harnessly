@@ -1062,3 +1062,11 @@ func docGuestLink(mux *http.ServeMux, r *http.Request) bool {
 	_, pattern := mux.Handler(r)
 	return pattern == "GET /d/{token}" || pattern == "GET /static/fonts/{name}"
 }
+
+// The proxy gets the design service inside a noticehub.Chain: the chain must keep what the proxy asks of the service
+// beyond ServeMachine, or each of these silently does nothing on a hub (HRN-1460).
+var (
+	_ proxy.HomeServer = noticehub.Chain{}
+	_ proxy.Anchor     = noticehub.Chain{}
+	_ proxy.KeyedFiles = noticehub.Chain{}
+)
