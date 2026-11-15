@@ -19,9 +19,12 @@ import {
   setVoiceField,
   VOICE_MOVED_EVENT,
   takeVoiceStart,
+  takeWakeStart,
   VOICE_START_EVENT,
   type TFieldFloor,
 } from '@/next/features/voice-live/field';
+import { useWakeEnd } from '@/next/features/voice-live/wake-end';
+import { WAKE_SILENCE_DEFAULT } from '@/next/features/voice-live/wake';
 import {
   CALL,
   FLOOR,
@@ -167,7 +170,10 @@ const VoiceLive = ({
   }, [controlsRef, call, say]);
 
   // The state is read when the voice is turned on: the switch may have changed in Settings since.
+  // A voice the wake phrase started ends itself on silence or «пока» (wake-end.ts).
+  const [byWake, setByWake] = useState(false);
   const begin = async () => {
+    setByWake(takeWakeStart());
     setOn(true);
     const st = await loadVoiceState(machine).catch(() => null);
     setState(st);
@@ -194,6 +200,7 @@ const VoiceLive = ({
   const end = () => {
     stop();
     setOn(false);
+    setByWake(false);
   };
 
   // The button stands only where the person turned the voice mode on. A read that failed (the machine was briefly
@@ -294,6 +301,14 @@ const VoiceLive = ({
   // The field is the voice while it is on.
   const open = lines.findLast((l) => l.role === 'user' && !l.done);
   const fieldFloor = floorOf(call, floor, muted, working);
+  useWakeEnd({
+    active: on && byWake && call === CALL.live,
+    busy: fieldFloor === FIELD_FLOOR.thinking || fieldFloor === FIELD_FLOOR.speaking,
+    lines,
+    level,
+    silenceSec: state?.wake?.silence ?? WAKE_SILENCE_DEFAULT,
+    end,
+  });
   const heard = open?.text.trim() ?? '';
   const said = lines.findLast((l) => l.role === 'assistant' && !l.done)?.text.trim() ?? '';
   // Only voice (Settings): nothing is written on the field's line, no quiet notes; the wave alone shows who speaks.
