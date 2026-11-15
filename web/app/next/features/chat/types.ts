@@ -8,10 +8,11 @@ import type {
   MessageRef,
   PermissionMode,
   TerminalAside,
+  ToolCall,
   TurnOutput,
 } from '@/next/protocol/v2';
 
-export type { ImageGen, OutputKind, TurnOutput } from '@/next/protocol/v2';
+export type { ImageGen, OutputKind, ToolCall, TurnOutput } from '@/next/protocol/v2';
 
 export type Ms = number;
 export type EntryId = string;
@@ -84,6 +85,8 @@ export type ToolEntry = EntryBase & {
   output: ToolOutput | null;
   /** A call that draws pictures: the card shows them. */
   images?: ImageGen;
+  /** What the call says of itself (a command's description, a Read's lines) and how it ended (time, exit code, output's tail). */
+  call?: ToolCall;
 };
 export type SubagentEntry = EntryBase & {
   t: 'subagent';

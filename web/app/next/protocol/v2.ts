@@ -193,6 +193,22 @@ export interface ImageGen {
   failed: string | null;
 }
 
+/**
+ * What a tool step knows beyond its summary: the agent's description of a command, the whole command, the lines a
+ * Read asked for, how long it ran, its exit code, and the size and last lines of its whole output. Every field is
+ * left out when not known.
+ */
+export interface ToolCall {
+  description?: string;
+  command?: string;
+  offset?: number;
+  limit?: number;
+  durationMs?: number;
+  exit?: number;
+  lines?: number;
+  tail?: string;
+}
+
 export const SUBAGENT_STATUSES = ['running', 'done', 'failed'] as const;
 export type SubagentStatus = (typeof SUBAGENT_STATUSES)[number];
 export const NOTICE_LEVELS = ['info', 'warn', 'error'] as const;
@@ -1612,6 +1628,7 @@ export type Entry = EntryBase &
         ok: boolean | null;
         output: ToolOutput | null;
         images?: ImageGen; // a call that draws pictures
+        call?: ToolCall; // what the call says of itself and how it ended
       }
     | {
         t: 'subagent';
@@ -3091,6 +3108,21 @@ const imageGen: Decoder<ImageGen> = object({
   done: array(str),
   failed: nullable(str),
 });
+const exitCode: Decoder<number> = (v, p) =>
+  typeof v === 'number' && Number.isSafeInteger(v) ? v : fail(p, 'not a whole number');
+const toolCall: Decoder<ToolCall> = object(
+  {},
+  {
+    description: str,
+    command: str,
+    offset: int,
+    limit: int,
+    durationMs: int,
+    exit: exitCode,
+    lines: int,
+    tail: str,
+  },
+);
 const entryKinds = {
   user: { text: str, attachments: array(attachmentRef), clientId: nullable(id) },
   say: { md: str },
@@ -3135,7 +3167,7 @@ const entry: Decoder<Entry> = variants(
     at: ms,
     rev: seq,
   },
-  { tool: { images: imageGen } },
+  { tool: { images: imageGen, call: toolCall } },
 );
 
 const messageStateKinds = {

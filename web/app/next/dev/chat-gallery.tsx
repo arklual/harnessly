@@ -134,6 +134,96 @@ const tool = (
   output: out === null ? null : { text: out, truncated: null },
 });
 
+/** A step with what the runtime tells of the call beyond its summary (HRN-1522). */
+const toolCall = (
+  name: string,
+  summary: string,
+  at: Ms,
+  ok: boolean | null,
+  out: string | null,
+  call: ToolEntry['call'],
+): ToolEntry => ({ ...tool(name, summary, at, ok, out), call });
+
+const CM_DIR =
+  'S=/tmp/claude-995/-srv-ticksly-design-ticksly-analytics-page/56e4efc7-2442-4d3d-b3f0-1c2a9e0f7d11';
+
+/** HRN-1522: the steps of the screenshot — three runs of one script under a long path — and the other tools. */
+const actionSteps = (at: Ms): Entry[] => [
+  think('Code Mode пока не совместим с agent teams, поэтому перезапускаю без них.', at),
+  toolCall(
+    'Bash',
+    `$ ${CM_DIR}; cd $S && node bench.mjs --mode code`,
+    at,
+    true,
+    'run 31/33 ok\nrun 32/33 ok\nrun 33/33 ok\nCode Mode: 33 из 33, 412 с',
+    {
+      description: 'Гоняет Code Mode на 33 задачах',
+      command: `${CM_DIR}; cd $S && node bench.mjs --mode code`,
+      durationMs: 412_000,
+      lines: 19,
+      tail: 'run 32/33 ok\nrun 33/33 ok\nCode Mode: 33 из 33, 412 с',
+    },
+  ),
+  toolCall(
+    'Bash',
+    `$ ${CM_DIR}; jq '.usage' $S/transcript.jsonl | tail -3`,
+    at,
+    false,
+    'Exit code 2\njq: error (at <stdin>:14): Cannot index string with "usage"',
+    {
+      command: `${CM_DIR}; jq '.usage' $S/transcript.jsonl | tail -3`,
+      durationMs: 1_300,
+      exit: 2,
+      lines: 2,
+    },
+  ),
+  toolCall('Bash', `$ ${CM_DIR}; cd $S && node bench.mjs --mode plain`, at, null, null, {
+    description: 'Запускает обычный режим в тех же условиях',
+    command: `${CM_DIR}; cd $S && node bench.mjs --mode plain`,
+  }),
+  say('Code Mode прошёл все 33 из 33. Сейчас беру расход токенов и смотрю, где правка.', at),
+  toolCall(
+    'Read',
+    'Read /var/lib/ticksly-ai/profiles/sergey/home/projects/gl-harnessly/web/app/next/features/chat/steps.tsx',
+    at,
+    true,
+    null,
+    {
+      offset: 120,
+      limit: 61,
+      lines: 61,
+    },
+  ),
+  tool(
+    'Grep',
+    'Grep "toolView" → 3 results',
+    at,
+    true,
+    'Found 3 files\nsteps.tsx\nstep-view.test.ts\nturn.tsx',
+  ),
+  tool(
+    'Edit',
+    'Update web/app/next/features/chat/steps.tsx (+42, -11)',
+    at,
+    true,
+    'The file has been updated.',
+  ),
+  tool(
+    'mcp__plugin_ticksly-tracker_youtrack__search_issues',
+    'mcp__plugin_ticksly-tracker_youtrack__search_issues project: HRN Лента',
+    at,
+    true,
+    '[{"idReadable":"HRN-1522"}]',
+  ),
+  toolCall('Bash', '$ go test ./internal/feed', at, true, 'ok  \tgithub.com/example/feed\t9.7s', {
+    description: 'Проверяет ленту',
+    command: 'go test ./internal/feed',
+    durationMs: 9_700,
+    lines: 1,
+    tail: 'ok  \tgithub.com/example/feed\t9.7s',
+  }),
+];
+
 interface ITurnSpec {
   prompt: string | null;
   at: Ms;
@@ -962,6 +1052,31 @@ const delegatedChat = (
 });
 
 const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
+  actions: {
+    title: 'Действия агента',
+    build: (now) => ({
+      items: [
+        turnOf({
+          prompt: 'Сравни Code Mode с обычным режимом на тех же задачах',
+          at: now - 12 * MIN,
+          minutes: 9,
+          steps: actionSteps(now - 12 * MIN),
+          answer: 'Code Mode прошёл все 33 из 33. Обычный режим запущен в тех же условиях.',
+        }),
+        turnOf({
+          prompt: 'Собери пакет и проверь',
+          at: now - 2 * MIN,
+          status: 'live',
+          steps: [
+            toolCall('Bash', '$ pnpm --filter web build', now - 95_000, null, null, {
+              description: 'Собирает фронт',
+              command: 'cd /w/harnessly && pnpm --filter web build',
+            }),
+          ],
+        }),
+      ],
+    }),
+  },
   rich: {
     title: 'Диаграммы и HTML',
     build: (now) => ({
