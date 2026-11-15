@@ -133,8 +133,8 @@ export const listenForWake = async (m: MachineId, onWake: () => void): Promise<(
       rate = sampleRate;
       rec = new model.KaldiRecognizer(sampleRate, JSON.stringify(WAKE_GRAMMAR));
       rec.on('result', (msg) => {
-        const r = msg.result;
-        const text = 'text' in r ? r.text : '';
+        const r = 'result' in msg ? msg.result : null;
+        const text = r && 'text' in r ? r.text : '';
         const now = performance.now();
         if (isWake(text) && now - last > 3000) {
           last = now;
