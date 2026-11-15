@@ -35,9 +35,10 @@ const AGENT: IPickerAgent = {
   ],
 };
 
-const num = (raw: string | undefined, fallback: number): number => {
-  const n = Number(raw);
-  return raw !== undefined && Number.isFinite(n) ? n : fallback;
+const num = (raw: string | string[] | undefined, fallback: number): number => {
+  const one = Array.isArray(raw) ? raw[0] : raw;
+  const n = Number(one);
+  return one !== undefined && Number.isFinite(n) ? n : fallback;
 };
 
 const LimitringGallery = () => {
