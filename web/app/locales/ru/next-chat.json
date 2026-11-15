@@ -341,7 +341,7 @@
   "next.ctx.conversation": "Переписка и вывод команд",
   "next.ctx.free": "Свободно",
   "next.ctx.thousands": "{n} тыс",
-  "next.ctx.autoCompact": "Сожмётся сам на 95% — осталось ~{left} тыс",
+  "next.ctx.autoCompact": "Сожмётся сам на {at}% — осталось ~{left} тыс",
   "next.ctx.compacting": "Сжимаю: переписка заменяется выжимкой…",
   "next.site.zone.left": "Чат слева",
   "next.site.zone.right": "Чат справа",

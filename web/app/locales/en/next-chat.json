@@ -335,7 +335,7 @@
   "next.ctx.conversation": "Conversation and command output",
   "next.ctx.free": "Free",
   "next.ctx.thousands": "{n}k",
-  "next.ctx.autoCompact": "Compacts by itself at 95% — ~{left}k left",
+  "next.ctx.autoCompact": "Compacts by itself at {at}% — ~{left}k left",
   "next.ctx.compacting": "Compacting: the conversation becomes a summary…",
   "next.site.zone.left": "Chat on the left",
   "next.site.zone.right": "Chat on the right",

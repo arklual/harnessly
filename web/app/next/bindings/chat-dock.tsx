@@ -720,6 +720,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
           window && {
             used: window.usedTokens,
             limit: window.limitTokens,
+            compactAt: window.compactAtTokens,
             compacting,
             onCompact: compact,
           }

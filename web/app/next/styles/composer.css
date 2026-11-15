@@ -1737,7 +1737,7 @@ html[data-theme='dark'] .hx-dock,
 }
 .hx-ctx__limit {
   position: absolute;
-  left: 95%;
+  left: var(--at, 95%);
   top: -3px;
   bottom: -3px;
   width: 2px;
