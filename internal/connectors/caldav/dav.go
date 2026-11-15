@@ -329,21 +329,6 @@ func (d *dav) calendars(ctx context.Context, home string) ([]calendar, error) {
 	return out, nil
 }
 
-// state is a calendar's ctag and sync token now (one PROPFIND of depth 0).
-func (d *dav) state(ctx context.Context, href string) (ctag, token string, err error) {
-	body := xmlHead + `<d:propfind xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/"><d:prop><cs:getctag/><d:sync-token/></d:prop></d:propfind>`
-	ms, _, err := d.multi(ctx, "PROPFIND", href, "0", body)
-	if err != nil {
-		return "", "", err
-	}
-	for _, r := range ms.Responses {
-		if p, ok := r.ok(); ok {
-			return p.CTag, p.SyncToken, nil
-		}
-	}
-	return "", "", nil
-}
-
 // object is one calendar object: its href, ETag and iCalendar text.
 type object struct {
 	Href string
