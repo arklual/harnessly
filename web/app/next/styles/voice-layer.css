@@ -97,11 +97,12 @@
   }
 }
 
-/* The bar: top centre, 44 high, over any screen but the chat of the talk. */
+/* The bar: top centre, 44 high, over any screen but the chat of the talk; under the screen's header, so the open
+ * chat's title and its buttons stay seen. */
 .hx-voice-bar {
   position: fixed;
   z-index: 60;
-  top: 12px;
+  top: calc(var(--hx-header-h) + 8px + env(safe-area-inset-top));
   left: 50%;
   translate: -50% 0;
   display: flex;
@@ -263,7 +264,7 @@
 
 /* Notices stand under the bar while it is on screen, not over it. */
 body:has(.hx-voice-bar:not([data-closing])) .hx-toasts {
-  top: calc(68px + env(safe-area-inset-top));
+  top: calc(var(--hx-header-h) + 64px + env(safe-area-inset-top));
   transition: top 0.24s var(--hx-ease-out);
 }
 
