@@ -18,7 +18,9 @@ const bodyMax = 64 << 10
 // Handler serves the voice routes under base (e.g. /api/platform/voice/live).
 //
 //	GET    <base>                       State
-//	PUT    <base>/settings              {subscription, voice, model, talk, head, noBarge} -> State
+//	PUT    <base>/settings              {subscription, voice, model, talk, head, noBarge, wake?} -> State
+//	PUT    <base>/settings/wake         {on, silence} -> State (only the wake field; the others stay as saved)
+//	GET    <base>/wake/model            the wake phrase's speech model, tar.gz (fetched once, kept on the machine)
 //	POST   <base>/calls                 {sdp, mode, voice, model, context} -> {id, sdp, route, model}
 //	GET    <base>/calls/<id>/events     text/event-stream of Event, from Last-Event-ID or ?since=
 //	POST   <base>/calls/<id>/say        {text, task?, speak?, typed?}
@@ -44,11 +46,26 @@ func (s *Service) Handler(base string, guard Guard) http.Handler {
 			if !readJSON(w, r, &in) {
 				return
 			}
+			if in.Wake == nil {
+				in.Wake = s.Settings().Wake
+			}
 			if err := s.SaveSettings(in); err != nil {
 				answerErr(w, err)
 				return
 			}
 			writeJSON(w, http.StatusOK, s.State())
+		case len(p) == 2 && p[0] == "settings" && p[1] == "wake" && m == http.MethodPut:
+			var in Wake
+			if !readJSON(w, r, &in) {
+				return
+			}
+			if err := s.SaveWake(in); err != nil {
+				answerErr(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, s.State())
+		case len(p) == 2 && p[0] == "wake" && p[1] == "model" && (m == http.MethodGet || m == http.MethodHead):
+			s.serveWakeModel(w, r)
 		case len(p) == 1 && p[0] == "calls" && m == http.MethodPost:
 			var in CallInput
 			if !readJSON(w, r, &in) {

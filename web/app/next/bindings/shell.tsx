@@ -162,7 +162,7 @@ import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
 import LearnPage from '@/next/features/learn/learn-page';
 import ChatGptScreen from '@/next/features/chatgpt/chat-screen';
-import { askVoiceStart, voiceNow } from '@/next/features/voice-live/field';
+import { askVoiceStart, markWakeStart, voiceNow } from '@/next/features/voice-live/field';
 import VoiceLayer from '@/next/features/voice-live/voice-layer';
 import { gptChatsChanged, useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
 import { deleteChat as deleteGptChat, renameChat as renameGptChat } from '@/next/features/chatgpt/api';
@@ -193,6 +193,7 @@ import { countRender } from '@/next/core/perf-journal';
 /** ⌥ Space away from a chat: the voice's field over the screen, loaded when asked. */
 const VoiceFloat = lazy(() => import('@/next/features/voice-live/voice-float'));
 const VoiceBar = lazy(() => import('@/next/features/voice-live/voice-bar'));
+const WakeWord = lazy(() => import('@/next/features/voice-live/wake-word'));
 
 const CHAT_LEAVE_MS = 180;
 const NO_CHATS: readonly ISidebarChat[] = [];
@@ -810,6 +811,17 @@ const Shell = ({ owner }: IShellProps) => {
     [model.conversations],
   );
   const [voiceFloat, setVoiceFloat] = useState<{ machine: MachineId; conv: ConvId } | null>(null);
+  // «Привет, harnessly» (wake-word.tsx) starts it the same way.
+  const startVoice = useCallback(
+    (byWake: boolean) => {
+      if (byWake) markWakeStart();
+      const inChat = route.kind === ROUTE.chat || route.kind === ROUTE.chatgpt;
+      if (inChat) return askVoiceStart();
+      if (lastChat) setVoiceFloat((was) => was ?? { machine: lastChat.machineId, conv: lastChat.id });
+    },
+    [route.kind, lastChat],
+  );
+  const startByWake = useCallback(() => startVoice(true), [startVoice]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.code !== 'Space') return;
@@ -820,13 +832,11 @@ const Shell = ({ owner }: IShellProps) => {
         if (!talk.host) navigate({ kind: ROUTE.chat, id: talk.conv });
         return;
       }
-      const inChat = route.kind === ROUTE.chat || route.kind === ROUTE.chatgpt;
-      if (inChat) return askVoiceStart();
-      if (lastChat) setVoiceFloat((was) => was ?? { machine: lastChat.machineId, conv: lastChat.id });
+      startVoice(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [route.kind, lastChat, navigate]);
+  }, [startVoice, navigate]);
   const openChat = useCallback(
     (id: string) => {
       navigate({ kind: ROUTE.chat, id });
@@ -1624,6 +1634,11 @@ const Shell = ({ owner }: IShellProps) => {
           onBack={(id) => navigate({ kind: ROUTE.chat, id })}
         />
       </Suspense>
+      {home && (
+        <Suspense fallback={null}>
+          <WakeWord machine={home} onWake={startByWake} />
+        </Suspense>
+      )}
       {voiceFloat && (
         <Suspense fallback={null}>
           <VoiceFloat

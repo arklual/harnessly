@@ -35,6 +35,14 @@ export interface IVoiceState {
   /** The default step of how hard the voice thinks (style.ts EFFORT_STEPS). */
   effort: string;
   efforts: string[];
+  /** «Привет, harnessly» starts the voice (wake.ts); absent from a machine that does not know it yet. */
+  wake?: IVoiceWake;
+}
+
+/** The wake phrase's setting: on, and the seconds of silence that end a call it started. */
+export interface IVoiceWake {
+  on: boolean;
+  silence: number;
 }
 
 export const HEAD_KIND = { h: 'h', face: 'face' } as const;
@@ -98,6 +106,17 @@ export const onVoiceState = (m: MachineId, fn: (st: IVoiceState) => void) => {
 
 /** How long the voice button waits before it asks the machine again after a failed read (HRN-1486). */
 export const voiceStateRetryDelay = (tries: number) => Math.min(2000 * 2 ** tries, 30000);
+
+/** Saves the wake phrase's setting alone: the machine keeps every other field as it is. */
+export const saveVoiceWake = async (m: MachineId, body: IVoiceWake) => {
+  const st = await runtimeJson<IVoiceState>(m, path('/settings/wake'), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  voiceChanges.dispatchEvent(new CustomEvent(VOICE_CHANGED, { detail: { m, st } }));
+  return st;
+};
 
 export const startCall = (
   m: MachineId,

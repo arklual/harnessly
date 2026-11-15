@@ -113,3 +113,47 @@ export const useVoiceLookOf = (conv: string): TVoiceLook | null =>
     () => (current?.conv === conv ? lookOf(current.floor) : null),
     () => null,
   );
+// The wake phrase (wake.ts, wake-word.tsx). A voice is on in some field: the phrase is not listened for meanwhile.
+export const useVoiceOn = (): boolean =>
+  useSyncExternalStore(
+    subscribe,
+    () => current !== null,
+    () => false,
+  );
+
+let wakeListening = false;
+const wakeListeners = new Set<() => void>();
+
+/** The page listens for «Привет, harnessly» now (the microphone is open for it): the head may show it waits. */
+export const setWakeListening = (on: boolean) => {
+  if (wakeListening === on) return;
+  wakeListening = on;
+  for (const listen of wakeListeners) listen();
+};
+
+export const useWakeListening = (): boolean =>
+  useSyncExternalStore(
+    (listen) => {
+      wakeListeners.add(listen);
+      return () => wakeListeners.delete(listen);
+    },
+    () => wakeListening,
+    () => false,
+  );
+
+let wakeStart = false;
+
+/** The voice about to start was asked by the phrase, not a button: it ends itself on silence or «пока». */
+export const markWakeStart = () => {
+  wakeStart = true;
+  window.setTimeout(() => {
+    wakeStart = false;
+  }, 4000);
+};
+
+/** True once for the voice the phrase started. */
+export const takeWakeStart = (): boolean => {
+  const was = wakeStart;
+  wakeStart = false;
+  return was;
+};

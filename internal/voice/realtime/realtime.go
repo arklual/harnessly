@@ -81,6 +81,9 @@ type Config struct {
 	// (RUNTIME_VOICE_SUBSCRIPTION=on, the team's own deployment): off for any other installation, whose admin decides.
 	// A person's own off stays off.
 	SubscriptionOn bool
+	// WakeModelURL and WakeModelSHA256 replace WakeModel's (tests).
+	WakeModelURL    string
+	WakeModelSHA256 string
 }
 
 // Mode says what the voice does with a request.
@@ -152,6 +155,9 @@ type Settings struct {
 	Delivery string `json:"delivery,omitempty"`
 	// Effort is the default step of Efforts; empty is EffortInstant.
 	Effort string `json:"effort,omitempty"`
+	// Wake starts the voice by a spoken phrase, heard in the page itself (wake.go). Nil when never set: a full save
+	// that leaves it out keeps the one on the disk.
+	Wake *Wake `json:"wake,omitempty"`
 }
 
 // The voice agent's look in the field (Settings.Head).
@@ -187,6 +193,7 @@ type State struct {
 	Delivery     string   `json:"delivery"`
 	Effort       string   `json:"effort"`
 	Efforts      []string `json:"efforts"`
+	Wake         Wake     `json:"wake"`
 }
 
 // Service makes calls and keeps their control sockets.
@@ -195,6 +202,8 @@ type Service struct {
 
 	mu    sync.Mutex
 	calls map[string]*Call
+	// wakeMu lets one request fetch the wake model while the others wait for it.
+	wakeMu sync.Mutex
 }
 
 // New makes a Service.
@@ -308,6 +317,7 @@ func (s *Service) State() State {
 		About: st.About, Notes: st.notesOn(),
 		Delivery: pick("", st.Delivery, []string{DeliveryNarrate, DeliveryResult}),
 		Effort:   pick("", st.Effort, Efforts), Efforts: Efforts,
+		Wake: st.Wake.orDefault(),
 	}
 }
 

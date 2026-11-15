@@ -11,6 +11,7 @@ import {
 } from '@/next/features/voice-live/api';
 import { Group, MenuRow, Note, SwitchRow } from '@/next/features/settings/rows';
 import MascotPick from '@/next/features/voice-live/mascot-pick';
+import WakeSettings from '@/next/features/voice-live/wake-settings';
 import { t } from '@/next/i18n';
 import VoiceSessionSettings from '@/next/features/voice-live/settings-session';
 import type { MachineId } from '@/next/protocol/v2';
@@ -104,6 +105,7 @@ const VoiceLiveSettings = ({ machine }: { machine: MachineId }) => {
         />
       )}
       {state.ready && <VoiceSessionSettings state={state} busy={busy} save={save} />}
+      {state.ready && <WakeSettings machine={machine} />}
       {state.route === VOICE_ROUTE.key && <Note>{t('next.chatgpt.voice.byKey')}</Note>}
       {state.subscription && !state.signedIn && !state.hasKey && (
         <Note>{t('next.chatgpt.voice.noLogin')}</Note>
