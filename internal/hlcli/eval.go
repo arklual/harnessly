@@ -3,6 +3,7 @@ package hlcli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -135,7 +136,6 @@ func (c *cli) evalRun(args []string) error {
 	root := fs.String("root", "", "where runs are kept (default ~/.harnessly-eval)")
 	portBase := fs.Int("port-base", 19400, "the first stand's port")
 	realImages := fs.Bool("real-images", false, "draw pictures with Codex for real")
-	noSandbox := fs.Bool("no-sandbox", false, "run stands without Landlock (their agents see the account's files): only on a disposable machine")
 	setupFile := fs.String("setup-file", "", "the setup under test: runtime and agent settings (default <dir>/setups/default.yaml)")
 	if err := fs.Parse(args); err != nil {
 		return usageErr("eval run: %v", err)
@@ -207,6 +207,9 @@ func (c *cli) evalRun(args []string) error {
 	if *setup == "" {
 		*setup = strings.Trim(su.Name+"-"+buildID(rt), "-")
 	}
+	if agenteval.SandboxAvailable() == 0 {
+		return errors.New("eval run: no Landlock on this machine, and stands run only inside it (their agents would see every file of the account)")
+	}
 	stamp := time.Now().UTC().Format("20060102-150405")
 	out := filepath.Join(base, "runs", stamp+"-"+safeName(*setup))
 	loginDir := *login
@@ -216,7 +219,7 @@ func (c *cli) evalRun(args []string) error {
 	o := agenteval.Options{Scenarios: scenarios, Models: ms, Variants: *variants, Repeats: *repeats, Parallel: *parallel,
 		MaxRuns: *maxRuns, MaxUSD: *maxUSD, Retries: *retries, Setup: *setup, Out: out, PortBase: *portBase, Log: c.env.Stderr,
 		Stand: agenteval.StandConfig{Root: filepath.Join(out, "stands"), Runtime: rt, Harnessly: self, Tools: toolDirs, Login: loginDir,
-			RealImages: *realImages, NoSandbox: *noSandbox, RuntimeEnv: su.RuntimeEnv, AgentEnv: su.AgentEnv}}
+			RealImages: *realImages, RuntimeEnv: su.RuntimeEnv, AgentEnv: su.AgentEnv}}
 	if *reuse {
 		o.Reuse = map[string]agenteval.Result{}
 		for _, prev := range previousRuns(base, "") {

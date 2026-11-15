@@ -35,9 +35,6 @@ type StandConfig struct {
 	Login string
 	// RealImages draws pictures with Codex for real; by default a fake generator answers with a blank picture.
 	RealImages bool
-	// NoSandbox runs the stand without Landlock: its agents can then read and change the whole machine's files that the
-	// account can. Only for a machine that is itself disposable.
-	NoSandbox bool
 	// AgentEnv are variables every agent of the stand gets (a provider's base URL, a model's name).
 	AgentEnv map[string]string
 	// RuntimeEnv are the runtime's settings (RUNTIME_GITLAB_HOSTS, RUNTIME_TASK_KEY_RE…): the setup under test.
@@ -98,12 +95,20 @@ type Stand struct {
 // ErrInfra marks a failure of the stand, not of the agent: such a run is retried and never counted.
 var ErrInfra = errors.New("infrastructure")
 
+// sandboxLevel is SandboxAvailable, replaceable in tests.
+var sandboxLevel = SandboxAvailable
+
 func infra(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrInfra, fmt.Sprintf(format, a...))
 }
 
 // Up makes and starts a stand named name on port.
 func Up(cfg StandConfig, name string, port int) (*Stand, error) {
+	// There is no way around the sandbox: an agent that cannot find what it needs searches the whole machine and writes
+	// into what it finds, and nobody is there to refuse it a permission.
+	if sandboxLevel() == 0 {
+		return nil, infra("no Landlock on this machine: a stand would see every file of the account, so none is started")
+	}
 	dir := filepath.Join(cfg.Root, name)
 	if err := os.RemoveAll(dir); err != nil {
 		return nil, infra("clear %s: %v", dir, err)
@@ -233,15 +238,8 @@ func (s *Stand) start(cfg StandConfig) error {
 		return infra("%v", err)
 	}
 	env = append(env, "TMPDIR="+tmp, "CLAUDE_CODE_TMPDIR="+tmp)
-	argv := []string{cfg.Runtime}
-	if !cfg.NoSandbox {
-		if SandboxAvailable() == 0 {
-			logf.Close()
-			return infra("no Landlock on this machine: a stand would see every file of the account (--no-sandbox only on a disposable machine)")
-		}
-		argv = append([]string{cfg.Harnessly, "eval", "sandbox"}, s.sandboxArgs(cfg)...)
-		argv = append(argv, "--", cfg.Runtime)
-	}
+	argv := append([]string{cfg.Harnessly, "eval", "sandbox"}, s.sandboxArgs(cfg)...)
+	argv = append(argv, "--", cfg.Runtime)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = s.Dir, env, logf, logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

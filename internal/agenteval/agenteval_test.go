@@ -178,3 +178,21 @@ func TestCodexRollout(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 }
+
+// Without Landlock no stand starts, and nothing is created: there is no flag around it.
+func TestUpRefusesWithoutSandbox(t *testing.T) {
+	old := sandboxLevel
+	sandboxLevel = func() int { return 0 }
+	defer func() { sandboxLevel = old }()
+	root := t.TempDir()
+	s, err := Up(StandConfig{Root: root}, "s1", 19999)
+	if err == nil || s != nil {
+		t.Fatalf("a stand started without the sandbox: %v", err)
+	}
+	if !strings.Contains(err.Error(), "Landlock") {
+		t.Errorf("refusal does not say why: %v", err)
+	}
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Errorf("refused stand left %d entries", len(entries))
+	}
+}

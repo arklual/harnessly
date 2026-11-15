@@ -13,7 +13,7 @@ machines and services.
 
 | Piece | What it is |
 | --- | --- |
-| **Stand** | A disposable harnessly: its own home, its own runtime on its own port and tmux socket, one workspace, empty memory, no plugins, logins copied without refresh tokens, `env -i`, permissions bypassed (nobody is there to grant one). Not connected to a hub, so nothing reaches anybody's sidebar, search or notifications. Confined by Landlock (`harnessly eval sandbox`, no privileges needed): the runtime and every agent it starts read the system and the tools and read and write only the stand's folder; homes, `/tmp` and other stands are out of reach. Without it an agent that cannot find a project searches the whole machine and writes into what it finds; a machine without Landlock refuses to run stands unless `--no-sandbox`. One stand per run, N in parallel. Pictures are drawn by a fake generator (`RUNTIME_IMAGEGEN_BIN`), so a run costs only the agent. |
+| **Stand** | A disposable harnessly: its own home, its own runtime on its own port and tmux socket, one workspace, empty memory, no plugins, logins copied without refresh tokens, `env -i`, permissions bypassed (nobody is there to grant one). Not connected to a hub, so nothing reaches anybody's sidebar, search or notifications. Confined by Landlock (`harnessly eval sandbox`, no privileges needed): the runtime and every agent it starts read the system and the tools and read and write only the stand's folder; homes, `/tmp` and other stands are out of reach. Without it an agent that cannot find a project searches the whole machine and writes into what it finds; a machine without Landlock refuses to run stands, and there is no flag around it. One stand per run, N in parallel. Pictures are drawn by a fake generator (`RUNTIME_IMAGEGEN_BIN`), so a run costs only the agent. |
 | **Scenario** | A YAML file: setup (files, a design project), the person's words (a canonical prompt plus stored variants), the agents it applies to, and expectations. |
 | **Facts** | What a run left, read after the turn: tool calls with arguments and errors from the transcript (subagents included), the right pane's intents (`pane-intents.json`), picture jobs, the workspace's files, the final words, tokens and cost. Facts are saved, so a run is judged again without running it. |
 | **Judge** | Expectations over facts, never over the wording alone: `called` / `not_called` (a tool, regexps over its arguments), `pane` (tab and target), `images`, `file`, `text_not`, `any_of`, `max_calls`. An optional `judge:` rubric goes to a cheap model only where no fact can tell. |
@@ -78,3 +78,9 @@ A setup is a file (`evals/agent/setups/default.yaml`): the runtime's settings (`
 tracker, documents and stands, the task keys) and the agents' environment (a provider's base URL for a model that is not
 Anthropic's). A scenario may add runtime settings of its own. Logins live in `<root>/login/` as copies without refresh
 tokens (`claude-credentials.json`, `claude-account.json`, `codex-auth.json`).
+
+Scenarios that export a Sinopia Design page need a browser in the stand: put Chrome (or chrome-headless-shell, with a
+wrapper that sets its libraries) in a `--tools` folder and name it in the setup's `RUNTIME_DESIGN_CHROME` (runtime and
+agent environment both, with `RUNTIME_DESIGN_CHROME_ARGS: --no-sandbox` under Landlock). Without it the agent calls
+`harnessly design export` rightly and the export fails, which is the stand's fault, not the agent's. Pick a
+`--port-base` whose next ports are free: a stand that cannot bind its port is an infrastructure failure.
