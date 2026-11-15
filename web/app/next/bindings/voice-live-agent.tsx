@@ -4,18 +4,24 @@ import { useEffect, useRef, useState } from 'react';
 import { ItemsBuilder } from '@/next/bindings/feed-items';
 import { sendMessage } from '@/next/commands';
 import { chatLines } from '@/next/features/app-views/host-handlers';
-import { quickEdit, undoQuickEdit, VOICE_MODE } from '@/next/features/voice-live/api';
+import { quickEdit, undoQuickEdit, VOICE_MODE, warmQuickEdit } from '@/next/features/voice-live/api';
+import { ANSWER, answerOf, needsYes } from '@/next/features/voice-live/confirm';
+import { LIVE_PHASE, setLiveMark } from '@/next/features/voice-live/live-mark';
 import { refusalCode } from '@/next/features/chatgpt/api';
 import { t } from '@/next/i18n';
-import { toast } from '@/next/ui/toast';
 import type { IDockExtra } from '@/next/bindings/chat-dock';
 import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/voice-live';
+import type { IVoiceTask } from '@/next/features/voice-live/use-voice-call';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { useAgentState } from '@/next/stores/chat-state';
 
 const RESULT_MAX = 1500;
 /** «Верни», «отмени», «откати»: the last quick edit put back. */
 const UNDO_RE = /^(верни|отмени|откати|undo|revert)/i;
+/** «Меняет» follows «узнал» after this: a ring that only flashes by reads as noise. */
+const FOUND_MS = 250;
+/** The board takes the changed file in a moment: the flash waits for it. */
+const SETTLE_EDIT_MS = 350;
 /** How long the agent stays stopped before its turn counts as over. */
 const SETTLE_MS = 2500;
 
@@ -45,6 +51,8 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   const [tasks, setTasks] = useState<readonly string[]>([]);
   const controls = useRef<IVoiceLiveControls | null>(null);
   const started = useRef(false);
+  // A task that waits for «да» (confirm.ts): the next words decide.
+  const held = useRef<IVoiceTask | null>(null);
 
   // A task is over when the agent has worked since it was sent and stopped.
   // A task is over when the agent has worked since it was sent and stays stopped for a moment: the turn's last answer
@@ -67,6 +75,59 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
     return () => window.clearTimeout(timer);
   }, [working, tasks, conv, machine]);
 
+  /** A spoken task, let go: a quick edit of the open board, or a message to the chat's agent. */
+  const run = (task: IVoiceTask, say: IVoiceLiveControls['say'], note: IVoiceLiveControls['note']) => {
+    const toAgent = () => {
+      setTasks((was) => [...was, task.id]);
+      const text = extra ? extra.wrap(task.text) : task.text;
+      sendMessage(machine, { conversationId: conv, text, attachments: [], mode: 'queue' });
+      extra?.onSent();
+    };
+    const edit = extra?.voiceEdit;
+    if (!edit) return toAgent();
+    // A board is open: the small edit goes fast to its file; what a quick edit cannot do goes to the agent.
+    if (UNDO_RE.test(task.text.trim())) {
+      undoQuickEdit(machine, edit.file).then(
+        () => void say(t('next.chatgpt.voice.undone'), task.id),
+        () => toAgent(),
+      );
+      return;
+    }
+    const tpl = edit.tpl?.() ?? null;
+    let editing = 0;
+    if (tpl !== null) {
+      setLiveMark({ tpl, phase: LIVE_PHASE.found });
+      editing = window.setTimeout(() => setLiveMark({ tpl, phase: LIVE_PHASE.editing }), FOUND_MS);
+    }
+    const unmark = (done: boolean) => {
+      window.clearTimeout(editing);
+      if (tpl === null) return;
+      if (!done) return setLiveMark(null);
+      window.setTimeout(() => setLiveMark({ tpl, phase: LIVE_PHASE.done }), SETTLE_EDIT_MS);
+    };
+    quickEdit(machine, { file: edit.file, selection: edit.selection(), ask: task.text, chat: conv }).then(
+      (res) => {
+        unmark(res.changed);
+        if (!res.changed) return toAgent();
+        const said = res.said || t('next.chatgpt.voice.edited');
+        void say(said, task.id);
+        note(said, {
+          label: t('next.chatgpt.voice.undo'),
+          run: () => undoQuickEdit(machine, edit.file),
+          after: t('next.chatgpt.voice.undoneNote', { text: said }),
+        });
+      },
+      (refused: unknown) => {
+        unmark(false);
+        if (refusalCode(refused) === 'edit_taken') {
+          void say(t('next.chatgpt.voice.taken'), task.id);
+          return;
+        }
+        toAgent();
+      },
+    );
+  };
+
   return (
     <VoiceLive
       machine={machine}
@@ -74,44 +135,34 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
       context={() => extra?.voiceContext ?? ''}
       working={tasks.length > 0}
       controlsRef={controls}
-      onTask={(task, { say }) => {
-        if (!task.text.trim()) return;
-        const toAgent = () => {
-          setTasks((was) => [...was, task.id]);
-          const text = extra ? extra.wrap(task.text) : task.text;
-          sendMessage(machine, { conversationId: conv, text, attachments: [], mode: 'queue' });
-          extra?.onSent();
-        };
-        const edit = extra?.voiceEdit;
-        if (!edit) return toAgent();
-        // A board is open: the small edit goes fast to its file; what a quick edit cannot do goes to the agent.
-        if (UNDO_RE.test(task.text.trim())) {
-          undoQuickEdit(machine, edit.file).then(
-            () => void say(t('next.chatgpt.voice.undone'), task.id),
-            () => toAgent(),
-          );
+      onTask={(spoken, { say, note }) => {
+        if (!spoken.text.trim()) return;
+        const waiting = held.current;
+        held.current = null;
+        if (waiting) {
+          const answer = answerOf(spoken.text);
+          if (answer === ANSWER.no) return void say(t('next.chatgpt.voice.confirm.dropped'), spoken.id);
+          // The answer goes to the task the «да» was said as: the held one is over for the voice.
+          if (answer === ANSWER.yes) return run({ ...waiting, id: spoken.id }, say, note);
+        }
+        if (needsYes(spoken.text)) {
+          held.current = spoken;
+          const ask = t('next.chatgpt.voice.confirm.ask', { task: spoken.text.trim() });
+          void say(ask, spoken.id);
+          note(ask, {
+            label: t('next.chatgpt.voice.confirm.yes'),
+            run: async () => {
+              if (held.current !== spoken) return;
+              held.current = null;
+              run(spoken, say, note);
+            },
+          });
           return;
         }
-        quickEdit(machine, { file: edit.file, selection: edit.selection(), ask: task.text, chat: conv }).then(
-          (res) => {
-            if (!res.changed) return toAgent();
-            void say(res.said || t('next.chatgpt.voice.edited'), task.id);
-            toast(res.said || t('next.chatgpt.voice.edited'), {
-              tone: 'success',
-              action: {
-                label: t('next.chatgpt.voice.undo'),
-                onClick: () => void undoQuickEdit(machine, edit.file).catch(() => undefined),
-              },
-            });
-          },
-          (refused: unknown) => {
-            if (refusalCode(refused) === 'edit_taken') {
-              void say(t('next.chatgpt.voice.taken'), task.id);
-              return;
-            }
-            toAgent();
-          },
-        );
+        run(spoken, say, note);
+      }}
+      onBegin={() => {
+        if (extra?.voiceEdit) void warmQuickEdit(machine).catch(() => undefined);
       }}
       onEnd={() => {
         setTasks([]);

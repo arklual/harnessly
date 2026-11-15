@@ -833,7 +833,9 @@ export const useSiteStage = ({
     ]
       .filter(Boolean)
       .join('; '),
-    voiceEdit: boardPath ? { file: boardPath, selection: () => wrap('') } : null,
+    voiceEdit: boardPath
+      ? { file: boardPath, selection: () => wrap(''), tpl: () => notes.at(-1)?.picked.id ?? null }
+      : null,
   };
 
   const rowsOf = designChats({ list: everywhere, found, fresh: creating?.conv ?? null });

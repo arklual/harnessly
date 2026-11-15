@@ -71,9 +71,10 @@ type Config struct {
 	// starts with a dot) and anything under Exclude never are.
 	Roots   []string
 	Exclude []string
-	// Plan is the fast way; Run, an agent with Read and Edit, is taken when Plan is absent or fails to answer.
-	Plan Planner
-	Run  Runner
+	// Plans are the fast ways, tried in order until one answers an edit that applies; Run, an agent with Read and
+	// Edit, is taken when none does.
+	Plans []Planner
+	Run   Runner
 	// Holder names who else holds the file (another chat's claim of a board); "" when nobody does.
 	Holder func(file, chat string) string
 	// Timeout bounds one run; 90 s when zero.
@@ -217,9 +218,14 @@ func (s *Service) Edit(ctx context.Context, req Request) (Result, error) {
 	start := s.cfg.Now()
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer cancel()
-	if s.cfg.Plan != nil && len(before) <= inlineMax {
-		if res, ok := s.planned(ctx, file, before, req.Selection, ask, start); ok {
-			return res, nil
+	if len(before) <= inlineMax {
+		for _, p := range s.cfg.Plans {
+			if p == nil {
+				continue
+			}
+			if res, ok := s.planned(ctx, p, file, before, req.Selection, ask, start); ok {
+				return res, nil
+			}
 		}
 	}
 	if s.cfg.Run == nil {
@@ -258,10 +264,53 @@ func PlanPrompt(content []byte, selection, ask string) string {
 	if selection != "" {
 		b.WriteString("\nPicked in the file:\n" + selection + "\n")
 	}
+	if part, ok := windowOf(content, selection); ok {
+		b.WriteString("\nThe part of the file around the picked element (the rest is not shown; \"old\" must come from here):\n<file-part>\n")
+		b.Write(part)
+		b.WriteString("\n</file-part>\n")
+		return b.String()
+	}
 	b.WriteString("\n<file>\n")
 	b.Write(content)
 	b.WriteString("\n</file>\n")
 	return b.String()
+}
+
+// A big file is shown to the model only around the picked element, when it is found: a smaller ask answers faster.
+const (
+	windowFrom = 24 << 10
+	windowSide = 6 << 10
+)
+
+// windowOf is the piece of content around where the selection stands, cut at line ends; false when the file is small
+// or the selection is not found in it.
+func windowOf(content []byte, selection string) ([]byte, bool) {
+	if len(content) <= windowFrom {
+		return nil, false
+	}
+	at := -1
+	for _, line := range strings.Split(selection, "\n") {
+		line = strings.TrimSpace(line)
+		if len(line) < 12 {
+			continue
+		}
+		if i := bytes.Index(content, []byte(line)); i >= 0 {
+			at = i
+			break
+		}
+	}
+	if at < 0 {
+		return nil, false
+	}
+	from := max(0, at-windowSide)
+	if i := bytes.LastIndexByte(content[:from], '\n'); i >= 0 && from > 0 {
+		from = i + 1
+	}
+	to := min(len(content), at+len(selection)+windowSide)
+	if i := bytes.IndexByte(content[to:], '\n'); i >= 0 {
+		to += i
+	}
+	return content[from:to], true
 }
 
 type plan struct {
@@ -292,8 +341,8 @@ func Apply(content []byte, answer string) ([]byte, string, bool) {
 }
 
 // planned is the fast way: one answer of a model without tools, applied here. ok false hands over to Run.
-func (s *Service) planned(ctx context.Context, file string, before []byte, selection, ask string, start time.Time) (Result, bool) {
-	answer, err := s.cfg.Plan(ctx, PlanPrompt(before, selection, ask))
+func (s *Service) planned(ctx context.Context, p Planner, file string, before []byte, selection, ask string, start time.Time) (Result, bool) {
+	answer, err := p(ctx, PlanPrompt(before, selection, ask))
 	if err != nil {
 		return Result{}, false
 	}

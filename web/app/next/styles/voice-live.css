@@ -356,3 +356,61 @@
 .hx-voice-btn[aria-pressed='true'] {
   color: var(--hx-danger);
 }
+
+/* Quiet lines of what the voice did, just over the field («Заголовок крупнее · Отменить»). */
+.hx-voice-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-1);
+  padding: 0 var(--hx-space-3) var(--hx-space-2);
+}
+
+.hx-voice-note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--hx-space-2);
+  margin: 0;
+  font-size: var(--hx-text-sm);
+  color: var(--hx-fg-3);
+  animation: hx-voice-note-in var(--hx-dur-md) var(--hx-ease-out);
+}
+
+.hx-voice-note__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hx-voice-note__act {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--hx-fg-2);
+  cursor: pointer;
+  transition: color var(--hx-dur-sm) var(--hx-ease-out);
+}
+
+.hx-voice-note__act::before {
+  content: '· ';
+  color: var(--hx-fg-3);
+}
+
+.hx-voice-note__act:hover {
+  color: var(--hx-fg-1);
+}
+
+@keyframes hx-voice-note-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx-voice-note {
+    animation: none;
+  }
+}

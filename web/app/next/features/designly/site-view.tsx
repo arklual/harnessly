@@ -1,6 +1,7 @@
 // An open design as the design draws it (.hx-site): a browser with the design's pages in tabs, its bar — history,
 // the address with the pages, the device and size, more — and the page itself in the chosen viewport, in a case when
 // the device has one. The page is the board on the machine's library server, opened in a preview slot of its own.
+import { useLiveMark } from '@/next/features/voice-live/live-mark';
 import { tourSignal } from '@/next/stores/tour';
 import { ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
 import {
@@ -1079,6 +1080,19 @@ const SiteView = ({
     // sendVeils reads the frame of this src and the latest stage; the set's key says when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [veilsKey, src, reloadKey]);
+  // The ring of the voice's quick edit on its block (live-mark.ts): told again when the board reloads.
+  const live = useLiveMark();
+  const liveTpl = useRef<number | null>(null);
+  useEffect(() => {
+    const slot = slotOf();
+    if (!slot) return;
+    const tpl = live?.tpl ?? liveTpl.current;
+    liveTpl.current = live?.tpl ?? null;
+    if (tpl === null) return;
+    slot.frame.contentWindow?.postMessage({ type: 'tk:live', tpl, phase: live?.phase ?? null }, slot.origin);
+    // slotOf reads the frame of this src; the mark and the reload say when to tell the board.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, src, reloadKey]);
   // The blocks the pins stand on: the set goes again whenever it changes.
   const anchorsKey = JSON.stringify([stage?.anchors ?? [], tourFrame]);
   useEffect(() => {

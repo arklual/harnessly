@@ -26,9 +26,11 @@ import (
 //
 //	POST <platform>/voice/edit        {file, selection?, ask, chat?} -> {said, changed, ms}
 //	POST <platform>/voice/edit/undo   {file}                         -> {changed}
+//	POST <platform>/voice/edit/warm   {}                             -> {ok}  (starts the fast model ahead)
 
-// The fast way is one answer of the ChatGPT plan's lightest model (RUNTIME_VOICE_EDIT_GPT names another), applied
-// here; without a ChatGPT sign-in, or when its answer does not apply, Claude Code with Read and Edit makes the edit.
+// The fast way is one answer of a Claude Code started ahead (voice_edit_warm.go), applied here; then one of the ChatGPT
+// plan's lightest model (RUNTIME_VOICE_EDIT_GPT names another); when neither applies, Claude Code with Read and Edit
+// makes the edit.
 
 // voiceEditModel is the fast model of the quick edits; RUNTIME_VOICE_EDIT_MODEL names another.
 func voiceEditModel() string {
@@ -117,9 +119,22 @@ func voiceEditHolder(lib *design.Library) func(file, chat string) string {
 }
 
 var (
-	voiceEditMu  sync.Mutex
-	voiceEditFor = map[string]*quickedit.Service{}
+	voiceEditMu   sync.Mutex
+	voiceEditFor  = map[string]*quickedit.Service{}
+	voiceEditWarm = map[string]*warmClaude{}
 )
+
+// voiceEditWarmer is the Claude Code kept started ahead for the quick edits of this data dir.
+func voiceEditWarmer(d deps) *warmClaude {
+	voiceEditMu.Lock()
+	defer voiceEditMu.Unlock()
+	w := voiceEditWarm[d.DataDir]
+	if w == nil {
+		w = &warmClaude{d: d}
+		voiceEditWarm[d.DataDir] = w
+	}
+	return w
+}
 
 func voiceEditService(d deps) *quickedit.Service {
 	voiceEditMu.Lock()
@@ -136,7 +151,13 @@ func voiceEditService(d deps) *quickedit.Service {
 	plan := func(ctx context.Context, prompt string) (string, error) {
 		return gpt.Complete(ctx, strings.TrimSpace(os.Getenv("RUNTIME_VOICE_EDIT_GPT")), "", prompt)
 	}
-	s := quickedit.New(quickedit.Config{Roots: roots, Exclude: []string{d.DataDir}, Plan: plan, Run: voiceEditRunner(d),
+	warm := voiceEditWarm[d.DataDir]
+	if warm == nil {
+		warm = &warmClaude{d: d}
+		voiceEditWarm[d.DataDir] = warm
+	}
+	s := quickedit.New(quickedit.Config{Roots: roots, Exclude: []string{d.DataDir},
+		Plans: []quickedit.Planner{warm.Plan, plan}, Run: voiceEditRunner(d),
 		Holder: voiceEditHolder(lib)})
 	voiceEditFor[d.DataDir] = s
 	return s
@@ -147,7 +168,9 @@ func voiceEditRoutes(d deps) []gate.Route {
 	for _, base := range []string{platformAPI + "/voice/edit", "/agents" + platformAPI + "/voice/edit"} {
 		base := base
 		routes = append(routes, gate.Route{
-			Match: func(r *http.Request) bool { return r.URL.Path == base || r.URL.Path == base+"/undo" },
+			Match: func(r *http.Request) bool {
+				return r.URL.Path == base || r.URL.Path == base+"/undo" || r.URL.Path == base+"/warm"
+			},
 			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if sameorigin.Refuse(w, r) {
 					return
@@ -158,6 +181,12 @@ func voiceEditRoutes(d deps) []gate.Route {
 				}
 				if r.Method != http.MethodPost {
 					secretJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST"})
+					return
+				}
+				// The page says a voice began over something it may edit: the fast model starts ahead.
+				if strings.HasSuffix(r.URL.Path, "/warm") {
+					voiceEditWarmer(d).Warm()
+					secretJSON(w, http.StatusOK, map[string]bool{"ok": true})
 					return
 				}
 				var req quickedit.Request

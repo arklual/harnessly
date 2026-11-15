@@ -4,6 +4,7 @@
 // the screen; a refusal says its reason in a toast with the way out. Esc or the same button ends it; ⌥ Space starts it
 // from anywhere (the shell opens the last chat and asks its field).
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { t } from '@/next/i18n';
 import { loadVoiceState, type IVoiceState, type TVoiceMode } from '@/next/features/voice-live/api';
 import {
@@ -33,7 +34,25 @@ const failKey = (fail: TVoiceFail) => `next.chatgpt.voice.fail.${fail}`;
 export interface IVoiceLiveControls {
   /** Tells the voice what a task came to, or a quiet note on how it goes. */
   say: (text: string, task?: string, speak?: boolean) => Promise<boolean>;
+  /** A quiet line over the field on something done or asked («Заголовок крупнее · Отменить», «Удалить? · Да»). */
+  note: (text: string, action?: IVoiceNoteAction) => void;
 }
+
+/** The one button of a quiet line; after it ran, the line says `after` (or stays) and has no button. */
+export interface IVoiceNoteAction {
+  label: string;
+  run: () => Promise<unknown>;
+  after?: string;
+}
+
+interface IVoiceNote {
+  id: number;
+  text: string;
+  action?: IVoiceNoteAction;
+}
+
+/** The quiet lines kept on screen: the latest few. */
+const NOTES_MAX = 3;
 
 interface IVoiceLiveProps {
   machine: MachineId;
@@ -46,6 +65,8 @@ interface IVoiceLiveProps {
   /** A line said and over (the person's or the voice's): the feed shows it at once. */
   onLine?: (line: IVoiceLine) => void;
   onEnd?: (lines: IVoiceLine[]) => void;
+  /** The voice is being turned on (and may be used): what it may need soon starts ahead. */
+  onBegin?: () => void;
   /** Lets the owner reach the call (to say results) while it is on. */
   controlsRef?: { current: IVoiceLiveControls | null };
 }
@@ -67,11 +88,27 @@ const VoiceLive = ({
   onTask,
   onLine,
   onEnd,
+  onBegin,
   controlsRef,
 }: IVoiceLiveProps) => {
   const [on, setOn] = useState(false);
   const [state, setState] = useState<IVoiceState | null>(null);
   const holder = useRef<HTMLSpanElement>(null);
+  const [notes, setNotes] = useState<readonly IVoiceNote[]>([]);
+  const noteSeq = useRef(0);
+  const note = (text: string, action?: IVoiceNoteAction) => {
+    noteSeq.current += 1;
+    const id = noteSeq.current;
+    setNotes((was) => [...was, { id, text, action }].slice(-NOTES_MAX));
+  };
+  const act = (n: IVoiceNote) => {
+    const action = n.action;
+    if (!action) return;
+    setNotes((was) => was.map((x) => (x.id === n.id ? { id: x.id, text: action.after ?? x.text } : x)));
+    action.run().catch(() => toast(t('next.chatgpt.voice.fail.broken'), { tone: 'error' }));
+  };
+  // The quiet lines stand just over the field, in a place of their own put before it.
+  const [notesAt, setNotesAt] = useState<HTMLElement | null>(null);
   const { call, floor, fail, failText, soundHeld, playSound, lines, muted, start, stop, say, type, level } =
     useVoiceCall({
       machine,
@@ -79,11 +116,11 @@ const VoiceLive = ({
       voice: state?.voice ?? '',
       model: state?.model ?? '',
       context,
-      onTask: (task, sayIt) => onTask?.(task, { say: sayIt }),
+      onTask: (task, sayIt) => onTask?.(task, { say: sayIt, note }),
       onEnd,
     });
   useEffect(() => {
-    if (controlsRef) controlsRef.current = call === CALL.live ? { say } : null;
+    if (controlsRef) controlsRef.current = call === CALL.live ? { say, note } : null;
   }, [controlsRef, call, say]);
 
   // The state is read when the voice is turned on: the switch may have changed in Settings since.
@@ -107,6 +144,7 @@ const VoiceLive = ({
       });
       return;
     }
+    onBegin?.();
     void start();
   };
   const end = () => {
@@ -198,10 +236,40 @@ const VoiceLive = ({
     if (!on) return;
     return () => setVoiceField(null);
   }, [on]);
+  useEffect(() => {
+    const host = holder.current?.closest<HTMLElement>('.hx-composer');
+    if (!on || !host?.parentElement) return;
+    const place = document.createElement('div');
+    place.className = 'hx-voice-notes';
+    host.parentElement.insertBefore(place, host);
+    setNotesAt(place);
+    return () => {
+      place.remove();
+      setNotesAt(null);
+      setNotes([]);
+    };
+  }, [on]);
 
   if (!state?.ready && !state?.subscription && !on) return null;
+  const quiet =
+    notesAt && notes.length > 0
+      ? createPortal(
+          notes.map((n) => (
+            <p key={n.id} className="hx-voice-note">
+              <span className="hx-voice-note__text">{n.text}</span>
+              {n.action && (
+                <button type="button" className="hx-voice-note__act" onClick={() => act(n)}>
+                  {n.action.label}
+                </button>
+              )}
+            </p>
+          )),
+          notesAt,
+        )
+      : null;
   return (
     <span ref={holder} className="hx-voice-holder">
+      {quiet}
       <RoundButton
         icon="audio-lines"
         className="hx-voice-btn"

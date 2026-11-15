@@ -66,12 +66,12 @@ func TestOutsideTakenAndEmpty(t *testing.T) {
 
 func TestPlannedEditIsAppliedHere(t *testing.T) {
 	s, file := setup(t, nil)
-	s.cfg.Plan = func(_ context.Context, p string) (string, error) {
+	s.cfg.Plans = []Planner{func(_ context.Context, p string) (string, error) {
 		if !strings.Contains(p, "font-size: 24px") {
 			t.Fatalf("prompt %s", p)
 		}
 		return "```json\n{\"said\":\"Крупнее\",\"edits\":[{\"old\":\"font-size: 24px\",\"new\":\"font-size: 40px\"}]}\n```", nil
-	}
+	}}
 	res, err := s.Edit(context.Background(), Request{File: file, Ask: "крупнее"})
 	if err != nil || !res.Changed || res.Said != "Крупнее" {
 		t.Fatalf("%+v %v", res, err)
@@ -81,11 +81,42 @@ func TestPlannedEditIsAppliedHere(t *testing.T) {
 	}
 	// A piece that is not in the file once hands over to the agent run.
 	ran := false
-	s.cfg.Plan = func(context.Context, string) (string, error) {
+	s.cfg.Plans = []Planner{func(context.Context, string) (string, error) {
 		return `{"said":"x","edits":[{"old":"nope","new":"y"}]}`, nil
-	}
+	}}
 	s.cfg.Run = func(context.Context, string, string) (string, error) { ran = true; return "ok", nil }
 	if _, err := s.Edit(context.Background(), Request{File: file, Ask: "ещё"}); err != nil || !ran {
 		t.Fatalf("fallback %v %v", ran, err)
+	}
+}
+
+func TestPlansAreTriedInOrder(t *testing.T) {
+	s, file := setup(t, nil)
+	var asked []string
+	s.cfg.Plans = []Planner{
+		func(context.Context, string) (string, error) {
+			asked = append(asked, "first")
+			return "", errors.New("down")
+		},
+		func(context.Context, string) (string, error) {
+			asked = append(asked, "second")
+			return `{"said":"Крупнее","edits":[{"old":"font-size: 24px","new":"font-size: 30px"}]}`, nil
+		},
+	}
+	if res, err := s.Edit(context.Background(), Request{File: file, Ask: "крупнее"}); err != nil || !res.Changed ||
+		strings.Join(asked, ",") != "first,second" {
+		t.Fatalf("%+v %v %v", res, err, asked)
+	}
+}
+
+func TestBigFileIsShownAroundThePick(t *testing.T) {
+	big := strings.Repeat("<p>filler line of the board</p>\n", 2000) + "<h1 style=\"color: red\">Ночь в музее</h1>\n" +
+		strings.Repeat("<p>tail line of the board</p>\n", 2000)
+	p := PlanPrompt([]byte(big), `<h1 style="color: red">Ночь в музее</h1>`, "синим")
+	if !strings.Contains(p, "<file-part>") || !strings.Contains(p, "Ночь в музее") || len(p) > 3*windowSide {
+		t.Fatalf("prompt of %d bytes", len(p))
+	}
+	if p := PlanPrompt([]byte(big), "", "синим"); !strings.Contains(p, "<file>") {
+		t.Fatal("no pick: whole file")
 	}
 }

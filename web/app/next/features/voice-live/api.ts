@@ -94,6 +94,10 @@ export const quickEdit = (
   body: { file: string; selection?: string; ask: string; chat?: string },
 ) => runtimeJson<IQuickEdit>(m, editPath(), postJson(body));
 
+/** The voice began over a file it may edit: the fast model starts ahead (the first edit then takes seconds too). */
+export const warmQuickEdit = (m: MachineId) =>
+  runtimeJson<{ ok: boolean }>(m, editPath('/warm'), postJson({}));
+
 /** «Верни»: the file's last quick edit put back. */
 export const undoQuickEdit = (m: MachineId, file: string) =>
   runtimeJson<IQuickEdit>(m, editPath('/undo'), postJson({ file }));
