@@ -94,7 +94,7 @@ func TestDocumentCardNamesTheLastEditorAndShowsTheStart(t *testing.T) {
 		case r.URL.Path == "/api/v1/artifacts/plan/content":
 			_ = json.NewEncoder(w).Encode(map[string]any{"version": map[string]any{"n": 3},
 				"markdown": "# План\n\n> **Цель:** выпустить [доски](https://x) к утру.\n\n```\ncode\n```\n- первый шаг\n- второй шаг\n- третий",
-				"html": "<h1>План</h1>"})
+				"html":     "<h1>План</h1>"})
 		case r.URL.Path == "/api/v1/artifacts/agent/content":
 			_ = json.NewEncoder(w).Encode(map[string]any{"version": map[string]any{"n": 1}, "html": "<p>x</p>"})
 		case r.URL.Path == "/a/agent/raw":
