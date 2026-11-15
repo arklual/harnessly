@@ -1,7 +1,8 @@
 // The limit on the model pill (HRN-1496) on made-up data, for the eye and for screenshots: ?dev=limitring. The field
 // with «+», the pill (its outline the spent five hours), the live voice, the mic and send; a tap on the pill opens the
 // card of both windows. ?five=<left %>&week=<left %> set the windows, ?theme=light|dark&lang=en|ru the look; ?alerts
-// tells the steps reached at the top (the memory is cleared first). Never part of a production path.
+// tells the steps reached at the top (the memory is cleared first); ?working shows the field in a turn (stop, the
+// context ring), ?fc a weekly forecast that runs out before the reset. Never part of a production path.
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
 import '@/next/styles/shell.css';
@@ -56,13 +57,31 @@ const LimitringGallery = () => {
   const five = num(query.five, 64);
   const week = num(query.week, 51);
   const [now] = useState(() => Math.floor(Date.now() / 1000));
+  const working = query.working !== undefined;
+  const runsOut = query.fc !== undefined;
   const limits = useMemo<LimitsView>(
     () => ({
       state: 'ready',
       provider: 'claude',
       limits: {
         fiveHour: { usedPct: 100 - five, resetsAt: now + 2 * 3600 + 25 * 60, forecast: null },
-        sevenDay: { usedPct: 100 - week, resetsAt: now + 3 * 86400 + 5 * 3600, forecast: null },
+        sevenDay: {
+          usedPct: 100 - week,
+          resetsAt: now + 3 * 86400 + 5 * 3600,
+          forecast: runsOut
+            ? {
+                status: 'exhausts_before_reset',
+                exhaustAt: now + 86400 + 4 * 3600,
+                exhaustRange: null,
+                usedAtReset: null,
+                confidence: 'medium',
+                reason: null,
+                lastAt: null,
+                resetsAt: now + 3 * 86400 + 5 * 3600,
+                profile: true,
+              }
+            : null,
+        },
         month: null,
         balance: null,
         estimate: false,
@@ -73,8 +92,27 @@ const LimitringGallery = () => {
         rejected: false,
       },
       spend: null,
+      others: [
+        {
+          key: 'codex',
+          name: null,
+          provider: 'codex',
+          limits: {
+            fiveHour: null,
+            sevenDay: { usedPct: 25, resetsAt: now + 4 * 86400, forecast: null },
+            month: null,
+            balance: null,
+            estimate: false,
+            unofficial: false,
+            updatedAt: null,
+            plan: null,
+            error: null,
+            rejected: false,
+          },
+        },
+      ],
     }),
-    [five, week, now],
+    [five, week, now, runsOut],
   );
   const alerts = query.alerts !== undefined;
   const [cleared] = useState(() => {
@@ -97,10 +135,11 @@ const LimitringGallery = () => {
           value={draft}
           onChange={setDraft}
           onSubmit={() => setDraft('')}
-          mode="idle"
+          mode={working ? 'working' : 'idle'}
           onStop={() => Promise.resolve()}
           picker={{ value: choice, agents: [AGENT], locked: true, onChange: setChoice }}
           limits={limits}
+          contextRing={working ? { used: 82_000, limit: 200_000, compacting: false } : null}
           onMic={() => undefined}
           tools={<RoundButton icon="audio-lines" label="Живой голос" onClick={() => undefined} />}
           attachments={[]}

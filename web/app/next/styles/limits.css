@@ -296,3 +296,64 @@
     transform: translateY(2px);
   }
 }
+
+/* The quiet card of the model pill's popover (features/limits/limits-brief.tsx): a line per subscription, a thin bar,
+   a grey forecast only when the limit runs out before its reset. Colour only on a number that runs low. */
+.hx-limbs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hx-limb {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hx-limb__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--hx-text-xs);
+  color: var(--hx-fg-2);
+  white-space: nowrap;
+}
+.hx-limb__name {
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-semibold);
+  color: var(--hx-fg-1);
+}
+.hx-limb__vals {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.hx-limb__vals [data-level='low'] {
+  color: var(--hx-warning);
+}
+.hx-limb__vals [data-level='out'] {
+  color: var(--hx-danger);
+}
+.hx-limb__bar {
+  position: relative;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--hx-bg-active);
+  overflow: hidden;
+}
+.hx-limb__bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--fill, 0%);
+  border-radius: inherit;
+  background: var(--hx-fg-3);
+  transition: width 500ms var(--hx-ease-out);
+}
+.hx-limb__fc {
+  margin: 0;
+  font-size: var(--hx-text-xs);
+  color: var(--hx-fg-3);
+}

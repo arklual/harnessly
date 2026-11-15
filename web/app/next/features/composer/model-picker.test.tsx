@@ -327,8 +327,9 @@ describe('the limit on the pill (HRN-1496)', () => {
     const ring = view.container.querySelector<SVGElement>('.hx-model__ring');
     expect(ring?.style.getPropertyValue('--hx-ring-used')).toBe('82');
     act(() => pill?.click());
-    const gauges = view.container.querySelectorAll('.hx-picker__limits .hx-gauge');
-    expect(gauges).toHaveLength(2);
+    const rows = view.container.querySelectorAll('.hx-picker__limits .hx-limb');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toMatch(/5 h 18%.*week 51%/);
   });
 
   it('draws a plain border without limits', () => {

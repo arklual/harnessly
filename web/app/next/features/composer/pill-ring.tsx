@@ -1,12 +1,12 @@
 // The model pill's outline as the limit's meter (HRN-1496): a stroke along the pill's contour, from the top centre
 // clockwise, as long as the share of the five-hour window already spent; its colour is the window's level (the theme's
-// accent, warning, danger). The pill's own border stays under it as the track. The contour follows the pill's size (a
+// neutral, warning, danger). Only the spent part is drawn: the pill has no border and no track under it. The contour follows the pill's size (a
 // name that changes, a phone's lower field), so it is drawn from the measured box, not from a fixed shape.
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Level } from '@/next/features/limits/model';
 
 /** The stroke's centre line sits this far inside the pill's padding box, px: half the stroke, on the border's inner edge. */
-const INSET = 1;
+const INSET = 0.75;
 
 /** A rounded rectangle of w×h (radius half the height) from the top centre clockwise. */
 export const pillPath = (w: number, h: number): string => {

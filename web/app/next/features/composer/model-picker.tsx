@@ -42,7 +42,8 @@ import {
 } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import PillRing from '@/next/features/composer/pill-ring';
-import { LimitsCard, useNow } from '@/next/features/limits/limits-chip';
+import { useNow } from '@/next/features/limits/limits-chip';
+import LimitsBrief from '@/next/features/limits/limits-brief';
 import { leftOf, ringOf, windowShort, windowsOf, type LimitsView } from '@/next/features/limits/model';
 import Tooltip from '@/next/ui/tooltip';
 import { usePresentFlag } from '@/next/ui/presence';
@@ -605,7 +606,7 @@ const ModelPicker = ({
               )}
               {limits && (
                 <div className="hx-picker__limits">
-                  <LimitsCard view={limits} />
+                  <LimitsBrief view={limits} />
                 </div>
               )}
             </div>
