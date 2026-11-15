@@ -11,7 +11,9 @@ import (
 
 type plain struct{}
 
-func (plain) ServeMachine(http.ResponseWriter, *http.Request, store.User, store.Machine) bool { return false }
+func (plain) ServeMachine(http.ResponseWriter, *http.Request, store.User, store.Machine) bool {
+	return false
+}
 
 type rich struct{ plain }
 
@@ -19,7 +21,7 @@ func (rich) ServeHome(http.ResponseWriter, *http.Request, store.User, store.Mach
 	return true
 }
 func (rich) AnchorMachines(context.Context, []string, string) []string { return []string{"m1"} }
-func (rich) KeyedFileUser(*http.Request) string                       { return "u1" }
+func (rich) KeyedFileUser(*http.Request) string                        { return "u1" }
 
 // The proxy reaches the design service through the chain: what the service answers beyond ServeMachine must come
 // through it, past a member that has none of it (HRN-1460).

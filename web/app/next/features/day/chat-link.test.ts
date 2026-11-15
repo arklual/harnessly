@@ -51,7 +51,7 @@ describe("the agent's chat an opened thing shows inside it", () => {
   });
 
   it('knows what leads to the chat already shown', () => {
-    const chat = { conv: 'tab-abc', machine: 'm1' };
+    const chat = { conv: 'tab-abc', machine: 'm1' } as const;
     expect(leadsTo({ url: onM1('tab-abc') }, chat, HUB)).toBe(true);
     expect(leadsTo({ url: onM1('tab-other') }, chat, HUB)).toBe(false);
     expect(leadsTo(null, chat, HUB)).toBe(false);
