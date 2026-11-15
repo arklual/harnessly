@@ -65,6 +65,13 @@ type chatWork interface {
 	localChats(ctx context.Context) []chatwork.Chat
 	// chatCwd is a chat's folder.
 	chatCwd(id string) (string, bool)
+	// chatSession is the tmux session a chat's agent runs in.
+	chatSession(id string) (string, bool)
+}
+
+func (v *v2Live) chatSession(id string) (string, bool) {
+	rec, ok := v.rt.Record(id)
+	return rec.Session, ok && rec.Session != ""
 }
 
 func (v *v2Live) chatCwd(id string) (string, bool) {

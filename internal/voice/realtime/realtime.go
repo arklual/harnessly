@@ -77,6 +77,9 @@ type Config struct {
 	Notes func(conv string) []string
 	// Primed hears the sizes of what a call started knowing (Primer.Sizes): the runtime journals them, never the words.
 	Primed func(route string, sizes map[string]int)
+	// Live hears when a call opened from a chat begins (true) and ends (false): while it lasts, the chat's agent asks
+	// the person before it reaches outside (internal/voice/consent).
+	Live func(conv string, on bool)
 	// SubscriptionOn is the installation's default of the subscription route for a person who never turned it
 	// (RUNTIME_VOICE_SUBSCRIPTION=on, the team's own deployment): off for any other installation, whose admin decides.
 	// A person's own off stays off.
@@ -447,6 +450,13 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 	}
 	s.calls = map[string]*Call{id: c}
 	s.mu.Unlock()
+	if s.cfg.Live != nil && in.Conv != "" {
+		conv, live := in.Conv, s.cfg.Live
+		live(conv, true)
+		c.mu.Lock()
+		c.over = func() { live(conv, false) }
+		c.mu.Unlock()
+	}
 	go c.run(s)
 	return &Started{ID: id, SDP: string(raw), Route: r, Model: model}, nil
 }
@@ -522,6 +532,7 @@ type Call struct {
 	model   string
 	proto   protocol
 	handoff func(step, mode, task, text string)
+	over    func() // the call's chat is told it ended
 	started time.Time
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -576,8 +587,12 @@ func (c *Call) end(why string) {
 	c.push(Event{Type: "ended", Message: why})
 	c.mu.Lock()
 	c.done = true
+	over := c.over
 	c.mu.Unlock()
 	c.cancel()
+	if over != nil {
+		over()
+	}
 	if conn != nil {
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 	}

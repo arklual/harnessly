@@ -448,12 +448,18 @@ func (c *cli) hook(args []string) error {
 	if len(args) == 5 && args[0] == "app-validate" && args[1] == "--policy" && args[3] == "--event" {
 		return c.appValidateHook(args[2], args[4])
 	}
+	if len(args) == 1 && args[0] == "voice-guard" {
+		return c.voiceGuard(false)
+	}
+	if len(args) == 3 && args[0] == "voice-guard" && args[1] == "--agent" && args[2] == "codex" {
+		return c.voiceGuard(true)
+	}
 	if len(args) == 2 && args[0] == "status" {
 		c.hookStatus(args[1])
 		return nil
 	}
 	if len(args) != 1 || (args[0] != "design-guard" && args[0] != "design-release") {
-		return usageErr("hook status <event>|design-guard|design-release|app-guard --policy <file> [--agent codex]|app-context --policy <file>|app-context --live|app-validate --policy <file> --event PostToolUse|Stop")
+		return usageErr("hook status <event>|design-guard|design-release|voice-guard [--agent codex]|app-guard --policy <file> [--agent codex]|app-context --policy <file>|app-context --live|app-validate --policy <file> --event PostToolUse|Stop")
 	}
 	if args[0] == "design-release" {
 		c.releaseLeases()

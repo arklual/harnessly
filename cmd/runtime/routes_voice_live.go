@@ -18,6 +18,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/limits"
 	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
+	"github.com/ly-solutions/harnessly/internal/voice/consent"
 	"github.com/ly-solutions/harnessly/internal/voice/realtime"
 )
 
@@ -52,6 +53,7 @@ func voiceLiveService(d deps) *realtime.Service {
 		Handoff:   voiceHandoff,
 		Notes:     voiceNotes(d),
 		Primed:    voicePrimed,
+		Live:      voiceLiveFlag(d),
 		// The team's deployment turns the subscription route on for everyone who never turned it (15.11, the owner's
 		// decision); any other installation keeps it off until its person turns it.
 		SubscriptionOn: os.Getenv("RUNTIME_VOICE_SUBSCRIPTION") == "on",
@@ -156,4 +158,27 @@ func voicePrimed(route string, sizes map[string]int) {
 	journal.Add(journal.Entry{At: time.Now().UnixMilli(), Level: journal.Info, Source: journal.SourceRuntime,
 		Event: "voice.primer", Tool: route, Text: fmt.Sprintf("about %d chars, notes %d, screen %d chars",
 			sizes["about"], sizes["notes"], sizes["screen"])})
+}
+
+// voiceLiveFlag marks the chat a call is opened from while it lasts: a file named by the agent's tmux session under
+// <data>/voice-live/live, which the agent's PreToolUse hook (`harnessly hook voice-guard`) looks for to ask the person
+// before a call that reaches outside (internal/voice/consent).
+func voiceLiveFlag(d deps) func(conv string, on bool) {
+	dir := filepath.Join(d.DataDir, consent.LiveDir)
+	return func(conv string, on bool) {
+		if d.ChatWork == nil {
+			return
+		}
+		cw := d.ChatWork()
+		if cw == nil {
+			return
+		}
+		session, ok := cw.chatSession(conv)
+		if !ok {
+			return
+		}
+		if err := consent.Mark(dir, session, on); err != nil {
+			agent.Log("warn", "voice: the live mark of a chat: "+err.Error())
+		}
+	}
 }
