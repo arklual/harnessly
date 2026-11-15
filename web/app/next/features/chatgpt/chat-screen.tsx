@@ -35,7 +35,8 @@ import { gptChatsChanged, takeDraft } from '@/next/features/chatgpt/store';
 import { t } from '@/next/i18n';
 import { goTo, HOME } from '@/next/routes/routes';
 import { VOICE_MODE } from '@/next/features/voice-live/api';
-import VoiceLive from '@/next/features/voice-live/voice-live';
+import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/voice-live';
+import { spokenResult } from '@/next/features/voice-live/spoken';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
@@ -194,6 +195,9 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
     [machine, id],
   );
 
+  // What the voice asked this chat to write (HRN-1466): the answer, once it is over, goes back to the voice as a note,
+  // so the voice tells what is really on screen and never what it imagines.
+  const voiceTask = useRef<{ id: string; say: IVoiceLiveControls['say'] } | null>(null);
   const follow = useCallback(() => {
     unfollow.current?.();
     setRunning(true);
@@ -202,10 +206,19 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
       onDelta: (delta) => setLive((was) => was + delta),
       onDone: () => {
         unfollow.current = null;
-        void read().then(() => {
+        void read().then((answer) => {
           setRunning(false);
           setLive('');
           gptChatsChanged();
+          const asked = voiceTask.current;
+          if (!asked) return;
+          voiceTask.current = null;
+          const last = answer?.chat.messages?.findLast((m) => m.role === 'assistant');
+          const said = last?.text ? spokenResult(last.text) : '';
+          void asked.say(
+            said ? `The chat wrote this on screen: ${said}` : 'The chat finished without an answer.',
+            asked.id,
+          );
         });
       },
     });
@@ -432,6 +445,41 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
                 <VoiceLive
                   machine={machine}
                   mode={VOICE_MODE.chat}
+                  onTask={(task, { say }) => {
+                    const words = task.text.trim();
+                    if (!words) return;
+                    if (running) {
+                      void say(
+                        'The chat is still writing its previous answer; ask again in a moment.',
+                        task.id,
+                      );
+                      return;
+                    }
+                    voiceTask.current = { id: task.id, say };
+                    sendMessage(machine, id, {
+                      text: words,
+                      model: chosen?.slug ?? '',
+                      effort,
+                      files: [],
+                    }).then(
+                      (answer) => {
+                        setLoad((l) =>
+                          l.k === 'ready'
+                            ? {
+                                k: 'ready',
+                                chat: { ...l.chat, messages: [...(l.chat.messages ?? []), answer.message] },
+                              }
+                            : l,
+                        );
+                        gptChatsChanged();
+                        follow();
+                      },
+                      () => {
+                        voiceTask.current = null;
+                        void say('The chat refused to take it; nothing was written.', task.id);
+                      },
+                    );
+                  }}
                   context={() =>
                     load.k === 'ready' && load.chat.title ? `ChatGPT chat «${load.chat.title}»` : ''
                   }

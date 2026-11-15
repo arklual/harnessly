@@ -19,7 +19,7 @@ vi.mock('@/next/features/voice-live/api', async (orig) => ({
 }));
 
 import VoiceLive from '@/next/features/voice-live/voice-live';
-import { spokenResult } from '@/next/bindings/voice-live-agent';
+import { spokenResult } from '@/next/features/voice-live/spoken';
 import { addPiece } from '@/next/features/voice-live/use-voice-call';
 
 const base: IVoiceState = {

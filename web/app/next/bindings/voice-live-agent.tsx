@@ -1,6 +1,7 @@
 // The voice mode in an agent's chat (HRN-1466): what the person asks for out loud goes to the chat's agent as a message,
 // and when the agent's turn is over its answer goes back to the voice, which tells it in a sentence or two.
 import { useEffect, useRef, useState } from 'react';
+import { spokenResult } from '@/next/features/voice-live/spoken';
 import { ItemsBuilder } from '@/next/bindings/feed-items';
 import { sendMessage } from '@/next/commands';
 import { chatLines } from '@/next/features/app-views/host-handlers';
@@ -17,7 +18,6 @@ import { useAgentState } from '@/next/stores/chat-state';
 import { useFileSelectionChip } from '@/next/stores/file-selection';
 import { useChatPane } from '@/next/stores/pane-state';
 
-const RESULT_MAX = 1500;
 /** «Верни», «отмени», «откати»: the last quick edit put back. */
 const UNDO_RE = /^(верни|отмени|откати|undo|revert)/i;
 /** Files beside the chat a quick edit may change: text the fast model can read whole. */
@@ -37,19 +37,6 @@ const FOUND_MS = 250;
 const SETTLE_EDIT_MS = 350;
 /** How long the agent stays stopped before its turn counts as over. */
 const SETTLE_MS = 2500;
-
-/** The agent's answer as something to say: no code, no markup, not too long. */
-export const spokenResult = (md: string): string => {
-  const plain = md
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`([^`]*)`/g, '$1')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^[#>*\-\s]+/gm, '')
-    .replace(/[*_~]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return plain.length > RESULT_MAX ? `${plain.slice(0, RESULT_MAX)}…` : plain;
-};
 
 interface IVoiceLiveAgentProps {
   machine: MachineId;

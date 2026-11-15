@@ -209,3 +209,24 @@ func TestCallIDAndScrub(t *testing.T) {
 		t.Fatal("scrub")
 	}
 }
+
+func TestHandoffIsHeardAndTheVoiceIsToldNotToPretend(t *testing.T) {
+	var heard []string
+	c := &Call{mode: ModeChat, handoff: func(step, mode, task, text string) {
+		heard = append(heard, mode+"/"+step+"/"+task+"/"+text)
+	}, wake: make(chan struct{})}
+	c.push(Event{Type: "task", ID: "del_1", Text: "Составь план на день"})
+	c.push(Event{Type: "user", Text: "привет"})
+	if len(heard) != 1 || heard[0] != "chat/task/del_1/Составь план на день" {
+		t.Fatalf("heard %v", heard)
+	}
+	for _, mode := range []string{ModeChat, ModeAgent} {
+		in := Instructions(mode, "")
+		if !strings.Contains(in, "Never say that something is being made") || !strings.Contains(in, "delegation") {
+			t.Fatalf("%s instructions: %s", mode, in)
+		}
+	}
+	if strings.Contains(Instructions(ModeChat, ""), "Never hand anything over") {
+		t.Fatal("the chat's voice must hand over what is to be made")
+	}
+}

@@ -69,6 +69,9 @@ type Config struct {
 	Key       KeyFunc
 	Endpoints Endpoints
 	Client    *http.Client
+	// Handoff hears every task the voice handed over (step "task") and every result told back for one (step
+	// "result"), with the call's mode: the runtime writes them into its journal.
+	Handoff func(step, mode, task, text string)
 }
 
 // Mode says what the voice does with a request.
@@ -339,7 +342,8 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 	if id == "" {
 		return nil, &Error{Code: CodeRefused, Status: http.StatusBadGateway, Detail: "call: no call id in Location"}
 	}
-	c := &Call{id: id, mode: mode, route: r, model: model, proto: proto, started: time.Now(), wake: make(chan struct{})}
+	c := &Call{id: id, mode: mode, route: r, model: model, proto: proto, handoff: s.cfg.Handoff, started: time.Now(),
+		wake: make(chan struct{})}
 	c.ctx, c.cancel = context.WithTimeout(context.Background(), maxCall)
 	s.mu.Lock()
 	for _, old := range s.calls {
@@ -421,6 +425,7 @@ type Call struct {
 	route   string
 	model   string
 	proto   protocol
+	handoff func(step, mode, task, text string)
 	started time.Time
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -437,6 +442,9 @@ type Call struct {
 func (c *Call) ID() string { return c.id }
 
 func (c *Call) push(e Event) {
+	if e.Type == "task" && c.handoff != nil {
+		c.handoff("task", c.mode, e.ID, e.Text)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.done && e.Type != "ended" {
@@ -647,6 +655,9 @@ func (c *Call) Say(text, task string, speak bool) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "empty text"}
+	}
+	if task != "" && c.handoff != nil {
+		c.handoff("result", c.mode, task, text)
 	}
 	return c.send(c.proto.say(text, task, speak))
 }

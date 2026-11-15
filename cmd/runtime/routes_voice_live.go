@@ -1,11 +1,13 @@
 package main
 
 import (
+	"github.com/ly-solutions/harnessly/internal/journal"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/gate"
@@ -43,6 +45,7 @@ func voiceLiveService(d deps) *realtime.Service {
 		Tokens:    codexTokens(d.Home),
 		Key:       openAIKey(d.DataDir),
 		Endpoints: voiceLiveEndpoints(os.Getenv),
+		Handoff:   voiceHandoff,
 	})
 	voiceLiveFor[d.DataDir] = s
 	return s
@@ -109,4 +112,11 @@ func voiceLiveRoutes(d deps) []gate.Route {
 		})
 	}
 	return routes
+}
+
+// voiceHandoff writes each task the voice handed over, and each result told back for it, into the journal
+// (voice.handoff): a voice that promised work nobody started shows as a call without these lines.
+func voiceHandoff(step, mode, task, text string) {
+	journal.Add(journal.Entry{At: time.Now().UnixMilli(), Level: journal.Info, Source: journal.SourceRuntime,
+		Event: "voice.handoff", Tool: mode + "/" + step, Trace: task, Text: clip(text, 300)})
 }
