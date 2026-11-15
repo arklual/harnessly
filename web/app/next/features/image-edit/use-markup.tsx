@@ -38,6 +38,8 @@ interface IMarkupState {
   history: IMarkupHistory;
   /** Where the words being typed will stand. */
   place: IPoint | null;
+  /** Their size: the share of the usual at the zoom the place was tapped at (markup.ts markScale). */
+  placeScale?: number;
   text: string;
   saving: boolean;
   failed: boolean;
@@ -102,13 +104,19 @@ export const useMarkup = ({
 
   const pickTool = (tool: TMarkupTool) => {
     if (s.saving) return;
-    patch({ tool: s.tool === tool ? null : tool, place: null, text: '' });
+    patch({ tool: s.tool === tool ? null : tool, place: null, placeScale: undefined, text: '' });
   };
   const placeText = () => {
     const words = s.text.trim();
     if (words === '') return;
     const item = { kind: 'text' as const, color: s.color, at: s.place ?? MIDDLE, text: words };
-    patch({ history: pushMarkup(s.history, addItem(markup, item)), place: null, text: '' });
+    const sized = s.placeScale === undefined ? item : { ...item, scale: s.placeScale };
+    patch({
+      history: pushMarkup(s.history, addItem(markup, sized)),
+      place: null,
+      placeScale: undefined,
+      text: '',
+    });
   };
   const finish = () => {
     if (s.saving || !hasMarkup(markup)) return;
@@ -128,9 +136,9 @@ export const useMarkup = ({
       tool={s.tool}
       markup={markup}
       color={s.color}
-      pending={writing ? { at: s.place ?? MIDDLE, text: s.text, color: s.color } : null}
+      pending={writing ? { at: s.place ?? MIDDLE, text: s.text, color: s.color, scale: s.placeScale } : null}
       onChange={(next) => patch({ history: pushMarkup(s.history, next), failed: false })}
-      onPlace={(place) => patch({ place })}
+      onPlace={(place, placeScale) => patch({ place, placeScale })}
       label={t('next.imageEdit.canvas')}
     />
   );
@@ -161,7 +169,7 @@ export const useMarkup = ({
     ratio: natural === null ? undefined : natural.w / natural.h,
     onBack: () => {
       if (s.tool === null) return false;
-      patch({ tool: null, place: null, text: '' });
+      patch({ tool: null, place: null, placeScale: undefined, text: '' });
       return true;
     },
   };
