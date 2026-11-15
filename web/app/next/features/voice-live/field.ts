@@ -2,6 +2,7 @@
 // text line and the ring by who has the floor, and what is typed while the voice is on goes to the voice. One voice at a
 // time; the field knows it is its own by the element the voice's button stands in.
 import { useSyncExternalStore, type RefObject } from 'react';
+import type { THeadKind } from '@/next/features/voice-live/api';
 
 export const FIELD_FLOOR = {
   listening: 'listening',
@@ -25,6 +26,8 @@ export interface IVoiceField {
   said: string;
   /** Typed words go to the voice, which answers out loud. */
   typed: (text: string) => void;
+  /** The voice agent's look (Settings). */
+  head: THeadKind;
 }
 
 let current: IVoiceField | null = null;

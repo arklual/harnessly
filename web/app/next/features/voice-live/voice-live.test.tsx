@@ -33,6 +33,8 @@ const base: IVoiceState = {
   model: 'gpt-live-1.1-codex',
   models: ['gpt-live-1.1-codex'],
   talk: 'text',
+  head: 'h',
+  barge: true,
 };
 const machine = 'm1' as MachineId;
 

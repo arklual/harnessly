@@ -6,6 +6,7 @@ import {
   saveVoiceSettings,
   VOICE_ROUTE,
   VOICE_TALK,
+  HEAD_KIND,
   type IVoiceSettings,
   type IVoiceState,
 } from '@/next/features/voice-live/api';
@@ -35,6 +36,8 @@ const VoiceLiveSettings = ({ machine }: { machine: MachineId }) => {
     voice: state.voice,
     model: state.model,
     talk: state.talk,
+    head: state.head,
+    noBarge: !state.barge,
   };
   const save = (change: Partial<IVoiceSettings>) => {
     setBusy(true);
@@ -83,6 +86,27 @@ const VoiceLiveSettings = ({ machine }: { machine: MachineId }) => {
           ]}
           busy={busy}
           onPick={(v) => save({ talk: v === VOICE_TALK.voice ? VOICE_TALK.voice : VOICE_TALK.text })}
+        />
+      )}
+      {state.ready && (
+        <MenuRow
+          label={t('next.chatgpt.voice.head')}
+          value={state.head}
+          choices={[
+            { value: HEAD_KIND.h, label: t('next.chatgpt.voice.headH'), sub: null },
+            { value: HEAD_KIND.face, label: t('next.chatgpt.voice.headFace'), sub: null },
+          ]}
+          busy={busy}
+          onPick={(v) => save({ head: v === HEAD_KIND.face ? HEAD_KIND.face : HEAD_KIND.h })}
+        />
+      )}
+      {state.ready && (
+        <SwitchRow
+          label={t('next.chatgpt.voice.barge')}
+          hint={t('next.chatgpt.voice.bargeHint')}
+          on={state.barge}
+          busy={busy}
+          onChange={(on) => save({ noBarge: !on })}
         />
       )}
       {state.route === VOICE_ROUTE.key && <Note>{t('next.chatgpt.voice.byKey')}</Note>}

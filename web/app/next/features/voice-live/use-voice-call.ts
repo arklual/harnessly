@@ -70,6 +70,8 @@ interface IOptions {
   model: string;
   /** A few lines about where the voice was opened. */
   context: () => string;
+  /** Speaking over the voice stops it (barge.ts); off in Settings, the voice talks on. */
+  barge?: boolean;
   onTask?: (
     task: IVoiceTask,
     say: (text: string, task?: string, speak?: boolean) => Promise<boolean>,
@@ -149,7 +151,16 @@ interface ILive {
   route: string;
 }
 
-export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onEnd }: IOptions) => {
+export const useVoiceCall = ({
+  machine,
+  mode,
+  voice,
+  model,
+  context,
+  barge: bargeOn = true,
+  onTask,
+  onEnd,
+}: IOptions) => {
   const [call, setCall] = useState<TCall>(CALL.idle);
   const [floor, setFloor] = useState<TFloor>(FLOOR.listening);
   const [fail, setFail] = useState<TVoiceFail | null>(null);
@@ -166,9 +177,9 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
   // The first line not yet handed over with a task.
   const taskFrom = useRef(0);
   const orb = useRef<HTMLSpanElement | null>(null);
-  const handlers = useRef({ onTask, onEnd, context });
+  const handlers = useRef({ onTask, onEnd, context, bargeOn });
   useEffect(() => {
-    handlers.current = { onTask, onEnd, context };
+    handlers.current = { onTask, onEnd, context, bargeOn };
   });
 
   const putLines = (next: IVoiceLine[]) => {
@@ -331,7 +342,7 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
               return undefined;
             }
           })();
-          if (type !== 'input_audio_buffer.speech_started') return;
+          if (type !== 'input_audio_buffer.speech_started' || !handlers.current.bargeOn) return;
           barge = { over: null, ducked: performance.now(), loudAt };
           audio.muted = true;
           cutAnswer();
@@ -342,7 +353,7 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
           const now = performance.now();
           if (them > 0.04) loudAt = now;
           const speaking = now - loudAt < 350;
-          const [next, cut] = bargeStep(barge, me, them, now, speaking);
+          const [next, cut] = bargeStep(barge, me, them, now, speaking && handlers.current.bargeOn);
           barge = next;
           audio.muted = barge.ducked !== null;
           if (cut) cutAnswer();

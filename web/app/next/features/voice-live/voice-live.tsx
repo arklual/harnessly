@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { t } from '@/next/i18n';
 import {
   loadVoiceState,
+  HEAD_KIND,
   VOICE_TALK,
   type IVoiceState,
   type TVoiceMode,
@@ -135,6 +136,7 @@ const VoiceLive = ({
     voice: state?.voice ?? '',
     model: state?.model ?? '',
     context,
+    barge: state?.barge ?? true,
     onTask: (task, sayIt) => onTask?.(task, { say: sayIt, note }),
     onEnd,
   });
@@ -259,8 +261,9 @@ const VoiceLive = ({
       heard: voiceOnly ? '' : heard,
       said: voiceOnly ? '' : said,
       typed: type,
+      head: state?.head ?? HEAD_KIND.h,
     });
-  }, [on, fieldFloor, level, heard, said, type, voiceOnly]);
+  }, [on, fieldFloor, level, heard, said, type, voiceOnly, state?.head]);
   useEffect(() => {
     if (!on) return;
     return () => setVoiceField(null);

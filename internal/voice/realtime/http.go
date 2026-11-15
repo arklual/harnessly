@@ -18,7 +18,7 @@ const bodyMax = 64 << 10
 // Handler serves the voice routes under base (e.g. /api/platform/voice/live).
 //
 //	GET    <base>                       State
-//	PUT    <base>/settings              {subscription, voice, model, talk} -> State
+//	PUT    <base>/settings              {subscription, voice, model, talk, head, noBarge} -> State
 //	POST   <base>/calls                 {sdp, mode, voice, model, context} -> {id, sdp, route, model}
 //	GET    <base>/calls/<id>/events     text/event-stream of Event, from Last-Event-ID or ?since=
 //	POST   <base>/calls/<id>/say        {text, task?, speak?, typed?}

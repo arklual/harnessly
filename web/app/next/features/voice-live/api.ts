@@ -21,7 +21,14 @@ export interface IVoiceState {
   models: string[];
   /** How a call shows in the field: its words written on the line, or only heard (VOICE_TALK). */
   talk: TVoiceTalk;
+  /** The voice agent's look in the field. */
+  head: THeadKind;
+  /** Speaking over the voice stops it. */
+  barge: boolean;
 }
+
+export const HEAD_KIND = { h: 'h', face: 'face' } as const;
+export type THeadKind = (typeof HEAD_KIND)[keyof typeof HEAD_KIND];
 
 export const VOICE_TALK = { text: 'text', voice: 'voice' } as const;
 export type TVoiceTalk = (typeof VOICE_TALK)[keyof typeof VOICE_TALK];
@@ -31,6 +38,8 @@ export interface IVoiceSettings {
   voice: string;
   model: string;
   talk: TVoiceTalk;
+  head: THeadKind;
+  noBarge: boolean;
 }
 
 export const VOICE_MODE = { agent: 'agent', chat: 'chat' } as const;

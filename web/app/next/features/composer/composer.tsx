@@ -687,7 +687,7 @@ const Composer = (props: IComposerProps) => {
                 data-floor={voice.floor}
                 data-typed={value ? 'true' : undefined}
               >
-                <VoiceHead state={headOf(voice.floor)} />
+                <VoiceHead state={headOf(voice.floor)} kind={voice.head} level={voice.level} />
                 {!value && (voice.heard || voice.said) && (
                   <span className="hx-composer__heard" data-said={voice.heard ? undefined : 'true'}>
                     {lineTail(voice.heard || voice.said)}

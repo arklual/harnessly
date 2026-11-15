@@ -130,7 +130,17 @@ type Settings struct {
 	// Talk is how a call shows in the field: TalkText (the words written on its line) or TalkVoice (nothing written,
 	// only heard, like ChatGPT's voice-only mode). Empty is TalkText.
 	Talk string `json:"talk,omitempty"`
+	// Head is the voice agent's look in the field: HeadH (the default) or HeadFace.
+	Head string `json:"head,omitempty"`
+	// NoBarge keeps the voice talking when the person speaks over it (barge-in is on by default).
+	NoBarge bool `json:"noBarge,omitempty"`
 }
+
+// The voice agent's look in the field (Settings.Head).
+const (
+	HeadH    = "h"
+	HeadFace = "face"
+)
 
 // How a call shows in the field (Settings.Talk).
 const (
@@ -150,6 +160,8 @@ type State struct {
 	Model        string   `json:"model"`
 	Models       []string `json:"models"`
 	Talk         string   `json:"talk"`
+	Head         string   `json:"head"`
+	Barge        bool     `json:"barge"` // speaking over the voice stops it
 }
 
 // Service makes calls and keeps their control sockets.
@@ -261,6 +273,7 @@ func (s *Service) State() State {
 		Voice: pick("", st.Voice, Voices[view]), Voices: Voices[view],
 		Model: pick("", st.Model, Models[view]), Models: Models[view],
 		Talk: pick("", st.Talk, []string{TalkText, TalkVoice}),
+		Head: pick("", st.Head, []string{HeadH, HeadFace}), Barge: !st.NoBarge,
 	}
 }
 

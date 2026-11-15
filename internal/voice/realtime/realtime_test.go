@@ -258,4 +258,13 @@ func TestTalkIsKeptAndTextByDefault(t *testing.T) {
 	if got := s.State().Talk; got != TalkVoice {
 		t.Fatalf("saved %q", got)
 	}
+	if st := s.State(); st.Head != HeadH || !st.Barge {
+		t.Fatalf("defaults %+v", st)
+	}
+	if err := s.SaveSettings(Settings{Head: HeadFace, NoBarge: true}); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.State(); st.Head != HeadFace || st.Barge {
+		t.Fatalf("saved %+v", st)
+	}
 }
