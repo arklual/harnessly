@@ -742,7 +742,9 @@ const SmartNoticeHost = ({
   const covered = useFieldCovered();
   const onPlate = quiet ? NO_ITEMS : items;
   if (quiet && open) setOpen(false);
-  const anchor = useFieldAnchor(settings.place === 'bottom-center' && onPlate.length > 0, currentId ?? '');
+  // On the phone the notice stands at the top whatever the place chosen on a wide window (HRN-1487).
+  const place = phone ? 'top-center' : settings.place;
+  const anchor = useFieldAnchor(place === 'bottom-center' && onPlate.length > 0, currentId ?? '');
 
   // An urgent card (a machine about to fail its work) opens by itself for a few seconds and folds again, seldom
   // (auto-open.ts). Not over a card the person reads, and one they took into their hands is theirs to close.
@@ -994,7 +996,7 @@ const SmartNoticeHost = ({
       mainKey={main?.key ?? null}
       detail={detail}
       open={open && onPlate.length > 0}
-      place={settings.place}
+      place={place}
       anchor={anchor}
       covered={covered}
       now={now}

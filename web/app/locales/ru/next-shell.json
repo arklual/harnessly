@@ -339,7 +339,6 @@
   "next.search.syn.theme": "тема тёмная темная светлая ночной режим оформление",
   "next.search.syn.textSize": "размер текста шрифт крупнее мельче масштаб",
   "next.search.syn.palette": "цвет палитра акцент",
-  "next.search.syn.noticeColor": "цвет уведомлений",
   "next.search.syn.voiceMic": "микрофон устройство ввода",
   "next.search.syn.voiceLang": "язык диктовки речь",
   "next.search.syn.voiceEngine": "распознавание речи движок whisper",

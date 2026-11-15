@@ -327,7 +327,6 @@
   "next.search.syn.theme": "theme dark light night mode appearance",
   "next.search.syn.textSize": "text size font larger smaller zoom",
   "next.search.syn.palette": "color palette accent",
-  "next.search.syn.noticeColor": "notification color",
   "next.search.syn.voiceMic": "microphone mic input device",
   "next.search.syn.voiceLang": "dictation language speech",
   "next.search.syn.voiceEngine": "speech recognition engine whisper",

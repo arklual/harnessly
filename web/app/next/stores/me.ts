@@ -81,7 +81,7 @@ export const DEFAULT_SETTINGS: PersonSettings = {
   locale: 'ru',
   density: 'compact',
   textSize: 'm',
-  noticeColor: 'contrast',
+  noticeColor: 'theme',
   enterSends: true,
   defaultMachine: null,
   notify: { types: ['turn-finished', 'question', 'permission'], sound: false, dnd: false },
