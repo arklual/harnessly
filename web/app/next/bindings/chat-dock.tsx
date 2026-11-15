@@ -36,6 +36,7 @@ import { HOME, ROUTE, goTo } from '@/next/routes/routes';
 import { UI_REQUEST, requestContinue, requestUi } from '@/next/stores/ui-requests';
 import { useSlashSource } from '@/next/bindings/slash-source';
 import { VoiceSlot } from '@/next/features/voice-live/voice-layer';
+import type { IAppObject } from '@/next/features/voice-live/api';
 import { appCommandsOf } from '@/next/features/composer/app-commands';
 import { AppButtons, AppStarters, appButtonsOf, appStartersOf } from '@/next/features/composer/app-parts';
 import type { ISlashActions } from '@/next/features/composer/slash-model';
@@ -154,7 +155,13 @@ export interface IDockExtra {
   /** A line for the voice mode about what is open beside the chat (a design and its page). */
   voiceContext?: string;
   /** The file open beside the chat (a design's board): the voice's small edits go to it fast (quickEdit). */
-  voiceEdit?: { file: string; selection: () => string; tpl?: () => number | null } | null;
+  voiceEdit?: {
+    file: string;
+    selection: () => string;
+    tpl?: () => number | null;
+    /** An app's object open instead of a file (a board, a document; HRN-1469): the app changes it (quickEditApp). */
+    app?: IAppObject;
+  } | null;
 }
 
 interface IChatDockProps {

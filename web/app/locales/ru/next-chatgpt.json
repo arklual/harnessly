@@ -175,5 +175,6 @@
   "next.chatgpt.voice.permission.allowed": "Делаю.",
   "next.chatgpt.voice.permission.onScreen": "Агент ждёт разрешения на длинную команду — посмотрите её на экране и ответьте там.",
   "next.chatgpt.voice.cut.text": "Разговор прервался",
-  "next.chatgpt.voice.cut.go": "Продолжить"
+  "next.chatgpt.voice.cut.go": "Продолжить",
+  "next.chatgpt.voice.removalFailed": "Не получилось удалить — попросите ещё раз."
 }

@@ -219,6 +219,7 @@ const AppStagePage = ({
     () => ({ kind: ROUTE.app, id, ...(object ? { object } : {}) }) as const,
     [id, object],
   );
+  const appObject = useMemo(() => (object ? { app: id, object } : null), [id, object]);
   const stage = useSiteStage({
     machine,
     design: appStageDesign(id, object),
@@ -235,6 +236,8 @@ const AppStagePage = ({
     ...(space ? { space: { layoutKey: SPACE_LAYOUT } } : {}),
     app: {
       address,
+      // The open board or document takes the voice's quick edits through its app (HRN-1469).
+      object: appObject,
       // A chat made over a space is the chat of all of them: each space's window gets it, wherever the person goes.
       onCreated: (made) => void settled(setConversationApps(machine, made, spaceIds)).catch(() => undefined),
     },

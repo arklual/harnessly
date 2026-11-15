@@ -13,7 +13,16 @@ import {
 } from '@/next/features/voice-live/permission';
 import type { Permission } from '@/next/protocol/v2';
 import { chatLines } from '@/next/features/app-views/host-handlers';
-import { quickEdit, undoQuickEdit, VOICE_MODE, warmQuickEdit } from '@/next/features/voice-live/api';
+import {
+  quickEdit,
+  quickEditApp,
+  undoQuickEdit,
+  undoQuickEditApp,
+  VOICE_MODE,
+  warmQuickEdit,
+  type IAppObject,
+} from '@/next/features/voice-live/api';
+import { RuntimeError } from '@/next/core/net/runtime-json';
 import { ANSWER, answerOf, needsYes } from '@/next/features/voice-live/confirm';
 import { flashLiveHint, LIVE_PHASE, setLiveMark } from '@/next/features/voice-live/live-mark';
 import { refusalCode } from '@/next/features/chatgpt/api';
@@ -55,6 +64,12 @@ const joinTasks = (a: IVoiceTask, b: IVoiceTask): IVoiceTask => ({
   text: `${a.text.trim()} ${b.text.trim()}`.trim(),
   said: `${a.said?.trim() ?? ''} ${b.said?.trim() ?? ''}`.trim(),
 });
+/** The words a refusal carries (edit_needs_yes: what the planned removal does), '' without them. */
+const refusedDetail = (failure: unknown): string => {
+  if (!(failure instanceof RuntimeError)) return '';
+  const body = failure.body;
+  return typeof body === 'object' && body !== null && 'detail' in body ? String(body.detail) : '';
+};
 /** How long the agent stays stopped before its turn counts as over. */
 const SETTLE_MS = 2500;
 
@@ -86,6 +101,8 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   const started = useRef(false);
   // A task that waits for «да» (confirm.ts): the next words decide.
   const held = useRef<IVoiceTask | null>(null);
+  // A removal from an app's object planned and waiting for «да» (edit_needs_yes): the same edit, confirmed.
+  const heldRemoval = useRef<{ app: IAppObject; ask: string; selection: string } | null>(null);
   // A task waiting MERGE_MS for the rest of its phrase.
   const pending = useRef<{ task: IVoiceTask; timer: number } | null>(null);
 
@@ -167,6 +184,25 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
     });
   }, [asked, tasks, answerPermission]);
 
+  /** «Да» to a removal the app planned: the same edit, confirmed (the plan is kept by the machine for 2 min). */
+  const applyRemoval = (taskId: string, say: IVoiceLiveControls['say'], note: IVoiceLiveControls['note']) => {
+    const held = heldRemoval.current;
+    heldRemoval.current = null;
+    if (!held) return;
+    quickEditApp(machine, { ...held.app, selection: held.selection, ask: held.ask, confirm: true }).then(
+      (res) => {
+        const said = res.said || t('next.chatgpt.voice.edited');
+        void say(said, taskId);
+        note(said, {
+          label: t('next.chatgpt.voice.undo'),
+          run: () => undoQuickEditApp(machine, held.app),
+          after: t('next.chatgpt.voice.undoneNote', { text: said }),
+        });
+      },
+      () => void say(t('next.chatgpt.voice.removalFailed'), taskId),
+    );
+  };
+
   /** A spoken task, let go: a quick edit of the open board, or a message to the chat's agent. */
   const run = (task: IVoiceTask, say: IVoiceLiveControls['say'], note: IVoiceLiveControls['note']) => {
     const toAgent = () => {
@@ -180,6 +216,51 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
     };
     const edit = voiceEdit;
     if (!edit) return toAgent();
+    // An app's object (a board, a document; HRN-1469): the app plans and applies the change, a removal asks «да».
+    const app = edit.app;
+    if (app) {
+      if (UNDO_RE.test(task.text.trim())) {
+        undoQuickEditApp(machine, app).then(
+          () => void say(t('next.chatgpt.voice.undone'), task.id),
+          () => toAgent(),
+        );
+        return;
+      }
+      const ask = task.said?.trim() || task.text;
+      const selection = edit.selection();
+      quickEditApp(machine, { ...app, selection, ask }).then(
+        (res) => {
+          if (!res.changed) return toAgent();
+          const said = res.said || t('next.chatgpt.voice.edited');
+          void say(said, task.id);
+          note(said, {
+            label: t('next.chatgpt.voice.undo'),
+            run: () => undoQuickEditApp(machine, app),
+            after: t('next.chatgpt.voice.undoneNote', { text: said }),
+          });
+        },
+        (refused: unknown) => {
+          const code = refusalCode(refused);
+          if (code === 'edit_needs_yes') {
+            heldRemoval.current = { app, ask, selection };
+            const plan = refusedDetail(refused) || ask;
+            const question = t('next.chatgpt.voice.confirm.ask', { task: plan });
+            void say(question, task.id);
+            note(question, {
+              label: t('next.chatgpt.voice.confirm.yes'),
+              run: async () => {
+                if (heldRemoval.current?.app === app) applyRemoval(task.id, say, note);
+              },
+            });
+            return;
+          }
+          if (code === 'edit_taken' || code === 'edit_conflict')
+            return void say(t('next.chatgpt.voice.taken'), task.id);
+          toAgent();
+        },
+      );
+      return;
+    }
     // A board is open: the small edit goes fast to its file; what a quick edit cannot do goes to the agent.
     if (UNDO_RE.test(task.text.trim())) {
       undoQuickEdit(machine, edit.file).then(
@@ -233,6 +314,12 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
 
   /** A whole spoken task: a «да»/«нет» to the held one, held itself for a «да», or let go. */
   const decide = (spoken: IVoiceTask, say: IVoiceLiveControls['say'], note: IVoiceLiveControls['note']) => {
+    if (heldRemoval.current) {
+      const answer = answerOf(spoken.text);
+      if (answer === ANSWER.yes) return applyRemoval(spoken.id, say, note);
+      heldRemoval.current = null;
+      if (answer === ANSWER.no) return void say(t('next.chatgpt.voice.confirm.dropped'), spoken.id);
+    }
     if (heldPermission.current) {
       const answer = answerOf(spoken.text);
       if (answer === ANSWER.yes) return answerPermission(true, spoken.id);
@@ -284,7 +371,7 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
         if (!piece.text.trim() && !piece.said?.trim()) return;
         // A phrase cut by a pause comes as two tasks (15.11: «и нарисуем краткую» + «нормальную интеграцию…»): the
         // pieces said within MERGE_MS are one task. A «да» or «нет» to a held task is not waited for.
-        if (!held.current && !heldPermission.current) {
+        if (!held.current && !heldPermission.current && !heldRemoval.current) {
           const was = pending.current;
           window.clearTimeout(was?.timer);
           const spoken = was ? joinTasks(was.task, piece) : piece;

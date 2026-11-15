@@ -3,6 +3,7 @@
 // site (a window or an edge) it is the usual chat — the same feed, field, picker, queue and states as anywhere; folded
 // over the site it is the island: the field, and over it the agent's last line with what it does now and «Стоп». A
 // design without a chat gets one with its first message, which is in the column from the moment it is sent.
+import type { IAppObject } from '@/next/features/voice-live/api';
 import { nothingToSend } from '@/next/features/composer/nothing-to-send';
 import { sendModeNow } from '@/next/stores/chat-state';
 import { chatTitleOf } from '@/next/features/designly/chat-title';
@@ -468,7 +469,12 @@ export interface IStageOptions {
    * library nor asked of other machines, a pick of a chat leaves `?chat=` for `address`, and a chat made here is handed
    * to `onCreated` (the app turns itself on in it).
    */
-  app?: { address: TRoute; onCreated: (conv: ConvId) => void };
+  app?: {
+    address: TRoute;
+    onCreated: (conv: ConvId) => void;
+    /** The app's object on screen: the voice's quick edits go to it through the app (HRN-1469). */
+    object?: IAppObject | null;
+  };
   /**
    * A space of the person's own (boards, documents; HRN-1391): the space takes the whole screen with the one field over
    * it; the first words or `@harnessly` open the chat in a window over the space, rising from the field. No chat comes
@@ -858,13 +864,15 @@ export const useSiteStage = ({
     ]
       .filter(Boolean)
       .join('; '),
-    voiceEdit: boardPath
-      ? {
-          file: boardPath,
-          selection: () => wrap(''),
-          tpl: () => deckCtx?.tpl ?? notes.at(-1)?.picked.id ?? null,
-        }
-      : null,
+    voiceEdit: app?.object
+      ? { file: '', app: app.object, selection: () => wrap('') }
+      : boardPath
+        ? {
+            file: boardPath,
+            selection: () => wrap(''),
+            tpl: () => deckCtx?.tpl ?? notes.at(-1)?.picked.id ?? null,
+          }
+        : null,
   };
 
   const rowsOf = designChats({ list: everywhere, found, fresh: creating?.conv ?? null });
