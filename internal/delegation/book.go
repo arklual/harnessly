@@ -48,6 +48,8 @@ type Page struct {
 	// started with plan_first (PlanDrafting, PlanSubmitted, PlanApproved).
 	Role string `json:"role,omitempty"`
 	Plan string `json:"plan,omitempty"`
+	// Held are broadcasts kept for the chat's next turn: it was free when they were sent (team.go).
+	Held []HeldMessage `json:"held,omitempty"`
 }
 
 // asked is a new piece of work from the parent: the reminders and the verdicts of the work before it are forgotten.
@@ -116,7 +118,7 @@ func (b *Book) watched() []string {
 	b.load()
 	var out []string
 	for id, p := range b.chats {
-		if p.Notify && p.Wakes < MaxWakes || p.Contract {
+		if p.Notify && p.Wakes < MaxWakes || p.Contract || len(p.Held) > 0 {
 			out = append(out, id)
 		}
 	}

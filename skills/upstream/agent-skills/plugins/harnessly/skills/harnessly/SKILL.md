@@ -109,7 +109,8 @@ The chats you delegate (the `delegate_task` tool of the `harnessly` MCP server) 
 - **Messages mid-turn.** A delegated chat writes to its parent (`send_to_conversation`, id `parent`) and to the chats
   beside it (`list_children` names them); the message reaches them at their next step. Messages are paced: no back
   and forth.
-- **Broadcast.** `broadcast_children` tells every running chat at once («stop, main is frozen»; `deliver: now`).
+- **Broadcast.** `broadcast_children` tells every chat at work at once («stop, main is frozen»; `deliver: now`); a
+  free chat gets it with its next turn, unless `wake: true` starts it.
 - **Plan first.** `delegate_task` with `plan_first: true`: the chat may not edit until you approve its plan with
   `approve_plan` (or send it back with feedback).
 - **Coordinator.** When the person asks this chat only to coordinate, call `coordinate_mode` (`on: true`): edits,

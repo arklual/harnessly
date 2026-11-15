@@ -128,18 +128,30 @@ func live(c wire.Conversation) bool {
 }
 
 // Broadcast is one message to every chat the caller delegated that still runs (HRN-1531): «stop, main is frozen», «the
-// contract changed». A chat that is stopped or gone is left out, and the answer names it.
+// contract changed». A chat at work gets it in its running turn. A free one (its turn ended) is not woken: the message
+// waits for its next turn and goes into that turn once it starts (Held), unless the sender asks to wake it. A stopped
+// chat is left out. The answer names each.
 type Broadcast struct {
 	Sent    []Sent
+	Held    []wire.Conversation
 	Skipped []wire.Conversation
 	Failed  map[string]string
 }
 
-// BroadcastAll sends text to every live chat the caller delegated, as how says.
-func (s *Service) BroadcastAll(ctx context.Context, callerID, text string, how Deliver) (Broadcast, error) {
+// free tells whether a chat ended its turn and waits for a message.
+func free(c wire.Conversation) bool {
+	return c.State.K == wire.StateIdle || c.State.K == wire.StateReady
+}
+
+// BroadcastAll sends text to every live chat the caller delegated, as how says; wake starts the free ones on it too.
+func (s *Service) BroadcastAll(ctx context.Context, callerID, text string, how Deliver, wake bool) (Broadcast, error) {
 	caller, err := s.caller(callerID)
 	if err != nil {
 		return Broadcast{}, err
+	}
+	text = strings.TrimSpace(text)
+	if text == "" || len([]rune(text)) > PromptMax {
+		return Broadcast{}, refuse("bad-request", "text: 1 to %d characters", PromptMax)
 	}
 	kids, err := s.children(ctx, caller.ID)
 	if err != nil {
@@ -150,8 +162,13 @@ func (s *Service) BroadcastAll(ctx context.Context, callerID, text string, how D
 	}
 	out := Broadcast{Failed: map[string]string{}}
 	for _, k := range kids {
-		if !live(k) {
+		switch {
+		case !live(k):
 			out.Skipped = append(out.Skipped, k)
+			continue
+		case free(k) && !wake:
+			s.Book.Update(k.ID, func(p *Page) { p.Held = append(p.Held, HeldMessage{From: caller.ID, Text: text}) })
+			out.Held = append(out.Held, k)
 			continue
 		}
 		sent, err := s.Send(ctx, callerID, k.ID, text, how)
@@ -164,6 +181,31 @@ func (s *Service) BroadcastAll(ctx context.Context, callerID, text string, how D
 	return out, nil
 }
 
+// HeldMessage is a broadcast kept for a free chat's next turn.
+type HeldMessage struct {
+	From string `json:"from"`
+	Text string `json:"text"`
+}
+
+// deliverHeld puts the broadcasts kept for a chat into its turn once one runs: what the sweep does.
+func (s *Service) deliverHeld(rec wire.Conversation, page Page) {
+	if len(page.Held) == 0 || rec.State.K != wire.StateWorking {
+		return
+	}
+	s.Book.Update(rec.ID, func(p *Page) { p.Held = nil })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	for _, h := range page.Held {
+		from, ok := s.Convs.Record(h.From)
+		if !ok {
+			continue
+		}
+		if _, res := s.deliver(ctx, from, rec.ID, h.Text, deliverStep); res.R == wire.ResultRefused && s.Log != nil {
+			s.Log("delegation: a held broadcast did not go", "child", rec.ID, "code", string(res.Code))
+		}
+	}
+}
+
 // BroadcastText is the answer of broadcast_children.
 func BroadcastText(b Broadcast) string {
 	var lines []string
@@ -173,10 +215,13 @@ func BroadcastText(b Broadcast) string {
 	for id, why := range b.Failed {
 		lines = append(lines, "- not sent to "+id+": "+why)
 	}
+	for _, c := range b.Held {
+		lines = append(lines, "- kept for the next turn of "+Head(c)+": it is free and was not woken")
+	}
 	for _, c := range b.Skipped {
 		lines = append(lines, "- skipped "+Head(c)+": it does not run")
 	}
-	head := fmt.Sprintf("sent to %d of %d delegated chats.", len(b.Sent), len(b.Sent)+len(b.Failed)+len(b.Skipped))
+	head := fmt.Sprintf("sent to %d of %d delegated chats.", len(b.Sent), len(b.Sent)+len(b.Held)+len(b.Failed)+len(b.Skipped))
 	return head + "\n" + strings.Join(lines, "\n")
 }
 

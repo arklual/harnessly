@@ -156,7 +156,7 @@
   },
   {
     "name": "broadcast_children",
-    "description": "Send one message to every chat this chat delegated that still runs, at once: «stop, main is frozen», «the contract changed: …», «wrap up and report». Stopped chats are skipped. Use it instead of a send_to_conversation per chat.",
+    "description": "Send one message to every chat this chat delegated that still runs, at once: «stop, main is frozen», «the contract changed: …», «wrap up and report». A chat at work gets it in its running turn; a free one (its turn ended) is not woken: the message waits and goes into its next turn. Stopped chats are skipped. Use it instead of a send_to_conversation per chat.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -171,6 +171,10 @@
             "queue"
           ],
           "description": "now: urgent, read at once (use it for a stop). queue: after each one's turn. Omit for the next step of each running turn."
+        },
+        "wake": {
+          "type": "boolean",
+          "description": "Also start the free chats on it now (e.g. «report what you have»). Default false: a free chat gets it with its next turn."
         }
       },
       "required": [

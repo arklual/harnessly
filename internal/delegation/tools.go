@@ -193,13 +193,14 @@ func (t Tools) call(ctx context.Context, name string, args *jsvalue.Object) (str
 		return strings.Join(lines, "\n"), nil
 	case "broadcast_children":
 		text, how := a.str("text"), a.str("deliver")
+		a.boolean("wake")
 		if err := errors.Join(a.need("text", text), a.err()); err != nil {
 			return "", err
 		}
 		if how != "" && how != string(DeliverNow) && how != string(DeliverQueue) {
 			return "", refuse("bad-request", "deliver: now or queue")
 		}
-		b, err := t.S.BroadcastAll(ctx, t.Caller, text, Deliver(how))
+		b, err := t.S.BroadcastAll(ctx, t.Caller, text, Deliver(how), a.boolean("wake"))
 		if err != nil {
 			return "", err
 		}

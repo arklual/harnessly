@@ -91,7 +91,8 @@ func TestTeamMessagesArePaced(t *testing.T) {
 	}
 }
 
-// HRN-1531: one message reaches every running delegated chat; a stopped one is skipped.
+// HRN-1531: one message reaches every chat at work in its running turn; a free one is not woken, and gets it with its
+// next turn; a stopped one is skipped. wake starts the free ones too.
 func TestBroadcastSkipsStopped(t *testing.T) {
 	r := newTestRig(t)
 	a := r.delegate("tab-root", nil)
@@ -105,16 +106,39 @@ func TestBroadcastSkipsStopped(t *testing.T) {
 	r.convs.mu.Unlock()
 
 	text, isErr := r.call("tab-root", "broadcast_children", map[string]any{"text": "Stop: main is frozen", "deliver": "now"})
-	if isErr || !strings.Contains(text, "sent to 2 of 3") || !strings.Contains(text, "skipped "+c) {
+	if isErr || !strings.Contains(text, "sent to 1 of 3") || !strings.Contains(text, "kept for the next turn of "+b) || !strings.Contains(text, "skipped "+c) {
 		t.Fatalf("broadcast: %s", text)
 	}
-	for _, id := range []string{a, b} {
-		if len(r.convs.sent[id]) != 1 || !strings.Contains(r.convs.sent[id][0], "main is frozen") || !r.convs.atOnce[id][0] {
-			t.Fatalf("%s got %v", id, r.convs.sent[id])
-		}
+	if len(r.convs.sent[a]) != 1 || !strings.Contains(r.convs.sent[a][0], "main is frozen") || !r.convs.atOnce[a][0] {
+		t.Fatalf("the working chat got %v", r.convs.sent[a])
 	}
-	if len(r.convs.sent[c]) != 0 {
-		t.Fatal("the stopped chat was written to")
+	if len(r.convs.sent[b]) != 0 || len(r.convs.sent[c]) != 0 {
+		t.Fatalf("a free or stopped chat was woken: %v %v", r.convs.sent[b], r.convs.sent[c])
+	}
+	// Still free at the next sweep: nothing goes.
+	r.svc.Sweep()
+	if len(r.convs.sent[b]) != 0 {
+		t.Fatal("the held message woke the free chat")
+	}
+	// Its next turn starts: the message goes into it, once.
+	r.convs.mu.Lock()
+	rec = r.convs.recs[b]
+	rec.State.K = wire.StateWorking
+	r.convs.recs[b] = rec
+	r.convs.mu.Unlock()
+	r.svc.Sweep()
+	r.svc.Sweep()
+	if got := r.convs.sent[b]; len(got) != 1 || !strings.Contains(got[0], "main is frozen") || !r.convs.steers[b][0] {
+		t.Fatalf("the next turn got %v", got)
+	}
+
+	// wake: the free chat is started on it.
+	r.convs.finish(b, "done again\n\n"+MarkDone)
+	if text, isErr := r.call("tab-root", "broadcast_children", map[string]any{"text": "Report what you have", "wake": true}); isErr || !strings.Contains(text, "sent to 2 of 3") {
+		t.Fatalf("wake: %s", text)
+	}
+	if got := r.convs.sent[b]; len(got) != 2 || !strings.Contains(got[1], "Report what you have") {
+		t.Fatalf("woken chat got %v", got)
 	}
 }
 

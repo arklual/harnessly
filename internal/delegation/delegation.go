@@ -655,6 +655,7 @@ func (s *Service) Observe(rec wire.Conversation) {
 	if !ok {
 		return
 	}
+	s.deliverHeld(rec, page)
 	o := outcome(rec, page.AskedAt)
 	var held bool
 	if o == Done && rec.LastTurn != nil {
