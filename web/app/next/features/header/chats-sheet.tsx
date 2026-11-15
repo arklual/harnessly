@@ -5,7 +5,8 @@ import { useMemo, useState } from 'react';
 import Sheet from '@/next/ui/sheet';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
-import type { ISidebarChat } from '@/next/features/sidebar/types';
+import { STATUS_LOOK } from '@/next/features/sidebar/status';
+import { CHAT_STATUS, type ISidebarChat } from '@/next/features/sidebar/types';
 
 /** How many recent chats the sheet lists before a search narrows them. */
 const RECENT = 30;
@@ -19,17 +20,33 @@ export interface IChatsSheetProps {
   onOpen: (id: string) => void;
 }
 
-/** The person's own chats (not delegated ones) a query finds, newest first by the person's last message; the open one always among them. */
+/** Start of the person's day, local time: a chat with a message since then is «today's». */
+const dayStart = (now: number): number => {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  return day.getTime();
+};
+
+/**
+ * The chats the sheet lists, newest first by the person's last message. Without a query: today's chats and those with
+ * a status (at work, waiting, a question, done unseen); with one: any of the person's chats it finds. Chats an agent
+ * delegated stay under their parent in the sidebar and are never here. The open chat is always among them.
+ */
 export const recentChats = (
   chats: readonly ISidebarChat[],
   query: string,
   currentId: string | null,
+  now: number = Date.now(),
 ): ISidebarChat[] => {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const today = dayStart(now);
   const found = chats
-    // A chat an agent delegated lives under its parent in the sidebar: the sheet lists the person's own chats.
-    .filter((chat) => chat.parentId === undefined || chat.id === currentId)
-    .filter((chat) => words.every((word) => chat.title.toLowerCase().includes(word)))
+    .filter((chat) => chat.parentId === undefined)
+    .filter((chat) =>
+      words.length > 0
+        ? words.every((word) => chat.title.toLowerCase().includes(word))
+        : chat.id === currentId || chat.status !== CHAT_STATUS.none || chat.lastPromptAt >= today,
+    )
     .sort((a, b) => b.lastPromptAt - a.lastPromptAt);
   const top = found.slice(0, RECENT);
   if (words.length > 0 || currentId === null || top.some((chat) => chat.id === currentId)) return top;
@@ -69,11 +86,13 @@ const ChatsSheet = ({ open, onClose, chats, currentId, onOpen }: IChatsSheetProp
         <ul className="hx-chats-sheet__list" aria-label={t('next.header.chats')}>
           {list.map((chat) => {
             const current = chat.id === currentId;
+            const look = chat.status === CHAT_STATUS.none ? null : STATUS_LOOK[chat.status];
             return (
               <li key={chat.id}>
                 <button
                   type="button"
                   className="hx-chats-sheet__row"
+                  data-status={chat.status}
                   aria-current={current || undefined}
                   onClick={() => {
                     if (!current) onOpen(chat.id);
@@ -81,6 +100,16 @@ const ChatsSheet = ({ open, onClose, chats, currentId, onOpen }: IChatsSheetProp
                   }}
                 >
                   <span className="hx-chats-sheet__title">{chat.title}</span>
+                  {look && (
+                    <i
+                      className="hx-icon hx-chat-status"
+                      data-i={look.icon}
+                      data-size="sm"
+                      data-status={chat.status}
+                      role="img"
+                      aria-label={chat.waitsFor ?? look.label}
+                    />
+                  )}
                   {current && <Icon name="check" size="sm" className="hx-chats-sheet__check" />}
                 </button>
               </li>

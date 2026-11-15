@@ -414,12 +414,14 @@ a.hx-brand__name {
   color: var(--hx-warning);
 }
 /* A finished answer the person has not read: one accent dot. A read one has no mark at all. */
-.hx-item .hx-chat-status[data-status='done'] {
+.hx-item .hx-chat-status[data-status='done'],
+.hx-chats-sheet__row .hx-chat-status[data-status='done'] {
   color: var(--hx-accent);
   -webkit-mask: radial-gradient(circle at center, #000 3.5px, transparent 4px);
   mask: radial-gradient(circle at center, #000 3.5px, transparent 4px);
 }
-.hx-item[data-status='done'] .hx-item__title {
+.hx-item[data-status='done'] .hx-item__title,
+.hx-chats-sheet__row[data-status='done'] .hx-chats-sheet__title {
   font-weight: var(--hx-weight-medium);
 }
 [data-status='thinking'] > .hx-item__title {

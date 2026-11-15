@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { recentChats } from '@/next/features/header/chats-sheet';
 import type { ISidebarChat } from '@/next/features/sidebar/types';
 
-const chat = (id: string, title: string, lastPromptAt: number) =>
-  ({ id, title, lastPromptAt }) as ISidebarChat;
+const chat = (id: string, title: string, lastPromptAt: number, status = 'done') =>
+  ({ id, title, lastPromptAt, status }) as ISidebarChat;
 
 describe('recentChats', () => {
-  const chats = [chat('a', 'Отчёт по продажам', 1), chat('b', 'Шапка телефона', 3), chat('c', 'Отчёт за неделю', 2)];
+  const chats = [
+    chat('a', 'Отчёт по продажам', 1),
+    chat('b', 'Шапка телефона', 3),
+    chat('c', 'Отчёт за неделю', 2),
+  ];
 
   it('lists the newest first', () => {
     expect(recentChats(chats, '', null).map((c) => c.id)).toEqual(['b', 'c', 'a']);
@@ -23,9 +27,20 @@ describe('recentChats', () => {
     expect(list).toHaveLength(30);
   });
 
-  it('leaves out chats an agent delegated, unless one is open', () => {
+  it('leaves out chats an agent delegated', () => {
     const sub = { ...chat('s', 'Подчат', 9), parentId: 'b' } as ISidebarChat;
     expect(recentChats([...chats, sub], '', null).map((c) => c.id)).toEqual(['b', 'c', 'a']);
-    expect(recentChats([...chats, sub], '', 's').map((c) => c.id)).toEqual(['s', 'b', 'c', 'a']);
+  });
+
+  it("without a query lists only today's chats and those with a status", () => {
+    const now = new Date(2026, 10, 15, 21, 0).getTime();
+    const morning = new Date(2026, 10, 15, 9, 0).getTime();
+    const list = [
+      chat('old', 'Вчерашний', now - 30 * 3600_000, 'none'),
+      chat('busy', 'Вчерашний, но в работе', now - 30 * 3600_000, 'thinking'),
+      chat('today', 'Сегодняшний', morning, 'none'),
+    ];
+    expect(recentChats(list, '', null, now).map((c) => c.id)).toEqual(['today', 'busy']);
+    expect(recentChats(list, 'вчерашний', null, now).map((c) => c.id)).toEqual(['old', 'busy']);
   });
 });
