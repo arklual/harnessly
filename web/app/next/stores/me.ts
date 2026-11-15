@@ -29,6 +29,10 @@ export interface VoiceSettings {
 export const NOTICE_COLORS = ['contrast', 'theme'] as const;
 export type TNoticeColor = (typeof NOTICE_COLORS)[number];
 
+export const VOICE_MASCOTS = ['h', 'face'] as const;
+/** The voice agent's head in the field: `h` — the «h» (the default), `face` — «Головка». */
+export type TVoiceMascot = (typeof VOICE_MASCOTS)[number];
+
 export interface PersonSettings {
   uiVersion: 'legacy' | 'next';
   locale: 'ru' | 'en';
@@ -37,6 +41,8 @@ export interface PersonSettings {
   /** What pops up (notices, toasts): `contrast` — the other of the theme (dark on light, light on dark); `theme` — the
    *  theme's own. */
   noticeColor: TNoticeColor;
+  /** The voice agent's head in the field while the voice is on. */
+  voiceMascot: TVoiceMascot;
   enterSends: boolean;
   defaultMachine: MachineId | null;
   notify: { types: string[]; sound: boolean; dnd: boolean };
@@ -82,6 +88,7 @@ export const DEFAULT_SETTINGS: PersonSettings = {
   density: 'compact',
   textSize: 'm',
   noticeColor: 'theme',
+  voiceMascot: 'h',
   enterSends: true,
   defaultMachine: null,
   notify: { types: ['turn-finished', 'question', 'permission'], sound: false, dnd: false },
@@ -193,6 +200,13 @@ export const useEnterSends = (): boolean => {
 export const useDayStartHour = (): number => {
   const me = useMe();
   return me.k === 'ready' ? me.me.settings.dayStartHour : DEFAULT_SETTINGS.dayStartHour;
+};
+
+/** The voice agent's head (Settings → Voice); until the settings are known, the default one. */
+export const useVoiceMascot = (): TVoiceMascot => {
+  const me = useMe();
+  const kind = me.k === 'ready' ? me.me.settings.voiceMascot : DEFAULT_SETTINGS.voiceMascot;
+  return VOICE_MASCOTS.includes(kind) ? kind : DEFAULT_SETTINGS.voiceMascot;
 };
 
 /** The dictation's settings: the model and the person's words; until the settings are known, the machine's own model. */

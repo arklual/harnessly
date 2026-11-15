@@ -110,11 +110,11 @@
   opacity: 0;
   transition: opacity 0.45s var(--m-ease);
 }
-.hx-head circle.hue {
+.hx-head circle.hx-head__hue {
   fill: var(--m-base);
   animation: hx-head-hue 9s ease-in-out infinite;
 }
-.hx-head path.hue {
+.hx-head path.hx-head__hue {
   fill: none;
   stroke: var(--m-base);
   stroke-width: 11;
@@ -131,10 +131,10 @@
 .hx-head .hx-head__hue-err {
   animation: none !important;
 }
-.hx-head circle.hue-err {
+.hx-head circle.hx-head__hue-err {
   fill: oklch(0.68 0.14 14);
 }
-.hx-head path.hue-err {
+.hx-head path.hx-head__hue-err {
   fill: none;
   stroke: oklch(0.6 0.17 18);
 }

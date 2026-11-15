@@ -6,11 +6,11 @@ import {
   saveVoiceSettings,
   VOICE_ROUTE,
   VOICE_TALK,
-  HEAD_KIND,
   type IVoiceSettings,
   type IVoiceState,
 } from '@/next/features/voice-live/api';
 import { Group, MenuRow, Note, SwitchRow } from '@/next/features/settings/rows';
+import MascotPick from '@/next/features/voice-live/mascot-pick';
 import { t } from '@/next/i18n';
 import VoiceSessionSettings from '@/next/features/voice-live/settings-session';
 import type { MachineId } from '@/next/protocol/v2';
@@ -93,18 +93,7 @@ const VoiceLiveSettings = ({ machine }: { machine: MachineId }) => {
           onPick={(v) => save({ talk: v === VOICE_TALK.voice ? VOICE_TALK.voice : VOICE_TALK.text })}
         />
       )}
-      {state.ready && (
-        <MenuRow
-          label={t('next.chatgpt.voice.head')}
-          value={state.head}
-          choices={[
-            { value: HEAD_KIND.h, label: t('next.chatgpt.voice.headH'), sub: null },
-            { value: HEAD_KIND.face, label: t('next.chatgpt.voice.headFace'), sub: null },
-          ]}
-          busy={busy}
-          onPick={(v) => save({ head: v === HEAD_KIND.face ? HEAD_KIND.face : HEAD_KIND.h })}
-        />
-      )}
+      {state.ready && <MascotPick />}
       {state.ready && (
         <SwitchRow
           label={t('next.chatgpt.voice.barge')}

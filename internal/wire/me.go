@@ -22,7 +22,10 @@ type PersonSettings struct {
 	TextSize  string `json:"textSize"`  // s | m | l
 	// NoticeColor is the colour of what pops up (notices, toasts): contrast — the other of the theme (dark on light, light
 	// on dark); theme — the theme's own.
-	NoticeColor    string         `json:"noticeColor"`
+	NoticeColor string `json:"noticeColor"`
+	// VoiceMascot is the voice agent's head in the field while the voice is on: h — the «h» (the default), face —
+	// «Головка».
+	VoiceMascot    string         `json:"voiceMascot"`
 	EnterSends     bool           `json:"enterSends"`
 	DefaultMachine *string        `json:"defaultMachine"`
 	Notify         NotifySettings `json:"notify"`
@@ -80,6 +83,12 @@ func validNav(n NavSettings) bool {
 const (
 	NoticeColorContrast = "contrast"
 	NoticeColorTheme    = "theme"
+)
+
+// The voice agent's heads (PersonSettings.VoiceMascot).
+const (
+	VoiceMascotH    = "h"
+	VoiceMascotFace = "face"
 )
 
 // VoiceEngines are the recognition models a person may pick for dictation: the machine's own, the ChatGPT plan's, OpenAI's,
@@ -143,7 +152,7 @@ type Me struct {
 
 // DefaultSettings are the settings of a person who changed nothing.
 func DefaultSettings() PersonSettings {
-	return PersonSettings{UIVersion: "next", Locale: "ru", Density: "compact", TextSize: "m", NoticeColor: NoticeColorContrast, EnterSends: true,
+	return PersonSettings{UIVersion: "next", Locale: "ru", Density: "compact", TextSize: "m", NoticeColor: NoticeColorContrast, VoiceMascot: VoiceMascotH, EnterSends: true,
 		Notify:       NotifySettings{Types: []string{"turn-finished", "question", "permission"}},
 		QuickPrompts: []string{}, Keys: map[string][]string{}, Voice: VoiceSettings{Engine: VoiceEngineLocal, Words: []VoiceWord{}},
 		DayStartHour: DefaultDayStartHour, Nav: NavSettings{Order: []string{}, Hidden: []string{}, Apps: []string{}}}
@@ -249,6 +258,10 @@ func NormalizeSettings(st *PersonSettings) {
 	if st.NoticeColor == "" {
 		st.NoticeColor = NoticeColorContrast
 	}
+	// A record from before the voice's head: the default one.
+	if st.VoiceMascot == "" {
+		st.VoiceMascot = VoiceMascotH
+	}
 	// A record from before the shortcuts has none of them.
 	if st.Keys == nil {
 		st.Keys = map[string][]string{}
@@ -310,6 +323,8 @@ func applySettingsPatch(cur PersonSettings, patch json.RawMessage) (PersonSettin
 			ok = oneOf(raw, &next.TextSize, "s", "m", "l")
 		case "noticeColor":
 			ok = oneOf(raw, &next.NoticeColor, NoticeColorContrast, NoticeColorTheme)
+		case "voiceMascot":
+			ok = oneOf(raw, &next.VoiceMascot, VoiceMascotH, VoiceMascotFace)
 		case "enterSends":
 			ok = one(raw, &next.EnterSends)
 		case "defaultMachine":

@@ -30,7 +30,7 @@ jsx = re.sub(r'><', '>\n<', jsx)
 css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
 css = '\n'.join(l for l in css.split('\n') if 'data-f' not in l and l.strip())
 css = re.sub(r'(?<![\w-])\.m(?![\w-])', '.hx-head', css)
-css = re.sub(r'(?<![\w-])\.([a-z][a-z0-9-]*)', lambda m: '.hx-head__' + m.group(1) if m.group(1) in classes else m.group(0), css)
+css = re.sub(r'(?<![\d-])\.([a-z][a-z0-9-]*)', lambda m: '.hx-head__' + m.group(1) if m.group(1) in classes else m.group(0), css)
 css = re.sub(r'(?<![\w-])m-(lx|tv|hue-s|hue|breathe|blink|ring|spin)\b', r'hx-head-\1', css)
 css = css.replace('url(#mg-soft)', 'url(#hx-head-soft)').replace('var(--ms,96px)', 'var(--hx-head-size,26px)')
 css += '\n/* The page leads the mouth by the voice\'s loudness (VoiceHead writes --m-tv each frame): no talking loop then. */\n'

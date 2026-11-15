@@ -44,6 +44,7 @@ var Settings = []Setting{
 	{Doc: SettingsDocMe, Key: "density", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "textSize", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "noticeColor", Owner: OwnerPerson},
+	{Doc: SettingsDocMe, Key: "voiceMascot", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "enterSends", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "defaultMachine", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "notify", Owner: OwnerPerson},
