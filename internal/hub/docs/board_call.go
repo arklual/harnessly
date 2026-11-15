@@ -95,6 +95,21 @@ func (s *Service) bindCalledBoard(ctx context.Context, ev boardEvent) (*boardBin
 	return s.boardBinding(ctx, ev.Slug)
 }
 
+// callersOwn says a comment on a board (or a service's document) bound by a call may go to the bound machine: only the
+// caller's own comments do. The hub does not know who else may edit there, so another person's comment does not reach
+// the caller's agent (HRN-1469, security review 15.11): it goes as before, to the board's own conversation if any.
+func (s *Service) callersOwn(ctx context.Context, b *boardBinding, ev boardEvent) bool {
+	if b == nil || !b.Called {
+		return true
+	}
+	// The agent's own answers and events with no message (a thread resolved) are the bound chat's own.
+	if ev.Message == nil || ev.Message.AuthorKind == "agent" {
+		return true
+	}
+	u, ok := s.caller(ctx, ev)
+	return ok && b.Owner != "" && strings.EqualFold(u.Email, b.Owner)
+}
+
 // keepBoardTab keeps the conversation the machine gave a board's comment: the next comment goes to the same chat.
 func (s *Service) keepBoardTab(ctx context.Context, slug string, answer json.RawMessage) {
 	var out struct {
@@ -205,8 +220,8 @@ const docsAppID = "harnessly.docs"
 // bindCalledDoc lets a person's @harnessly on a document no conversation published (made in the documents app) reach
 // the agent the same way (HRN-1469): the document's machine, else the caller's machine seen last, starts a chat for it.
 // A document already bound keeps its chat.
-func (s *Service) bindCalledDoc(ctx context.Context, slug, userID, body string) {
-	if !agentCallRe.MatchString(body) {
+func (s *Service) bindCalledDoc(ctx context.Context, slug, userID, body string, canEdit bool) {
+	if !canEdit || !agentCallRe.MatchString(body) {
 		return
 	}
 	var machine sql.NullString

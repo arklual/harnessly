@@ -406,7 +406,7 @@ func (s *Service) peopleRoute(w http.ResponseWriter, r *http.Request, p *auth.Pr
 }
 
 func (s *Service) newThread(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	doc, _, err := s.open(r, p, levelRank[levelComment])
+	doc, m, err := s.open(r, p, levelRank[levelComment])
 	if err != nil {
 		return err
 	}
@@ -428,7 +428,8 @@ func (s *Service) newThread(w http.ResponseWriter, r *http.Request, p *auth.Prin
 	if err != nil {
 		return err
 	}
-	s.bindCalledDoc(r.Context(), doc.Slug, p.User.ID, body)
+	// Only who may edit the document binds it to a machine of theirs: a commenter would draw everyone's comments there.
+	s.bindCalledDoc(r.Context(), doc.Slug, p.User.ID, body, s.rank(r.Context(), doc.Slug, m, doc.author, p, nil) >= levelRank[levelEdit])
 	s.Deliver(cid)
 	s.mention(r.Context(), doc, cid, body, p)
 	return s.threadAnswer(w, r, doc.Slug, id, http.StatusCreated)
@@ -447,7 +448,7 @@ func (s *Service) threadAnswer(w http.ResponseWriter, r *http.Request, slug, id 
 }
 
 func (s *Service) reply(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	doc, _, err := s.open(r, p, levelRank[levelComment])
+	doc, m, err := s.open(r, p, levelRank[levelComment])
 	if err != nil {
 		return err
 	}
@@ -471,7 +472,8 @@ func (s *Service) reply(w http.ResponseWriter, r *http.Request, p *auth.Principa
 	if err != nil {
 		return err
 	}
-	s.bindCalledDoc(r.Context(), doc.Slug, p.User.ID, body)
+	// Only who may edit the document binds it to a machine of theirs: a commenter would draw everyone's comments there.
+	s.bindCalledDoc(r.Context(), doc.Slug, p.User.ID, body, s.rank(r.Context(), doc.Slug, m, doc.author, p, nil) >= levelRank[levelEdit])
 	s.Deliver(cid)
 	s.mention(r.Context(), doc, cid, body, p)
 	return s.threadAnswer(w, r, doc.Slug, id, http.StatusOK)

@@ -188,6 +188,9 @@ func (s *Service) applyBoardEvent(ctx context.Context, ev boardEvent, raw []byte
 			return "", err
 		}
 	}
+	if !s.callersOwn(ctx, b, ev) {
+		return s.forwardBoardEvent(ctx, raw), nil
+	}
 	taken := called || (b != nil && b.Called) || (b != nil && s.gate != nil && s.gate.On(ctx, SwitchBoardEvents, b.Owner, b.Machine))
 	if b == nil || b.Owner == "" || !taken {
 		return s.forwardBoardEvent(ctx, raw), nil
