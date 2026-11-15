@@ -58,6 +58,14 @@ export interface IVoiceTask {
   said?: string;
 }
 
+/** The voice's words that promise work: «смотрю», «сделаю», «передаю», «сейчас поправлю». */
+const PROMISE_RE =
+  /(^|[^а-яё])(смотрю|посмотрю|гляну|передаю|передам|передал|сделаю|делаю|поправлю|исправлю|займусь|запускаю|проверю|сейчас покажу)([^а-яё]|$)/i;
+/** Whether a line of the voice promises work. */
+export const promises = (text: string): boolean => PROMISE_RE.test(text.toLowerCase());
+/** How long a promise waits for the voice's own hand-over before the page hands the words over itself. */
+export const PROMISE_WAIT_MS = 2000;
+
 /** How many of the voice's last lines its echo is looked for in. */
 const ECHO_LINES = 6;
 
@@ -211,6 +219,8 @@ export const useVoiceCall = ({
   const linesRef = useRef<IVoiceLine[]>([]);
   // The first line not yet handed over with a task.
   const taskFrom = useRef(0);
+  // The wait after the voice promised something, for its hand-over (promises()).
+  const promiseTimer = useRef(0);
   const orb = useRef<HTMLSpanElement | null>(null);
   const handlers = useRef({ onTask, onEnd, context, primer, bargeOn });
   useEffect(() => {
@@ -232,6 +242,7 @@ export const useVoiceCall = ({
     (ended: boolean) => {
       const l = live.current;
       live.current = null;
+      window.clearTimeout(promiseTimer.current);
       if (!l) return;
       cancelAnimationFrame(l.frame);
       clearTimeout(l.timer);
@@ -262,6 +273,8 @@ export const useVoiceCall = ({
   const onEvent = (e: IVoiceEvent) => {
     switch (e.type) {
       case 'user':
+        // The person speaks again: the voice will hand over the whole of it, the earlier promise's wait is off.
+        window.clearTimeout(promiseTimer.current);
         setFloor(FLOOR.listening);
         piece('user', e.text ?? '', false);
         break;
@@ -271,6 +284,19 @@ export const useVoiceCall = ({
       case 'turn':
         setFailText('');
         if (e.role) piece(e.role, e.text ?? '', true);
+        // The voice said it does something («смотрю», «сделаю») but handed nothing over: after PROMISE_WAIT_MS the
+        // person's own words go to the agent from here, so a promise is never left empty (15.11, «обещает и не делает»).
+        if (e.role === 'assistant' && promises(e.text ?? '')) {
+          const from = taskFrom.current;
+          window.clearTimeout(promiseTimer.current);
+          promiseTimer.current = window.setTimeout(() => {
+            if (taskFrom.current !== from || !live.current) return;
+            const said = saidSince(linesRef.current, from);
+            if (!said) return;
+            taskFrom.current = linesRef.current.length;
+            handlers.current.onTask?.({ id: '', text: said, said }, say);
+          }, PROMISE_WAIT_MS);
+        }
         if (e.role === 'user') {
           setFloor(FLOOR.thinking);
           // «Помолчи, скажи просто результат», «думай лучше»: the call's style switches, and the voice is told quietly.
