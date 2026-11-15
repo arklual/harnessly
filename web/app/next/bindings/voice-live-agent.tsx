@@ -15,6 +15,8 @@ import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/v
 import type { IVoiceTask } from '@/next/features/voice-live/use-voice-call';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { useAgentState } from '@/next/stores/chat-state';
+import { useNow } from '@/next/stores/conversation';
+import { progressPhrase, shouldSay } from '@/next/features/voice-live/progress';
 import { useFileSelectionChip } from '@/next/stores/file-selection';
 import { useChatPane } from '@/next/stores/pane-state';
 
@@ -64,7 +66,18 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   // A task that waits for «да» (confirm.ts): the next words decide.
   const held = useRef<IVoiceTask | null>(null);
 
-  // A task is over when the agent has worked since it was sent and stopped.
+  // While the agent works on a spoken task, its steps are said in a few words (progress.ts): «смотрю доску», «правлю…».
+  const now = useNow(conv);
+  const phrase = tasks.length > 0 && working ? progressPhrase(now) : null;
+  const saidStep = useRef<{ text: string; at: number } | null>(null);
+  useEffect(() => {
+    if (tasks.length === 0) saidStep.current = null;
+    const at = Date.now();
+    if (!shouldSay(phrase, saidStep.current, at) || phrase === null) return;
+    saidStep.current = { text: phrase, at };
+    void controls.current?.say(`How the work goes; say just this, in a few words, nothing more: «${phrase}»`);
+  }, [phrase, tasks.length]);
+
   // A task is over when the agent has worked since it was sent and stays stopped for a moment: the turn's last answer
   // lands in the feed a little after the state, and a turn may pause between steps.
   useEffect(() => {

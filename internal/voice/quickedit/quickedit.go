@@ -351,7 +351,7 @@ func Apply(content []byte, answer string) ([]byte, string, bool) {
 	return []byte(out), clip(strings.TrimSpace(p.Said), 300), true
 }
 
-// race asks every Plan at once and applies the first answer that applies (HRN-1466, Сергей's decision 15.11). The
+// race asks every Plan at once and applies the first answer that applies (HRN-1466, the owner's decision 15.11). The
 // others are not cancelled but let finish and only measured, as Step "<name> lost", so the journal compares the ways
 // on real edits. The file is written once, by the winner.
 func (s *Service) race(ctx context.Context, file string, before []byte, selection, ask string, start time.Time) (Result, bool) {
