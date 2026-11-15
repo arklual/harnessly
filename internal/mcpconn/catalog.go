@@ -22,8 +22,9 @@ var Kinds = []Kind{KindMail, KindCalendar, KindMeetings, KindTasks, KindDocs, Ki
 
 // CatalogEntry is a well-known remote MCP server the page offers. Its URL and auth are a starting point only:
 // connecting always probes, so a stale hint corrects itself. Every entry is the vendor's own hosted server, its address
-// and sign-in checked against the vendor's docs and a live answer of the endpoint; a server that lets in only the
-// clients of its own list (Figma, Square) does not belong here, since ours would never sign in.
+// and sign-in checked against the vendor's docs and a live answer of the endpoint. Only what connects today: a server
+// that lets in only the clients of its own list (Figma, Square), or only a client registered beforehand with no token
+// to type instead (Asana), does not belong here, since ours would never sign in.
 type CatalogEntry struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
@@ -87,10 +88,6 @@ var catalog = []CatalogEntry{
 		DocsURL: "https://linear.app/docs/mcp",
 		Blurb:   "Finds, creates and updates issues, projects and cycles",
 		BlurbRu: "Найдёт, заведёт и обновит задачи, проекты и циклы"},
-	{ID: "asana", Name: "Asana", Kind: KindTasks, URL: "https://mcp.asana.com/v2/mcp", Transport: HTTP, Auth: AuthOAuth,
-		DocsURL: "https://developers.asana.com/docs/connecting-mcp-clients-to-asanas-v2-server",
-		Blurb:   "Finds tasks and projects, creates tasks and updates their status",
-		BlurbRu: "Найдёт задачи и проекты, заведёт задачу и обновит её статус"},
 	{ID: "todoist", Name: "Todoist", Kind: KindTasks, URL: "https://ai.todoist.net/mcp", Transport: HTTP, Auth: AuthOAuth,
 		DocsURL: "https://github.com/Doist/todoist-ai",
 		Blurb:   "Reads your task lists, adds tasks, sets due dates and completes them",

@@ -72,10 +72,16 @@ func TestCatalogIntegrity(t *testing.T) {
 		}
 	}
 
-	// Servers that let in only the clients of their own list: ours never signs in there.
-	for _, gone := range []string{"figma", "square"} {
+	// Servers ours never signs in to today.
+	for gone, why := range map[string]string{
+		"figma":  "admits only its own list of clients",
+		"square": "admits only its own list of clients",
+		// /v2/mcp: no client registration and no personal token, only an OAuth app made in Asana's console
+		// beforehand; back with our own OAuth client (wave 2 of HRN-1533).
+		"asana": "needs an OAuth app registered beforehand",
+	} {
 		if ids[gone] {
-			t.Errorf("%s is back in the catalog: it admits only its own list of clients", gone)
+			t.Errorf("%s is back in the catalog: it %s", gone, why)
 		}
 	}
 	for _, kind := range Kinds {
