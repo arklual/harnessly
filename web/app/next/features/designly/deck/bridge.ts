@@ -28,6 +28,8 @@ export type TDeckHostMessage =
   | { type: 'tk:gen'; tpl: number; on: boolean }
   /** The ring of the voice's quick edit on a block (live-mark.ts); null takes it away. */
   | { type: 'tk:live'; tpl: number; phase: TLivePhase | null }
+  /** The changed lines of an edit without a picked block: the board flashes the block they make. */
+  | { type: 'tk:live-find'; hint: string }
   /** Whether the page draws its buttons on pictures («Изменить», «Сгенерировать»): on while the person may change them. */
   | { type: 'tk:images'; on: boolean; scale: number }
   /** Ends the edit in place (the phone sheet's «Готово», the host's Esc): the board says the text and deselects. */

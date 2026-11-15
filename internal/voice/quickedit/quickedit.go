@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +40,8 @@ type Result struct {
 	Changed bool `json:"changed"`
 	// Ms is how long the run took, from the ask to the file written.
 	Ms int64 `json:"ms"`
+	// Hint is the changed lines as they are now: the page finds the block they make and flashes it.
+	Hint string `json:"hint,omitempty"`
 }
 
 // Error is a refusal with the code the page shows.
@@ -76,7 +79,11 @@ type Config struct {
 	// Plans are the fast ways, tried in order until one answers an edit that applies; Run, an agent with Read and
 	// Edit, is taken when none does.
 	Plans []Planner
-	Run   Runner
+	// PlanNames name the Plans in Step ("claude", "chatgpt"); a missing name is "plan<i>".
+	PlanNames []string
+	Run       Runner
+	// Step hears each way tried with how long it took and how it went (the runtime's journal).
+	Step func(step string, took time.Duration, ok bool, note string)
 	// Holder names who else holds the file (another chat's claim of a board); "" when nobody does.
 	Holder func(file, chat string) string
 	// Timeout bounds one run; 90 s when zero.
@@ -225,11 +232,14 @@ func (s *Service) Edit(ctx context.Context, req Request) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer cancel()
 	if len(before) <= inlineMax {
-		for _, p := range s.cfg.Plans {
+		for i, p := range s.cfg.Plans {
 			if p == nil {
 				continue
 			}
-			if res, ok := s.planned(ctx, p, file, before, req.Selection, ask, start); ok {
+			at := s.cfg.Now()
+			res, ok := s.planned(ctx, p, file, before, req.Selection, ask, start)
+			s.step(s.planName(i), s.cfg.Now().Sub(at), ok, res.Said)
+			if ok {
 				return res, nil
 			}
 		}
@@ -237,13 +247,16 @@ func (s *Service) Edit(ctx context.Context, req Request) (Result, error) {
 	if s.cfg.Run == nil {
 		return Result{}, &Error{Code: CodeFailed, Status: http.StatusBadGateway, Detail: "no model answered"}
 	}
+	at := s.cfg.Now()
 	said, runErr := s.cfg.Run(ctx, file, Prompt(file, before, req.Selection, ask))
+	s.step("agent", s.cfg.Now().Sub(at), runErr == nil, lastLine(said))
 	after, err := os.ReadFile(file)
 	if err != nil {
 		return Result{}, err
 	}
 	res := Result{Said: lastLine(said), Changed: !bytes.Equal(before, after), Ms: s.cfg.Now().Sub(start).Milliseconds()}
 	if res.Changed {
+		res.Hint = hintOf(before, after)
 		s.mu.Lock()
 		s.last[file] = undo{before: before, after: after}
 		s.mu.Unlock()
@@ -358,6 +371,7 @@ func (s *Service) planned(ctx context.Context, p Planner, file string, before []
 	}
 	res := Result{Said: said, Changed: !bytes.Equal(before, after)}
 	if res.Changed {
+		res.Hint = hintOf(before, after)
 		info, err := os.Stat(file)
 		if err != nil || os.WriteFile(file, after, info.Mode().Perm()) != nil {
 			return Result{}, false
@@ -431,4 +445,43 @@ func Describe(err error) (int, any) {
 		return e.Status, e
 	}
 	return http.StatusInternalServerError, &Error{Code: CodeFailed, Detail: fmt.Sprint(clip(err.Error(), 300))}
+}
+
+func (s *Service) step(name string, took time.Duration, ok bool, note string) {
+	if s.cfg.Step != nil {
+		s.cfg.Step(name, took, ok, note)
+	}
+}
+
+func (s *Service) planName(i int) string {
+	if i < len(s.cfg.PlanNames) && s.cfg.PlanNames[i] != "" {
+		return s.cfg.PlanNames[i]
+	}
+	return "plan" + strconv.Itoa(i)
+}
+
+const hintMax = 400
+
+// hintOf is the lines of after that differ from before (the common head and tail cut away), trimmed: what the page
+// looks for to flash the block that changed.
+func hintOf(before, after []byte) string {
+	head := 0
+	for head < len(before) && head < len(after) && before[head] == after[head] {
+		head++
+	}
+	tail := 0
+	for tail < len(before)-head && tail < len(after)-head && before[len(before)-1-tail] == after[len(after)-1-tail] {
+		tail++
+	}
+	from := bytes.LastIndexByte(after[:head], '\n') + 1
+	to := len(after) - tail
+	if i := bytes.IndexByte(after[to:], '\n'); i >= 0 {
+		to += i
+	} else {
+		to = len(after)
+	}
+	if to <= from {
+		return ""
+	}
+	return clip(strings.TrimSpace(string(after[from:to])), hintMax)
 }

@@ -4,7 +4,7 @@
 // screen, the panel's mode and tab, the selected and hovered block, the open popover or sheet — and talks to the board
 // on screen through the deck bridge: it turns the board's deck mode on, writes hand edits (text, style, move) into the
 // board's source through the patch route, and shows the frame, grip and guides of the blocks.
-import { useLiveMark } from '@/next/features/voice-live/live-mark';
+import { useLiveHint, useLiveMark } from '@/next/features/voice-live/live-mark';
 import { tourSignal } from '@/next/stores/tour';
 import { placeOf } from '@/next/features/keys/chord';
 import { pressKey } from '@/next/features/designly/sdk/keys';
@@ -604,6 +604,13 @@ const DeckView = (props: IDeckViewProps) => {
     // post reads the frame on screen through a ref; the mark and the slide say when to tell the board.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, slide?.id, painted]);
+
+  const liveHint = useLiveHint();
+  useEffect(() => {
+    if (liveHint) post({ type: 'tk:live-find', hint: liveHint.hint });
+    // post reads the frame on screen through a ref; a new hint says when to tell the board.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveHint]);
 
   /** A block's move as written: board px, in px where the block sits in a container of its own. */
   const movePatch = (d: IDeckDrag): TDeckPatch =>

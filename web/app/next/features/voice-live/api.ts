@@ -84,6 +84,8 @@ export interface IQuickEdit {
   said: string;
   changed: boolean;
   ms: number;
+  /** The changed lines as they are now: the board flashes the block they make. */
+  hint?: string;
 }
 
 const editPath = (tail = ''): `/${string}` => platformPath(`/voice/edit${tail}` as `/${string}`);

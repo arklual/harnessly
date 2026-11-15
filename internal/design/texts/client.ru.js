@@ -2684,6 +2684,44 @@
     if (data.type === 'tk:live' && typeof data.tpl === 'number' && data.tpl >= 0 && data.tpl % 1 === 0 &&
       (data.phase === null || data.phase === 'found' || data.phase === 'editing' || data.phase === 'done')) liveSet(data.tpl, data.phase);
   });
+  // Without a picked block the host gives the changed lines of the board (`tk:live-find {hint}`): the block they make is
+  // found by a style it now wears or a text it now says, and flashes.
+  function liveNorm(s) { return String(s).replace(/\s+/g, ' ').replace(/\s*([:;])\s*/g, '$1').trim().toLowerCase(); }
+  function liveFind(hint) {
+    var found = null;
+    var decls = String(hint).match(/[a-z-]+\s*:\s*[^;"'{}<>]+/gi) || [];
+    if (decls.length) {
+      var styled = document.querySelectorAll('[data-dc-tpl][style]');
+      for (var i = 0; i < styled.length && !found; i += 1) {
+        var own = liveNorm(styled[i].getAttribute('style') || '');
+        for (var k = 0; k < decls.length; k += 1) {
+          var d = liveNorm(decls[k]);
+          if (d.length >= 6 && own.indexOf(d) >= 0) { found = styled[i]; break; }
+        }
+      }
+    }
+    if (!found) {
+      var words = String(hint).replace(/<[^>]*>/g, '\n').replace(/\{\{[^}]*\}\}/g, '\n').split('\n')
+        .map(function (w) { return w.replace(/\s+/g, ' ').trim(); })
+        .filter(function (w) { return w.length >= 3 && !/[{};=]/.test(w); })
+        .sort(function (a, b) { return b.length - a.length; });
+      if (words.length) {
+        var all = document.querySelectorAll('[data-dc-tpl]');
+        for (var j = all.length - 1; j >= 0 && !found; j -= 1) {
+          var text = (all[j].textContent || '').replace(/\s+/g, ' ');
+          if (text.indexOf(words[0]) >= 0) found = all[j];
+        }
+      }
+    }
+    if (!found) return;
+    var tpl = Number(found.getAttribute('data-dc-tpl'));
+    if (isFinite(tpl) && tpl >= 0) { liveSet(tpl, 'editing'); requestAnimationFrame(function () { liveSet(tpl, 'done'); }); }
+  }
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!parentWin || event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
+    if (data.type === 'tk:live-find' && typeof data.hint === 'string' && data.hint.length <= 2000) setTimeout(function () { liveFind(data.hint); }, 0);
+  });
   // Pictures on the page, where the host says the person may change them (`tk:images {on}`; a guest's or a shared link's
   // page is never told). A picture under the pointer (an <img>, or a block with a background image the board's source
   // names) shows a small button inside it, «Edit»; a touch on one shows it too (there is no hover). An empty place for a

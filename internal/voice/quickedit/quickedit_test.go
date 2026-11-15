@@ -5,8 +5,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func setup(t *testing.T, run Runner) (*Service, string) {
@@ -118,5 +120,32 @@ func TestBigFileIsShownAroundThePick(t *testing.T) {
 	}
 	if p := PlanPrompt([]byte(big), "", "синим"); !strings.Contains(p, "<file>") {
 		t.Fatal("no pick: whole file")
+	}
+}
+
+func TestHintIsTheChangedLines(t *testing.T) {
+	before := []byte("<main>\n  <h1 style=\"color: #facc15\">Ночь</h1>\n  <p>текст</p>\n</main>\n")
+	after := []byte("<main>\n  <h1 style=\"color: #ef4444\">Ночь</h1>\n  <p>текст</p>\n</main>\n")
+	if h := hintOf(before, after); h != `<h1 style="color: #ef4444">Ночь</h1>` {
+		t.Fatalf("hint %q", h)
+	}
+	if h := hintOf(before, before); h != "" {
+		t.Fatalf("same %q", h)
+	}
+}
+
+func TestStepsAreHeard(t *testing.T) {
+	s, file := setup(t, nil)
+	var steps []string
+	s.cfg.Step = func(step string, _ time.Duration, ok bool, _ string) {
+		steps = append(steps, step+":"+strconv.FormatBool(ok))
+	}
+	s.cfg.PlanNames = []string{"claude"}
+	s.cfg.Plans = []Planner{func(context.Context, string) (string, error) {
+		return `{"said":"Крупнее","edits":[{"old":"font-size: 24px","new":"font-size: 32px"}]}`, nil
+	}}
+	res, err := s.Edit(context.Background(), Request{File: file, Ask: "крупнее"})
+	if err != nil || !strings.Contains(res.Hint, "32px") || strings.Join(steps, ",") != "claude:true" {
+		t.Fatalf("%+v %v %v", res, err, steps)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/sidechat"
 	"github.com/ly-solutions/harnessly/internal/voice/quickedit"
@@ -157,10 +158,24 @@ func voiceEditService(d deps) *quickedit.Service {
 		voiceEditWarm[d.DataDir] = warm
 	}
 	s := quickedit.New(quickedit.Config{Roots: roots, Exclude: []string{d.DataDir},
-		Plans: []quickedit.Planner{warm.Plan, plan}, Run: voiceEditRunner(d),
+		Plans: []quickedit.Planner{warm.Plan, plan}, PlanNames: []string{"claude", "chatgpt"}, Run: voiceEditRunner(d),
+		Step:   voiceEditStep,
 		Holder: voiceEditHolder(lib)})
 	voiceEditFor[d.DataDir] = s
 	return s
+}
+
+// voiceEditStep writes each way a quick edit tried into the journal, with its time: «реплика → правка» is read there.
+func voiceEditStep(step string, took time.Duration, ok bool, note string) {
+	level, text := journal.Info, "ok"
+	if !ok {
+		level, text = journal.Warn, "no edit"
+	}
+	if note != "" {
+		text += ": " + clip(note, 160)
+	}
+	journal.Add(journal.Entry{At: time.Now().UnixMilli(), Level: level, Source: journal.SourceRuntime,
+		Event: "voice.edit", Tool: step, Text: text, Dur: took.Milliseconds()})
 }
 
 func voiceEditRoutes(d deps) []gate.Route {

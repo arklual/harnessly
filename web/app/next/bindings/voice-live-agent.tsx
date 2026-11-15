@@ -6,7 +6,7 @@ import { sendMessage } from '@/next/commands';
 import { chatLines } from '@/next/features/app-views/host-handlers';
 import { quickEdit, undoQuickEdit, VOICE_MODE, warmQuickEdit } from '@/next/features/voice-live/api';
 import { ANSWER, answerOf, needsYes } from '@/next/features/voice-live/confirm';
-import { LIVE_PHASE, setLiveMark } from '@/next/features/voice-live/live-mark';
+import { flashLiveHint, LIVE_PHASE, setLiveMark } from '@/next/features/voice-live/live-mark';
 import { refusalCode } from '@/next/features/chatgpt/api';
 import { t } from '@/next/i18n';
 import type { IDockExtra } from '@/next/bindings/chat-dock';
@@ -132,6 +132,9 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
       (res) => {
         unmark(res.changed);
         if (!res.changed) return toAgent();
+        // No picked block: the board finds the one that changed by its lines, once it has the new file.
+        const hint = res.hint;
+        if (tpl === null && hint) window.setTimeout(() => flashLiveHint(hint), SETTLE_EDIT_MS * 2);
         const said = res.said || t('next.chatgpt.voice.edited');
         void say(said, task.id);
         note(said, {

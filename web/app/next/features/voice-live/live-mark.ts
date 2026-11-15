@@ -33,3 +33,34 @@ export const useLiveMark = (): ILiveMark | null =>
     () => mark,
     () => null,
   );
+
+/** The changed lines of an edit without a picked block: the board finds the block they make and flashes it. */
+export interface ILiveHint {
+  hint: string;
+  /** A new one each time, so the same lines changed twice flash twice. */
+  n: number;
+}
+
+let hint: ILiveHint | null = null;
+let hints = 0;
+const hintListeners = new Set<() => void>();
+
+export const flashLiveHint = (text: string) => {
+  hints += 1;
+  hint = { hint: text, n: hints };
+  for (const fn of hintListeners) fn();
+};
+
+const subscribeHint = (fn: () => void) => {
+  hintListeners.add(fn);
+  return () => {
+    hintListeners.delete(fn);
+  };
+};
+
+export const useLiveHint = (): ILiveHint | null =>
+  useSyncExternalStore(
+    subscribeHint,
+    () => hint,
+    () => null,
+  );

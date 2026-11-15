@@ -1,7 +1,7 @@
 // An open design as the design draws it (.hx-site): a browser with the design's pages in tabs, its bar — history,
 // the address with the pages, the device and size, more — and the page itself in the chosen viewport, in a case when
 // the device has one. The page is the board on the machine's library server, opened in a preview slot of its own.
-import { useLiveMark } from '@/next/features/voice-live/live-mark';
+import { useLiveHint, useLiveMark } from '@/next/features/voice-live/live-mark';
 import { tourSignal } from '@/next/stores/tour';
 import { ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
 import {
@@ -1093,6 +1093,15 @@ const SiteView = ({
     // slotOf reads the frame of this src; the mark and the reload say when to tell the board.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, src, reloadKey]);
+  // An edit without a picked block: the board flashes the block its changed lines make.
+  const liveHint = useLiveHint();
+  useEffect(() => {
+    const slot = slotOf();
+    if (!slot || !liveHint) return;
+    slot.frame.contentWindow?.postMessage({ type: 'tk:live-find', hint: liveHint.hint }, slot.origin);
+    // slotOf reads the frame of this src; a new hint says when to tell the board.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveHint]);
   // The blocks the pins stand on: the set goes again whenever it changes.
   const anchorsKey = JSON.stringify([stage?.anchors ?? [], tourFrame]);
   useEffect(() => {
