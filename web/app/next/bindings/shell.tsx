@@ -160,6 +160,7 @@ import { useAppUpdate } from '@/next/bindings/use-app-update';
 import { useRelease } from '@/next/bindings/use-release';
 import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
+import RolloutBanner from '@/next/features/rollout/rollout-banner';
 import LearnPage from '@/next/features/learn/learn-page';
 import ChatGptScreen from '@/next/features/chatgpt/chat-screen';
 import { askVoiceStart, markWakeStart, voiceNow } from '@/next/features/voice-live/field';
@@ -1624,6 +1625,7 @@ const Shell = ({ owner }: IShellProps) => {
       />
       <SecretAskHost machine={boot.k === 'ready' ? model.active : null} />
       <ToastHost />
+      <RolloutBanner />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
       <ReleaseNotice release={update.available ? null : release.release} onDismiss={release.dismiss} />
       <WhatsNew ready={boot.k === 'ready'} updating={update.available} />

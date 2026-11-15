@@ -283,7 +283,10 @@ type Config struct {
 	// LaunchToken (HUB_LAUNCH_TOKEN, 32 characters or more) is the bearer a service (the messenger bot's /prompt) shows to
 	// start a conversation for a person on their own machine (internal/hub/proxy/launch.go); empty keeps the door
 	// shut. The rollout switch «prompt-launch» then decides, per person, whether it opens.
-	LaunchToken            string
+	LaunchToken string
+	// RolloutToken (HUB_ROLLOUT_TOKEN, 32 characters or more) opens POST /api/rollout, the pipeline's word that a rollout
+	// of the hub or of the runtimes starts or ends (internal/hub/rollout); empty keeps the route shut.
+	RolloutToken           string
 	AutomationsNotifyURL   string
 	AutomationsNotifyToken string
 	AutomationsGitLabURL   string
@@ -897,6 +900,9 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	}
 	c.AutomationsSecret, c.AutomationsPortEnv = get("HUB_AUTOMATIONS_SECRET"), def("HUB_AUTOMATIONS_PORT_ENV", "AGENT_REPORT_PORT")
 	c.AutomationsTokenEnv = def("HUB_AUTOMATIONS_TOKEN_ENV", "HARNESS_AUTOMATION_RESULT_TOKEN")
+	if c.RolloutToken = get("HUB_ROLLOUT_TOKEN"); c.RolloutToken != "" && len(c.RolloutToken) < 32 {
+		bad("HUB_ROLLOUT_TOKEN must be 32 characters or more")
+	}
 	if c.LaunchToken = get("HUB_LAUNCH_TOKEN"); c.LaunchToken != "" && len(c.LaunchToken) < 32 {
 		bad("HUB_LAUNCH_TOKEN must be 32 characters or more")
 	}

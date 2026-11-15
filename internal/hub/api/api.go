@@ -57,6 +57,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/rates"
 	"github.com/ly-solutions/harnessly/internal/hub/relay"
 	"github.com/ly-solutions/harnessly/internal/hub/repl"
+	"github.com/ly-solutions/harnessly/internal/hub/rollout"
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
 	"github.com/ly-solutions/harnessly/internal/hub/sshinstall"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -130,6 +131,8 @@ type Hub struct {
 	// of its own (HUB_METRICS_LISTEN) and is never mounted on Handler.
 	Metrics http.Handler
 
+	// Rollout says whether a rollout is under way and takes the pipeline's word about it.
+	Rollout   *rollout.Service
 	Auth      *auth.Service
 	Spaces    *spaces.Service
 	Orgs      *orgs.Service
@@ -240,6 +243,10 @@ func New(o Options) (*Hub, error) {
 		h.Registry.SetCluster(c)
 		h.Internal = recoverer(log, c.Handler())
 		h.lead = leader.New(db, id, log, o.Now)
+	}
+	h.Rollout = &rollout.Service{DB: db, Replica: cfg.ReplicaID, Token: cfg.RolloutToken, Log: log, Now: o.Now}
+	if c := h.Registry.Cluster(); c != nil {
+		h.Rollout.Replica = c.ID
 	}
 	h.Auth, err = auth.New(auth.Deps{Config: cfg, DB: db, Mailer: o.Mailer, Limiter: o.Limiter, Log: log, Now: o.Now, HTTPClient: o.HTTPClient, Endpoints: o.Endpoints})
 	if err != nil {
@@ -478,7 +485,7 @@ func New(o Options) (*Hub, error) {
 		u, err := db.S().UserByEmail(ctx, email)
 		return u.ID, err == nil && u.DisabledAt == nil && u.ID != ""
 	}
-	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: noticehub.Chain{h.Notices, h.Design}, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet, Switches: h.Switches, SlotKey: slotKey})
+	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: noticehub.Chain{h.Notices, h.Design}, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet, Switches: h.Switches, SlotKey: slotKey, Rollout: h.Rollout.ServeState})
 	// A person whose sessions were all ended at once holds nothing open: neither the live streams of their spaces nor
 	// what they had open on the machines.
 	h.Auth.OnSessionsEnded(func(userID string) {
@@ -580,6 +587,7 @@ func New(o Options) (*Hub, error) {
 	mux.Handle("GET /api/config", httpx.Handler(h.config))
 	mux.Handle("GET /api/capabilities", httpx.Handler(h.capabilities))
 	mux.Handle("GET /api/ext/ui", httpx.Handler(h.extUI))
+	mux.Handle("POST /api/rollout", httpx.Handler(h.Rollout.ServeMark))
 	h.Auth.Mount(mux)
 	h.Spaces.Mount(mux)
 	h.Orgs.Mount(mux)
@@ -970,6 +978,10 @@ func newProvider(cfg *config.Config) (provider.Provider, error) {
 // taken go on.
 func (h *Hub) BeginDrain() {
 	h.draining.Store(true)
+	// First of all, so the pages hear «an update is under way» from every replica before a link moves.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	h.Rollout.Stopping(ctx, h.cfg.ShutdownGrace+rolloutTail)
+	cancel()
 	if h.Dialer != nil {
 		h.Dialer.Refuse()
 	}
@@ -1005,7 +1017,14 @@ func (h *Hub) Shutdown() {
 	if h.SSH != nil {
 		h.SSH.Close()
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	h.Rollout.Stopped(ctx, rolloutTail)
+	cancel()
 }
+
+// rolloutTail is how long the pages keep hearing «an update is under way» after a replica has stopped: the next one
+// is usually starting by then, and one rollout does not read as two.
+const rolloutTail = 20 * time.Second
 
 // anyGate is on for a feature when any of its gates is.
 type anyGate []env.FeatureGate

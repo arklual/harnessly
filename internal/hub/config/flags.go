@@ -172,6 +172,7 @@ var Flags = []Flag{
 	{Name: "HUB_MEMORY_SYNC", Owner: "memory", Temporary: true, RemoveAfter: "2027-03-01"},
 	{Name: "HUB_LOG_LEVEL", Owner: "ops"},
 	{Name: "HUB_METRICS_LISTEN", Owner: "ops"},
+	{Name: "HUB_ROLLOUT_TOKEN", Owner: "ops"},
 	{Name: "HUB_SHUTDOWN_GRACE", Owner: "ops"},
 	{Name: "HUB_PEERS", Owner: "peers", Temporary: true, RemoveAfter: "2027-03-01"},
 	{Name: "HUB_SECRETS_REF_PREFIXES", Owner: "safe"},
