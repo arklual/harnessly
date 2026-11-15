@@ -270,6 +270,11 @@ export interface TurnItem {
   auto?: AutoMark;
   /** The screen of the agent's terminal closed before the message went in (the person's /login, a picker). */
   cleared?: TerminalAside;
+  /**
+   * A restart cut this turn short and the runtime goes on by itself (its «go on» is on its way or became the next
+   * turn): the line under it says so, the turn shows no failure of its own. Absent for any other turn.
+   */
+  wentOn?: true;
 }
 
 /** A message of the person that has no turn yet: going out, refused, or waiting for the network. */
