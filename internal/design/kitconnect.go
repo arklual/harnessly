@@ -14,6 +14,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/designkit"
 	"github.com/ly-solutions/harnessly/internal/designkit/kitadd"
+	"github.com/ly-solutions/harnessly/internal/locale"
 )
 
 // ConnectKitPackage is the button «Подключить UI-кит» for a package (HRN-1563): the package becomes a kit
@@ -28,6 +29,27 @@ func (l *Library) ConnectKitPackage(project, source, registry string) (*KitPin, 
 	if err != nil {
 		return nil, &KitPinError{err.Error()}
 	}
+	// What a request names is checked before npm sees it: a plain package (never a path, git, file or address) and a
+	// registry the machine allows.
+	switch src.Kind {
+	case "npm":
+		spec := src.Package
+		if src.Version != "" {
+			spec += "@" + src.Version
+		}
+		if !kitadd.SafeNpmSpec(spec) {
+			return nil, &KitPinError{locale.Pick("The package is not a plain npm name[@version]", "Пакет — не обычное имя npm[@версия]")}
+		}
+	case "shadcn":
+		if src.Base != "" {
+			if err := checkKitRegistry(src.Base); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := checkKitRegistry(registry); err != nil {
+		return nil, err
+	}
 	tmp, err := os.MkdirTemp("", "hx-kit-connect-")
 	if err != nil {
 		return nil, err
@@ -35,7 +57,7 @@ func (l *Library) ConnectKitPackage(project, source, registry string) (*KitPin, 
 	defer os.RemoveAll(tmp)
 	id := kitadd.DefaultID(src)
 	folder := filepath.Join(tmp, id)
-	rep, err := kitadd.Add(kitadd.Options{Source: src, Folder: folder, Registry: registry, Cwd: tmp})
+	rep, err := kitadd.Add(kitadd.Options{Source: src, Folder: folder, Registry: registry, Cwd: tmp, NoInstallScripts: true})
 	if err != nil {
 		return nil, &KitPinError{err.Error()}
 	}

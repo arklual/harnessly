@@ -39,6 +39,10 @@ type Options struct {
 	From      string // a folder with node_modules already installed: nothing is installed (offline, tests)
 	WorkDir   string // the build folder; the user cache when empty
 	Cwd       string // where the command runs: its .npmrc is used
+	// NoInstallScripts makes a package that asks for an install script (preinstall, install, postinstall) an error
+	// with the reason, not a silent skip: npm never runs scripts here (--ignore-scripts), and a kit that needs one
+	// would be half built. Set for a package an HTTP request names.
+	NoInstallScripts bool
 
 	Log   io.Writer
 	Npm   func(dir string, args ...string) error           // runs npm; exec when nil

@@ -151,7 +151,40 @@ func npmInstall(o *Options, dir string, pkgs []string) error {
 	if run == nil {
 		run = func(dir string, args ...string) error { _, err := runCmd(dir, nil, "npm", args...); return err }
 	}
-	return run(dir, args...)
+	if err := run(dir, args...); err != nil {
+		return err
+	}
+	if o.NoInstallScripts {
+		return refuseInstallScripts(dir, pkgs)
+	}
+	return nil
+}
+
+// refuseInstallScripts is an error for a requested package that has an install script: npm ran with --ignore-scripts,
+// so the script did not run, and saying so beats a kit that is quietly missing what the script makes.
+func refuseInstallScripts(dir string, pkgs []string) error {
+	for _, spec := range pkgs {
+		name := spec
+		if i := strings.LastIndex(spec, "@"); i > 0 {
+			name = spec[:i]
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, "node_modules", filepath.FromSlash(name), "package.json"))
+		if err != nil {
+			continue
+		}
+		var pj struct {
+			Scripts map[string]string `json:"scripts"`
+		}
+		if json.Unmarshal(raw, &pj) != nil {
+			continue
+		}
+		for _, hook := range []string{"preinstall", "install", "postinstall"} {
+			if pj.Scripts[hook] != "" {
+				return fmt.Errorf("%s has a %s script; install scripts are never run here (npm install --ignore-scripts), so this package cannot be connected from the button. Add it with the command on a machine you trust: harnessly design kit add npm:%s ./folder", name, hook, name)
+			}
+		}
+	}
+	return nil
 }
 
 // fetch reads an address or a file: a registry may be a folder on disk (a mirror inside a closed network).
