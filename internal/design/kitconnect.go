@@ -21,6 +21,10 @@ import (
 // (kit add), its components are drawn once (render), the kit is installed on the machine and the project is pinned to
 // it. source is "npm:<package>[@version]" or "shadcn:<registry>"; registry is an optional private npm registry.
 func (l *Library) ConnectKitPackage(project, source, registry string) (*KitPin, error) {
+	// Before npm runs: the project is a real one of this library (a gate lets a value that is not a project id through).
+	if !IsLibraryID(project) || l.ReadModel(project) == nil {
+		return nil, &KitPinError{locale.Pick("The project does not exist", "Такого проекта нет")}
+	}
 	source = strings.TrimSpace(source)
 	if source != "" && !strings.Contains(source, ":") {
 		source = "npm:" + source // a bare name in the field is an npm package: «antd», «@scope/pkg»

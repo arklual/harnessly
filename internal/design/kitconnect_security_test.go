@@ -61,8 +61,27 @@ func TestRegistriesOfTheMachineNpmrcAreAllowed(t *testing.T) {
 	}
 }
 
+func TestConnectNeedsARealProject(t *testing.T) {
+	root := t.TempDir()
+	makeProject(t, root, "p1", "Plan", mineV2)
+	l := accessLibrary(t, root)
+	writeFile(t, filepath.Join(l.MetaDir("p1"), MetaProjectFile), `{"title":"Plan"}`)
+	for _, id := range []string{"", "../p1", "nope", "p1/../p1"} {
+		if _, err := l.ConnectKitPackage(id, "npm:antd", ""); err == nil || !strings.Contains(err.Error(), "проекта нет") && !strings.Contains(err.Error(), "does not exist") {
+			t.Errorf("project %q: %v", id, err)
+		}
+	}
+	a := pagesAPI(l)
+	if ans := pagePost(a, `{"action":"connect","project":"../x","source":"npm:antd"}`); ans.Status == 200 {
+		t.Errorf("a made-up project connected: %d", ans.Status)
+	}
+}
+
 func TestConnectRefusesWhatIsNotAPlainPackage(t *testing.T) {
-	l := &Library{}
+	root := t.TempDir()
+	makeProject(t, root, "p1", "Plan", mineV2)
+	l := accessLibrary(t, root)
+	writeFile(t, filepath.Join(l.MetaDir("p1"), MetaProjectFile), `{"title":"Plan"}`)
 	for _, src := range []string{"npm:git+https://example.com/x.git", "npm:file:../x", "npm:../x", "npm:https://example.com/x.tgz", "npm:@scope/../x", "npm:antd@git+https://example.com/x", "npm:antd@file:../x", "npm:-g", "git+https://example.com/x.git", "npm:A B"} {
 		if _, err := l.ConnectKitPackage("p1", src, ""); err == nil {
 			t.Errorf("source %q was taken", src)
