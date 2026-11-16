@@ -157,8 +157,9 @@ describe('Settings → Connections → MCP servers', { timeout: 20_000 }, () => 
   });
 
   it('«Show all» opens the catalog in groups with a search over it', () => {
+    // GitHub is seventh, past the first six the catalog shows until «Show all».
     const many = [
-      ...catalog,
+      readMcpCatalogEntry(linear),
       ...['a', 'b', 'c', 'd', 'e'].map((n) =>
         readMcpCatalogEntry({
           ...linear,
@@ -167,6 +168,7 @@ describe('Settings → Connections → MCP servers', { timeout: 20_000 }, () => 
           url: `https://${n}.example.com/mcp`,
         }),
       ),
+      readMcpCatalogEntry(github),
     ];
     render(<McpSection {...props({ mcp: { servers: [], catalog: many } })} />);
     expect(screen.queryByText('GitHub')).toBeNull();
