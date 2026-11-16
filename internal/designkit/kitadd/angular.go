@@ -73,20 +73,22 @@ type ngAnalysis struct {
 
 // ngPreset is what a library needs besides its components: a theme stylesheet, providers, the class of the root.
 type ngPreset struct {
-	CSS         []string // stylesheets of the package (or of its dependencies) that carry the theme tokens
-	Install     []string // packages the theme needs
-	Imports     string   // JS imports for Providers
-	Providers   string   // JS statements that push to `providers`
-	RootClass   string
-	PartOf      map[string]string // parts the name does not tell: component → the one it is drawn inside
-	Prefix      string            // the library's class prefix (Mat, P, Tui): taken off the ids whatever the namespace is
-	SkipSuffix  []string          // ids ending so are not carried
-	InTextfield []string          // ids drawn inside a <tui-textfield> (Taiga's kit needs the field of the core package)
-	ExtraMods   []string          // packages whose classes the templates may use besides the package's own
-	Skip        []string          // ids that only a service creates (dialog and snack bar containers): not carried
-	Overlays    map[string]ngOverlay
-	Samples     map[string]string // id → sample (JSON) where the generated one does not draw: parts in their parent, an overlay open
-	ThemeJS     []byte            // a node script (arg: build folder) that prints the stylesheet the library would build in a browser
+	CSS          []string // stylesheets of the package (or of its dependencies) that carry the theme tokens
+	Install      []string // packages the theme needs
+	Imports      string   // JS imports for Providers
+	Providers    string   // JS statements that push to `providers`
+	RootClass    string
+	RootFont     string            // font stack of the Root: the library asks for a web font the board may not have, so the stack ends in a system one
+	PartOf       map[string]string // parts the name does not tell: component → the one it is drawn inside
+	Prefix       string            // the library's class prefix (Mat, P, Tui): taken off the ids whatever the namespace is
+	SkipSuffix   []string          // ids ending so are not carried
+	InTextfield  []string          // ids drawn inside a <tui-textfield> (Taiga's kit needs the field of the core package)
+	ExtraMods    []string          // packages whose classes the templates may use besides the package's own
+	Skip         []string          // ids that only a service creates (dialog and snack bar containers): not carried
+	Overlays     map[string]ngOverlay
+	AttrDefaults map[string][2]string // id → host attribute with a value the selector does not carry (matButton="filled"): the look a design wants by default
+	Samples      map[string]string    // id → sample (JSON) where the generated one does not draw: parts in their parent, an overlay open
+	ThemeJS      []byte               // a node script (arg: build folder) that prints the stylesheet the library would build in a browser
 }
 
 // ngOverlay is how a component is drawn when it needs more than itself: its own trigger or container around it, an
@@ -159,9 +161,11 @@ var ngPresets = map[string]ngPreset{
 		Providers: "providers.push(provideTaiga());",
 	},
 	"@angular/material": {
-		Prefix:    "Mat",
-		CSS:       []string{"@angular/material/prebuilt-themes/azure-blue.css"},
-		RootClass: "mat-app-background mat-typography",
+		Prefix:       "Mat",
+		CSS:          []string{"@angular/material/prebuilt-themes/azure-blue.css"},
+		RootClass:    "mat-app-background mat-typography",
+		RootFont:     `Roboto, "Helvetica Neue", Arial, system-ui, sans-serif`,
+		AttrDefaults: map[string][2]string{"Button": {"matButton", "filled"}},
 		PartOf: map[string]string{
 			"Cell": "Table", "HeaderCell": "Table", "FooterCell": "Table", "Row": "Table", "HeaderRow": "Table", "FooterRow": "Table",
 			"NoDataRow": "Table", "TextColumn": "Table", "NestedTreeNode": "Tree", "Tab": "TabGroup", "Step": "Stepper",
@@ -325,7 +329,14 @@ var (
 // hostOf is the element to mount into, from the first alternative of a selector: button[matButton] → button with the
 // attribute matButton; mat-checkbox → mat-checkbox; [tuiBadge] → div.
 func hostOf(selector string) (tag string, attrs [][2]string) {
-	first := strings.TrimSpace(strings.Split(selector, ",")[0])
+	alts := strings.Split(selector, ",")
+	first := strings.TrimSpace(alts[0])
+	for _, a := range alts { // mat-basic-chip is the chip without the standard look: take the next alternative
+		if a = strings.TrimSpace(a); !strings.Contains(a, "-basic-") {
+			first = a
+			break
+		}
+	}
 	if i := strings.Index(first, ":not("); i >= 0 {
 		first = first[:i]
 	}
@@ -423,6 +434,13 @@ func buildAngular(o *Options, rep *Report, dir string, version string) (*built, 
 		rc := ngRuntimeComp{ID: id, Cls: c.Name, Mod: mi, Directive: c.Kind == "directive", Tag: tag, Attrs: attrs,
 			Inputs: c.Inputs, Outputs: c.Outputs, Slots: c.Slots}
 		rc.Tpl = !c.Standalone
+		if d, ok := preset.AttrDefaults[id]; ok {
+			for i := range rc.Attrs {
+				if rc.Attrs[i][0] == d[0] {
+					rc.Attrs[i][1] = d[1]
+				}
+			}
+		}
 		if ov, ok := preset.Overlays[id]; ok {
 			ov := ov
 			rc.Ov = &ov
@@ -533,7 +551,12 @@ func angularEntry(ns string, mods []string, data []ngRuntimeComp, p ngPreset) st
 	}
 	raw, _ := json.Marshal(data)
 	nsj, _ := json.Marshal(ns)
-	root := fmt.Sprintf(`ns.Root = function Root(props) { return React.createElement('div', { className: %q + ' ' + (props.className || ''), style: Object.assign({ minHeight: '100%%', colorScheme: 'light dark' }, props.style) }, props.children); };`, p.RootClass)
+	rootFont := "{}"
+	if p.RootFont != "" {
+		fj, _ := json.Marshal(map[string]string{"fontFamily": p.RootFont})
+		rootFont = string(fj)
+	}
+	root := fmt.Sprintf(`ns.Root = function Root(props) { return React.createElement('div', { className: %q + ' ' + (props.className || ''), style: Object.assign({ minHeight: '100%%', colorScheme: 'light dark' }, %s, props.style) }, props.children); };`, p.RootClass, rootFont)
 	s := angularRuntime
 	s = strings.Replace(s, "/*IMPORTS*/", imports.String()+p.Imports, 1)
 	s = strings.Replace(s, "/*MODS*/", list.String(), 1)
