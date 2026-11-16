@@ -1182,15 +1182,15 @@ runtime-tag:
   script:
     - |
       set -eu
-      # The steps go into the log: the job failed in a second without a line (pipelines 22620, 22633).
-      set -x
       runtime_paths='^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum)'
       if [ -n "${RELEASE_GITLAB_TOKEN:-}" ]; then auth="PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN"; else auth="JOB-TOKEN: $CI_JOB_TOKEN"; fi
       api="$CI_API_V4_URL/projects/$CI_PROJECT_ID"
       git fetch --tags --force --quiet origin
+      echo "step: tags fetched"
       # A newer main already moved on: its own pipeline releases it, unless this is the release anchor (HRN-1372):
       # HL_RELEASE_EVERY unreleased commits are released here, or a steady stream of pushes would never release.
       git fetch --quiet origin "$CI_DEFAULT_BRANCH"
+      echo "step: main fetched"
       if [ -z "${DRY_RUN:-}" ] && [ "$(git rev-parse FETCH_HEAD)" != "$CI_COMMIT_SHA" ] && git merge-base --is-ancestor "$CI_COMMIT_SHA" FETCH_HEAD; then
         unreleased="$(tools/ci/unreleased-commits.sh "$CI_COMMIT_SHA")"
         if [ "$unreleased" -ge "${HL_RELEASE_EVERY:-10}" ]; then
@@ -1204,6 +1204,7 @@ runtime-tag:
       fi
       last="$(git tag -l 'v*' --sort=-v:refname | grep -E '^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' | head -n1)"
       test -n "$last"
+      echo "step: last runtime tag $last"
       if ! git merge-base --is-ancestor "$last" HEAD; then
         # On a merge request this only means main moved on while the pipeline ran: the merge queue rebases it, and a
         # red dry run would cancel the auto-merge the queue needs, so the request would loop behind main.
