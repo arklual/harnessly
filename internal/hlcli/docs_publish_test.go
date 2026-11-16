@@ -82,3 +82,18 @@ func TestDocsPublishWithoutHubSaysSo(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestDocsPublishAddressFromTheDocsHost(t *testing.T) {
+	for _, tc := range []struct{ artifacts, host, want string }{
+		{"https://docs.example.test/", "", "https://docs.example.test"},
+		{"", "a.example.test", "https://a.example.test"},
+		{"", "", ""},
+		{"", "a.example.test/x", ""},
+	} {
+		env := map[string]string{"ARTIFACTS_URL": tc.artifacts, "RUNTIME_DOCS_HOST": tc.host}
+		c := &cli{env: Env{Getenv: func(k string) string { return env[k] }}}
+		if got := c.docsBase(); got != tc.want {
+			t.Errorf("%+v: %q", tc, got)
+		}
+	}
+}

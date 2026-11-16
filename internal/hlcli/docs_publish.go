@@ -63,7 +63,7 @@ func (c *cli) docsPublish(a docsArgs) error {
 	if a.note != "" {
 		body["note"] = a.note
 	}
-	status, resp, err := agent.CallLocal(c.env.Client, c.dataDir(), os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"), "/docs/publish", body, 70*time.Second)
+	status, resp, err := agent.CallLocal(c.env.Client, c.dataDir(), c.env.Getenv("RUNTIME_AGENT_TOKEN_HEADER"), "/docs/publish", body, 70*time.Second)
 	if errors.Is(err, agent.ErrNoAgent) {
 		return fail("%s", docsNoHub)
 	}
@@ -111,7 +111,7 @@ func (c *cli) docsPublish(a docsArgs) error {
 		c.printRaw(ans.Body)
 		return nil
 	}
-	if base := strings.TrimRight(strings.TrimSpace(c.env.Getenv("ARTIFACTS_URL")), "/"); base != "" {
+	if base := c.docsBase(); base != "" {
 		c.out("%s/a/%s\n", base, out.Slug)
 	}
 	if out.PublicURL != "" {
@@ -134,4 +134,18 @@ func errText(raw []byte) string {
 		return strings.TrimSpace(string(raw))
 	}
 	return e.Error
+}
+
+// docsBase is where the documents are read: the artifacts service the agent was given (ARTIFACTS_URL), else the
+// documents host the runtime names (RUNTIME_DOCS_HOST, passed to every pane). "" for none: no address is printed and the
+// chat has no card for the document.
+func (c *cli) docsBase() string {
+	if base := strings.TrimRight(strings.TrimSpace(c.env.Getenv("ARTIFACTS_URL")), "/"); base != "" {
+		return base
+	}
+	host := strings.TrimSpace(c.env.Getenv("RUNTIME_DOCS_HOST"))
+	if host == "" || strings.ContainsAny(host, "/ ") {
+		return ""
+	}
+	return "https://" + host
 }
