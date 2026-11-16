@@ -1196,7 +1196,7 @@ html[data-theme='dark'] .hx-dock,
   .hx-dock .hx-composer__bar .hx-round {
     flex: none;
   }
-  .hx-composer__bar .hx-ctx {
+  .hx-composer__bar .hx-ctx:not([data-wide]) {
     display: none;
   }
   /* The model keeps its whole name; the limit gives way instead: only the window with the least left («нед 24%»), no icon,
@@ -1846,6 +1846,86 @@ html[data-theme='dark'] .hx-dock,
 }
 .hx-ctx__row[data-j='1'] {
   --j: 1;
+}
+
+/* The rows' cascade goes on for the limits' windows (HRN-1552). */
+.hx-ctx__row[data-j='2'] {
+  --j: 2;
+}
+.hx-ctx__row[data-j='3'] {
+  --j: 3;
+}
+.hx-ctx__row[data-j='4'] {
+  --j: 4;
+}
+
+/* The limits' card (features/limits/limits-mini.tsx, HRN-1552): a window a block — its name and what is left, a thin
+   bar, its reset in grey. A window running low takes the level's colour. */
+.hx-ctx__wins {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.hx-ctx__win .hx-ctx__row {
+  height: 20px;
+}
+.hx-ctx__win .hx-ctx__used {
+  margin-top: 0;
+}
+.hx-ctx__bar[data-size='thin'] {
+  height: 4px;
+  margin: 4px 0;
+  border-radius: 2px;
+}
+.hx-ctx__bar[data-size='thin'] > i {
+  min-width: 0;
+  border-radius: 2px;
+}
+/* A bar of several parts that must add up to its width (the spend's): the gaps come out of the parts. */
+.hx-ctx__bar[data-fit] > i {
+  flex: 0 1 auto;
+}
+.hx-ctx__win[data-level='low'] [data-k='msg'] {
+  background: var(--hx-warning);
+}
+.hx-ctx__win[data-level='out'] [data-k='msg'] {
+  background: var(--hx-danger);
+}
+.hx-ctx__win[data-level='low'] .hx-ctx__val {
+  color: var(--hx-warning);
+}
+.hx-ctx__win[data-level='out'] .hx-ctx__val {
+  color: var(--hx-danger);
+}
+.hx-ctx__rows + .hx-ctx__foot,
+.hx-ctx__wins + .hx-ctx__foot {
+  margin-top: 12px;
+}
+.hx-ctx__wins + .hx-ctx__rows {
+  margin-top: 8px;
+}
+/* A chip that stays on a narrow field (the spend's, HRN-1552) stands at the field's start: its card opens to the
+   right, and on a phone spans the field. */
+.hx-ctx[data-wide] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.hx-ctx[data-wide] .hx-ctx__pop {
+  right: auto;
+  left: -4px;
+  transform-origin: bottom left;
+}
+@media (max-width: 900px) {
+  .hx-ctx[data-wide] {
+    position: static;
+  }
+  .hx-ctx[data-wide] .hx-ctx__pop {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    transform-origin: 50% 100%;
+  }
 }
 
 /* An uploaded picture fills its square in the field too. */

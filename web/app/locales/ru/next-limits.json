@@ -89,5 +89,9 @@
   "next.limits.brief.lastsTo": "Хватит до {at}",
   "next.limits.brief.aria": "{provider}, {window}: осталось {left}%",
   "next.limits.mini.tip": "Лимиты {provider}: {windows}",
-  "next.limits.brief.model": "{model} · неделя"
+  "next.limits.brief.model": "{model} · неделя",
+  "next.limits.pop.least": "осталось · {window}",
+  "next.limits.pop.resetAt": "сброс в {at}",
+  "next.limits.spend.rest": "Остальные",
+  "next.limits.spend.chat": "этот чат {sum}"
 }

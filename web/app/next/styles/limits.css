@@ -368,22 +368,15 @@
   color: var(--hx-fg-3);
 }
 
-/* The field's meter of the chat's limits (features/limits/limits-mini.tsx): two thin bars by the context ring, the
-   five hours over the week; the words on hover. A bar takes the level's colour as it runs low. */
-.hx-limmini {
-  display: inline-grid;
+/* The field's meter of the chat's limits (features/limits/limits-mini.tsx): thin bars in the context ring's chip, the
+   five hours over the week; on hover the card of every window (HRN-1552). A bar takes the level's colour as it runs
+   low. On a narrow field it gives way with the ring: the pill's popover keeps the windows. */
+.hx-ctx__chip.hx-limmini {
   align-content: center;
+  place-items: stretch;
   gap: 4px;
-  width: 22px;
-  height: 32px;
-  padding: 0 5px;
-  box-sizing: content-box;
-  border-radius: var(--hx-radius-full);
-  cursor: default;
-  transition: background var(--hx-dur-sm);
-}
-.hx-limmini:hover {
-  background: var(--hx-bg-hover);
+  padding: 0 6px;
+  box-sizing: border-box;
 }
 .hx-limmini i {
   position: relative;
@@ -410,9 +403,6 @@
 .hx-limmini i[data-level='out']::before {
   background: var(--hx-danger);
 }
-/* A narrow field (the phone) has no room for it: the pill's popover keeps the card. */
-@container hx-field (max-width: 580px) {
-  .hx-composer__bar .hx-limmini {
-    display: none;
-  }
+.hx-limmini i[data-none] {
+  opacity: 0.5;
 }

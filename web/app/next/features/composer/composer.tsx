@@ -180,6 +180,8 @@ export interface IComposerProps {
   limits?: LimitsView | null;
   /** How full the agent's window is; no ring until it is known. */
   contextRing?: IContextRingProps | null;
+  /** What this chat cost by the agent's own count, USD (HRN-1552): the spend card of a machine that pays by the API. */
+  chatCost?: number;
   onCancelRecording: () => void;
   onFinishRecording: () => void;
   /** How many dictated texts the voice input has fixed in the field so far (see useVoice). */
@@ -781,10 +783,11 @@ const Composer = (props: IComposerProps) => {
             {/* The limit is the bars by the context ring and the pill popover's card (HRN-1496); a chip of its own
                 only for a machine that pays by the API (the day's spend), or where no pill stands. */}
             {shownLimits.value && (!shownPicker.value || paysBySpend(shownLimits.value)) && (
-              <LimitsChip view={shownLimits.value} />
+              <LimitsChip view={shownLimits.value} chatUsd={props.chatCost} />
             )}
             <span className="hx-spacer" />
-            {/* The chat's limits in the field itself (HRN-1496): the five hours and the week, quiet bars. */}
+            {/* The chat's limits in the field itself (HRN-1496): the five hours and the week, quiet bars; on hover the
+                card of every window (HRN-1552). */}
             {shownLimits.value && shownPicker.value && !paysBySpend(shownLimits.value) && (
               <LimitsMini view={shownLimits.value} model={shownPicker.value.value.model ?? null} />
             )}

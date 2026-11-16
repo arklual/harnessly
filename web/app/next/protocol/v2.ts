@@ -905,6 +905,8 @@ export interface ConvContext {
   limitTokens: number;
   /** Where the agent compacts by itself by its settings; absent where the runtime cannot say. */
   compactAtTokens?: number;
+  /** What the chat's session cost by the agent's own count, USD (Claude's statusline); absent where it says nothing. */
+  costUsd?: number;
 }
 /** What the runtime knows of a message by its clientId (GET /api/v2/conversations/{id}/messages?ids=a,b). */
 export const MESSAGE_STATUS_KINDS = ['known', 'unknown', 'expired'] as const;
@@ -2718,7 +2720,7 @@ const taskStatus = oneOf(TASK_STATUSES);
 const task: Decoder<Task> = object({ id, subject: str, status: taskStatus });
 const convContext: Decoder<ConvContext> = object(
   { usedTokens: int, limitTokens: int },
-  { compactAtTokens: int },
+  { compactAtTokens: int, costUsd: num },
 );
 const messageHit: Decoder<MessageHit> = object({
   convId,

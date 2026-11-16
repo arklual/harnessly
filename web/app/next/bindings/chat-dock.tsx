@@ -727,6 +727,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
             onCompact: compact,
           }
         }
+        chatCost={window?.costUsd}
         maxText={maxText}
       />
     </>
