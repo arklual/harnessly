@@ -97,7 +97,7 @@ id. A theme is another look (a second brand); light and dark of one look are **m
 | `title` | the kit's name on the screen. |
 | `namespace` | the global the bundle sets: `window.Acme`; boards write `Acme.Button`. A JS identifier. |
 | `libraries` | Claude Design's list of what previews load; `[]` for a bundle that takes React from the page. |
-| `kit` | the kit's record. `id` (lower case, digits, `-`) and `version` (`major.minor.patch`) are what install checks: an archive whose record says another id or version is refused. `source`: `library` or `draft`. `package`: the npm name. `root`: the provider every board wraps its content in, and the live preview wraps each component in. `cssLayer`, `tokenPrefix`: see "Bundle rules". |
+| `kit` | the kit's record. `id` (lower case, digits, `-`) and `version` (`major.minor.patch`) are what install checks: an archive whose record says another id or version is refused. `source`: `library` or `draft`. `package`: the npm name. `root`: the provider every board wraps its content in, and the live preview wraps each component in. `react`: `"19"` when the kit is built for React 19 (its boards carry `<meta name="dc-react" content="19">`, which makes the engine load React 19); absent = React 18.3.1. `cssLayer`, `tokenPrefix`: see "Bundle rules". |
 | `sections` | titles of the tree's sections; ids and order fixed: `foundation`, `components`, `templates`, `assets`. |
 | `groups` | the components, by group (below). |
 | `assetGroups` | icons, logos, pictures (below). |
@@ -252,7 +252,7 @@ the search and an agent read to pick it; `thumb` is written by `kit render --sho
 
 ## A board on the kit
 
-A layout's board, and every project board built on the kit, is HTML the board engine (React 18.3.1) renders:
+A layout's board, and every project board built on the kit, is HTML the board engine (React 18.3.1; React 19.2 when the board's head has `<meta name="dc-react" content="19">`, which `kit add` sets up for a kit whose record says `react: "19"`) renders:
 
 ```html
 <!doctype html>
@@ -413,7 +413,7 @@ bases deep and has no loop. `kit render` draws the child with its bases when the
 ## Bundle rules
 
 - `components/bundle.js` is one classic script (IIFE) that assigns `window.<Namespace>`: no `import`, no network, no
-  literal `</script`. It takes `React` and `ReactDOM` from `window`; the board engine supplies **React 18.3.1**. A
+  literal `</script`. It takes `React` and `ReactDOM` from `window`; the board engine supplies **React 18.3.1**, or 19.2 for a kit whose record says `react: "19"`. A
   bundle with its own React breaks on the first hook.
 - A library kit bundles the package's exports with esbuild, `react`, `react-dom`, `react/jsx-runtime` mapped to the
   page's globals; a package on React 19 is built for 18 (no `use`, no React 19 only APIs at the top level).
@@ -428,20 +428,20 @@ bases deep and has no loop. `kit render` draws the child with its bases when the
 One command makes the kit from the package, the same command (or `kit update`) brings it to a new version:
 
 ```sh
-harnessly design kit add npm:@acme/ui@1.4.0 ./acme-ui [--root ThemeProvider] [--css @acme/ui/theme.css] [--registry URL]
+harnessly design kit add npm:@acme/ui@1.4.0 ./acme-ui [--root ThemeProvider] [--react 19] [--css @acme/ui/theme.css] [--registry URL] [--no-draft]
 harnessly design kit add shadcn:ui ./shadcn-ui                 # shadcn/ui; shadcn:<folder or address> for another registry
 harnessly design kit update ./acme-ui --version 1.5.0          # the newest when --version is not given
 ```
 
 | Step | What `kit add` does |
 | --- | --- |
-| Install | `npm install` of the package (plus React 18.3.1 and TypeScript for reading the types) into a build folder in the user cache, with the registry and token of the `.npmrc` in the folder the command runs in (or `--registry`); `--from DIR` takes a folder that already has `node_modules` and installs nothing. A peer dependency npm left out is installed when the bundle needs it. A shadcn registry: every `registry:ui` item and what it names, from the address or a folder (a mirror in a closed network) |
-| Bundle | esbuild: every export into `window.<Namespace>`, `react`, `react-dom`, `react/jsx-runtime` and React 19's compiler runtime mapped to the page's React 18; the package's stylesheets (its `style` field and the `.css` of its `exports`, or `--css`) with fonts and pictures inlined, in `@layer kit-<id>`. A shadcn kit: Tailwind compiles the classes the components use, with the registry's style, into `bundle.css`; the kit gets a `Root` (light and dark) |
+| Install | `npm install` of the package (plus React 18.3.1 (19 when the package needs it: its `react` peer starts at 19, its bundle uses `useActionState`/`useOptimistic`, or `--react 19`) and TypeScript for reading the types) into a build folder in the user cache, with the registry and token of the `.npmrc` in the folder the command runs in (or `--registry`); `--from DIR` takes a folder that already has `node_modules` and installs nothing. A peer dependency npm left out is installed when the bundle needs it. A shadcn registry: every `registry:ui` item and what it names, from the address or a folder (a mirror in a closed network) |
+| Bundle | esbuild: every export into `window.<Namespace>`, `react`, `react-dom`, `react/jsx-runtime` and React 19's compiler runtime mapped to the page's React 18; the package's stylesheets (its `style` field and the `.css` of its `exports`, or `--css`) with fonts and pictures inlined, in `@layer kit-<id>`. A shadcn kit: Tailwind compiles the classes the components use, with the registry's style, into `bundle.css`; the kit gets a `Root` (light and dark) A package whose theme needs a provider (MUI `ThemeProvider`, Ant Design `ConfigProvider`, Chakra `ChakraProvider`, Fluent, Radix Themes, Primer, Mantine) gets it from a built-in recipe, or any exported provider that takes no required props: it becomes the kit's `KitRoot` (`kit.root`) with no `--root`. `--react 19` / a React 19 package: the kit record gets `react: "19"` and the engine loads React 19.2 for its boards. |
 | Props | TypeScript reads each exported component's props: enums from string unions, booleans, nodes, functions, the doc comments as descriptions. The attributes React's own types add (`className`, `onClick`, `aria-*`) are left out; `children` stays where the component takes it |
-| Parts | a `…Provider` is a provider; in a file declaring several components, the ones named after another (`CardHeader` after `Card`) are its parts |
-| Tokens | the CSS variables of the package's stylesheets (shadcn: of the registry's colours) under `:root`, `[data-theme]`, `.dark`: `tokens.json` + `tokens.css` (see «Other formats», CSS) |
-| Index and cards | `kit.version` = the package's version, `kit.package`, `code` `{import, export}` for every component, a first sample (a value for every required prop; a parent holds its parts), variants from a `variant` prop, a card each (description, Props, Example, In code), `todo` with what a person writes, README.md with «Not in the kit» and Consuming |
-| Draw | every component in headless Chrome (`--no-render` skips it): one that throws or draws nothing alone loses its sample, says why in its `todo`, and is listed in the README under «Not in the kit»; the check and `--render` then pass over it |
+| Parts | a `…Provider` is a provider; in a file declaring several components, the ones named after another (`CardHeader` after `Card`) are its parts Flat compound exports (Chakra's `AccordionRoot`, `AccordionItem`, ...) are parts of their `<Name>Root`, wherever the package declares them; a part of a part belongs to the top component; `…Context` objects are not components. |
+| Tokens | the CSS variables of the package's stylesheets (shadcn: of the registry's colours) under `:root`, `[data-theme]`, `.dark`: `tokens.json` + `tokens.css` (see «Other formats», CSS) Then the kit is drawn in headless Chrome inside its root and the browser reads the custom properties it sees: what a theme builds in JavaScript (MUI, Ant Design, Chakra, emotion, styled-components) and values made of others (`calc()`, `color-mix()`, `var()` chains) arrive resolved, a dark pass applies the page's dark selector (or `[data-theme="dark"]`) and keeps what differs. Only names the stylesheet did not give are added. |
+| Index and cards | `kit.version` = the package's version, `kit.package`, `code` `{import, export}` for every component, a first sample (a value for every required prop; a parent holds its parts), variants from a `variant` prop, a card each (description, Props, Example, In code), `todo` with what a person writes, README.md with «Not in the kit» and Consuming Descriptions, «When to use», «When not to use» and keywords come, in order, from the package's JSDoc, its README and doc pages, its stories (`docs.description.component`), then a draft by one `claude -p --model sonnet` call per 40 components (`--no-draft` skips it), and last a plain sentence from the name and props; the card's Status says where a draft or generated text came from, so no component is left in `todo` for the texts. |
+| Draw | every component in headless Chrome (`--no-render` skips it): one that throws or draws nothing alone loses its sample, says why in its `todo`, and is listed in the README under «Not in the kit»; the check and `--render` then pass over it One that draws nothing or throws gets up to three more first samples before it loses its sample: opened (`open`, `in`, `show`, ...) with a text, with the label-like props filled, with two plain entries in every list prop (`children` is declared when the types left it out). A required `component` / `as` prop gets `"div"`. |
 
 The run ends with the report: components, parts, providers, tokens; on an update what changed (`+` a component, `-` a
 component, `~` its props: `+size, -tone, ~variant: enum(a|b) → enum(a|b|c)`); **what it could not read** (no types, no
@@ -785,6 +785,7 @@ checked.
 - Projects do not yet record their kits (`meta.kits` is kept but not read): a board names the kit's files itself
   (HRN-407).
 - No command draws a project's board on a kit outside Sinopia.
-- `kit add` reads token values as the stylesheet writes them: a variable defined by `calc()` or `color-mix()` of others
-  is left out, not resolved in a browser. Packages styled by CSS-in-JS have no variables to read (their theme object is
-  not read yet), and the Angular libraries' own theme builders are known for Material, PrimeNG and Taiga only (see «An Angular library kit»).
+- Token values that need a browser (`calc()`, `color-mix()`, CSS-in-JS themes) are read by a headless Chrome for React
+  packages (`Tokens` row); without Chrome on the machine they are left out. A theme that is not a stylesheet and is only
+  built inside an app (Tailwind source, such as HeroUI's) has no tokens yet. The Angular libraries' own theme builders are
+  known for Material, PrimeNG and Taiga only (see «An Angular library kit»).

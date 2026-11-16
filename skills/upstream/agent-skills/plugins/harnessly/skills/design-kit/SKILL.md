@@ -41,7 +41,7 @@ shapes. Each problem the check prints names its rule (`[sample.required]`); the 
 1. **Inventory** the package (exports, families, token CSS, fonts, icons) into `kit-inventory.md` next to the build:
    every line ends in the kit or in the README's «not in the kit» with a reason.
 2. **Build script** (`npm run build:kit`) writing the folder: the bundle (esbuild, React from `window`, built for
-   React 18), `tokens.json` with values resolved in a browser + `tokens.css`, `design-system.json` from the types,
+   React 18, or 19 with `"react": "19"` in the kit record), `tokens.json` with values resolved in a browser + `tokens.css`, `design-system.json` from the types,
    cards from the package's docs.
 3. **Samples by hand** for every component: realistic content of the product, required props filled, overlays open
    with their trigger as an element, compound parents holding their parts as elements. Parts `"part": "<Parent>"`,
@@ -49,6 +49,16 @@ shapes. Each problem the check prints names its rule (`[sample.required]`); the 
 4. **Templates**: four to six whole pages as boards (the docs' «A board on the kit»).
 5. Last step of the build: `harnessly design kit render <folder> --shots` (pictures and `thumb` fields), then
    `check --render` must be clean.
+
+### A ready npm package: `kit add`
+
+For a public React package (antd, @mui/material, @chakra-ui/react, a React 19 kit) do not write the script:
+`harnessly design kit add npm:<package> <folder>` makes the kit. It finds the provider (`KitRoot`, no `--root`), reads
+the tokens of a CSS-in-JS theme and resolves `calc()` / `color-mix()` in headless Chrome, takes `react: "19"` from the
+package (or `--react 19`), and writes descriptions, When to use / When not to use and keywords from the package's JSDoc,
+README, docs and stories, then one `claude -p` draft for the rest (`--no-draft` skips it; the card's Status says what
+is a draft). Then read the README's «Not in the kit», fix the samples of what did not draw, and
+`harnessly design kit check <folder> --render`.
 
 ## A draft kit
 
