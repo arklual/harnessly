@@ -651,5 +651,11 @@
   "next.settings.nav.foot": "Drag a row to change the order; on a phone, hold it with a finger. The menu is the same on all your devices.",
   "next.settings.nav.reset": "Reset",
   "next.settings.nav.newChat": "New chat",
-  "next.prefs.saveFailed": "The setting was not saved for your other devices"
+  "next.prefs.saveFailed": "The setting was not saved for your other devices",
+  "next.settings.general.feed.made": "«Made this turn» block",
+  "next.settings.general.feed.made.hint": "What the agent made in a turn, as a list at the end of the answer; in the text a link stays a link",
+  "next.settings.general.feed.preview": "Previews of documents and designs",
+  "next.settings.general.feed.preview.hint": "A picture of the document, board or design on its card",
+  "next.settings.general.feed.bigShots": "Large screenshots",
+  "next.settings.general.feed.bigShots.hint": "The first one large, the rest in a grid"
 }

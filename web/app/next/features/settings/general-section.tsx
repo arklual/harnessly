@@ -6,6 +6,7 @@ import { markOf, type TChangedMarks } from '@/next/features/settings/changed-mar
 import { LANGUAGE_NAMES, parseLanguage, type TLanguage } from '@/platform/languages';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Group, LinkRow, MenuRow, SegRow, SwitchRow } from '@/next/features/settings/rows';
+import FeedLookRows from '@/next/features/settings/feed-look-rows';
 import { t } from '@/next/i18n';
 import type { PersonSettings } from '@/next/stores/me';
 import type { TShownKind, TShownKinds } from '@/next/features/chat/outputs';
@@ -291,6 +292,7 @@ const GeneralSection = ({
           onChange={(on) => onFeedKind(kind, on)}
         />
       ))}
+      <FeedLookRows feedKinds={feedKinds} onFeedKind={onFeedKind} />
     </Group>
     {updates}
     <Group title={t('next.settings.general.account')}>

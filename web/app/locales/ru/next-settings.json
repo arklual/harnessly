@@ -655,5 +655,11 @@
   "next.settings.nav.foot": "Перетащите строку, чтобы поменять порядок; на телефоне — подержите её пальцем. Меню одинаковое на всех ваших устройствах.",
   "next.settings.nav.reset": "Вернуть как было",
   "next.settings.nav.newChat": "Новый чат",
-  "next.prefs.saveFailed": "Настройка не сохранилась для других устройств"
+  "next.prefs.saveFailed": "Настройка не сохранилась для других устройств",
+  "next.settings.general.feed.made": "Блок «Сделано за ход»",
+  "next.settings.general.feed.made.hint": "Что агент сделал за ход — списком в конце ответа; в тексте ссылка остаётся ссылкой",
+  "next.settings.general.feed.preview": "Превью у документов и макетов",
+  "next.settings.general.feed.preview.hint": "Картинка документа, доски или макета в его карточке",
+  "next.settings.general.feed.bigShots": "Скриншоты крупно",
+  "next.settings.general.feed.bigShots.hint": "Первый крупно, остальные сеткой"
 }
