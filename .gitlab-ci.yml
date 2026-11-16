@@ -110,10 +110,11 @@ include:
       runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml|tools/oss-public/)'
       verify_script:
         # Код проверяют задачи проекта verify, test и golangci (runner-4); второй прогон тех же тестов здесь стоял
-        # на пути образа кандидата и съедал шесть минут. Здесь — только отпечаток бинарника хаба для бандла.
-        - go mod download
+        # на пути образа кандидата и съедал шесть минут. Здесь — только отпечаток для бандла: отпечаток дерева
+        # исходников образа. Холодная сборка бинарника хаба ради его sha256 стояла на том же пути ещё минуту, а сам
+        # бинарник собирает образ (HRN-1596).
         - mkdir -p .ci/release/files
-        - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/hub ./cmd/hub && sha256sum /tmp/hub > .ci/release/files/hub.sha256
+        - git ls-files -s -- cmd internal skills web deploy go.mod go.sum Dockerfile | sha256sum > .ci/release/files/source.sha256
 
   - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/candidate-image@1.0.0-rc.47'
     inputs:
