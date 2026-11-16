@@ -1202,7 +1202,9 @@ runtime-tag:
       if git tag --points-at HEAD | grep -Eq '^v[0-9]+[.][0-9]+[.][0-9]+$'; then
         echo "HEAD already released as $(git tag --points-at HEAD | grep -E '^v[0-9]')"; exit 0
       fi
-      last="$(git tag -l 'v*' --sort=-v:refname | grep -E '^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' | head -n1)"
+      # Not head -n1: it leaves after the first line, and under the runner's pipefail grep's SIGPIPE (141) ended the
+      # job without a word whenever it lost that race; sed reads the list to its end.
+      last="$(git tag -l 'v*' --sort=-v:refname | grep -E '^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' | sed -n 1p)"
       test -n "$last"
       echo "step: last runtime tag $last"
       if ! git merge-base --is-ancestor "$last" HEAD; then
