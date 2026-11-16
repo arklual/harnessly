@@ -56,6 +56,10 @@
         "plan_first": {
           "type": "boolean",
           "description": "The agent first sends you its plan (submit_plan) and may not change files until you approve it with approve_plan. Set it when the person wants to see the plan before the work, or the change is large or risky. Default false."
+        },
+        "full_context": {
+          "type": "boolean",
+          "description": "Start the chat with everything the person's own chats load: their memory index and all their plugins (MCP servers, skills). Default false: a delegated chat starts lean, about a third less context, with the project's instructions, this platform's tools and the person's plugins that have hooks. Set it only when the task needs the person's notes or one of their MCP servers (a tracker, a dashboard)."
         }
       },
       "required": [

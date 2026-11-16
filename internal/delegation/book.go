@@ -48,6 +48,8 @@ type Page struct {
 	// started with plan_first (PlanDrafting, PlanSubmitted, PlanApproved).
 	Role string `json:"role,omitempty"`
 	Plan string `json:"plan,omitempty"`
+	// Full: the chat starts with the person's whole context (memory, every plugin), not lean (Service.Lean).
+	Full bool `json:"full,omitempty"`
 	// Held are broadcasts kept for the chat's next turn: it was free when they were sent (team.go).
 	Held []HeldMessage `json:"held,omitempty"`
 }

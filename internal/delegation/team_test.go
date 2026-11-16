@@ -378,3 +378,13 @@ func TestInterruptOnlyDownward(t *testing.T) {
 		t.Fatalf("a sibling was interrupted: %v", r.convs.stopped)
 	}
 }
+
+// HRN-1524: a delegated chat starts lean unless its parent asks for the whole context; other chats start as ever.
+func TestLeanStart(t *testing.T) {
+	r := newTestRig(t)
+	a := r.delegate("tab-root", nil)
+	b := r.delegate("tab-root", map[string]any{"full_context": true})
+	if !r.svc.Lean(a) || r.svc.Lean(b) || r.svc.Lean("tab-root") {
+		t.Fatalf("lean: %v %v %v", r.svc.Lean(a), r.svc.Lean(b), r.svc.Lean("tab-root"))
+	}
+}

@@ -127,6 +127,8 @@ The chats you delegate (the `delegate_task` tool of the `harnessly` MCP server) 
   `task_claim` (a claim is a lock: nothing is done twice), report with `task_done` (a failed check gives the task back
   with its output) and give back what they cannot do with `task_release`. A chat that finishes empty-handed gets the
   next free task by itself. The person sees the list in this chat's plan. Independent parts need no list.
+- **Lean start.** A delegated chat starts without the person's memory index and their plugins that only bring MCP
+  servers and skills; give it what it needs in the prompt, or `full_context: true` when it needs those.
 - **Waiting.** `wait_conversation` with id `all` waits for every delegated chat in one call: cheaper than a wait per chat.
 - **Messages mid-turn.** A delegated chat writes to its parent (`send_to_conversation`, id `parent`) and to the chats
   beside it (`list_children` names them); the message reaches them at their next step. Messages are paced: no back

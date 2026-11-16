@@ -183,6 +183,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			Profiles:        launcher,
 			Apps:            appLauncher,
 			ExtraMCP:        mcpClaudeConfig(mcpEnabled, filepath.Join(c.DataDir, "preview-mcp.json"), filepath.Join(c.DataDir, "mcp")),
+			ClaudeDir:       env("CLAUDE_CONFIG_DIR", filepath.Join(c.Home, ".claude")),
 		},
 		codexLauncher:  filepath.Join(c.DataDir, "codex-launcher.js"),
 		launcherScript: launcherScriptConfig(c),

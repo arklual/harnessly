@@ -11,6 +11,7 @@ covers:
   - 'cmd/runtime/agent_skills*.go'
   - 'skills/upstream/agent-skills/plugins/harnessly/**'
   - 'internal/delegation/**'
+  - 'internal/agents/claude/lean.go'
   - 'internal/mcpserver/**'
 prompt: |-
   В этом проекте (магазин: server/ — API заказов, web/ — страница заказа, tests/) нужна фича «промокод».

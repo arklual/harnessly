@@ -16,6 +16,15 @@ take it over.
 | Plan first | `plan_first` of `delegate_task`, `submit_plan`, `approve_plan` | no edits until the parent approves the plan |
 | Coordinator | `coordinate_mode` | the chat hands work out; its own edits and test runs are refused |
 
+## A lean start
+
+A delegated Claude Code chat gets a whole task and starts lean: without the person's memory index (auto memory off)
+and without the person's plugins that bring neither hooks nor language servers (only MCP servers, skills, agents).
+The project's CLAUDE.md, the platform's own tools and skills and every plugin with hooks (guards of pushes and
+releases) stay. In a profile with many plugins this took the start from 63 to 40 thousand tokens. `full_context: true`
+of `delegate_task` starts a chat with everything, for a task that needs the person's notes or one of their MCP servers;
+`RUNTIME_DELEGATE_FULL_CONTEXT=1` turns lean starts off for the machine.
+
 ## Messages inside the team
 
 The parent writes to the chats it delegated, as before. A delegated chat writes to its parent (`id: "parent"`) and to

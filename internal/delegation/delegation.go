@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/chatrole"
@@ -89,6 +90,9 @@ type Sent struct {
 
 // Service is the delegation of one runtime.
 type Service struct {
+	fullMu      sync.Mutex
+	fullPending map[string]int // parent → delegations with full_context starting now
+
 	Convs Conversations
 	// Settings are the person's limits, read at every call.
 	Settings func() wire.DelegationSettings
@@ -167,6 +171,32 @@ func (s *Service) depth(rec wire.Conversation) int {
 	return d
 }
 
+// Lean tells whether the chat id starts with less context (claude.LeanSettings): a delegated chat does, unless its
+// parent asked for the whole one (full_context). A chat that is not delegated starts as ever.
+func (s *Service) Lean(id string) bool {
+	rec, ok := s.Convs.Record(id)
+	if !ok || rec.ParentID == nil {
+		return false
+	}
+	if p, ok := s.Book.Get(id); ok && p.Full {
+		return false
+	}
+	s.fullMu.Lock()
+	defer s.fullMu.Unlock()
+	return s.fullPending[*rec.ParentID] == 0
+}
+
+func (s *Service) fullStarts(parent string, d int) {
+	s.fullMu.Lock()
+	defer s.fullMu.Unlock()
+	if s.fullPending == nil {
+		s.fullPending = map[string]int{}
+	}
+	if s.fullPending[parent] += d; s.fullPending[parent] <= 0 {
+		delete(s.fullPending, parent)
+	}
+}
+
 // descends tells whether id is a chat the caller delegated, or one of theirs.
 func (s *Service) descends(id, caller string) bool {
 	for range MaxDepth + 1 {
@@ -232,6 +262,8 @@ type Task struct {
 	Test bool
 	// PlanFirst holds the chat to planning until its parent approves the plan (HRN-1528).
 	PlanFirst bool
+	// FullContext starts the chat with the person's whole context instead of a lean start (Service.Lean).
+	FullContext bool
 }
 
 // Delegate starts a chat with the task, under the caller.
@@ -286,13 +318,18 @@ func (s *Service) Delegate(ctx context.Context, callerID string, t Task) (wire.C
 		cmd.Cwd = caller.Cwd
 	}
 	asked := s.now().UnixMilli()
+	if t.FullContext {
+		// The agent may start before the book has the chat: until then, a start under this parent is a full one.
+		s.fullStarts(caller.ID, 1)
+		defer s.fullStarts(caller.ID, -1)
+	}
 	res := s.Convs.Do(ctx, Device, cmd)
 	if res.R != wire.ResultAccepted || res.ID == nil {
 		return wire.Conversation{}, refuse(string(res.Code), "the chat was not started")
 	}
 	id := *res.ID
 	s.Book.Update(id, func(p *Page) {
-		p.Notify, p.Contract = t.Notify, true
+		p.Notify, p.Contract, p.Full = t.Notify, true, t.FullContext
 		p.asked(asked)
 		if t.PlanFirst {
 			p.Plan, p.Role = PlanDrafting, string(chatrole.Plan)
