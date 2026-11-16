@@ -10,7 +10,7 @@ PROJECT = "cabinet"
 # Kits of the agent part: name -> where the installable archive comes from. "folder": a `kit add` result of part A;
 # "export": a ready `kit export` archive (a kit that is not public, kept outside the repository).
 # Private kits come from the environment: KITBENCH_EXPORT_KITS="name=archive.tar.gz,name2=other.tar.gz" (archives in the --out dir's parent).
-AGENT_KITS = [("antd", "folder", None), ("mui", "folder", None)] + [
+AGENT_KITS = [(n, "folder", None) for n in ("antd", "mui", "mantine9", "angular-material", "primeng")] + [
     (kv.split("=", 1)[0], "export", kv.split("=", 1)[1]) for kv in os.environ.get("KITBENCH_EXPORT_KITS", "").split(",") if "=" in kv]
 
 PROMPTS = [
