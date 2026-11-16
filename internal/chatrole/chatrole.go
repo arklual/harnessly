@@ -136,7 +136,7 @@ func readOnlyStep(words []string) bool {
 			!(words[1] == "remote" && len(words) > 2 && words[2] != "-v") &&
 			!(words[1] == "branch" && !branchLook(words[2:]))
 	case w == "sort":
-		return !strings.Contains(" "+line, " -o") && !strings.Contains(line, "--output")
+		return sortLook(words[1:])
 	case w == "sed":
 		return sedPrint.MatchString(line)
 	case w == "find" || w == "/usr/bin/find":
@@ -164,6 +164,38 @@ func branchLook(words []string) bool {
 		case !strings.HasPrefix(w, "-") && list:
 		default:
 			return false
+		}
+	}
+	return true
+}
+
+// sortLook tells a sort that only reads: every flag is one of a short list. Anything else (-o, --compress-program, a
+// clustered -uo, a long prefix like --outp) is not taken for a look.
+func sortLook(words []string) bool {
+	for _, w := range words {
+		if !strings.HasPrefix(w, "-") || w == "-" {
+			continue
+		}
+		if strings.HasPrefix(w, "--") {
+			switch w {
+			case "--unique", "--reverse", "--numeric-sort", "--ignore-case", "--ignore-leading-blanks", "--human-numeric-sort",
+				"--version-sort", "--stable", "--general-numeric-sort", "--month-sort", "--random-sort", "--dictionary-order":
+				continue
+			}
+			if strings.HasPrefix(w, "--key=") || strings.HasPrefix(w, "--field-separator=") {
+				continue
+			}
+			return false
+		}
+		// -k and -t carry their value in the same word or the next one; the other letters are plain switches.
+		rest := w[1:]
+		if rest[0] == 'k' || rest[0] == 't' {
+			continue
+		}
+		for _, c := range rest {
+			if !strings.ContainsRune("urnfbhVsgMRd", c) {
+				return false
+			}
 		}
 	}
 	return true
