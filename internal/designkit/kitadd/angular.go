@@ -1,6 +1,7 @@
 package kitadd
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,6 +43,7 @@ type ngComponent struct {
 	Entry       string     `json:"entry"`
 	Selector    string     `json:"selector"`
 	Standalone  bool       `json:"standalone"`
+	CVA         bool       `json:"cva"` // a ControlValueAccessor: ngModel and formControl work on it
 	Description string     `json:"description"`
 	Inputs      []ngInput  `json:"inputs"`
 	Outputs     []ngOutput `json:"outputs"`
@@ -70,40 +73,144 @@ type ngAnalysis struct {
 
 // ngPreset is what a library needs besides its components: a theme stylesheet, providers, the class of the root.
 type ngPreset struct {
-	CSS       []string // stylesheets of the package (or of its dependencies) that carry the theme tokens
-	Install   []string // packages the theme needs
-	Imports   string   // JS imports for Providers
-	Providers string   // JS statements that push to `providers`
-	RootClass string
-	PartOf    map[string]string // parts the name does not tell: component → the one it is drawn inside
-	ThemeJS   []byte            // a node script (arg: build folder) that prints the stylesheet the library would build in a browser
+	CSS        []string // stylesheets of the package (or of its dependencies) that carry the theme tokens
+	Install    []string // packages the theme needs
+	Imports    string   // JS imports for Providers
+	Providers  string   // JS statements that push to `providers`
+	RootClass  string
+	PartOf     map[string]string // parts the name does not tell: component → the one it is drawn inside
+	Prefix     string            // the library's class prefix (Mat, P, Tui): taken off the ids whatever the namespace is
+	SkipSuffix []string          // ids ending so are not carried
+	Skip       []string          // ids that only a service creates (dialog and snack bar containers): not carried
+	Overlays   map[string]ngOverlay
+	Samples    map[string]string // id → sample (JSON) where the generated one does not draw: parts in their parent, an overlay open
+	ThemeJS    []byte            // a node script (arg: build folder) that prints the stylesheet the library would build in a browser
+}
+
+// ngOverlay is how a component is drawn when it needs more than itself: its own trigger or container around it, an
+// open state, or a whole template. The component is then mounted through an Angular template instead of alone.
+type ngOverlay struct {
+	Before string   `json:"before,omitempty"` // template before the component's element (a trigger, a container)
+	After  string   `json:"after,omitempty"`
+	Attrs  string   `json:"attrs,omitempty"` // attributes on its element (a template reference the trigger uses)
+	Tpl    string   `json:"tpl,omitempty"`   // a whole template instead (data components); `d` is Data, `ca` a children accessor
+	Query  *ngQuery `json:"query,omitempty"` // what the open method is called on
+	Open   string   `json:"open,omitempty"`  // the method that opens it, when the prop `open` is true
+	Data   any      `json:"data,omitempty"`
+}
+
+type ngQuery struct {
+	Name string `json:"name"`
+	Cls  string `json:"cls,omitempty"`
 }
 
 var ngPresets = map[string]ngPreset{
 	"primeng": {
-		Install:   []string{"@primeuix/themes"},
-		Imports:   "import { providePrimeNG } from 'primeng/config';\nimport Aura from '@primeuix/themes/aura';\n",
-		Providers: "providers.push(providePrimeNG({ theme: { preset: Aura.default || Aura } }));",
-		ThemeJS:   primengThemeScript,
+		Prefix:     "P",
+		Install:    []string{"@primeuix/themes"},
+		Imports:    "import { providePrimeNG } from 'primeng/config';\nimport Aura from '@primeuix/themes/aura';\n",
+		Providers:  "providers.push(providePrimeNG({ theme: { preset: Aura.default || Aura } }));",
+		ThemeJS:    primengThemeScript,
+		SkipSuffix: []string{"Icon"}, // svg glyphs the other components draw themselves: nothing a board places alone
+		Skip: []string{"Table", "TreeTable", "TTBody", "TTCheckbox", "TTHeaderCheckbox", "TTScrollableView", "CellEditor", "ColumnFilter",
+			"TableBody", "TableCheckbox", "TableHeaderCheckbox", "TableRadioButton", "TreeTableCellEditor", "TreeTableToggler", "ColumnFilterFormElement",
+			"Image", "Steps", "ConfirmDialog", "ConfirmPopup", "Toast", "ContextMenu", "Popover", "ScrollTop", "Scroller", "Motion", "OrganizationChart", "Terminal", "DynamicDialog", "Overlay", "BlockUI", "Editor", "RadioButton"},
+		PartOf: map[string]string{"Tab": "Tabs", "TabList": "Tabs", "TabPanel": "Tabs", "TabPanels": "Tabs"},
+		Samples: map[string]string{
+			"Accordion":    `{"value":"0","children":[{"$c":"AccordionPanel","props":{"value":"0"},"children":[{"$c":"AccordionHeader","children":"Personal data"},{"$c":"AccordionContent","children":"Details of the panel"}]},{"$c":"AccordionPanel","props":{"value":"1"},"children":[{"$c":"AccordionHeader","children":"Billing"},{"$c":"AccordionContent","children":"Billing details"}]}]}`,
+			"Dialog":       `{"visible":true,"header":"Dialog","modal":false,"children":"Dialog content"}`,
+			"Drawer":       `{"visible":true,"modal":false,"children":"Drawer content"}`,
+			"PanelMenu":    `{"model":[{"label":"Orders","items":[{"label":"New"},{"label":"Archive"}]},{"label":"Customers"}]}`,
+			"SelectButton": `{"options":["Day","Week","Month"]}`,
+			"Timeline":     `{"value":[{"status":"Ordered"},{"status":"Shipped"},{"status":"Delivered"}]}`,
+		},
 	},
 	"@taiga-ui/core": {
-		Install: []string{"less", "@taiga-ui/styles", "@taiga-ui/design-tokens"},
+		Prefix:  "Tui",
+		Install: []string{"less", "@taiga-ui/styles", "@taiga-ui/design-tokens", "@taiga-ui/icons"},
 		ThemeJS: taigaThemeScript,
+		Skip: []string{"Icon", "TuiRoot", "Dialog", "DialogComponent", "ModalComponent", "Popup", "Popups", "NotificationComponent", "NotificationTemplate",
+			"DropdownComponent", "DropdownContent", "HintComponent", "HintUnstyled", "HintUnstyledComponent", "ErrorField", "ErrorComponent", "ErrorDirective",
+			"CarouselComponent", "CarouselDirective", "Expand", "SliderKeySteps", "SliderKeyStepsBase", "ScrollControls"},
+		PartOf: map[string]string{"TextfieldContent": "TextfieldComponent", "TextfieldItemComponent": "TextfieldComponent", "InputDirective": "TextfieldComponent", "RadioDirective": "RadioComponent"},
+		Samples: map[string]string{
+			"TextfieldComponent": `{"children":[{"$c":"Label","children":"Name"},{"$c":"InputDirective"}]}`},
 	},
 	"@taiga-ui/kit": {
-		Install: []string{"less", "@taiga-ui/styles", "@taiga-ui/design-tokens"},
+		Prefix:  "Tui",
+		Install: []string{"less", "@taiga-ui/styles", "@taiga-ui/design-tokens", "@taiga-ui/icons"},
 		ThemeJS: taigaThemeScript,
+		Skip: []string{
+			"AccordionDirective", "ButtonSelect", "ComboBoxDirective", "Confirm", "CopyDirective", "Counter",
+			"Filter", "Fullscreen", "InputChipComponent", "InputChipDirective", "InputColorComponent", "InputDateComponent",
+			"InputDateDirective", "InputDateMultiDirective", "InputDateRangeDirective", "InputDateTimeComponent", "InputDateTimeDirective", "InputFiles",
+			"InputMonthComponent", "InputMonthDirective", "InputMonthRangeDirective", "InputNumberDirective", "InputNumberStep", "InputPhoneDirective",
+			"InputPhoneInternationalComponent", "InputPinComponent", "InputRange", "InputSliderDirective", "InputTimeComponent", "InputTimeDirective",
+			"InputYearDirective", "ItemsWithMoreComponent", "LineClamp", "MultiSelectGroupComponent", "MultiSelectNative", "MultiSelectOption",
+			"NativeSelect", "NotificationMiddle", "Pager", "Password", "PincodeComponent", "PincodeContent",
+			"PreviewDialog", "PreviewDialogDirective", "InputFilesContent", "InputFilesDirective", "InputNumberStepButtons", "LineClampBox", "NotificationMiddleComponent", "TreeItemContent", "ProgressLabel", "Pulse", "PushAlert", "PushDirective", "RadioList",
+			"Range", "Rating", "SelectDirective", "SelectOption", "Step", "Switch",
+			"TextareaComponent", "Tile", "TimelineItem", "ToastComponent", "ToastTemplate", "TreeItem",
+			"TreeNode"},
 	},
 	"@angular/material": {
+		Prefix:    "Mat",
 		CSS:       []string{"@angular/material/prebuilt-themes/azure-blue.css"},
 		RootClass: "mat-app-background mat-typography",
 		PartOf: map[string]string{
 			"Cell": "Table", "HeaderCell": "Table", "FooterCell": "Table", "Row": "Table", "HeaderRow": "Table", "FooterRow": "Table",
 			"NoDataRow": "Table", "TextColumn": "Table", "NestedTreeNode": "Tree", "Tab": "TabGroup", "Step": "Stepper",
+			"Label": "FormField", "Hint": "FormField", "Error": "FormField", "Option": "Select", "Optgroup": "Select",
 			"MonthView": "Calendar", "YearView": "Calendar", "MultiYearView": "Calendar", "StartDate": "DateRangeInput",
 			"EndDate": "DateRangeInput", "GridTile": "GridList", "GridTileText": "GridList", "GridTileHeaderCssMatStyler": "GridList",
 			"GridTileFooterCssMatStyler": "GridList", "StepContent": "Stepper", "StepHeader": "Stepper", "TabBody": "TabGroup",
-			"TabHeader": "TabGroup", "TabLink": "TabNav", "TabNavPanel": "TabNav",
+			"TabHeader": "TabGroup", "TabLink": "TabNav", "TabNavPanel": "TabNav", "SortHeader": "Table", "RecycleRows": "Table",
+		},
+		Imports:   "import { provideNativeDateAdapter } from '@angular/material/core';\n",
+		Providers: "providers.push(provideNativeDateAdapter());",
+		Skip:      []string{"DialogContainer", "SnackBarContainer", "SimpleSnackBar", "TooltipComponent", "BottomSheetContainer"},
+		Overlays: map[string]ngOverlay{
+			"Menu": {Before: `<button matButton="outlined" #trg [matMenuTriggerFor]="hk">Menu</button>`, Attrs: `#hk="matMenu"`,
+				Query: &ngQuery{Name: "trg", Cls: "MatMenuTrigger"}, Open: "openMenu"},
+			"Autocomplete": {Before: `<mat-form-field><mat-label>Fruit</mat-label><input matInput #trg [matAutocomplete]="hk"></mat-form-field>`, Attrs: `#hk="matAutocomplete"`,
+				Query: &ngQuery{Name: "trg", Cls: "MatAutocompleteTrigger"}, Open: "openPanel"},
+			"Datepicker": {Before: `<mat-form-field><mat-label>Date</mat-label><input matInput [matDatepicker]="hk"><mat-datepicker-toggle matIconSuffix [for]="hk"></mat-datepicker-toggle></mat-form-field>`,
+				Attrs: `#hk`, Query: &ngQuery{Name: "hk"}, Open: "open"},
+			"DateRangePicker": {Before: `<mat-form-field><mat-label>Dates</mat-label><mat-date-range-input [rangePicker]="hk"><input matStartDate placeholder="Start"><input matEndDate placeholder="End"></mat-date-range-input><mat-datepicker-toggle matIconSuffix [for]="hk"></mat-datepicker-toggle></mat-form-field>`,
+				Attrs: `#hk`, Query: &ngQuery{Name: "hk"}, Open: "open"},
+			"DateRangeInput": {Tpl: `<mat-form-field><mat-label>Dates</mat-label><mat-date-range-input [rangePicker]="pk"><input matStartDate placeholder="Start"><input matEndDate placeholder="End"></mat-date-range-input><mat-datepicker-toggle matIconSuffix [for]="pk"></mat-datepicker-toggle><mat-date-range-picker #pk></mat-date-range-picker></mat-form-field>`},
+			"Timepicker": {Before: `<mat-form-field><mat-label>Time</mat-label><input matInput [matTimepicker]="hk"><mat-timepicker-toggle matIconSuffix [for]="hk"></mat-timepicker-toggle></mat-form-field>`,
+				Attrs: `#hk`, Query: &ngQuery{Name: "hk"}, Open: "open"},
+			"Drawer":  {Before: `<mat-drawer-container style="min-height:220px">`, After: `<mat-drawer-content>Content</mat-drawer-content></mat-drawer-container>`},
+			"Sidenav": {Before: `<mat-sidenav-container style="min-height:220px">`, After: `<mat-sidenav-content>Content</mat-sidenav-content></mat-sidenav-container>`},
+			"TabNav":  {Attrs: `[tabPanel]="tp"`, After: `<mat-tab-nav-panel #tp>Content</mat-tab-nav-panel>`},
+			"Table": {Tpl: `<table mat-table [dataSource]="d"><ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>Name</th><td mat-cell *matCellDef="let r">{{r.name}}</td></ng-container><ng-container matColumnDef="role"><th mat-header-cell *matHeaderCellDef>Role</th><td mat-cell *matCellDef="let r">{{r.role}}</td></ng-container><tr mat-header-row *matHeaderRowDef="['name','role']"></tr><tr mat-row *matRowDef="let r; columns: ['name','role']"></tr></table>`,
+				Data: []map[string]string{{"name": "Ada", "role": "Admin"}, {"name": "Grace", "role": "Editor"}, {"name": "Linus", "role": "Viewer"}}},
+			"Tree": {Tpl: `<mat-tree [dataSource]="d" [childrenAccessor]="ca"><mat-tree-node *matTreeNodeDef="let node">{{node.name}}</mat-tree-node></mat-tree>`,
+				Data: []map[string]string{{"name": "Fruit"}, {"name": "Vegetables"}, {"name": "Grains"}}},
+		},
+		Samples: map[string]string{
+			"Menu":            `{"open":true,"children":[{"$c":"MenuItem","children":"Edit"},{"$c":"MenuItem","children":"Duplicate"},{"$c":"MenuItem","children":"Delete"}]}`,
+			"Autocomplete":    `{"open":true,"children":[{"$c":"Option","props":{"value":"Apple"},"children":"Apple"},{"$c":"Option","props":{"value":"Banana"},"children":"Banana"}]}`,
+			"Datepicker":      `{"open":true}`,
+			"DateRangePicker": `{"open":true}`,
+			"Timepicker":      `{"open":true}`,
+			"Drawer":          `{"opened":true,"mode":"side","children":"Drawer"}`,
+			"Sidenav":         `{"opened":true,"mode":"side","children":"Sidenav"}`,
+			"TabNav":          `{"children":[{"$c":"TabLink","props":{"active":true},"children":"Overview"},{"$c":"TabLink","children":"Settings"}]}`,
+			"TabGroup":        `{"children":[{"$c":"Tab","props":{"label":"Overview"},"children":"Overview content"},{"$c":"Tab","props":{"label":"Settings"},"children":"Settings content"}]}`,
+			"Stepper":         `{"children":[{"$c":"Step","props":{"label":"Account"},"children":"Create an account"},{"$c":"Step","props":{"label":"Plan"},"children":"Pick a plan"}]}`,
+			"List":            `{"children":[{"$c":"ListItem","children":"Inbox"},{"$c":"ListItem","children":"Sent"},{"$c":"ListItem","children":"Drafts"}]}`,
+			"ActionList":      `{"children":[{"$c":"ListItem","children":"Inbox"},{"$c":"ListItem","children":"Sent"}]}`,
+			"NavList":         `{"children":[{"$c":"ListItem","children":"Inbox"},{"$c":"ListItem","children":"Sent"}]}`,
+			"SelectionList":   `{"children":[{"$c":"ListOption","children":"Apples"},{"$c":"ListOption","children":"Bananas"}]}`,
+			"GridList":        `{"cols":2,"rowHeight":"80px","children":[{"$c":"GridTile","children":"One"},{"$c":"GridTile","children":"Two"},{"$c":"GridTile","children":"Three"}]}`,
+			"Accordion":       `{"children":[{"$c":"ExpansionPanel","props":{"expanded":true},"children":[{"$c":"ExpansionPanelHeader","children":{"$c":"ExpansionPanelTitle","children":"Personal data"}},"Details of the panel"]},{"$c":"ExpansionPanel","children":[{"$c":"ExpansionPanelHeader","children":{"$c":"ExpansionPanelTitle","children":"Billing"}},"Billing details"]}]}`,
+			"FormField":       `{"children":[{"$c":"Label","children":"Name"},{"$c":"Input","props":{"placeholder":"Ada Lovelace"}},{"$c":"Hint","children":"Your full name"}]}`,
+			"RadioGroup":      `{"children":[{"$c":"RadioButton","props":{"value":"a"},"children":"Option A"},{"$c":"RadioButton","props":{"value":"b"},"children":"Option B"}]}`,
+			"Slider":          `{"min":0,"max":100,"children":{"$c":"SliderThumb","props":{"value":40}}}`,
+			"Icon":            `{"children":"home"}`,
+			"Chip":            `{"children":"Design"}`,
 		},
 	},
 }
@@ -237,6 +344,8 @@ type ngRuntimeComp struct {
 	Inputs    []ngInput   `json:"inputs"`
 	Outputs   []ngOutput  `json:"outputs"`
 	Slots     []string    `json:"slots,omitempty"`
+	Ov        *ngOverlay  `json:"ov,omitempty"`
+	Tpl       bool        `json:"tpl,omitempty"` // declared in an NgModule: always mounted through a template
 }
 
 var identRe = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*$`)
@@ -262,6 +371,10 @@ func buildAngular(o *Options, rep *Report, dir string, version string) (*built, 
 			return nil, err
 		}
 	}
+	if im, pv := taigaIcons(dir, pkg); im != "" {
+		preset.Imports += im
+		preset.Providers += pv
+	}
 	a, err := analyzeAngular(o, dir, pkg)
 	if err != nil {
 		return nil, fmt.Errorf("%s: the Angular components could not be read: %v", pkg, firstLine(err.Error()))
@@ -273,8 +386,9 @@ func buildAngular(o *Options, rep *Report, dir string, version string) (*built, 
 	taken := map[string]bool{}
 	sort.Slice(a.Components, func(i, j int) bool { return a.Components[i].Name < a.Components[j].Name })
 	skipped := 0
+	var skippedSvc []string
 	for _, c := range a.Components {
-		if !c.Standalone {
+		if !c.Standalone && c.Kind != "component" {
 			skipped++
 			continue
 		}
@@ -294,18 +408,40 @@ func buildAngular(o *Options, rep *Report, dir string, version string) (*built, 
 			mods[spec] = mi
 			modNames = append(modNames, spec)
 		}
-		id := ngID(c.Name, o.Namespace, taken)
+		id := ngID(c.Name, cmp.Or(preset.Prefix, o.Namespace), taken)
+		if slices.Contains(preset.Skip, id) || slices.ContainsFunc(preset.SkipSuffix, func(x string) bool { return strings.HasSuffix(id, x) && id != x }) {
+			skippedSvc = append(skippedSvc, id)
+			continue
+		}
 		taken[id] = true
 		tag, attrs := hostOf(c.Selector)
 		rc := ngRuntimeComp{ID: id, Cls: c.Name, Mod: mi, Directive: c.Kind == "directive", Tag: tag, Attrs: attrs,
 			Inputs: c.Inputs, Outputs: c.Outputs, Slots: c.Slots}
+		rc.Tpl = !c.Standalone
+		if ov, ok := preset.Overlays[id]; ok {
+			ov := ov
+			rc.Ov = &ov
+		}
 		data = append(data, rc)
 		g := genComp{ID: id, Description: c.Description, File: c.Entry, Code: spec}
+		if sm, ok := preset.Samples[id]; ok {
+			g.Sample = json.RawMessage(sm)
+		}
 		for _, in := range c.Inputs {
 			g.Props = append(g.Props, TypeProp{Name: in.Name, Type: in.Type, Values: in.Values, Required: in.Required, Description: in.Description})
 		}
 		for _, out := range c.Outputs {
 			g.Props = append(g.Props, TypeProp{Name: "on" + capFirst(out.Name), Type: "function", Description: out.Description})
+		}
+		if c.CVA {
+			if !propNamed(g.Props, "value") {
+				g.Props = append(g.Props, TypeProp{Name: "value", Type: "object", Description: "the form value (ngModel / formControl): set it and listen to onChange"})
+			}
+			g.Props = append(g.Props, TypeProp{Name: "onChange", Type: "function", Description: "the form value changed (the formControl's valueChanges)"},
+				TypeProp{Name: "onBlur", Type: "function", Description: "the field was touched (the formControl's touched)"})
+		}
+		if rc.Ov != nil && rc.Ov.Open != "" {
+			g.Props = append(g.Props, TypeProp{Name: "open", Type: "boolean", Description: "draws the overlay open, with its trigger"})
 		}
 		if len(c.Slots) > 0 || c.Kind == "directive" {
 			g.Props = append(g.Props, TypeProp{Name: "children", Type: "node", Description: "projected into <ng-content>"})
@@ -313,7 +449,10 @@ func buildAngular(o *Options, rep *Report, dir string, version string) (*built, 
 		comps = append(comps, g)
 	}
 	if skipped > 0 {
-		rep.NotCarried = append(rep.NotCarried, fmt.Sprintf("components declared in an NgModule (%d): only standalone components are mounted", skipped))
+		rep.NotCarried = append(rep.NotCarried, fmt.Sprintf("directives declared in an NgModule (%d): only standalone directives are mounted", skipped))
+	}
+	if len(skippedSvc) > 0 {
+		rep.NotCarried = append(rep.NotCarried, "created by a service, not drawn in a screen: "+strings.Join(skippedSvc, ", "))
 	}
 	if len(comps) == 0 {
 		return nil, fmt.Errorf("%s: no standalone Angular component found", pkg)
@@ -488,7 +627,7 @@ func ngMarkParts(comps []genComp, known map[string]string) {
 		best := ""
 		for j := range comps {
 			p := comps[j].ID
-			if i == j || comps[j].Part != "" || len(comps[i].ID) <= len(p) || !strings.HasPrefix(comps[i].ID, p) {
+			if i == j || comps[j].Part != "" || comps[j].Code != comps[i].Code || len(comps[i].ID) <= len(p) || !strings.HasPrefix(comps[i].ID, p) {
 				continue
 			}
 			if r := comps[i].ID[len(p)]; r < 'A' || r > 'Z' {
@@ -500,4 +639,13 @@ func ngMarkParts(comps []genComp, known map[string]string) {
 		}
 		comps[i].Part = best
 	}
+}
+
+func propNamed(ps []TypeProp, n string) bool {
+	for _, p := range ps {
+		if p.Name == n {
+			return true
+		}
+	}
+	return false
 }

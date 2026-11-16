@@ -440,9 +440,10 @@ type genComp struct {
 	Part        string
 	Description string // from the doc comment; "" when the package has none
 	Props       []TypeProp
-	File        string // the file that declares it (shadcn: the registry file's base name)
-	Pos         int    // its place in that file
-	Code        string // code.import
+	File        string          // the file that declares it (shadcn: the registry file's base name)
+	Pos         int             // its place in that file
+	Code        string          // code.import
+	Sample      json.RawMessage // a sample written by hand (an Angular preset); nil: one is made from the props
 }
 
 // components reads the module's exports: components with their props, and the rest by name.

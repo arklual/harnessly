@@ -472,8 +472,15 @@ component is wrapped as a React one in `window.<Namespace>`: `<x-import componen
 | Tokens | the CSS variables the theme styles define: Material `--mat-sys-*` (prebuilt theme), PrimeNG `--p-*` (the Aura preset, built by node as a browser would), Taiga `--tui-*` (its LESS compiled). A theme the harness does not know: `--css <package>/<file>.css` |
 | Parts | `ExpansionPanelHeader` of `ExpansionPanel` by name (the shortest name it begins with); the table, tab, stepper and calendar parts that the name does not tell are listed per library |
 
-What does not carry: components of an NgModule, overlays (menu, datepicker, dialog) draw nothing until the page opens
-them, and Angular forms bindings (`ngModel`, `formControl`) — use the value input and the `onXxx` callback.
+Overlays: a menu, select panel, datepicker, dialog or drawer takes its content from the wrapper's `children` and opens with the
+sample's props, so it draws on the board and on the kit's `check --render`. A form control is controlled: `value` plus
+`onChange` / `onBlur` (what `ngModel` and `formControl` would carry). A component declared in an NgModule (PrimeNG) is carried
+as a standalone one. The `Mat`, `P` and `Tui` prefixes are taken off the ids without `--namespace`. Taiga's icons are embedded
+in the bundle (data addresses), not read from the machine.
+
+What does not carry: components that need a host the board cannot give — service-driven ones (Toast, ConfirmDialog, Taiga's
+Root, Dialog and Notification services), and Taiga `kit` components that need `tui-textfield` from the core package (the
+kit is built from its own package only); they are not carried (skipped by the library presets, not drawn blank).
 
 ### A draft kit
 

@@ -537,7 +537,9 @@ func writeKit(o *Options, b *built, old *oldKit, rep *Report) error {
 				co.set("props", props)
 			case "variants", "sample":
 				if fresh && c.Part == "" {
-					if k == "sample" {
+					if k == "sample" && len(c.Sample) > 0 {
+						co.set("sample", c.Sample)
+					} else if k == "sample" {
 						co.set("sample", sampleFor(c.ID, props, partsOf[c.ID], newProps))
 					} else if vs := variantsFor(props); len(vs) > 0 {
 						co.set("variants", vs)

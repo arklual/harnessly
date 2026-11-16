@@ -87,8 +87,36 @@ for (const e of entries) {
     const standalone = a[7] && a[7].getText() === 'true';
     const inputsN = members(a[3]);
     const outputsN = members(a[4]);
+    // Inputs and outputs of the base classes (a panel's `expanded` is the accordion item's): the d.ts of the class lists only its own.
+    let cur = decl, hops = 0;
+    while (cur && hops++ < 8) {
+      const hc = (cur.heritageClauses || []).find((h) => h.token === ts.SyntaxKind.ExtendsKeyword);
+      const ex0 = hc && hc.types[0] && hc.types[0].expression;
+      let bs = ex0 && checker.getSymbolAtLocation(ex0);
+      if (bs && bs.flags & ts.SymbolFlags.Alias) bs = checker.getAliasedSymbol(bs);
+      const bd = bs && (bs.getDeclarations() || []).find((d) => ts.isClassDeclaration(d));
+      if (!bd) break;
+      const bm = bd.members.find((m) => ts.isPropertyDeclaration(m) && m.name && ['ɵdir', 'ɵcmp'].includes(m.name.getText()));
+      if (bm && bm.type && ts.isTypeReferenceNode(bm.type) && (bm.type.typeArguments || []).length >= 5) {
+        const ba = bm.type.typeArguments;
+        for (const [k, v] of Object.entries(members(ba[3]))) if (!(k in inputsN)) inputsN[k] = v;
+        for (const [k, v] of Object.entries(members(ba[4]))) if (!(k in outputsN)) outputsN[k] = v;
+      }
+      cur = bd;
+    }
+    // hostDirectives: the inputs and outputs a host directive exposes under an alias belong to the component too.
+    const hostIn = [], hostOut = [];
+    if (a[8] && ts.isTupleTypeNode(a[8])) {
+      for (const el of a[8].elements) {
+        if (!ts.isTypeLiteralNode(el)) continue;
+        const hm = members(el);
+        for (const [k, v] of Object.entries(members(hm.inputs))) { const al = lit(v); if (al) hostIn.push({ from: k, alias: al }); }
+        for (const [k, v] of Object.entries(members(hm.outputs))) { const al = lit(v); if (al) hostOut.push({ from: k, alias: al }); }
+      }
+    }
     const inst = checker.getDeclaredTypeOfSymbol(sym);
     const props = [];
+    for (const h of hostIn) if (!props.some((p) => p.name === h.alias) && !Object.keys(inputsN).includes(h.alias)) props.push({ name: h.alias, prop: h.alias, type: 'string', required: false, description: '' });
     for (const [pname, tn] of Object.entries(inputsN)) {
       const am = members(tn);
       const alias = lit(am.alias) || pname;
@@ -105,10 +133,11 @@ for (const e of entries) {
       const ms2 = checker.getPropertyOfType(inst, pname);
       outs.push({ name: alias, prop: pname, description: ms2 ? doc(ms2) : '' });
     }
+    for (const h of hostOut) if (!outs.some((p) => p.name === h.alias)) outs.push({ name: h.alias, prop: h.alias, description: '' });
     let slots = [];
     if (a[6] && ts.isTupleTypeNode(a[6])) slots = a[6].elements.map((x) => lit(x) ?? '*').filter(Boolean);
     comps.push({
-      name, kind: isDir ? 'directive' : 'component', entry: e.sub, selector: lit(a[1]) || '', standalone, description: doc(sym), inputs: props, outputs: outs, slots,
+      name, kind: isDir ? 'directive' : 'component', cva: !!(checker.getPropertyOfType(inst, 'writeValue') && checker.getPropertyOfType(inst, 'registerOnChange')), entry: e.sub, selector: lit(a[1]) || '', standalone, description: doc(sym), inputs: props, outputs: outs, slots,
     });
   }
 }
