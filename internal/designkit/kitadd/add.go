@@ -250,6 +250,9 @@ func buildNpm(o *Options, rep *Report) (*built, error) {
 	if len(css) == 0 {
 		css = packageCSS(dir, src.Package)
 	}
+	if len(css) == 0 {
+		css = companionCSS[src.Package] // the package styles nothing itself: its stylesheet is a library it is built on
+	}
 	css = compileTailwindSources(o, dir, src.Package, css, rep)
 	b := &built{pkg: src.Package, version: version, kitPackage: src.Package, root: o.Root,
 		codeImport: func(string) string { return src.Package }}
@@ -644,3 +647,10 @@ var slotRe = regexp.MustCompile(`^(?:Control|Panel|Item|Header|Footer|Main|Navba
 
 // groupSlotRe is a slot only when the parent has other slots: HoverCardGroup, ToolbarGroup, but not ButtonGroup.
 var groupSlotRe = regexp.MustCompile(`^Group$`)
+
+// companionCSS is the stylesheet of the library a package is only the React side of: react-bootstrap ships no CSS, Bootstrap's
+// dist/css does (its --bs-* variables become the tokens).
+var companionCSS = map[string][]string{
+	"react-bootstrap": {"bootstrap/dist/css/bootstrap.css"},
+	"reactstrap":      {"bootstrap/dist/css/bootstrap.css"},
+}
