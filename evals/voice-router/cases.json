@@ -480,6 +480,28 @@
      "option": "^1$"
     }
    ]
+  },
+  {
+   "id": "read-resume",
+   "task": "продолжай читать",
+   "screen": "route: chat «Лендинг для кофейни» (id c1)\nreading aloud: PAUSED at part 4 of 18",
+   "need": [
+    {
+     "do": "read_aloud",
+     "source": "^resume$"
+    }
+   ]
+  },
+  {
+   "id": "agent-question-current",
+   "task": "пусть будет вариант с таблицей",
+   "need": [
+    {
+     "do": "answer",
+     "chat": "^c3$",
+     "option": "^1$"
+    }
+   ]
   }
  ]
 }

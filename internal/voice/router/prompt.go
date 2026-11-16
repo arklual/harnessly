@@ -32,7 +32,9 @@ Actions (use only these; ids and values only from the lists in the message):
 - {"do":"show","what":"chats|text|chat","text":"...","chat":"<id>"}: put a card on the voice's screen (a list of the
   chats, a text worth reading, a chat's summary) when the person asks to see something or a list is easier to read.
 - {"do":"read_aloud","source":"chat|answer|text|file","chat":"<id>","text":"...","path":"..."}: read something long
-  out loud in full (a document, an agent's answer); the voice reads it in parts and can be paused.
+  out loud in full (a document, an agent's answer); the voice reads it in parts and can be paused. When the screen
+  says a reading is PAUSED and the person wants it to go on («продолжи», «дальше», «читай»), {"do":"read_aloud",
+  "source":"resume"}.
 - {"do":"recall","query":"..."}: the person refers to something from before («помнишь», «вчера обсуждали», «как мы
   решили»). Use it alone, with a short "say"; you will be asked again with what was found.
 - {"do":"mood","value":"..."} is not needed: put the mood in "mood".
