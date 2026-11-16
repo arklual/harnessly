@@ -167,6 +167,13 @@ A screen by a screenshot or a mockup on a UI kit installed on the machine is a b
 as `kit_component` gives them), and make the scenes (a sheet, a transition, a toast) `data-props` switches and `DCLogic`
 handlers.
 
+A NEW design made from scratch (before `harnessly design new`): if the person did not name a UI kit and the conversation does
+not make clear which one to use, first ask in the chat which installed kit to take (`kit_list`), offering «без кита» as the
+last option (`notice_ask`, or AskUserQuestion where that agent has it, else one short question). Wait for the answer, then
+`harnessly design new "<title>" --kit <id>` (no `--kit` for «без кита»). Do not ask when the kit is named or clear, for an
+existing project (edits, a new page of it), or when no kit is installed. The Sinopia panel has no button for it: the chat is
+the only place a kit is chosen.
+
 Do not write a separate HTML file, build a separate app or start `python3 -m http.server` or another localhost server to
 show a mockup. Code is for when the person asks for an app or the product's code; even then offer the board as the
 prototype first and ask. If you still work outside Sinopia Design, the first line of the answer says why and asks

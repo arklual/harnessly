@@ -92,8 +92,7 @@ immutable — a fix is a new version.
 
 ## Designing in a project on a kit
 
-A project that is on a kit (`harnessly design kit use <project> <kit>`, `design new --kit`, or the button «Подключить
-UI-кит») is drawn ONLY from that kit, and you do not wait to be reminded:
+A project that is on a kit (`harnessly design kit use <project> <kit>`, `design new --kit`) is drawn ONLY from that kit, and you do not wait to be reminded:
 
 1. Read it: `kit_index`, then `kit_component` for every component you use, `kit_tokens`, `kit_templates`.
 2. Start boards with `design new` / `design page create`: they come with the kit's files and provider; write the content

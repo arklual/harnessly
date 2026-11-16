@@ -231,8 +231,13 @@ const designPromptText = "## Sinopia Design\n\n" +
 	"`kit_list`, `kit_index`, `kit_search`, `kit_component` and `kit_tokens`, start with `harnessly design new \"<title>\" --kit <id>`, " +
 	"build it of the kit's real components (`<x-import component-from-global-scope=…>`, as `kit_component` gives them). " +
 	"A project on a kit is drawn only from it (the output of `design new` / `design page create` says which kit and how to check: " +
-	"`design check <project> --strict`, then `--board FILE` and look at the screenshot). A new design with no kit named while kits are " +
-	"installed: ask once with `notice_ask`, then `harnessly design kit use <project> <kit>|none`. " +
+	"`design check <project> --strict`, then `--board FILE` and look at the screenshot). A NEW design made from scratch " +
+	"(before `harnessly design new`): if the person did not name a UI kit and the conversation does not make clear which one to use, " +
+	"first ask in the chat which installed kit to take (`kit_list`), offering «без кита» as the last option: with `notice_ask` " +
+	"(or AskUserQuestion where that agent has it), else one short question; wait for the answer, then " +
+	"`harnessly design new \"<title>\" --kit <id>` (no `--kit` for «без кита»). Do not ask when the kit is named or clear from the " +
+	"conversation, for an existing project (edits, a new page of it), or when no kit is installed. The panel of Sinopia has no " +
+	"button for a kit: the chat is the only place it is chosen. If `design new` came before the answer: `harnessly design kit use <project> <kit>|none`. " +
 	"Make its scenes (a sheet, a transition, a toast) `data-props` switches and handlers of the `DCLogic` class. " +
 	"Do not write a separate HTML file, build a separate app or start `python3 -m http.server`, a dev server or another localhost " +
 	"server to show a mockup. Only when the person asks for an app or the product's code is it code; even then offer the board " +
