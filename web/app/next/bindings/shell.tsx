@@ -189,6 +189,7 @@ import { useFeed } from '@/next/stores/conversation';
 import {
   newChatMachineStore,
   newChatProjectStore,
+  resetHome,
   useNewChatMachine,
   useNewChatProject,
 } from '@/next/stores/new-chat';
@@ -1405,6 +1406,7 @@ const Shell = ({ owner }: IShellProps) => {
       onNewChat={() => {
         newChatProjectStore.set(null);
         newChatMachineStore.set(null);
+        resetHome();
         // From Designly the field flies back down to the start page's.
         if (!tabs.enabled && route.kind === ROUTE.designly && !wantsNewTab())
           flyComposer(FLY_FIELD.designly, FLY_FIELD.home, () => goTo(HOME));
@@ -1598,6 +1600,7 @@ const Shell = ({ owner }: IShellProps) => {
                 else {
                   newChatProjectStore.set(null);
                   newChatMachineStore.set(null);
+                  resetHome();
                   openScreen(HOME);
                 }
               } else if (row.id.startsWith(APP_ROW.command)) {
@@ -1762,7 +1765,10 @@ const Shell = ({ owner }: IShellProps) => {
             machine={headerMachine}
             drawerOpen={drawerOpen}
             onOpenDrawer={() => setDrawerOpen(true)}
-            onNewChat={() => navigate(HOME)}
+            onNewChat={() => {
+              resetHome();
+              navigate(HOME);
+            }}
             pane={pane.header ?? homePane.header}
             terminal={term.header}
             background={bg.header}
