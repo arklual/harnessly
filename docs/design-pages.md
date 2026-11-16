@@ -30,11 +30,17 @@ its pages:
 Agents change pages through the runtime (which holds the project's lock):
 
 ```
+harnessly design new "<title>" [--page "<page>"] [--kit ID[@VERSION][/THEME]]
 harnessly design page list <project>
 harnessly design page create <project> --title TITLE [--file NAME.dc.html] [--route /path] [--variant-of PAGE] [--w N --h N] [--fill]
 harnessly design page rename <project> <page> [--title TITLE] [--file NAME.dc.html]
 harnessly design page remove <project> <page>
 ```
+
+`new` makes a project of the person's with its first page, from any chat (`{action: new, title, page?, kit?, session?}`
+of the same route): a mockup or a prototype asked in a chat outside the library is drawn on a board, and the board opens
+in the chat's pane. `--kit` pins a UI kit installed on the machine (the newest version when none is named; without a
+theme, all the kit gives), refused before anything is made when the kit is not there.
 
 `<page>` is an id, a file (with or without `.dc.html`) or a title. `create` makes the board file from the project's
 `project/_board-template.html` (or the runtime's own template), or from the page named by `--variant-of`; with

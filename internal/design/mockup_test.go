@@ -1,10 +1,14 @@
 package design
 
 import (
+	"archive/tar"
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ly-solutions/harnessly/internal/designkit"
 )
 
 type mapMockups map[string]MockupBoard
@@ -121,5 +125,32 @@ func TestBoardOfMockupLeavesOthersProjectsAlone(t *testing.T) {
 	}
 	if _, err := l.BoardOfMockup(MockupSpec{Conv: "c2", HTML: "  "}, mapMockups{}); err != ErrMockupEmpty {
 		t.Fatalf("empty: %v", err)
+	}
+}
+
+// `design new --kit` pins a kit installed on the machine; a kit that is not installed is refused before anything is made.
+func TestNewProjectKitPin(t *testing.T) {
+	root := t.TempDir()
+	kits := t.TempDir()
+	l := New(Config{LibraryDir: root, KitsDir: kits, Texts: Texts{CLI: "acme"}})
+	t.Cleanup(l.StopWatching)
+	if p, msg := l.kitPinFor("acme-ui"); p != nil || msg == "" {
+		t.Fatalf("not installed: %+v %q", p, msg)
+	}
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	ds := []byte(`{"kit":{"id":"acme-ui","version":"0.1.0"}}`)
+	_ = tw.WriteHeader(&tar.Header{Name: "design-system.json", Mode: 0o644, Size: int64(len(ds)), Typeflag: tar.TypeReg})
+	_, _ = tw.Write(ds)
+	_ = tw.Close()
+	if _, err := designkit.Install(kits, "acme-ui", "0.1.0", &buf, designkit.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	p, msg := l.kitPinFor("acme-ui")
+	if p == nil || p.ID != "acme-ui" || p.Version != "0.1.0" || len(p.Mounts) != 0 {
+		t.Fatalf("pin: %+v %q", p, msg)
+	}
+	if p, _ := l.kitPinFor("acme-ui/dark"); p != nil {
+		t.Fatalf("a theme the kit has not: %+v", p)
 	}
 }

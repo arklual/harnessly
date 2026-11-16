@@ -85,6 +85,11 @@ agent environment both, with `RUNTIME_DESIGN_CHROME_ARGS: --no-sandbox` under La
 `harnessly design export` rightly and the export fails, which is the stand's fault, not the agent's. Pick a
 `--port-base` whose next ports are free: a stand that cannot bind its port is an infrastructure failure.
 
+A scenario about a UI kit installed on the machine names kit folders in `setup.kits` (each with its
+`design-system.json` naming the kit's id and version, as `harnessly design kit init` makes one): the stand installs them as
+`design kit install` does, so the `kit_*` tools and `design new --kit` see them. Fixtures are neutral kits
+(`fixtures/kits/acme-ui`), never a real company's.
+
 ## Teamwork scenarios
 
 Scenarios where one chat hands work to others (`evals/agent/orch-*.yaml`, HRN-1525) need three things more:

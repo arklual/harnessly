@@ -27,13 +27,15 @@ const (
 
 func (c *cli) design(args []string) error {
 	if len(args) == 0 {
-		return usageErr("design needs a subcommand: check, code, page, notes, export, migrate, kit, pack, layouts, engine, timeline, moment, video, list, state, logs, panel, claim, release, who, history, restore, delete")
+		return usageErr("design needs a subcommand: new, check, code, page, notes, export, migrate, kit, pack, layouts, engine, timeline, moment, video, list, state, logs, panel, claim, release, who, history, restore, delete")
 	}
 	switch args[0] {
 	case "check":
 		return c.designCheck(args[1:])
 	case "code":
 		return c.designCode(args[1:])
+	case "new":
+		return c.designNew(args[1:])
 	case "page", "pages":
 		return c.designPage(args[1:])
 	case "notes", "note":
@@ -300,6 +302,52 @@ func (c *cli) pageCommand(body map[string]any, format string) error {
 		return err
 	}
 	c.out(format, out.Page.ID, out.Page.Title, out.Page.File)
+	return nil
+}
+
+// designNew makes a project of the person's with a first page, from any chat (HRN-1553): a mockup or a prototype is
+// drawn on a board of Sinopia Design, which the pane shows and whose logic runs, not in a file served from the chat's
+// folder. From a chat, the board opens in its pane.
+func (c *cli) designNew(args []string) error {
+	f, err := parseFlags(args, map[string]string{"page": "page", "p": "page", "kit": "kit"})
+	if err != nil {
+		return err
+	}
+	if len(f.pos) != 1 || strings.TrimSpace(f.pos[0]) == "" {
+		return usageErr("design new \"<project title>\" [--page \"<first page title>\"] [--kit ID[@VERSION][/THEME]]")
+	}
+	body := map[string]any{"action": "new", "title": f.pos[0]}
+	for _, k := range []string{"page", "kit"} {
+		if v, ok := f.values[k]; ok {
+			body[k] = v
+		}
+	}
+	if s := c.session(); s != "" {
+		body["session"] = s
+	}
+	raw, err := c.request(http.MethodPost, designPagesPath, nil, body)
+	if err != nil {
+		return err
+	}
+	if c.json {
+		c.printRaw(raw)
+		return nil
+	}
+	var out design.NewProject
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return err
+	}
+	c.out("Created project %s %q with page %q.\n", out.Project, out.Title, out.Page.Title)
+	c.out("Board: %s\n", out.Board)
+	if out.Kit != "" {
+		c.out("UI kit: %s (pinned: its components on the board are x-import component-from-global-scope=…; kit_component gives each one's import and props)\n", out.Kit)
+	}
+	if out.Rules != "" {
+		c.out("Read the board format and rules before you write it: %s\n", out.Rules)
+	}
+	c.out("Write the screen into the board (markup in <x-dc>, logic in <script type=\"text/x-dc\" data-dc-script>, steps and states as data-props); "+
+		"more pages: harnessly design page create %s --title …; show it: harnessly design panel %s show --board %q\n",
+		out.Project, out.Project, out.Page.File)
 	return nil
 }
 
