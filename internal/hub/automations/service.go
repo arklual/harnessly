@@ -320,11 +320,21 @@ func (s *Service) decision(w http.ResponseWriter, r *http.Request, p *auth.Princ
 	return nil
 }
 
+// matchesFilter says whether the event has every field of the filter with the same value. An object in the filter is
+// matched the same way, field by field: {"facts": {"kind": "ci.failed"}} takes an event whose facts have that kind among
+// others.
 func matchesFilter(filter map[string]any, event map[string]any) bool {
 	for k, want := range filter {
 		got, ok := event[k]
 		if !ok {
 			return false
+		}
+		if sub, isObj := want.(map[string]any); isObj {
+			have, ok := got.(map[string]any)
+			if !ok || !matchesFilter(sub, have) {
+				return false
+			}
+			continue
 		}
 		a, _ := json.Marshal(got)
 		b, _ := json.Marshal(want)
