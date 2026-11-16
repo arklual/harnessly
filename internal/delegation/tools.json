@@ -1,7 +1,7 @@
 [
   {
     "name": "delegate_task",
-    "description": "Hand a task to another agent in a new chat of this machine that the person sees, nested under this chat, and can open, watch and take over. Use it for another provider or model than yours (e.g. Codex, or a stronger or cheaper model), for long work the person should be able to follow or continue, or work to run beside yours. For a quick subtask of your own kind inside this session, use your own subagents instead. The task must stand alone: the other agent sees nothing of this chat. Returns the chat's id at once; the agent works on it meanwhile — wait_conversation for its answer, or notify: true to be woken with it. Several delegated chats can write to you and to each other mid-turn.",
+    "description": "Hand a task to another agent in a new chat of this machine that the person sees, nested under this chat, and can open, watch and take over. Use it for another provider or model than yours (e.g. Codex, or a stronger or cheaper model), for long work the person should be able to follow or continue, or work to run beside yours. For a quick subtask of your own kind whose result only you need, use your own subagents instead (Agent, spawn_agent); when the person asks for helpers or parallel work, or the parts each take a while, delegate them here so the person sees them. The task must stand alone: the other agent sees nothing of this chat. Returns the chat's id at once; the agent works on it meanwhile — wait_conversation for its answer, or notify: true to be woken with it. Several delegated chats can write to you and to each other mid-turn.",
     "inputSchema": {
       "type": "object",
       "properties": {
