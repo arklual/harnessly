@@ -118,7 +118,7 @@ var ngPresets = map[string]ngPreset{
 		Install:   []string{"@primeuix/themes", "primeicons"},
 		CSS:       []string{"primeicons/primeicons.css"},
 		IconClass: "pi",
-		ExtraMods: []string{"primeng/table", "primeng/inputtext", "primeng/iconfield", "primeng/inputicon", "primeng/select", "@angular/forms"},
+		ExtraMods: []string{"primeng/table", "primeng/inputtext", "primeng/iconfield", "primeng/inputicon", "primeng/select", "primeng/tag", "@angular/forms"},
 		HK:        map[string]string{"text": "--p-text-color", "muted": "--p-text-muted-color", "border": "--p-content-border-color", "card": "--p-content-background", "page": "--p-surface-50", "primary": "--p-primary-color", "danger": "--p-red-500", "radius": "--p-content-border-radius"},
 		Dyn: map[string]string{
 			"DataTable": `function (p, st) {
@@ -126,19 +126,23 @@ var ngPresets = map[string]ngPreset{
   var h = '<p-table [value]="v[' + valIdx(st, arr(p.rows)) + ']"><ng-template #header><tr>';
   cols.forEach(function (c) { h += '<th' + alignStyle(c) + '>' + esc(c.header) + '</th>'; });
   h += '</tr></ng-template><ng-template #body let-r><tr>';
-  cols.forEach(function (c) { h += '<td' + alignStyle(c) + '>{{r["' + c.key + '"]}}</td>'; });
+  cols.forEach(function (c) {
+    var cell = '{{r["' + c.key + '"]}}';
+    if (c.tag) cell = '<p-tag [value]="r[\'' + c.key + '\']" [severity]="v[' + valIdx(st, c.sev) + '][r[\'' + c.key + '\']] || \'secondary\'"/>';
+    h += '<td' + alignStyle(c) + '>' + cell + '</td>';
+  });
   return h + '</tr></ng-template></p-table>';
 }`,
 			"TextField": `function (p, st) {
   var ph = valIdx(st, p.placeholder || ''), val = valIdx(st, p.value == null ? '' : p.value), ty = valIdx(st, p.type || 'text'), f = fnIdx(st, p.onChange);
-  var inp = '<input pInputText [type]="v[' + ty + ']" [placeholder]="v[' + ph + ']" [value]="v[' + val + ']" (input)="f[' + f + ']($event.target.value)"' + (p.icon ? '' : wStyle(p)) + '/>';
-  if (p.icon) inp = '<p-iconfield><p-inputicon class="pi pi-' + String(p.icon).replace(/[^a-z0-9-]/g, '') + '"/>' + inp + '</p-iconfield>';
-  return '<div style="display:inline-flex;flex-direction:column;gap:6px;vertical-align:top"' + wStyle(p) + '>' + (p.label ? '<label style="font-size:0.875rem">' + esc(p.label) + '</label>' : '') + inp + '</div>';
+  var inp = '<input pInputText [type]="v[' + ty + ']" [placeholder]="v[' + ph + ']" [value]="v[' + val + ']" [style.width]="\'100%\'" (input)="f[' + f + ']($event.target.value)"/>';
+  if (p.icon) inp = '<p-iconfield [style.width]="\'100%\'"><p-inputicon class="pi pi-' + String(p.icon).replace(/[^a-z0-9-]/g, '') + '"/>' + inp + '</p-iconfield>';
+  return '<div' + fieldStyle(p) + '>' + (p.label ? '<label style="font-size:0.875rem">' + esc(p.label) + '</label>' : '') + inp + '</div>';
 }`,
 			"SelectField": `function (p, st) {
   var o = valIdx(st, optsOf(p)), val = valIdx(st, p.value == null ? null : p.value), f = fnIdx(st, p.onChange);
-  return '<div style="display:inline-flex;flex-direction:column;gap:6px;vertical-align:top"' + wStyle(p) + '>' + (p.label ? '<label style="font-size:0.875rem">' + esc(p.label) + '</label>' : '') +
-    '<p-select [options]="v[' + o + ']" optionLabel="label" optionValue="value" [ngModel]="v[' + val + ']" placeholder="' + attrEsc(p.placeholder || '') + '" (onChange)="f[' + f + ']($event.value)" styleClass="w-full"/></div>';
+  return '<div' + fieldStyle(p) + '>' + (p.label ? '<label style="font-size:0.875rem">' + esc(p.label) + '</label>' : '') +
+    '<p-select [options]="v[' + o + ']" optionLabel="label" optionValue="value" [ngModel]="v[' + val + ']" placeholder="' + attrEsc(p.placeholder || '') + '" (onChange)="f[' + f + ']($event.value)" [style.width]="\'100%\'"/></div>';
 }`,
 		},
 		Imports:    "import { providePrimeNG } from 'primeng/config';\nimport Aura from '@primeuix/themes/aura';\n",
@@ -201,7 +205,9 @@ var ngPresets = map[string]ngPreset{
   var cols = colsOf(p), names = '[' + cols.map(function (c) { return "'c" + c.i + "'"; }).join(',') + ']';
   var h = '<table mat-table [dataSource]="v[' + valIdx(st, arr(p.rows)) + ']" style="width:100%">';
   cols.forEach(function (c) {
-    h += '<ng-container matColumnDef="c' + c.i + '"><th mat-header-cell *matHeaderCellDef' + alignStyle(c) + '>' + esc(c.header) + '</th><td mat-cell *matCellDef="let r"' + alignStyle(c) + '>{{r["' + c.key + '"]}}</td></ng-container>';
+    var cell = '{{r["' + c.key + '"]}}';
+    if (c.tag) cell = '<mat-chip [style.--mat-chip-elevated-container-color]="v[' + valIdx(st, c.sev) + '][r[\'' + c.key + '\']]?.bg" [style.--mat-chip-label-text-color]="v[' + valIdx(st, c.sev) + '][r[\'' + c.key + '\']]?.fg">{{r["' + c.key + '"]}}</mat-chip>';
+    h += '<ng-container matColumnDef="c' + c.i + '"><th mat-header-cell *matHeaderCellDef' + alignStyle(c) + '>' + esc(c.header) + '</th><td mat-cell *matCellDef="let r"' + alignStyle(c) + '>' + cell + '</td></ng-container>';
   });
   return h + '<tr mat-header-row *matHeaderRowDef="' + names + '"></tr><tr mat-row *matRowDef="let r; columns: ' + names + '"></tr></table>';
 }`,

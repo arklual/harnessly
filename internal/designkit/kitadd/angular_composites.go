@@ -27,7 +27,7 @@ type ngComposite struct {
 	Dyn         bool // an Angular template built from the props (the library's own components)
 }
 
-var colTypeNote = "[{ key, header, align: \"left\" | \"right\" | \"center\" }]: the columns; key names a field of a row"
+var colTypeNote = "[{ key, header, align: \"left\" | \"right\" | \"center\", cell?: \"Tag\", severityBy?: { <value>: \"success\" | \"info\" | \"warn\" | \"danger\" | \"secondary\" } }]: the columns; key names a field of a row; cell \"Tag\" draws the value as a coloured tag (chip), coloured by severityBy"
 
 func compositeSet(p ngPreset) []ngComposite {
 	var out []ngComposite
@@ -78,7 +78,7 @@ func compositeSet(p ngPreset) []ngComposite {
 				{Name: "columns", Type: "array", Required: true, Description: colTypeNote},
 				{Name: "rows", Type: "array", Required: true, Description: "[{ <key>: value }]: one object per row, values are text or numbers"},
 			},
-			Sample: `{"columns":[{"key":"id","header":"Order"},{"key":"customer","header":"Customer"},{"key":"total","header":"Total","align":"right"}],"rows":[{"id":"#1042","customer":"Ada Lovelace","total":"4 200"},{"id":"#1043","customer":"Grace Hopper","total":"1 750"},{"id":"#1044","customer":"Linus Torvalds","total":"9 900"}]}`})
+			Sample: `{"columns":[{"key":"id","header":"Order"},{"key":"customer","header":"Customer"},{"key":"status","header":"Status","cell":"Tag","severityBy":{"Paid":"success","Pending":"warn"}},{"key":"total","header":"Total","align":"right"}],"rows":[{"id":"#1042","customer":"Ada Lovelace","status":"Paid","total":"4 200"},{"id":"#1043","customer":"Grace Hopper","status":"Pending","total":"1 750"}]}`})
 	}
 	if p.Dyn["TextField"] != "" {
 		out = append(out, ngComposite{ID: "TextField", Dyn: true,
@@ -89,7 +89,7 @@ func compositeSet(p ngPreset) []ngComposite {
 				{Name: "icon", Type: "string", Description: "a Glyph name drawn at the start of the field (search)"},
 				{Name: "value", Type: "string"},
 				{Name: "type", Type: "string", Description: "text (default), email, password, number"},
-				{Name: "width", Type: "number", Description: "width in px; leave out for the default"},
+				{Name: "width", Type: "number", Description: "width in px; left out, the field takes the width of its container (at least 200px)"},
 				{Name: "onChange", Type: "function", Description: "called with the new text"},
 			},
 			Sample: `{"label":"Search","placeholder":"Order or customer","icon":"search"}`})
@@ -102,7 +102,7 @@ func compositeSet(p ngPreset) []ngComposite {
 				{Name: "placeholder", Type: "string"},
 				{Name: "options", Type: "array", Required: true, Description: "[\"A\", \"B\"] or [{ value, label }]"},
 				{Name: "value", Type: "string", Description: "the selected value"},
-				{Name: "width", Type: "number", Description: "width in px; leave out for the default"},
+				{Name: "width", Type: "number", Description: "width in px; left out, the field takes the width of its container (at least 200px)"},
 				{Name: "onChange", Type: "function", Description: "called with the selected value"},
 			},
 			Sample: `{"label":"Status","options":["All","Paid","Pending","Refunded"],"value":"All"}`})
@@ -181,9 +181,22 @@ function fnIdx(st, f) { st.fns.push(typeof f === 'function' ? f : function () {}
 function valIdx(st, v) { st.vals.push(v); return st.vals.length - 1; }
 function arr(v) { if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = v.split(',').map(function (x) { return x.trim(); }).filter(Boolean); } } return Array.isArray(v) ? v : []; }
 function optsOf(p) { return arr(p.options).map(function (o) { return typeof o === 'object' && o ? { value: o.value, label: o.label != null ? o.label : o.value } : { value: o, label: o }; }); }
-function colsOf(p) { return arr(p.columns).map(function (c, i) { c = typeof c === 'object' && c ? c : { key: c }; return { i: i, key: String(c.key).replace(/[^\w$ -]/g, ''), header: c.header != null ? c.header : c.key, right: c.align === 'right', center: c.align === 'center' }; }); }
+var SEV = { success: ['#e6f4ea', '#1e6b34'], info: ['#e3f0fc', '#0b57a4'], warn: ['#fff4e0', '#8a5300'], danger: ['#fdeaea', '#a62a2a'], secondary: ['#eceff3', '#3f4a5a'] };
+var SEVNAME = { warning: 'warn', error: 'danger', neutral: 'secondary', ok: 'success' };
+function sevOf(c) {
+  var by = c.severityBy;
+  if (typeof by === 'string') { try { by = JSON.parse(by); } catch (e) { by = null; } }
+  var out = {};
+  if (by && typeof by === 'object') Object.keys(by).forEach(function (k) {
+    var n = String(by[k]); n = SEVNAME[n] || n; if (!SEV[n]) n = 'secondary';
+    out[k] = ICONMODE === 'pi' ? n : { bg: SEV[n][0], fg: SEV[n][1] };
+  });
+  return out;
+}
+function colsOf(p) { return arr(p.columns).map(function (c, i) { c = typeof c === 'object' && c ? c : { key: c }; return { i: i, key: String(c.key).replace(/[^\w$ -]/g, ''), header: c.header != null ? c.header : c.key, right: c.align === 'right', center: c.align === 'center', tag: c.cell === 'Tag' || c.cell === 'Chip' || c.cell === 'tag', sev: sevOf(c) }; }); }
+function fieldStyle(p) { var w = num(p.width); return ' style="display:flex;flex-direction:column;gap:6px;box-sizing:border-box;' + (w != null ? 'width:' + w + 'px;flex:none' : 'width:100%;min-width:200px') + '"'; }
 function alignStyle(c) { return c.right ? ' style="text-align:right"' : c.center ? ' style="text-align:center"' : ''; }
-function wStyle(p) { return p.width != null ? ' style="width:' + Number(p.width) + 'px"' : ''; }
+function wStyle(p) { var w = num(p.width); return ' style="' + (w != null ? 'width:' + w + 'px' : 'width:100%;min-width:200px') + '"'; }
 function hv(n, fb) { return 'var(' + HKV[n] + (fb ? ', ' + fb : '') + ')'; }
 function num(v) { if (typeof v === 'string' && v.trim() !== '' && isFinite(Number(v))) return Number(v); return typeof v === 'number' ? v : undefined; }
 function on(v) { return v === true || v === '' || v === 'true'; }
