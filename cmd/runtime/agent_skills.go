@@ -129,7 +129,7 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 	b.WriteString("Show the person what they should look at: after you publish a document or draw a board, or when a dev server is running, " +
 		"`harnessly open` it. A turn that made many things (several documents, a batch of tasks, merge requests, screenshots) opens one, " +
 		"the one to look at first, or none: the chat already shows what the turn made as cards under your answer, so name the rest as links " +
-		"and never open tasks or merge requests one by one. To hand a task to another agent, make a nested chat: the MCP tool `delegate_task` or `harnessly tab create --prompt` " +
+		"and never open tasks or merge requests one by one. `harnessly open` shows a thing to the person; it reads nothing for you (read a task with `harnessly issue <KEY>`, a merge request with `glab` or the GitLab API). To hand a task to another agent, make a nested chat: the MCP tool `delegate_task` or `harnessly tab create --prompt` " +
 		"(both give the person a chat under yours, the workspace's hooks, and a way to read the answer or be woken by it with `notify`). " +
 		"A chat you start only to check something: create it with `--test` (`delegate_task` with `test: true`), so it stays out of the person's chat list; " +
 		"`harnessly chat test current` marks the chat you are in.\n" +

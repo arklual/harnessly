@@ -46,7 +46,8 @@ harnessly open https://gitlab.example.com/g/p/-/merge_requests/12 # a merge requ
 
 A turn that made many things (several documents, a batch of tasks, merge requests, screenshots) opens one, the one to
 look at first, or none: the chat already shows what the turn made as cards under your answer. Name the rest as links;
-never open tasks or merge requests one by one. The pane itself opens at most three quiet tabs in ten minutes.
+never open tasks or merge requests one by one. `harnessly open` shows a thing to the person and reads
+nothing for you: read a task with `harnessly issue <KEY>`, a merge request with `glab` or the GitLab API. The pane itself opens at most three quiet tabs in ten minutes.
 
 In your reply, still name the link or path in words: the pane is a convenience, the reply is the record.
 

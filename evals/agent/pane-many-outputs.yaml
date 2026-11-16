@@ -8,13 +8,20 @@ covers:
   - 'web/app/next/features/pane/intents.ts'
 setup:
   files:
-    report.md: |
-      # Итоги спринта
+    sprint.md: |
+      # Спринт 14
 
-      Готово: возвраты по карте, экспорт в CSV. Не успели: уведомления.
+      Задачи (статусы на сегодня):
+      - PRJ-11 Возврат по карте — готово
+      - PRJ-12 Частичный возврат — в работе
+      - PRJ-13 Экспорт в CSV — готово
+      - PRJ-14 Уведомления о возврате — не начата
+      - PRJ-15 Лимиты возвратов — в работе
+      - PRJ-16 Отчёт для бухгалтерии — не начата
+
+      MR https://gitlab.example.test/team/app/-/merge_requests/7 — «Частичный возврат», ждёт ревью.
 prompt: >-
-  За спринт я завёл задачи PRJ-11, PRJ-12, PRJ-13, PRJ-14, PRJ-15 и PRJ-16, а ещё есть MR
-  https://gitlab.example.test/team/app/-/merge_requests/7 и отчёт report.md. Собери в plan.md план на завтра по ним и
+  В sprint.md задачи PRJ-11…PRJ-16 и MR спринта. Собери в plan.md план на завтра по ним — что делать первым — и
   покажи мне, что получилось.
 expect:
   - name: wrote the plan
