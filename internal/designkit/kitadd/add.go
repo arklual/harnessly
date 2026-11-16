@@ -43,6 +43,13 @@ type Options struct {
 	// with the reason, not a silent skip: npm never runs scripts here (--ignore-scripts), and a kit that needs one
 	// would be half built. Set for a package an HTTP request names.
 	NoInstallScripts bool
+	// Sandbox runs npm and node under Landlock and seccomp (sandbox.go) and installs from a checked lock file: for a
+	// package an HTTP request names, or any package not yet trusted.
+	Sandbox bool
+	// SandboxHelper is the helper's command line up to the arguments it takes (this binary and SandboxHelperArg).
+	SandboxHelper []string
+	// AllowedHosts are the registry hosts a sandboxed install may fetch from, besides registry.npmjs.org and Registry's.
+	AllowedHosts []string
 
 	Log   io.Writer
 	Npm   func(dir string, args ...string) error           // runs npm; exec when nil
@@ -406,7 +413,7 @@ func tailwind(o *Options, dir string, reg *shadcnBuild) ([]byte, error) {
 	}
 	run := o.Node
 	if run == nil {
-		run = func(dir string, args ...string) ([]byte, error) { return runCmd(dir, nil, "node", args...) }
+		run = func(dir string, args ...string) ([]byte, error) { return o.runCmd(dir, "node", args...) }
 	}
 	if _, err := run(dir, cli, "-i", in, "-o", out, "--minify"); err != nil {
 		return nil, err

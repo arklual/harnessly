@@ -365,7 +365,7 @@ func analyzeAngular(o *Options, dir, pkg string) (*ngAnalysis, error) {
 	}
 	run := o.Node
 	if run == nil {
-		run = func(dir string, args ...string) ([]byte, error) { return runCmd(dir, nil, "node", args...) }
+		run = func(dir string, args ...string) ([]byte, error) { return o.runCmd(dir, "node", args...) }
 	}
 	out, err := run(dir, script, dir, pkg)
 	if err != nil {
@@ -719,7 +719,7 @@ func ngThemeCSS(o *Options, dir string, script []byte) (string, error) {
 	}
 	run := o.Node
 	if run == nil {
-		run = func(dir string, args ...string) ([]byte, error) { return runCmd(dir, nil, "node", args...) }
+		run = func(dir string, args ...string) ([]byte, error) { return o.runCmd(dir, "node", args...) }
 	}
 	out, err := run(dir, f, dir)
 	return string(out), err

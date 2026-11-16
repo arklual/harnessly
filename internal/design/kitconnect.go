@@ -8,8 +8,10 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/designkit"
@@ -61,11 +63,19 @@ func (l *Library) ConnectKitPackage(project, source, registry string) (*KitPin, 
 	defer os.RemoveAll(tmp)
 	id := kitadd.DefaultID(src)
 	folder := filepath.Join(tmp, id)
-	rep, err := kitadd.Add(kitadd.Options{Source: src, Folder: folder, Registry: registry, Cwd: tmp, NoInstallScripts: true})
+	// A package an HTTP request names is somebody's code: it runs in a sandbox (no home, no tokens, no network but the
+	// install's), from a build folder of its own, and is installed from a lock file whose every address was checked.
+	// A machine that cannot make the sandbox does not connect it.
+	if !kitadd.SandboxAvailable() {
+		return nil, &KitPinError{locale.Pick("This machine cannot run a package in a sandbox (Landlock is off), so it is not connected from the button. Add it with the command: harnessly design kit add",
+			"На этой машине нельзя запустить пакет в песочнице (Landlock выключен), поэтому по кнопке он не подключается. Добавьте его командой: harnessly design kit add")}
+	}
+	rep, err := kitadd.Add(kitadd.Options{Source: src, Folder: folder, Registry: registry, Cwd: tmp, NoInstallScripts: true,
+		Sandbox: true, WorkDir: filepath.Join(tmp, "build"), AllowedHosts: slices.Collect(maps.Keys(AllowedKitRegistryHosts())), SandboxHelper: kitSandboxHelper})
 	if err != nil {
 		return nil, &KitPinError{err.Error()}
 	}
-	if items, rerr := RenderKit(folder, KitRenderOptions{KitsDir: l.KitsDir()}); rerr == nil {
+	if items, rerr := RenderKit(folder, KitRenderOptions{KitsDir: l.KitsDir(), Offline: true}); rerr == nil {
 		failed := map[string]string{}
 		for _, it := range items {
 			if it.Status != "ok" {
@@ -86,6 +96,10 @@ func (l *Library) ConnectKitPackage(project, source, registry string) (*KitPin, 
 	}
 	return l.UseProjectKit(project, id+"@"+rep.Version)
 }
+
+// kitSandboxHelper is the helper's command line; empty runs this binary again (the runtime and the CLI both answer it).
+// Tests set it to their own binary.
+var kitSandboxHelper []string
 
 func tarFolder(dir string, w io.Writer) error {
 	gz := gzip.NewWriter(w)
