@@ -326,6 +326,9 @@ func sampleFor(id string, props []kitProp, parts []string, partProps map[string]
 		return s
 	}
 	if !hasProp(props, "children") {
+		if tbl := tableParts(id, parts, partProps); tbl != nil {
+			s["children"] = tbl // a polymorphic table lists no children, yet it is written as head, body, rows
+		}
 		return s
 	}
 	if shown != "" && len(parts) > 0 {
@@ -558,6 +561,10 @@ func writeKit(o *Options, b *built, old *oldKit, rep *Report) error {
 							smp = r
 						}
 						co.set("sample", smp)
+						if _, has := smp["children"]; has && !hasProp(props, "children") {
+							props = append(props, kitProp{Name: "children", Type: "node", Description: "The rows of the table: a head and a body."})
+							co.set("props", props) // the live preview passes only declared props
+						}
 					} else if vs := variantsFor(props); len(vs) > 0 {
 						co.set("variants", vs)
 					}
