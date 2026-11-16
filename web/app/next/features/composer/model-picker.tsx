@@ -203,7 +203,6 @@ const ModelPicker = ({
           0,
           listed.findIndex((a) => agentKey(a) === browse),
         );
-  const browsed = browseIndex < listed.length ? listed[browseIndex] : null;
   // The tabs are vendors; OpenAI's ways of working are a row under its tab (picker-groups.ts).
   const groups = pickerGroups(listed, agentKey, extra ? EXTRA_KEY : null);
   const group = groupOfKey(groups, browse) ?? groups[0];
