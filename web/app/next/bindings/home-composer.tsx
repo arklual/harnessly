@@ -471,10 +471,11 @@ const HomeComposer = ({
       <div className="hx-dock" data-creating={creating || undefined} data-kind={plainTalk ? 'talk' : 'task'}>
         {above}
         <div className="hx-enter" data-enter="up" data-eb="520" data-ed="700">
+          {/* The switch first: a bar over the field is one unit with it (composer.css), so nothing stands between them. */}
+          {gptExtra && <KindSwitch value={kind} onChange={setChatKind} />}
           <DockBar
             notice={voiceNotice ?? (allMachinesOff ? NO_MACHINES : signIn && !plainTalk ? SIGN_IN : null)}
           />
-          {gptExtra && <KindSwitch value={kind} onChange={setChatKind} />}
           <ScreenField
             glideOut="chat"
             enterSends={enterSends}
