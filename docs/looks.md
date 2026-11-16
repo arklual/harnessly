@@ -49,6 +49,13 @@ preset) can only recolour the page: it cannot run code, load anything from outsi
 - `LookBackdrop` draws the background under the chat. A scene runs at the screen's rate (60 fps and up) in a worker on an `OffscreenCanvas`
   (a main-thread canvas where there is none), drawn at a reduced scale and stretched; it pauses when the page is hidden
   and stands still under `prefers-reduced-motion`.
+- The rate is kept, the detail gives: the loop (`features/looks/runner.ts`) judges itself every ~2 s, and when a frame
+  takes longer to draw than its budget (6 ms in a worker, 3 ms on the page's thread) or a fifth of the frames come late,
+  it lowers the scene's detail one step (1 → 0.7 → 0.5 → 0.35: fewer particles, shorter trails, fewer rings, below 0.5 a
+  smaller canvas). A new look starts at full detail; the step it fell to is on the canvas as `data-detail`.
+- Over a scene nothing is blended anew each frame: the scene draws its own dim and grain into the canvas, and the glass
+  parts (bubbles, turns, the field) drop their backdrop blur for a denser tint (`html[data-look-live]`), since a blur over
+  a moving background is computed again on every frame.
 - The editor: Настройки → Оформление (for all), «Оформление…» in a chat's menu, the palette button of a folder.
 
 ## From a chat

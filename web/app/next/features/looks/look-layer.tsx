@@ -33,7 +33,7 @@ export const useActiveLook = (): IActiveLook | null =>
     () => null,
   );
 
-const ATTRS = ['bubble', 'turns', 'composer', 'sidebar', 'density', 'font'] as const;
+const ATTRS = ['bubble', 'turns', 'composer', 'sidebar', 'density', 'font', 'live'] as const;
 type TAttr = (typeof ATTRS)[number];
 const attrName = (a: TAttr) => `look${a[0].toUpperCase()}${a.slice(1)}`;
 
@@ -52,6 +52,8 @@ const attrsOf = (look: ILook | null): Partial<Record<TAttr, string>> => {
   if (look.parts.sidebar) out.sidebar = look.parts.sidebar;
   if (look.density) out.density = look.density;
   if (look.font) out.font = look.font;
+  // A scene moves under the chat: the glass parts drop their backdrop blur (styles/looks.css).
+  if (look.bg.kind === 'scene') out.live = 'scene';
   return out;
 };
 

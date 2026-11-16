@@ -161,17 +161,23 @@ export interface ISceneColors {
   bg: string;
   hues: string[];
   ink: string;
+  /** The stage's colour (--hx-bg-stage), for the dim over the scene. */
+  stage: string;
   mode: TMode;
 }
 
 export const sceneColors = (look: ILook, mode: TMode): ISceneColors => {
   const t = Math.max(0.6, tintOf(look.hues[0], look.intensity));
+  const stageTint = tintOf(look.hues[0], look.intensity);
   const dark = mode === 'dark';
   return {
     mode,
     bg: dark ? rgbOf(0.13, 0.025 * t, look.hues[0].h) : rgbOf(0.975, 0.012 * t, look.hues[0].h),
     hues: look.hues.map((hue) => rgbOf(dark ? 0.72 : 0.62, 0.05 + 0.15 * Math.min(1, hue.s / 70), hue.h)),
     ink: dark ? rgbOf(0.98, 0, 0) : rgbOf(0.2, 0, 0),
+    stage: dark
+      ? rgbOf(0.165, 0.022 * stageTint, look.hues[0].h)
+      : rgbOf(0.985, 0.011 * stageTint, look.hues[0].h),
   };
 };
 

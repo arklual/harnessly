@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clusterApi } from '@/next/core/net/machine';
 import { useActiveLook } from '@/next/features/looks/look-layer';
 import { SceneRunner, type ISceneSize, type ISceneSpec } from '@/next/features/looks/runner';
-import type { TSceneMessage } from '@/next/features/looks/scene-worker';
+import type { TSceneMessage, TSceneReply } from '@/next/features/looks/scene-worker';
 import { colorOf, gradientOf, sceneColors, type TMode } from '@/next/features/looks/tokens';
 import type { ILook } from '@/next/features/looks/types';
 
@@ -17,10 +17,16 @@ interface IDriver {
   set: (spec: ISceneSpec | null, size: ISceneSize) => void;
   play: (on: boolean, still: boolean) => void;
   stop: () => void;
+  /** It draws on the page's own thread: the dim and the grain stay layers of their own there (runner.ts). */
+  onPage: boolean;
 }
 
 /** The scene's loop: in a worker when the canvas can go there, else here. */
 const driverFor = (canvas: HTMLCanvasElement): IDriver => {
+  // The detail a weak device fell to, on the canvas for diagnostics (runner.ts).
+  const onDetail = (detail: number) => {
+    canvas.dataset.detail = String(detail);
+  };
   if (typeof canvas.transferControlToOffscreen === 'function' && typeof Worker !== 'undefined') {
     try {
       const worker = new Worker(new URL('./scene-worker.ts', import.meta.url), {
@@ -29,6 +35,9 @@ const driverFor = (canvas: HTMLCanvasElement): IDriver => {
       });
       const offscreen = canvas.transferControlToOffscreen();
       const post = (msg: TSceneMessage, transfer: Transferable[] = []) => worker.postMessage(msg, transfer);
+      worker.onmessage = (event: MessageEvent<TSceneReply>) => {
+        if (event.data.k === 'detail') onDetail(event.data.detail);
+      };
       post({ k: 'init', canvas: offscreen }, [offscreen]);
       return {
         set: (spec, size) => post({ k: 'set', spec, size }),
@@ -37,16 +46,19 @@ const driverFor = (canvas: HTMLCanvasElement): IDriver => {
           post({ k: 'stop' });
           worker.terminate();
         },
+        onPage: false,
       };
     } catch {
       // A canvas already handed over, or no module workers: draw here.
     }
   }
-  const runner = new SceneRunner(canvas);
+  const runner = new SceneRunner(canvas, 'page', onDetail);
+  // On the page's thread a full-size grain pass each frame costs more than the compositor blending a still layer.
   return {
-    set: (spec, size) => runner.set(spec, size),
+    set: (spec, size) => runner.set(spec && { ...spec, dim: 0, grain: 0 }, size),
     play: (on, still) => runner.play(on, still),
     stop: () => runner.stop(),
+    onPage: true,
   };
 };
 
@@ -55,10 +67,17 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 const Scene = ({ look, mode }: { look: ILook; mode: TMode }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   const driver = useRef<IDriver | null>(null);
+  const [onPage, setOnPage] = useState(false);
   const size = useRef<ISceneSize>({ w: 0, h: 0, dpr: 1 });
   const specKey = JSON.stringify(
     look.bg.scene
-      ? { scene: look.bg.scene, colors: sceneColors(look, mode), speed: (look.bg.speed ?? 50) / 100 }
+      ? {
+          scene: look.bg.scene,
+          colors: sceneColors(look, mode),
+          speed: (look.bg.speed ?? 50) / 100,
+          dim: look.dim / 100,
+          grain: look.grain / 100,
+        }
       : null,
   );
   const spec = useRef<ISceneSpec | null>(null);
@@ -67,6 +86,7 @@ const Scene = ({ look, mode }: { look: ILook; mode: TMode }) => {
     if (!canvas) return;
     const d = driverFor(canvas);
     driver.current = d;
+    setOnPage(d.onPage);
     const motion = reducedMotion();
     const play = () => d.play(document.visibilityState === 'visible', motion.matches);
     const measure = () => {
@@ -99,7 +119,13 @@ const Scene = ({ look, mode }: { look: ILook; mode: TMode }) => {
     d.set(spec.current, size.current);
     d.play(document.visibilityState === 'visible', reducedMotion().matches);
   }, [specKey]);
-  return <canvas ref={ref} className="hx-backdrop__canvas" aria-hidden="true" />;
+  return (
+    <>
+      <canvas ref={ref} className="hx-backdrop__canvas" aria-hidden="true" />
+      {onPage && look.dim > 0 && <div className="hx-backdrop__dim" />}
+      {onPage && look.grain > 0 && <div className="hx-backdrop__grain" />}
+    </>
+  );
 };
 
 /** Mounted inside a stage (chat-stage.tsx); nothing without a look that has a background. */
@@ -109,14 +135,16 @@ const LookBackdrop = () => {
   const [shown, setShown] = useState(false);
   const look = active?.look ?? null;
   const has = look !== null && (look.bg.kind !== 'none' || look.grain > 0);
+  const live = look?.bg.kind === 'scene';
   useLayoutEffect(() => {
     const stage = ref.current?.parentElement;
     if (!stage || !has) return;
-    stage.dataset.backdrop = '';
+    // «scene»: the parts over it drop their backdrop blur (styles/looks.css), which would be computed anew each frame.
+    stage.dataset.backdrop = live ? 'scene' : '';
     return () => {
       delete stage.dataset.backdrop;
     };
-  }, [has]);
+  }, [has, live]);
   useEffect(() => {
     if (!has) return;
     const id = requestAnimationFrame(() => setShown(true));
@@ -147,8 +175,9 @@ const LookBackdrop = () => {
     <div ref={ref} className="hx-backdrop" data-shown={shown || undefined} aria-hidden="true">
       {fill !== 'none' && <div className="hx-backdrop__fill" data-fit={look.bg.fit} />}
       {look.bg.kind === 'scene' && <Scene look={look} mode={mode} />}
-      {look.dim > 0 && <div className="hx-backdrop__dim" />}
-      {look.grain > 0 && <div className="hx-backdrop__grain" />}
+      {/* A scene draws its own dim and grain (runner.ts): nothing above it is blended anew each frame. */}
+      {!live && look.dim > 0 && <div className="hx-backdrop__dim" />}
+      {!live && look.grain > 0 && <div className="hx-backdrop__grain" />}
     </div>
   );
 };

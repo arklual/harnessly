@@ -8,13 +8,18 @@ export type TSceneMessage =
   | { k: 'play'; on: boolean; still: boolean }
   | { k: 'stop' };
 
+/** What the worker tells the page: the detail went down (the page marks it on the canvas). */
+export type TSceneReply = { k: 'detail'; detail: number };
+
 let runner: SceneRunner | null = null;
 
 self.onmessage = (event: MessageEvent<TSceneMessage>) => {
   const msg = event.data;
   switch (msg.k) {
     case 'init':
-      runner = new SceneRunner(msg.canvas);
+      runner = new SceneRunner(msg.canvas, 'worker', (detail) =>
+        self.postMessage({ k: 'detail', detail } satisfies TSceneReply),
+      );
       break;
     case 'set':
       runner?.set(msg.spec, msg.size);
