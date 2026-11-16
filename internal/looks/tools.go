@@ -34,10 +34,6 @@ func (Tools) Instructions() string {
 }
 
 func (Tools) Tools() []any {
-	scenes := make([]any, 0, len(Scenes))
-	for _, s := range Scenes {
-		scenes = append(scenes, s)
-	}
 	presets := []any{}
 	names := []string{}
 	for _, p := range Presets() {
