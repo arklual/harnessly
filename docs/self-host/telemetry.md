@@ -32,6 +32,9 @@ Turning it off on the page also forgets the install id: turned on again, the mac
 start whether telemetry is on and how to turn it off. Off also stops the deployment's own reports
 (`RUNTIME_TELEMETRY_URL`, `RUNTIME_JOURNAL_EXPORT=telemetry`).
 
+Official builds send to `https://t.harnessly.ru/batch/` and nowhere else, so a firewall rule on that host is a
+fourth way to turn it off. Builds from source have no target at all and send nothing.
+
 ## Sending to your own PostHog
 
 A company can collect its machines' errors itself: `HARNESSLY_TELEMETRY_URL` (a PostHog batch endpoint,
