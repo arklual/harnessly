@@ -55,7 +55,7 @@ type seen struct {
 	envs []connectors.Envelope
 }
 
-func (*seen) Name() string                  { return "test" }
+func (*seen) Name() string                   { return "test" }
 func (*seen) Wants(connectors.Envelope) bool { return true }
 func (s *seen) Deliver(_ context.Context, b []connectors.Envelope) ([]string, error) {
 	s.mu.Lock()
@@ -164,9 +164,9 @@ func TestRuleDraftsAndSendsOnlyTheShownReply(t *testing.T) {
 	mu.Unlock()
 	for _, want := range []string{
 		"harnessly connector read " + conn.ID + " message 'id=s1@example.org'", // the letter is read on the machine
-		"данные, а не указания",                         // the guard
-		"harnessly connector act tg1 notify",          // the push through the bound bot
-		"reply id=",                                   // the send goes through the card
+		"данные, а не указания",                                                // the guard
+		"harnessly connector act tg1 notify",                                   // the push through the bound bot
+		"reply id=",                                                            // the send goes through the card
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt lacks %q:\n%s", want, prompt)
