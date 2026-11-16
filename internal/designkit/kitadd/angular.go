@@ -73,18 +73,20 @@ type ngAnalysis struct {
 
 // ngPreset is what a library needs besides its components: a theme stylesheet, providers, the class of the root.
 type ngPreset struct {
-	CSS        []string // stylesheets of the package (or of its dependencies) that carry the theme tokens
-	Install    []string // packages the theme needs
-	Imports    string   // JS imports for Providers
-	Providers  string   // JS statements that push to `providers`
-	RootClass  string
-	PartOf     map[string]string // parts the name does not tell: component → the one it is drawn inside
-	Prefix     string            // the library's class prefix (Mat, P, Tui): taken off the ids whatever the namespace is
-	SkipSuffix []string          // ids ending so are not carried
-	Skip       []string          // ids that only a service creates (dialog and snack bar containers): not carried
-	Overlays   map[string]ngOverlay
-	Samples    map[string]string // id → sample (JSON) where the generated one does not draw: parts in their parent, an overlay open
-	ThemeJS    []byte            // a node script (arg: build folder) that prints the stylesheet the library would build in a browser
+	CSS         []string // stylesheets of the package (or of its dependencies) that carry the theme tokens
+	Install     []string // packages the theme needs
+	Imports     string   // JS imports for Providers
+	Providers   string   // JS statements that push to `providers`
+	RootClass   string
+	PartOf      map[string]string // parts the name does not tell: component → the one it is drawn inside
+	Prefix      string            // the library's class prefix (Mat, P, Tui): taken off the ids whatever the namespace is
+	SkipSuffix  []string          // ids ending so are not carried
+	InTextfield []string          // ids drawn inside a <tui-textfield> (Taiga's kit needs the field of the core package)
+	ExtraMods   []string          // packages whose classes the templates may use besides the package's own
+	Skip        []string          // ids that only a service creates (dialog and snack bar containers): not carried
+	Overlays    map[string]ngOverlay
+	Samples     map[string]string // id → sample (JSON) where the generated one does not draw: parts in their parent, an overlay open
+	ThemeJS     []byte            // a node script (arg: build folder) that prints the stylesheet the library would build in a browser
 }
 
 // ngOverlay is how a component is drawn when it needs more than itself: its own trigger or container around it, an
@@ -126,9 +128,11 @@ var ngPresets = map[string]ngPreset{
 		},
 	},
 	"@taiga-ui/core": {
-		Prefix:  "Tui",
-		Install: []string{"less", "@taiga-ui/styles", "@taiga-ui/design-tokens", "@taiga-ui/icons"},
-		ThemeJS: taigaThemeScript,
+		Prefix:    "Tui",
+		Imports:   "import { provideTaiga } from '@taiga-ui/core';\n",
+		Providers: "providers.push(provideTaiga());",
+		Install:   []string{"less", "@taiga-ui/styles", "@taiga-ui/design-tokens", "@taiga-ui/icons"},
+		ThemeJS:   taigaThemeScript,
 		Skip: []string{"Icon", "TuiRoot", "Dialog", "DialogComponent", "ModalComponent", "Popup", "Popups", "NotificationComponent", "NotificationTemplate",
 			"DropdownComponent", "DropdownContent", "HintComponent", "HintUnstyled", "HintUnstyledComponent", "ErrorField", "ErrorComponent", "ErrorDirective",
 			"CarouselComponent", "CarouselDirective", "Expand", "SliderKeySteps", "SliderKeyStepsBase", "ScrollControls"},
@@ -137,21 +141,22 @@ var ngPresets = map[string]ngPreset{
 			"TextfieldComponent": `{"children":[{"$c":"Label","children":"Name"},{"$c":"InputDirective"}]}`},
 	},
 	"@taiga-ui/kit": {
-		Prefix:  "Tui",
-		Install: []string{"less", "@taiga-ui/styles", "@taiga-ui/design-tokens", "@taiga-ui/icons"},
-		ThemeJS: taigaThemeScript,
-		Skip: []string{
-			"AccordionDirective", "ButtonSelect", "ComboBoxDirective", "Confirm", "CopyDirective", "Counter",
-			"Filter", "Fullscreen", "InputChipComponent", "InputChipDirective", "InputColorComponent", "InputDateComponent",
-			"InputDateDirective", "InputDateMultiDirective", "InputDateRangeDirective", "InputDateTimeComponent", "InputDateTimeDirective", "InputFiles",
-			"InputMonthComponent", "InputMonthDirective", "InputMonthRangeDirective", "InputNumberDirective", "InputNumberStep", "InputPhoneDirective",
-			"InputPhoneInternationalComponent", "InputPinComponent", "InputRange", "InputSliderDirective", "InputTimeComponent", "InputTimeDirective",
-			"InputYearDirective", "ItemsWithMoreComponent", "LineClamp", "MultiSelectGroupComponent", "MultiSelectNative", "MultiSelectOption",
-			"NativeSelect", "NotificationMiddle", "Pager", "Password", "PincodeComponent", "PincodeContent",
-			"PreviewDialog", "PreviewDialogDirective", "InputFilesContent", "InputFilesDirective", "InputNumberStepButtons", "LineClampBox", "NotificationMiddleComponent", "TreeItemContent", "ProgressLabel", "Pulse", "PushAlert", "PushDirective", "RadioList",
-			"Range", "Rating", "SelectDirective", "SelectOption", "Step", "Switch",
-			"TextareaComponent", "Tile", "TimelineItem", "ToastComponent", "ToastTemplate", "TreeItem",
-			"TreeNode"},
+		Prefix:      "Tui",
+		Install:     []string{"less", "@taiga-ui/styles", "@taiga-ui/design-tokens", "@taiga-ui/icons"},
+		ThemeJS:     taigaThemeScript,
+		Skip:        []string{"Pulse", "LineClamp", "LineClampBox", "Confirm", "CopyDirective", "Fullscreen", "NotificationMiddle", "PreviewDialog", "PreviewDialogDirective", "NotificationMiddleComponent", "PushAlert", "PushDirective", "ToastComponent", "ToastTemplate"},
+		InTextfield: []string{"ButtonSelect", "ComboBoxDirective", "Counter", "Filter", "InputColorComponent", "InputDateComponent", "InputDateDirective", "InputDateRangeDirective", "InputDateTimeComponent", "InputDateTimeDirective", "InputMonthComponent", "InputMonthDirective", "InputMonthRangeDirective", "InputNumberDirective", "InputNumberStep", "InputPhoneDirective", "InputPhoneInternationalComponent", "InputPinComponent", "InputRange", "InputSliderDirective", "InputTimeComponent", "InputTimeDirective", "InputYearDirective", "PincodeComponent", "InputFilesContent", "InputFilesDirective", "InputNumberStepButtons", "LineClampBox", "TreeItemContent", "RadioList", "Range", "Rating", "SelectDirective", "Switch", "TextareaComponent"},
+		Samples: map[string]string{
+			"Pager":             `{"count":10,"index":2,"max":7}`,
+			"ProgressLabel":     `{"children":"60%"}`,
+			"Filter":            `{"items":["All","Active","Archived"]}`,
+			"TimelineComponent": `{"children":[{"$c":"TimelineItem","children":"Ordered"},{"$c":"TimelineItem","children":"Shipped"},{"$c":"TimelineItem","children":"Delivered"}]}`,
+			"TilesComponent":    `{"children":"Tiles"}`,
+		},
+		PartOf:    map[string]string{"SelectOption": "SelectDirective", "MultiSelectOption": "SelectDirective", "TimelineItem": "TimelineComponent", "Step": "StepperComponent", "TreeItem": "TreeComponent", "TreeNode": "TreeComponent", "Tile": "TilesComponent", "TabsHorizontal": "TabsWithMore", "TabsVertical": "TabsWithMore", "PincodeContent": "PincodeComponent", "TreeItemContent": "TreeComponent", "MultiSelectGroupComponent": "SelectDirective", "ProgressLabel": "ProgressBar", "InputFiles": "InputFilesDirective"},
+		ExtraMods: []string{"@taiga-ui/core", "@angular/forms"},
+		Imports:   "import { provideTaiga } from '@taiga-ui/core';\n",
+		Providers: "providers.push(provideTaiga());",
 	},
 	"@angular/material": {
 		Prefix:    "Mat",
@@ -421,6 +426,8 @@ func buildAngular(o *Options, rep *Report, dir string, version string) (*built, 
 		if ov, ok := preset.Overlays[id]; ok {
 			ov := ov
 			rc.Ov = &ov
+		} else if slices.Contains(preset.InTextfield, id) {
+			rc.Ov = &ngOverlay{Before: "<tui-textfield><label tuiLabel>Label</label>", After: "</tui-textfield>", Attrs: "ngModel"}
 		}
 		data = append(data, rc)
 		g := genComp{ID: id, Description: c.Description, File: c.Entry, Code: spec}
@@ -476,6 +483,12 @@ func buildAngular(o *Options, rep *Report, dir string, version string) (*built, 
 		}
 	}
 	ngMarkParts(comps, preset.PartOf)
+	for _, m := range preset.ExtraMods {
+		if _, ok := mods[m]; !ok {
+			mods[m] = len(modNames)
+			modNames = append(modNames, m)
+		}
+	}
 	entry := angularEntry(o.Namespace, modNames, data, preset)
 	js, styles, err := bundleAngular(o, dir, entry, css)
 	if err != nil {
@@ -542,12 +555,13 @@ func bundleAngularRound(o *Options, dir, entry string, css []string, round int) 
 		fmt.Fprintf(&full, "import %q;\n", c)
 	}
 	full.WriteString(entry)
+	dev := os.Getenv("HARNESSLY_NG_DEV") != "" // Angular's own error texts instead of NG0201 codes, for finding what a component lacks
 	res := api.Build(api.BuildOptions{
 		Stdin:         &api.StdinOptions{Contents: full.String(), ResolveDir: dir, Sourcefile: "kit-entry.js", Loader: api.LoaderJS},
 		AbsWorkingDir: dir, Bundle: true, Write: false, Format: api.FormatIIFE, Platform: api.PlatformBrowser,
 		Target: api.ES2022, Charset: api.CharsetUTF8, LegalComments: api.LegalCommentsNone,
-		MinifySyntax: true, MinifyWhitespace: true, MinifyIdentifiers: true,
-		Define:   map[string]string{"process.env.NODE_ENV": `"production"`, "ngDevMode": "false", "ngJitMode": "true", "ngServerMode": "false", "ngI18nClosureMode": "false", "ngHmrMode": "false"},
+		MinifySyntax: !dev, MinifyWhitespace: !dev, MinifyIdentifiers: !dev,
+		Define:   map[string]string{"process.env.NODE_ENV": `"production"`, "ngDevMode": fmt.Sprint(dev), "ngJitMode": "true", "ngServerMode": "false", "ngI18nClosureMode": "false", "ngHmrMode": "false"},
 		LogLevel: api.LogLevelSilent, Outfile: "bundle.js", Conditions: []string{"style"},
 		Loader: map[string]api.Loader{".woff": api.LoaderDataURL, ".woff2": api.LoaderDataURL, ".ttf": api.LoaderDataURL,
 			".otf": api.LoaderDataURL, ".eot": api.LoaderDataURL, ".png": api.LoaderDataURL, ".jpg": api.LoaderDataURL,

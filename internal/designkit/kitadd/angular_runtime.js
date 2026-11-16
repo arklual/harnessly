@@ -50,7 +50,7 @@ function allClasses() {
   var seen = [];
   MODS.forEach(function (m) { Object.keys(m).forEach(function (k) {
     var v = m[k];
-    if (typeof v === 'function' && (/Module$/.test(k) || v.ɵcmp || v.ɵdir || v.ɵmod) && seen.indexOf(v) < 0) seen.push(v);
+    if (typeof v === 'function' && (/Module$/.test(k) || v.ɵmod || (v.ɵcmp && v.ɵcmp.standalone) || (v.ɵdir && v.ɵdir.standalone)) && seen.indexOf(v) < 0) seen.push(v);
   }); });
   return (ALL = seen);
 }
@@ -60,7 +60,7 @@ function findCls(name) {
 }
 var VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/;
 function isText(n) { return typeof n === 'string' || typeof n === 'number'; }
-function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\{/g, '&#123;').replace(/\}/g, '&#125;'); }
+function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/@/g, '&#64;').replace(/\{/g, '&#123;').replace(/\}/g, '&#125;'); }
 function attrEsc(t) { return esc(t).replace(/"/g, '&quot;'); }
 function hasKit(n) {
   if (n == null || typeof n !== 'object') return false;
