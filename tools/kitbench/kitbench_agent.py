@@ -118,6 +118,8 @@ def write_scenarios(a, KITS, env, run, h):
         json.dump({"title": "Кабинет", "boards": []}, open(os.path.join(proj2, "artifact.json"), "w"), ensure_ascii=False)
         json.dump({}, open(os.path.join(proj2, "meta", "project.json"), "w"))
         for pid, prompt in PROMPTS + [("ask", dict(PROMPTS)["dashboard"])]:
+            if os.environ.get("KITBENCH_ONLY_ASK") == "1" and pid != "ask":
+                continue
             fx = "fx-%s%s" % (name, "-ask" if pid == "ask" else "")
             sid = "kb-%s-%s" % (name, pid)
             ids.append(sid)
@@ -132,7 +134,7 @@ def write_scenarios(a, KITS, env, run, h):
                 "  workspace: [kitpkg-%s]" % name,
                 "  run: " + yq(inst + " && rm -f kit.tar.gz"),
                 "  design: [%s/%s]" % (fx, PROJECT),
-            ] + (["  runtime_env: {HARNESSLY_EVAL_NOTICE_FIRST: \"1\"}"] if pid == "ask" else []) + [
+            ] + (["  runtime_env: {RUNTIME_EVAL_NOTICE_FIRST: \"1\"}"] if pid == "ask" else []) + [
                 "prompt: " + yq(prompt),
                 "expect:",
                 "  - name: did a screenshot check of the screen",

@@ -88,7 +88,7 @@ def summarize(out):
         if not m or r["state"] == "infra":
             continue
         kit = m.group(1) + (" (без пина кита)" if m.group(2) == "ask" else "")
-        k, n = elements(r, meta.get(kit, {}).get("namespace", ""))
+        k, n = elements(r, meta.get(m.group(1), {}).get("namespace", ""))
         sc = score(r)
         rows[(kit, r["model"])].append(dict(screen=m.group(2), kit=k, native=n, shot=screenshot_checked(r), strict=sc.get("strict"),
                                               judge=sc.get("judge"), asked=asked(r), usd=r.get("usd", 0), wall=r.get("wallS", 0)))
