@@ -1830,6 +1830,9 @@ html[data-theme='dark'] .hx-dock,
   font-size: 12px;
   color: var(--hx-fg-3);
 }
+.hx-ctx__foot[data-tone='low'] {
+  color: var(--hx-warning, var(--hx-fg-2));
+}
 .hx-ctx__foot[data-state='live'] .hx-icon {
   color: var(--hx-accent);
   animation: hx-spin 900ms linear infinite;

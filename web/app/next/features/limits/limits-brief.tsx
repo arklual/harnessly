@@ -81,14 +81,17 @@ export const slotsOf = (limits: ProviderLimits | null, nowSec: number): ISlot[] 
 };
 
 /** When the limit runs out before its reset, as the line tells it; null when it lasts or the machine does not say. */
-export const runsOutLine = (windows: readonly Shown[]): string | null => {
+export const runsOutLine = (windows: readonly Shown[], nowSec: number = Date.now() / 1000): string | null => {
   const short = windows
     .flatMap(({ kind, window }) => {
       const f = window.forecast;
       if (f?.status !== FORECAST.exhausts || f.exhaustAt === null) return [];
       if (f.exhaustAt >= window.resetsAt) return [];
       const at = Math.round(f.exhaustAt / ROUND_SEC[kind]) * ROUND_SEC[kind];
-      return [{ at, weekly: kind !== WINDOW.fiveHour }];
+      if (at >= window.resetsAt) return [];
+      // The day is named only when it is not today: «пн 18:00» read on a Monday looks later than a Saturday reset.
+      const today = new Date(at * 1000).toDateString() === new Date(nowSec * 1000).toDateString();
+      return [{ at, weekly: kind !== WINDOW.fiveHour && !today }];
     })
     .sort((a, b) => a.at - b.at)[0];
   return short ? t('next.limits.brief.lastsTo', { at: clockOf(short.at, short.weekly) }) : null;
@@ -119,7 +122,10 @@ const Win = ({ slot, provider }: { slot: ISlot; provider: string }) => {
 
 const Row = ({ name, limits, now }: { name: string; limits: ProviderLimits | null; now: number }) => {
   const slots = slotsOf(limits, now / 1000);
-  const forecast = runsOutLine(slots.filter((s) => s.model === null));
+  const forecast = runsOutLine(
+    slots.filter((s) => s.model === null),
+    now / 1000,
+  );
   if (slots.length === 0 && !limits?.balance) return null;
   return (
     <div className="hx-limb">

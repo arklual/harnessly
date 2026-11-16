@@ -31,6 +31,21 @@ describe('the quiet limits card (HRN-1496)', () => {
     expect(runsOutLine([{ kind: 'seven_day', window: lasts }])).toBeNull();
   });
 
+  it('names no weekday for today, and says nothing when the end is at or after the reset', () => {
+    const at = (exhaustAt: number, resetsIn: number) => [
+      {
+        kind: 'seven_day' as const,
+        window: win(93, resetsIn, forecast({ status: 'exhausts_before_reset', exhaustAt })),
+      },
+    ];
+    const noon = new Date();
+    noon.setHours(12, 0, 0, 0);
+    const n = noon.getTime() / 1000;
+    expect(runsOutLine(at(n + 3600, 5 * 86400), n)).toMatch(/^Lasts until \d\d:\d\d$/);
+    expect(runsOutLine(at(n + 6 * 86400, 5 * 86400), n)).toBeNull();
+    expect(runsOutLine(at(n + 5 * 86400, 5 * 86400), n)).toBeNull();
+  });
+
   it("shows only the windows the plan has, a model's own week after the plan's (HRN-1538)", () => {
     const limits = {
       fiveHour: win(11, -60 * 3600),

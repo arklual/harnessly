@@ -91,7 +91,10 @@ const LimitsMini = memo(({ view, model = null }: ILimitsMiniProps) => {
   const label = words
     ? t('next.limits.mini.tip', { provider, windows: words })
     : t('next.limits.title', { provider });
-  const forecast = runsOutLine(slots.filter((s) => s.model === null));
+  const forecast = runsOutLine(
+    slots.filter((s) => s.model === null),
+    nowSec,
+  );
   const updated = limits?.updatedAt
     ? t('next.limits.updated', { at: clockOf(limits.updatedAt / 1000, false) })
     : null;
@@ -144,7 +147,7 @@ const LimitsMini = memo(({ view, model = null }: ILimitsMiniProps) => {
         </div>
       )}
       {(forecast || updated) && (
-        <div className="hx-ctx__foot">
+        <div className="hx-ctx__foot" data-tone={forecast && least && least.left <= 10 ? 'low' : undefined}>
           <Icon name={forecast ? 'gauge' : 'clock'} size="sm" />
           <span>{forecast ?? updated}</span>
         </div>
