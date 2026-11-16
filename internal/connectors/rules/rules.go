@@ -649,13 +649,13 @@ var (
 )
 
 // readCommand is the read an event names (`<tool> <key>=<value>`, docs/connectors.md «The envelope») as one command with
-// the argument in single quotes; "" when the ref is not of that shape, carries control characters, is long, or has a
+// the argument in single quotes; "" when the ref is not of that shape, carries control or format characters (bidi marks), is long, or has a
 // backtick that would end the prompt's code span and put the sender's words outside it.
 func readCommand(conn, ref string) string {
 	tool, arg, _ := strings.Cut(ref, " ")
 	key, val, ok := strings.Cut(arg, "=")
 	if !toolRe.MatchString(tool) || !keyRe.MatchString(key) || !ok || val == "" || !toolRe.MatchString(conn) ||
-		strings.ContainsFunc(val, unicode.IsControl) || strings.Contains(val, "`") || utf8.RuneCountInString(val) > 300 {
+		strings.ContainsFunc(val, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) || strings.Contains(val, "`") || utf8.RuneCountInString(val) > 300 {
 		return ""
 	}
 	return "harnessly connector read " + conn + " " + tool + " '" + strings.ReplaceAll(key+"="+val, "'", `'\''`) + "'"
