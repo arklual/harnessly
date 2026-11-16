@@ -56,8 +56,8 @@ type Tools struct {
 
 var _ mcpserver.Toolset = Tools{}
 
-func (Tools) Instructions() string {
-	return "Delegation: delegate_task starts another agent (Claude Code or Codex, any model of this machine) in a chat the " +
+func (t Tools) Instructions() string {
+	return t.codexLine() + "Delegation: delegate_task starts another agent (Claude Code or Codex, any model of this machine) in a chat the " +
 		"person sees, nested under this one; read_conversation, send_to_conversation, wait_conversation and list_children " +
 		"follow it up. Use it for another provider or model than yours, for long work the person should be able to watch, " +
 		"or work the person may take over; keep a quick subtask of your own kind in your own subagents. The delegated agent " +
@@ -301,6 +301,18 @@ func (t Tools) call(ctx context.Context, name string, args *jsvalue.Object) (str
 		return "This chat works again: edits and commands are allowed.", nil
 	}
 	return "", refuse("bad-request", "no tool %s", name)
+}
+
+// codexLine is what Codex is told first: it took its own spawn_agent for every split (0 of 54 delegations in the
+// HRN-1525 measurement), so the criteria come with its tool's name.
+func (t Tools) codexLine() string {
+	if t.Provider != wire.ProviderCodex {
+		return ""
+	}
+	return "For Codex: when the person asks for helpers, agents or parallel work, or the task splits into parts that each " +
+		"take a while (several hypotheses, reviews of several files, back end + front end + tests), give each part to a " +
+		"delegated chat with delegate_task, not to spawn_agent: the person sees a delegated chat and can take it over. " +
+		"spawn_agent stays for a quick look whose result only you need.\n\n"
 }
 
 // args reads a call's arguments, collecting what is wrong with them.

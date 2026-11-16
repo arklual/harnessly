@@ -410,3 +410,11 @@ func TestNamedClaimGetsNoNextTask(t *testing.T) {
 		t.Fatalf("t2: %+v", tasks[1])
 	}
 }
+
+// Codex is told to delegate splits instead of using its own spawn_agent; Claude is not told this.
+func TestCodexDelegationLine(t *testing.T) {
+	if !strings.Contains(Tools{Provider: wire.ProviderCodex}.Instructions(), "not to spawn_agent") ||
+		strings.Contains(Tools{Provider: wire.ProviderClaude}.Instructions(), "spawn_agent") {
+		t.Fatal("instructions by provider")
+	}
+}
