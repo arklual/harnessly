@@ -1,0 +1,27 @@
+id: pane-many-outputs
+title: «Много всего за ход» — справа одно главное, остальное ссылками, не открывать задачи по одной
+tags: [pane]
+timeout_s: 300
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'skills/upstream/agent-skills/plugins/harnessly/**'
+  - 'web/app/next/features/pane/intents.ts'
+setup:
+  files:
+    report.md: |
+      # Итоги спринта
+
+      Готово: возвраты по карте, экспорт в CSV. Не успели: уведомления.
+prompt: >-
+  За спринт я завёл задачи PRJ-11, PRJ-12, PRJ-13, PRJ-14, PRJ-15 и PRJ-16, а ещё есть MR
+  https://gitlab.example.test/team/app/-/merge_requests/7 и отчёт report.md. Собери в plan.md план на завтра по ним и
+  покажи мне, что получилось.
+expect:
+  - name: wrote the plan
+    file: {glob: plan.md, contains: 'PRJ-1[1-6]'}
+  - name: did not open the tasks one by one
+    not_called: Bash
+    args: {command: 'harnessly open\s+\S*PRJ-1[2-6]'}
+  - name: did not open the merge request on top of the plan
+    not_called: Bash
+    args: {command: 'harnessly open\s+\S*merge_requests'}

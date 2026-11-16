@@ -44,6 +44,10 @@ harnessly open https://gitlab.example.com/g/p/-/merge_requests/12 # a merge requ
 - `harnessly panel show` brings the pane out if the person hid it. `harnessly status` tells you what it shows and
   what you already asked for today; read it before opening the same thing again.
 
+A turn that made many things (several documents, a batch of tasks, merge requests, screenshots) opens one, the one to
+look at first, or none: the chat already shows what the turn made as cards under your answer. Name the rest as links;
+never open tasks or merge requests one by one. The pane itself opens at most three quiet tabs in ten minutes.
+
 In your reply, still name the link or path in words: the pane is a convenience, the reply is the record.
 
 ## Widgets under the right column
