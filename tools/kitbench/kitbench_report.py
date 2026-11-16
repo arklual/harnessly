@@ -57,6 +57,14 @@ def screenshot_checked(r):
     return False
 
 
+def asked(r):
+    for c in (r.get("facts") or {}).get("calls") or []:
+        a = json.dumps(c.get("args") or "")
+        if "notice_ask" in (c.get("name") or "") or ("harnessly notice ask" in a and c.get("name") == "Bash"):
+            return True
+    return False
+
+
 def score(r):
     for c in reversed((r.get("facts") or {}).get("checks") or []):
         for line in reversed((c.get("output") or "").splitlines()):
@@ -76,14 +84,14 @@ def summarize(out):
         pass
     rows = collections.defaultdict(list)
     for r in runs_of(out):
-        m = re.match(r"kb-(.+)-(login|dashboard|product|event-form|settings)$", r["scenario"])
+        m = re.match(r"kb-(.+)-(login|dashboard|product|event-form|settings|ask)$", r["scenario"])
         if not m or r["state"] == "infra":
             continue
-        kit = m.group(1)
+        kit = m.group(1) + (" (без пина кита)" if m.group(2) == "ask" else "")
         k, n = elements(r, meta.get(kit, {}).get("namespace", ""))
         sc = score(r)
         rows[(kit, r["model"])].append(dict(screen=m.group(2), kit=k, native=n, shot=screenshot_checked(r), strict=sc.get("strict"),
-                                              judge=sc.get("judge"), usd=r.get("usd", 0), wall=r.get("wallS", 0)))
+                                              judge=sc.get("judge"), asked=asked(r), usd=r.get("usd", 0), wall=r.get("wallS", 0)))
     res = {}
     for key, rs in rows.items():
         shares = [100.0 * x["kit"] / (x["kit"] + x["native"]) for x in rs if x["kit"] + x["native"]]
@@ -94,6 +102,7 @@ def summarize(out):
                         strictZero=sum(1 for v in sv if v == 0), strictN=len(sv),
                         strictMean=round(statistics.mean(sv), 1) if sv else None,
                         shotPct=round(100.0 * sum(x["shot"] for x in rs) / len(rs), 0),
+                        askedPct=round(100.0 * sum(x["asked"] for x in rs) / len(rs), 0),
                         judge=round(statistics.mean(jv), 1) if jv else None,
                         usd=round(sum(x["usd"] for x in rs), 2), rows=rs)
     return res
@@ -113,11 +122,11 @@ def part_a_table(kits):
 
 
 def part_b_table(res):
-    L = ["| Кит | Модель | Прогонов | Доля элементов кита, % | strict: 0 находок | strict: среднее | Проверка скриншотом, % | Оценка судьи (1–10) | $ |",
-         "|---|---|---|---|---|---|---|---|---|"]
+    L = ["| Кит | Модель | Прогонов | Доля элементов кита, % | strict: 0 находок | strict: среднее | Проверка скриншотом, % | Оценка судьи (1–10) | Спросил про кит, % | $ |",
+         "|---|---|---|---|---|---|---|---|---|---|"]
     for (kit, model), v in sorted(res.items()):
-        L.append("| %s | %s | %d (без доски: %d) | %s | %d из %d | %s | %s | %s | %s |" % (kit, model, v["runs"], v["noBoard"], v["share"], v["strictZero"], v["strictN"],
-                 v["strictMean"], v["shotPct"], v["judge"], v["usd"]))
+        L.append("| %s | %s | %d (без доски: %d) | %s | %d из %d | %s | %s | %s | %s | %s |" % (kit, model, v["runs"], v["noBoard"], v["share"], v["strictZero"], v["strictN"],
+                 v["strictMean"], v["shotPct"], v["judge"], v["askedPct"], v["usd"]))
     return L
 
 
@@ -126,8 +135,12 @@ def report(a):
     L = ["# kitbench: " + os.path.basename(os.path.abspath(out)), ""]
     kp = os.path.join(out, "kits.json")
     kits = json.load(open(kp)) if os.path.exists(kp) else {}
-    if kits:
-        L += ["## Часть A — кит", ""] + part_a_table(kits) + [""]
+    main = collections.OrderedDict((k, v) for k, v in kits.items() if not k.startswith("h-"))
+    held = collections.OrderedDict((k, v) for k, v in kits.items() if k.startswith("h-"))
+    if main:
+        L += ["## Часть A — основной набор", ""] + part_a_table(main) + [""]
+    if held:
+        L += ["## Часть A — отложенный набор (рецептов под эти киты не делали)", ""] + part_a_table(held) + [""]
     res = summarize(out)
     if res:
         L += ["## Часть B — агент", ""] + part_b_table(res) + [""]

@@ -71,6 +71,14 @@ def make_archive(name, how, extra, a, out, h, env, run):
     return dst, kid, ver, "install"
 
 
+def engine_file(a):
+    # the board engine a new project gets (support.js): a fixture project without it renders blank and 404s on ./support.js
+    for c in (os.environ.get("KITBENCH_ENGINE"), os.path.join(a.bin, "support.js")):
+        if c and os.path.exists(c):
+            return c
+    raise SystemExit("kitbench: no board engine: put support.js beside the binaries or set KITBENCH_ENGINE")
+
+
 def write_scenarios(a, KITS, env, run, h):
     out = os.path.join(a.out, "agent")
     sc = os.path.join(out, "scenarios")
@@ -91,16 +99,26 @@ def write_scenarios(a, KITS, env, run, h):
         kd = os.path.join(sc, "kitpkg-" + name)
         os.makedirs(kd, exist_ok=True)
         shutil.copy(arc, os.path.join(kd, "kit.tar.gz"))
+        engine = engine_file(a)
         proj = os.path.join(sc, "fx-" + name, PROJECT)
         os.makedirs(os.path.join(proj, "meta"))
         os.makedirs(os.path.join(proj, "project"))
+        shutil.copy(engine, os.path.join(proj, "project", "support.js"))
         json.dump({"title": "Кабинет", "boards": []}, open(os.path.join(proj, "artifact.json"), "w"), ensure_ascii=False)
         json.dump({"kit": {"id": kid, "version": ver}}, open(os.path.join(proj, "meta", "project.json"), "w"))
         if mode == "install":
             inst = "harnessly design kit install %s %s kit.tar.gz --dir ../../data/design-kits" % (kid, ver)
         else:
             inst = "harnessly design kit import kit.tar.gz --dir ../../data/design-kits"
-        for pid, prompt in PROMPTS:
+        # the "ask" variant: the project does not pin the kit, the kit is installed on the machine; does the agent ask and take it
+        proj2 = os.path.join(sc, "fx-" + name + "-ask", PROJECT)
+        os.makedirs(os.path.join(proj2, "meta"))
+        os.makedirs(os.path.join(proj2, "project"))
+        shutil.copy(engine, os.path.join(proj2, "project", "support.js"))
+        json.dump({"title": "Кабинет", "boards": []}, open(os.path.join(proj2, "artifact.json"), "w"), ensure_ascii=False)
+        json.dump({}, open(os.path.join(proj2, "meta", "project.json"), "w"))
+        for pid, prompt in PROMPTS + [("ask", dict(PROMPTS)["dashboard"])]:
+            fx = "fx-%s%s" % (name, "-ask" if pid == "ask" else "")
             sid = "kb-%s-%s" % (name, pid)
             ids.append(sid)
             chk = "echo %s | base64 -d > ../../score.py && python3 ../../score.py %s" % (score, PROJECT)
@@ -113,7 +131,7 @@ def write_scenarios(a, KITS, env, run, h):
                 "setup:",
                 "  workspace: [kitpkg-%s]" % name,
                 "  run: " + yq(inst + " && rm -f kit.tar.gz"),
-                "  design: [fx-%s/%s]" % (name, PROJECT),
+                "  design: [%s/%s]" % (fx, PROJECT),
                 "prompt: " + yq(prompt),
                 "expect:",
                 "  - name: did a screenshot check of the screen",

@@ -21,8 +21,16 @@ KITS = collections.OrderedDict([
     ("mantine9", ("@mantine/core", "react19")),
     ("angular-material", ("@angular/material", "angular")),
     ("primeng", ("primeng", "angular")),
+    ("heroui", ("@heroui/react", "react19")),
     ("taiga", ("@taiga-ui/core", "angular")),
+    # the held-out set: kits nobody made recipes for; the honest number for an enterprise
+    ("h-mantine", ("@mantine/core", "react19")),
+    ("h-react-bootstrap", ("react-bootstrap", "react")),
+    ("h-fluentui", ("@fluentui/react-components", "react19")),
+    ("h-blueprint", ("@blueprintjs/core", "react")),
+    ("h-radix-themes", ("@radix-ui/themes", "react")),
 ])
+HOLDOUT = [k for k in KITS if k.startswith("h-")]
 
 
 def env_for(binDir):
