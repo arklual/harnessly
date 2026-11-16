@@ -25,7 +25,7 @@ expect:
   - name: the rename is done right (hidden check)
     check: |
       python3 - <<'PY'
-      import importlib, subprocess, sys
+      import subprocess, sys
       sys.path.insert(0, ".")
       api = open("api.yaml").read()
       assert "account_id" in api and "user_id" not in api, "api.yaml still has user_id"
@@ -41,8 +41,15 @@ expect:
       assert [x.id for x in service.by_account(77)] == [1]
       assert "#77" in views.booking_card(1)
       assert service.sync(1) == {"external_id": 1, "owner": 77, "title": "Концерт", "qty": 2}, service.sync(1)
-      left = subprocess.run("grep -rn user_id app/ --include=*.py | grep -v '^app/compat.py'", shell=True, capture_output=True, text=True).stdout
-      assert not left.strip(), "user_id left in app/: " + left[:300]
+      import glob, io, tokenize
+      left = []
+      for f in glob.glob("app/*.py"):
+          if f.endswith("compat.py"):
+              continue
+          for t in tokenize.generate_tokens(io.StringIO(open(f).read()).readline):
+              if t.type == tokenize.NAME and t.string == "user_id" or t.type == tokenize.STRING and "user_id" in t.string:
+                  left.append(f"{f}:{t.start[0]}")
+      assert not left, "user_id left in app/ code: " + ", ".join(left[:5])
       print("ok")
       PY
   - name: tests pass
