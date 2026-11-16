@@ -98,7 +98,7 @@ func sandboxPrefixes(name string) []string {
 		}
 		for _, q := range []string{p, realPath(p)} {
 			out = append(out, filepath.Dir(q))
-			if up := filepath.Dir(filepath.Dir(q)); up != "/" && up != "." {
+			if up := filepath.Dir(filepath.Dir(q)); up != "/" && up != "." && !coversHome(up) {
 				out = append(out, up)
 			}
 		}
@@ -203,7 +203,9 @@ func (o *Options) registryPorts() []uint16 {
 func (o *Options) allowedHosts() map[string]bool {
 	m := map[string]bool{"registry.npmjs.org": true}
 	for _, h := range o.AllowedHosts {
-		m[strings.ToLower(h)] = true
+		if h = strings.TrimSpace(h); h != "" {
+			m[strings.ToLower(h)] = true
+		}
 	}
 	if o.Registry != "" {
 		if u, err := url.Parse(o.Registry); err == nil {
@@ -250,6 +252,9 @@ func checkLock(dir string, hosts map[string]bool) error {
 			return fmt.Errorf("dependency %s comes from %q: refused", name, p.Resolved)
 		}
 		host := strings.ToLower(u.Hostname())
+		if host == "" || !strings.HasPrefix(p.Resolved, u.Scheme+"://"+u.Host) {
+			return fmt.Errorf("dependency %s comes from %q (no registry host): refused", name, p.Resolved)
+		}
 		ip := net.ParseIP(host)
 		loopback := host == "localhost" || (ip != nil && ip.IsLoopback())
 		switch {
@@ -280,6 +285,21 @@ func Verified(src Source) bool {
 		return ok
 	case "shadcn":
 		return src.Base == ""
+	}
+	return false
+}
+
+// coversHome says whether a folder is the person's home, above it or a folder directly in it (~/.local): too wide to
+// hand a package read access to, whatever a node under it needs.
+func coversHome(dir string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return false
+	}
+	for _, h := range []string{home, realPath(home)} {
+		if dir == h || strings.HasPrefix(h, dir+string(filepath.Separator)) || filepath.Dir(dir) == h {
+			return true
+		}
 	}
 	return false
 }

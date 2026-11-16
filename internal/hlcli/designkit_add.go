@@ -69,11 +69,15 @@ func (c *cli) kitAddRun(opt kitOptions, o kitadd.Options) error {
 	if opt.sandbox && opt.noSandbox {
 		return usageErr("--sandbox and --no-sandbox together")
 	}
-	if o.From == "" && !opt.noSandbox && (opt.sandbox || !kitadd.Verified(o.Source)) {
+	if o.From == "" && !opt.noSandbox && (opt.sandbox || o.Registry != "" || !kitadd.Verified(o.Source)) {
 		switch {
 		case kitadd.SandboxAvailable():
 			o.Sandbox = true
-			o.AllowedHosts = strings.Split(os.Getenv("HARNESSLY_KIT_REGISTRIES"), ",")
+			for _, h := range strings.Split(os.Getenv("HARNESSLY_KIT_REGISTRIES"), ",") {
+				if h = strings.TrimSpace(h); h != "" {
+					o.AllowedHosts = append(o.AllowedHosts, h)
+				}
+			}
 		case opt.sandbox:
 			return fail("--sandbox: this machine cannot make a sandbox (Landlock is off)")
 		default:

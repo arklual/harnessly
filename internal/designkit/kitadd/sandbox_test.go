@@ -123,6 +123,7 @@ func TestLockWithAnAddressOutsideTheRegistryIsRefused(t *testing.T) {
 		"http":      `{"packages":{"node_modules/a":{"resolved":"http://registry.npmjs.org/a.tgz"}}}`,
 		"userinfo":  `{"packages":{"node_modules/a":{"resolved":"https://u:p@registry.npmjs.org/a.tgz"}}}`,
 		"none":      `{"packages":{"node_modules/a":{"version":"1.0.0"}}}`,
+		"nohost":    `{"packages":{"node_modules/a":{"resolved":"https:///a.tgz"}}}`,
 		"lookalike": `{"packages":{"node_modules/a":{"resolved":"https://registry.npmjs.org.evil.example.org/a.tgz"}}}`,
 	}
 	dir := t.TempDir()

@@ -99,7 +99,8 @@ func Exec(r Rules, argv []string) error {
 	}
 	handled := handledFS(v)
 	attr := landlockRuleset{handledFS: handled}
-	if r.Net == NetPorts {
+	// NetNone handles TCP too with no rule that allows it: a second layer under the seccomp filter (ABI 4 and up).
+	if r.Net == NetPorts || (r.Net == NetNone && v >= 4) {
 		attr.handledNet = netBindTCP | netConnect
 	}
 	size := unsafe.Sizeof(attr)
@@ -189,7 +190,8 @@ func denySockets() error {
 		{Code: ld, K: 0}, // nr
 		{Code: jge, Jf: 1, K: x32Bit},
 		{Code: ret, K: foreign},
-		{Code: jeq, Jt: 1, K: unix.SYS_SOCKET},
+		{Code: jeq, Jt: 2, K: unix.SYS_SOCKET},
+		{Code: jeq, Jt: 1, K: unix.SYS_IO_URING_SETUP}, // io_uring has its own socket operations
 		{Code: ret, K: unix.SECCOMP_RET_ALLOW},
 		{Code: ret, K: uint32(unix.SECCOMP_RET_ERRNO) | uint32(unix.EPERM)},
 	}
