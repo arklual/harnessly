@@ -77,7 +77,7 @@ import { APP_ROW, appSearchGroup } from '@/next/features/search/app-rows';
 import { useInstalledApps } from '@/next/features/app-views/api';
 import { openAppTab } from '@/next/features/app-views/open';
 import { isSpaceApp } from '@/next/features/app-views/service-health';
-import { clearPlain, designPlaceOf } from '@/next/features/designly/chat-place';
+import { designPlaceOf } from '@/next/features/designly/chat-place';
 import { setDraftText } from '@/next/stores/drafts';
 import { useSmartSearch } from '@/next/bindings/use-smart-search';
 import {
@@ -772,7 +772,6 @@ const Shell = ({ owner }: IShellProps) => {
   const route = useMemo(() => designPlaceOf(asked), [asked]);
   useWarmPages();
   useEffect(() => {
-    clearPlain(asked.kind === ROUTE.chat ? asked.id : null);
     if (route !== asked) goTo(route, { replace: true });
   }, [asked, route]);
   const me = useMe();
