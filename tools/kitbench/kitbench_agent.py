@@ -123,7 +123,7 @@ def write_scenarios(a, KITS, env, run, h):
             fx = "fx-%s%s" % (name, "-ask" if pid == "ask" else "")
             sid = "kb-%s-%s" % (name, pid)
             ids.append(sid)
-            chk = "echo %s | base64 -d > ../../score.py && python3 ../../score.py %s" % (score, PROJECT)
+            chk = "echo %s | base64 -d > ../../score.py && python3 ../../score.py %s %s" % (score, PROJECT, os.path.join(os.path.abspath(out), "boards", sid))
             lines = [
                 "id: " + sid,
                 "title: " + yq("kitbench: %s, %s" % (name, pid)),
