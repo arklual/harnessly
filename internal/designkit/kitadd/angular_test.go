@@ -96,3 +96,13 @@ func TestPrimengLicense(t *testing.T) {
 		t.Fatalf("the key is put into the provider: %q", got)
 	}
 }
+
+func TestAngularRuntimeSetsOwnDefs(t *testing.T) {
+	// The template's directive table is set from the classes' own definitions: the JIT stops short on long import
+	// lists (PrimeNG), leaving p-table and p-select as bare elements.
+	for _, want := range []string{"directiveDefs = function", "allDefs()", "ɵtransitiveScopesFor"} {
+		if !strings.Contains(angularRuntime, want) {
+			t.Fatalf("the runtime lacks %q", want)
+		}
+	}
+}

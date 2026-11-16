@@ -549,8 +549,9 @@ design-guard is a Claude Code PreToolUse hook: reads the hook's JSON on stdin an
 that writes project/canvas.json of a design project, telling the agent to use "design page". It also takes (or renews)
 the chat's lease on a board (*.dc.html) the call writes, and refuses with the holder's name when another chat holds it,
 or when this chat's own lease was gone meanwhile (read the file again). Prints nothing otherwise.
-design-release is the Stop hook: the turn ended, the chat lets go of its leases. See docs/design-pages.md for the
-settings.json entries.
+design-release is the Stop hook: the turn ended, the chat lets go of its leases. When the chat wrote boards of a
+strict project this turn, it also runs "design check --strict" once and, with findings, blocks the stop once with them
+(a second stop goes through). See docs/design-pages.md for the settings.json entries.
 voice-guard is the voice mode's PreToolUse hook: while the person talks to this chat by voice, a tool call that reaches
 outside (a push, a merge, a message to people, a task made, a publication, a deletion, a payment) is asked about
 first; with --agent codex it is refused with words telling the agent to ask «Делаем?». Prints nothing otherwise.
