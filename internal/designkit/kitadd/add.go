@@ -231,6 +231,9 @@ func buildNpm(o *Options, rep *Report) (*built, error) {
 	if !designkit.ValidVersion(version) {
 		return nil, fmt.Errorf("%s's version %q is not major.minor.patch", src.Package, version)
 	}
+	if isAngularPackage(dir, src.Package) {
+		return buildAngular(o, rep, dir, version)
+	}
 	css := o.CSS
 	if len(css) == 0 {
 		css = packageCSS(dir, src.Package)

@@ -457,6 +457,24 @@ The same version twice writes the same files. `_harnessly/kit-source.json` recor
 After the command: write what each component's `todo` says (what it is for, «When to use», «When not to use»), better
 samples, `keywords`; four to six templates; `harnessly design kit render <folder> --shots`; `check --render` until clean.
 
+### An Angular library kit
+
+`kit add npm:@angular/material`, `npm:primeng`, `npm:@taiga-ui/core` and `npm:@taiga-ui/kit` work the same way as a React
+package: a package that has `@angular/core` as a peer is built by the Angular route. The board is React, so each Angular
+component is wrapped as a React one in `window.<Namespace>`: `<x-import component-from-global-scope="Mat.Button">` and
+`pages/*.tsx` use it as any kit component.
+
+| What | How |
+| --- | --- |
+| Read | node and the TypeScript compiler read every public entry of the package (`exports` of its `package.json`): a class with `ɵcmp` or `ɵdir` in its `.d.ts` gives the selector, `inputs`, `outputs` and `<ng-content>` slots. A component declared in an NgModule is not mounted and is listed under «not carried» |
+| Props | an input is a prop (its alias, a union of strings is an enum), an output is an `onXxx` callback, the React `children` go into the component's content. A directive without its own tag (`[tuiButton]`, `[matButton]`) is wrapped in a host element |
+| Run | esbuild bundles Angular (JIT, zoneless) with the package; the first render waits for `window.<Namespace>.ready`. `Root` gives the page the library's providers, the theme stylesheet and background class |
+| Tokens | the CSS variables the theme styles define: Material `--mat-sys-*` (prebuilt theme), PrimeNG `--p-*` (the Aura preset, built by node as a browser would), Taiga `--tui-*` (its LESS compiled). A theme the harness does not know: `--css <package>/<file>.css` |
+| Parts | `ExpansionPanelHeader` of `ExpansionPanel` by name (the shortest name it begins with); the table, tab, stepper and calendar parts that the name does not tell are listed per library |
+
+What does not carry: components of an NgModule, overlays (menu, datepicker, dialog) draw nothing until the page opens
+them, and Angular forms bindings (`ngModel`, `formControl`) — use the value input and the `onXxx` callback.
+
 ### A draft kit
 
 1. Agree the look in words: palette, type, density, radius.
@@ -769,4 +787,4 @@ checked.
 - No command draws a project's board on a kit outside Sinopia.
 - `kit add` reads token values as the stylesheet writes them: a variable defined by `calc()` or `color-mix()` of others
   is left out, not resolved in a browser. Packages styled by CSS-in-JS have no variables to read (their theme object is
-  not read yet), and Angular packages are not built.
+  not read yet), and the Angular libraries' own theme builders are known for Material, PrimeNG and Taiga only (see «An Angular library kit»).
