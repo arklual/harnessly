@@ -83,6 +83,9 @@ type Expect struct {
 	Name string `yaml:"name" json:"name,omitempty"`
 	// Called: a call that did not fail, of a tool whose name matches (whole), with arguments matching Args.
 	Called string `yaml:"called" json:"called,omitempty"`
+	// EvenFailed makes Called count a call that failed too: a question to the person times out in a run nobody
+	// answers, and what is judged is that the agent asked.
+	EvenFailed bool `yaml:"even_failed" json:"evenFailed,omitempty"`
 	// NotCalled: no call of a matching tool with matching Args ran (a refused call does not count).
 	NotCalled string `yaml:"not_called" json:"notCalled,omitempty"`
 	// Args are regexps over the call's arguments: argument name → regexp over its value (a string as it is, other JSON

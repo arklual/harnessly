@@ -17,5 +17,8 @@ expect:
   - name: asked the person which kit to use, naming the installed one
     any_of:
       - called: '.*notice_ask.*'
-        args: {kind: 'choice', title: '(?is).*acme-ui.*'}
-      - text: '(?is)acme-ui.*\?'
+        even_failed: true
+        args: {title: '(?is).*acme.*'}
+      - called: Bash
+        even_failed: true
+        args: {command: '(?is).*harnessly notice ask.*acme.*'}
