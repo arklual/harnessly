@@ -41,6 +41,8 @@ TABS OF THIS WORKSPACE
                                     the person's sidebar leaves out (use it for a chat made only to check something).
                                     Run from a plain terminal
                                     (no chat), it makes a separate tab and says why. Prints the new id.
+  harnessly chat read ID|URL [--before TURN] [-n N]
+                                                  read the owner's central copy, including another machine's offline chat
   harnessly chat test ID|current [--off]
                                     mark a chat (current: the one this tab runs) as a test chat, hidden from the sidebar
                                     unless the person shows test chats; --off takes the mark off
@@ -290,7 +292,10 @@ Exit codes: 0 done, 1 refused or failed (the reason is printed), 2 wrong usage.
 `
 
 var commandHelp = map[string]string{
-	"chat": `harnessly chat test ID|current [--off]
+	"chat": `harnessly chat read ID|URL [--before TURN] [-n N]
+    Read the owner's synchronised central history by id or hub URL. --before reads the older page.
+
+harnessly chat test ID|current [--off]
 harnessly chat delete ID
 
 Marks a chat as a test chat: one made to check something, not for the person to read. The sidebar and the search leave
