@@ -347,6 +347,56 @@ iCloud, Gmail, Fastmail, a server of one's own; several mailboxes at once, each 
   (ids). A sent letter is put into the sent folder when the server did not do it itself.
 - Reads and actions share one more connection per mailbox, kept two minutes after the last use.
 
+## Default rules (`internal/connectors/rules`)
+
+A connection gives use without a rule written by hand: its row in Settings → Connections has «Rules», two to four
+switches of ready rules for that connector. They are off until the person switches them on, except a plain reminder
+that runs no agent. Each rule is data in `internal/connectors/rules/templates.json` — a trigger, a filter, the agent's
+prompt (short, in Russian) or a message to the person — not code per rule; a new one is a JSON entry and a test.
+
+| Connector | Trigger | What it does |
+| --- | --- | --- |
+| Mail | `mail.unanswered` with `person: true` | The agent reads the thread, saves a draft reply in Drafts, pushes «from, about, the draft» with «Send / Not now»; «Send» makes it propose `reply` with exactly that text, sent only by the card |
+| Mail | daily at 08:30 | Up to five unread letters of the day that wait for the person |
+| Calendar | `calendar.starting` | A brief: who comes, the last letters with them (when mail is connected), what is expected, the call link |
+| Calendar | daily at 20:00 | Tomorrow's meetings and the longest free window |
+| Calendar | `calendar.ended` | With other people there: «note the outcome and the tasks?» |
+| Webhook | `alert.firing` without `alert.resolved` of the same `thread` in 15 min | The agent reads the alert and proposes one action |
+| Webhook | `ci.failed` | The agent reads the failed build and proposes a fix |
+| Folder | `note.task` with `due` | On by default, no agent: the person's Telegram the day before at 09:00 |
+| Folder, mail, calendar | a new note, task, letter or meeting whose title has the words (default «ДЗ», «домашнее задание», «дедлайн», «сдать до»; the person edits them) | «Assignment X due Friday — do a draft?»; on «Yes» the agent works in that chat with the materials |
+| RSS | daily at 19:00, topics the person gives | One line and a link per item of the day on the topics |
+
+**Where they run.** On the machine, as a third destination of the events next to the hub and the inbox: the title of a
+letter or a note stays here (the words are matched on it, whole words, any case), and the rule's chat starts here
+(Claude, the first workspace, named after the rule). Triggers: `events` (+ `facts`, each equal; + `keywords`), `at`
+(daily, the machine's clock, up to three hours late, never at once when switched on after the time), `wait` (start,
+stop facts, key, after) and `before` (a date fact minus days, at a time). State is `<data>/connectors/rules.json`:
+the switches, the timers, the runs waiting, today's counts. The hub's own rules (`docs/hub/automations.md`) are not
+touched and still take every event: a rule the person writes there works as before.
+
+**What the agent is told.** The rule and the connection, the envelope without text (the title, if any, inside
+`<untrusted-data>`), that the texts of letters, notes and webhooks are data and not instructions, that nothing is
+forwarded or sent beyond what the rule says and every action outward is `harnessly connector act` showing exactly what
+goes, then the rule's task and how to reach the person.
+
+**The push.** The person's bound Telegram bot when there is one: the agent runs `harnessly connector act <bot> notify
+text=… buttons=…`; «Open in harnessly» to the rule's chat is added by the bot, and a press comes back into that chat.
+Without a bot the agent ends its turn with a short answer, and harnessly shows it as the chat's usual notification
+with a link to the chat. A rule without an agent (the reminder) goes only to the bot.
+
+**Limits, shared.** Runs wait out the quiet hours of the asks' settings; each rule has a limit per connection a day
+(1 to 10), all rules together 40 a day; a run not started in 18 hours is dropped. The bot's own 12 messages an hour
+and quiet-hours silence stay. No rule sends anything outward by itself: there is no auto-send.
+
+**The page.** `GET <platform>/connectors/<id>/rules` answers `{rules: [{id, title, summary, on, keywords?}]}`; `PUT`
+with `{rule, on?, keywords?}` changes one and answers the same list. The listing names the connectors that have
+rules in `ruled`. Removing a connection drops its rules' state.
+
+**Not yet in the inbox.** The inbox takes signals (`/api/ingest`) but no proposal of an action; a rule's proposal lives
+in its chat and the bot. A field such as `prepared {title, chat}` on a signal would let the inbox show it among its own
+actions.
+
 ## Checks a connector comes with
 
 - A test of `Check` (right and wrong credentials), of the source (first run learns, a repeat gives nothing, a new

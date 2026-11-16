@@ -3,7 +3,7 @@
 // whose account under it, and words only when something is wrong. Below, the catalog: a card per connector grouped by
 // kind; a card opens its form, drawn from the fields the connector describes, and the machine checks the values
 // against the service before anything is kept.
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import {
   CONNECTION_STATE,
   CONNECTOR_KINDS,
@@ -12,6 +12,8 @@ import {
   type IChoice,
   type IConnectorConn,
   type IConnectorField,
+  type IConnectorRule,
+  type IConnectorRuleInput,
   type IConnectorInput,
   type IConnectorShown,
   type IConnectorSpec,
@@ -22,6 +24,7 @@ import { FormError, Group, SetButton } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import LoadFailed from '@/next/ui/load-failed';
+import Switch from '@/next/ui/switch';
 import { useLeavingList } from '@/next/ui/presence';
 import { Delayed, Skeleton } from '@/next/ui/skeleton';
 import '@/next/styles/connections.css';
@@ -32,6 +35,7 @@ const LEAVE_MS = 280;
 /** «Works» after «Check» stays this long. */
 const CHECKED_MS = 2500;
 const NO_CONNS: readonly IConnectorConn[] = [];
+const NO_RULED: readonly string[] = [];
 
 /** Every action resolves null when the machine took it, else the words of why not. */
 type TDone = Promise<string | null>;
@@ -57,7 +61,114 @@ export interface IConnectorsSectionProps {
   onRemove: (id: string) => TDone;
   /** New values of a connection's generated secrets (a webhook's key); shown once in its row. */
   onReissue?: (id: string) => TDone;
+  /** The default rules of a connection, or the words of why not; without it the rows have no «What to do». */
+  onRules?: (id: string) => Promise<readonly IConnectorRule[] | string>;
+  onSetRule?: (id: string, input: IConnectorRuleInput) => Promise<readonly IConnectorRule[] | string>;
+  /** The connectors that have default rules. */
+  ruled?: readonly string[];
 }
+
+type TRulesIO = {
+  load: (id: string) => Promise<readonly IConnectorRule[] | string>;
+  set: (id: string, input: IConnectorRuleInput) => Promise<readonly IConnectorRule[] | string>;
+};
+
+const wordsOf = (text: string): string[] =>
+  text
+    .split(',')
+    .map((w) => w.trim())
+    .filter((w) => w !== '');
+
+/** One default rule: its name and what it does, a switch, and the words when it has them and is on. */
+const RuleLine = ({
+  rule,
+  busy,
+  onSet,
+}: {
+  rule: IConnectorRule;
+  busy: boolean;
+  onSet: (input: IConnectorRuleInput) => void;
+}) => {
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? (rule.keywords ?? []).join(', ');
+  const save = () => {
+    if (draft === null) return;
+    setDraft(null);
+    onSet({ rule: rule.id, keywords: wordsOf(draft) });
+  };
+  return (
+    <div className="hx-cx-rule">
+      <span className="hx-cx-rule__text">
+        <span className="hx-cx-rule__title">{rule.title}</span>
+        <span className="hx-cx-rule__sub">{rule.summary}</span>
+      </span>
+      <Switch
+        label={rule.title}
+        checked={rule.on}
+        disabled={busy}
+        onChange={(on) => onSet({ rule: rule.id, on })}
+      />
+      {rule.keywords !== null && (
+        <Reveal open={rule.on}>
+          <div className="hx-cx-rule__words">
+            <label className="hx-conn-form__label" htmlFor={id}>
+              {t('next.connectors.ruleWords')}
+            </label>
+            <input
+              id={id}
+              className="hx-set__input"
+              value={shown}
+              disabled={busy}
+              spellCheck={false}
+              placeholder={t('next.connectors.ruleWordsHint')}
+              onChange={(event) => setDraft(event.target.value)}
+              onBlur={save}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') save();
+              }}
+            />
+          </div>
+        </Reveal>
+      )}
+    </div>
+  );
+};
+
+/** «What to do with events»: the connection's default rules, loaded when opened. */
+const RulesPanel = ({ connId, io }: { connId: string; io: TRulesIO }) => {
+  const [rules, setRules] = useState<readonly IConnectorRule[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void io.load(connId).then((got) => {
+      if (!live) return;
+      if (typeof got === 'string') setError(got);
+      else setRules(got);
+    });
+    return () => {
+      live = false;
+    };
+  }, [connId, io]);
+  const set = async (input: IConnectorRuleInput) => {
+    setBusy(input.rule);
+    setError(null);
+    const got = await io.set(connId, input);
+    setBusy(null);
+    if (typeof got === 'string') setError(got);
+    else setRules(got);
+  };
+  if (rules === null && error === null) return <Skeleton className="hx-cx-rules__skeleton" />;
+  return (
+    <div className="hx-cx-rules">
+      {(rules ?? []).map((rule) => (
+        <RuleLine key={rule.id} rule={rule} busy={busy === rule.id} onSet={(input) => void set(input)} />
+      ))}
+      {error !== null && <FormError>{error}</FormError>}
+    </div>
+  );
+};
 
 const Reveal = ({ open, children }: { open: boolean; children: ReactNode }) => (
   <div className="hx-reveal" data-open={open}>
@@ -80,6 +191,7 @@ interface IRowProps {
   onCheck: (id: string) => TDone;
   onRemove: (id: string) => TDone;
   onReissue: ((id: string) => TDone) | null;
+  rules: TRulesIO | null;
 }
 
 /** A value the person sees once: the address or the secret to give the service, with a copy button. */
@@ -117,7 +229,8 @@ const ShownValue = ({ item }: { item: IConnectorShown }) => {
   );
 };
 
-const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove, onReissue }: IRowProps) => {
+const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove, onReissue, rules }: IRowProps) => {
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [busy, setBusy] = useState<'check' | 'remove' | 'reissue' | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [confirmReissue, setConfirmReissue] = useState(false);
@@ -193,6 +306,15 @@ const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove, onReissue }: IR
               )}
             </span>
             <span className="hx-cx-row__acts">
+              {rules !== null && (
+                <SetButton
+                  tone="ghost"
+                  disabled={leaving}
+                  onClick={() => setRulesOpen((open) => !open)}
+                >
+                  {t('next.connectors.rules')}
+                </SetButton>
+              )}
               {onReissue !== null && (
                 <SetButton
                   tone="ghost"
@@ -215,6 +337,14 @@ const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove, onReissue }: IR
               </SetButton>
             </span>
           </div>
+          {rules !== null && (
+            <Reveal open={rulesOpen && !leaving}>
+              <div className="hx-conn-row__panel">
+                <p className="hx-conn-row__confirm">{t('next.connectors.rulesLead')}</p>
+                {rulesOpen && <RulesPanel connId={conn.id} io={rules} />}
+              </div>
+            </Reveal>
+          )}
           <Reveal open={showing && !leaving}>
             <div className="hx-conn-row__panel">
               <p className="hx-conn-row__confirm">{t('next.connectors.shownLead')}</p>
@@ -511,8 +641,15 @@ const ConnectorsSection = ({
   onCheck,
   onRemove,
   onReissue,
+  onRules,
+  onSetRule,
+  ruled = NO_RULED,
 }: IConnectorsSectionProps) => {
   const [opened, setOpened] = useState<string | null>(null);
+  const rulesIO = useMemo(
+    () => (onRules !== undefined && onSetRule !== undefined ? { load: onRules, set: onSetRule } : null),
+    [onRules, onSetRule],
+  );
   const rows = useLeavingList(connections ?? NO_CONNS, (conn) => conn.id, LEAVE_MS);
   if (catalog === null || connections === null)
     return (
@@ -540,6 +677,7 @@ const ConnectorsSection = ({
               onCheck={onCheck}
               onRemove={onRemove}
               onReissue={onReissue !== undefined && reissuable(item.connector) ? onReissue : null}
+              rules={rulesIO !== null && ruled.includes(item.connector) ? rulesIO : null}
             />
           ))}
         </Group>

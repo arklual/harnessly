@@ -256,4 +256,27 @@ describe('ConnectorsSection', () => {
     fireEvent.click(reissue[reissue.length - 1]);
     await waitFor(() => expect(onReissue).toHaveBeenCalledWith('cx1'));
   });
+
+  it('opens the rules of a connection and switches one, words under a rule that has them', async () => {
+    const conn = readConnectorConn({ id: 'cx9', connector: 'imap', kind: 'mail', name: 'Work mail', state: 'ok' });
+    const draft = { id: 'mail-unanswered-draft', title: 'Draft a reply', summary: 'After 3 days', on: false, keywords: null };
+    const hw = { id: 'homework', title: 'An assignment', summary: 'Words below', on: true, keywords: ['ДЗ'] };
+    const onRules = vi.fn(async () => [draft, hw]);
+    const onSetRule = vi.fn(async () => [{ ...draft, on: true }, hw]);
+    render(<ConnectorsSection {...props({ connections: [conn], ruled: ['imap'], onRules, onSetRule })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rules' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Draft a reply' })).toBeTruthy());
+    expect(screen.getByDisplayValue('ДЗ')).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch', { name: 'Draft a reply' }));
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Draft a reply' }).getAttribute('aria-checked')).toBe('true'),
+    );
+    expect(onSetRule).toHaveBeenCalledWith('cx9', { rule: 'mail-unanswered-draft', on: true });
+  });
+
+  it('shows no rules button for a connector without rules', () => {
+    const conn = readConnectorConn({ id: 'cx8', connector: 'rss', kind: 'feed', name: 'Blog', state: 'ok' });
+    render(<ConnectorsSection {...props({ connections: [conn], ruled: ['imap'], onRules: vi.fn(), onSetRule: vi.fn() })} />);
+    expect(screen.queryByRole('button', { name: 'Rules' })).toBeNull();
+  });
 });

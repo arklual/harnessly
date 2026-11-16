@@ -187,3 +187,43 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* «Rules» of a connection: a line per default rule, its name above what it does, a switch at the end; the words of a
+   rule that has them fold out under it while it is on. */
+.hx-cx-rules {
+  display: grid;
+  gap: 4px;
+}
+.hx-cx-rules__skeleton {
+  display: block;
+  height: 44px;
+  border-radius: var(--hx-radius-md);
+}
+.hx-cx-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 8px 0;
+}
+.hx-cx-rule__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.hx-cx-rule__title {
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-md);
+}
+.hx-cx-rule__sub {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+}
+.hx-cx-rule > .hx-reveal {
+  grid-column: 1 / -1;
+}
+.hx-cx-rule__words {
+  display: grid;
+  gap: 4px;
+  padding-top: 8px;
+}

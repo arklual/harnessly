@@ -27,5 +27,9 @@
   "next.connectors.shownLead": "Сохраните сейчас: больше это не покажем. Секрет хранится в сейфе этой машины.",
   "next.connectors.shownDone": "Сохранил",
   "next.connectors.copy": "Копировать",
-  "next.connectors.copied": "Скопировано"
+  "next.connectors.copied": "Скопировано",
+  "next.connectors.rules": "Правила",
+  "next.connectors.rulesLead": "Что делать с событиями. Агент только предлагает: письмо или сообщение уйдёт после вашего «ок» на карточке.",
+  "next.connectors.ruleWords": "Слова",
+  "next.connectors.ruleWordsHint": "через запятую"
 }

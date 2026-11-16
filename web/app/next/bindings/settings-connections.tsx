@@ -23,8 +23,11 @@ import {
   isConnectorRefusal,
   loadConnectors,
   reissueConnector,
+  loadConnectorRules,
+  setConnectorRule,
   removeConnector,
   type IConnectorConn,
+  type IConnectorRuleInput,
   type IConnectorsList,
   type TConnectorOutcome,
 } from '@/next/features/connectors/api';
@@ -246,6 +249,15 @@ const ConnectorsPart = ({ machine }: { machine: MachineId }) => {
         : cur,
     );
 
+  const loadRules = useCallback(async (id: string) => {
+    const got = connectorOutcome(await loadConnectorRules(machine, id));
+    return 'error' in got ? got.error : got.value;
+  }, [machine]);
+  const setRule = useCallback(async (id: string, input: IConnectorRuleInput) => {
+    const got = connectorOutcome(await setConnectorRule(machine, id, input));
+    return 'error' in got ? got.error : got.value;
+  }, [machine]);
+
   const replaced = async (res: Promise<TConnectorOutcome<IConnectorConn>>): Promise<string | null> => {
     const got = connectorOutcome(await res);
     if ('error' in got) return got.error;
@@ -256,6 +268,9 @@ const ConnectorsPart = ({ machine }: { machine: MachineId }) => {
   if (state.k === 'absent') return null;
   return (
     <ConnectorsSection
+      ruled={state.k === 'ready' ? state.list.ruled : undefined}
+      onRules={loadRules}
+      onSetRule={setRule}
       catalog={state.k === 'ready' ? state.list.catalog : null}
       connections={state.k === 'ready' ? state.list.connections : null}
       failed={state.k === 'failed' ? { reason: state.text, onRetry: retry } : null}

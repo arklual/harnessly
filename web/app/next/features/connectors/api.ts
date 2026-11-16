@@ -261,11 +261,14 @@ const orRefusal =
 export interface IConnectorsList {
   catalog: readonly IConnectorSpec[];
   connections: readonly IConnectorConn[];
+  /** The connectors that have default rules (internal/connectors/rules). */
+  ruled: readonly string[];
 }
 
 const readListing = orRefusal((o): IConnectorsList => ({
   catalog: list(o.catalog, 'catalog', readSpec),
   connections: list(o.connections, 'connections', readConnectorConn),
+  ruled: o.ruled === undefined ? [] : list(o.ruled, 'ruled', (v) => str(v, 'ruled')),
 }));
 const readOne = orRefusal((o) => readConnectorConn(o.connection));
 const readDone = orRefusal(() => true as const);
@@ -336,3 +339,41 @@ export const answerConnectorProposal = (machine: MachineId, id: string, verb: TA
     readAnswered,
     CHECK_TIMEOUT_MS,
   );
+
+/** A default rule of a connection (internal/connectors/rules): what to do with its events, one switch. */
+export interface IConnectorRule {
+  id: string;
+  title: string;
+  summary: string;
+  on: boolean;
+  /** The words the person can change; null for a rule without them. */
+  keywords: readonly string[] | null;
+}
+
+const readRule = (v: unknown): IConnectorRule => {
+  const o = obj(v, 'rule');
+  return {
+    id: str(o.id, 'rule.id'),
+    title: word(o.title, 'rule.title'),
+    summary: word(o.summary, 'rule.summary'),
+    on: o.on === true,
+    keywords:
+      o.keywords === undefined || o.keywords === null
+        ? null
+        : list(o.keywords, 'rule.keywords', (k) => str(k, 'rule.keyword')),
+  };
+};
+const readRules = orRefusal((o) => list(o.rules, 'rules', readRule));
+
+export const loadConnectorRules = (machine: MachineId, id: string) =>
+  getPage(path(machine, one(id, '/rules')), readRules, TIMEOUT_MS);
+
+export interface IConnectorRuleInput {
+  rule: string;
+  on?: boolean;
+  keywords?: readonly string[];
+}
+
+/** One switch or the words of one rule; the answer is every rule of the connection as it is now. */
+export const setConnectorRule = (machine: MachineId, id: string, input: IConnectorRuleInput) =>
+  sendBody('PUT', path(machine, one(id, '/rules')), input, readRules, TIMEOUT_MS);

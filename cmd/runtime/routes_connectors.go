@@ -46,6 +46,7 @@ import (
 	_ "github.com/ly-solutions/harnessly/internal/connectors/folder"
 	_ "github.com/ly-solutions/harnessly/internal/connectors/imap"
 	_ "github.com/ly-solutions/harnessly/internal/connectors/rss"
+	"github.com/ly-solutions/harnessly/internal/connectors/rules"
 	"github.com/ly-solutions/harnessly/internal/connectors/telegram"
 	"github.com/ly-solutions/harnessly/internal/connectors/webhook"
 	"github.com/ly-solutions/harnessly/internal/gate"
@@ -84,6 +85,7 @@ func connectorsFor(d deps) *connectors.Service {
 			return agent.SendAutomationEvent(ctx, d.DataDir, header, source, fingerprint, event)
 		}),
 		connectors.Inbox(func() (string, string, bool) { return inboxIngest(d) }, nil),
+		rulesFor(d, s).Destination(),
 	)
 	connectorsAll[d.DataDir] = s
 	return s
@@ -158,6 +160,8 @@ func connectorRefusal(w http.ResponseWriter, err error) {
 
 func connectorRoutes(d deps, c *core) []gate.Route {
 	svc := connectorsFor(d)
+	rulesCore.Store(c)
+	ruleEngine := rulesFor(d, svc)
 	telegram.SetHooks(telegramHooks(d, c))
 	callers := &callerCache{panes: c.cfg.Tmux, convOf: func(session string) string {
 		id, _ := convOf(c, session)
@@ -212,7 +216,8 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 			connectorRefusal(w, err)
 			return
 		}
-		secretJSON(w, http.StatusOK, map[string]any{"catalog": connectors.Catalog(), "connections": list})
+		secretJSON(w, http.StatusOK, map[string]any{"catalog": connectors.Catalog(), "connections": list,
+			"ruled": rules.Connectors()})
 	}
 
 	page := func(w http.ResponseWriter, r *http.Request) {
@@ -263,6 +268,8 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 				return
 			}
 			secretJSON(w, http.StatusOK, map[string]any{"choices": choices})
+		case verb == "rules":
+			connectorRulesRoute(w, r, svc, ruleEngine, id, read)
 		case verb == "check" && r.Method == http.MethodPost:
 			conn, err := svc.Check(ctx, id)
 			if err != nil {
@@ -295,6 +302,7 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 				connectorRefusal(w, err)
 				return
 			}
+			ruleEngine.Forget(id)
 			secretJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		default:
 			notAllowed(w)

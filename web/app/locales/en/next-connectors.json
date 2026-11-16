@@ -27,5 +27,9 @@
   "next.connectors.shownLead": "Save it now: it is not shown again. The secret is kept in this machine's safe.",
   "next.connectors.shownDone": "Saved",
   "next.connectors.copy": "Copy",
-  "next.connectors.copied": "Copied"
+  "next.connectors.copied": "Copied",
+  "next.connectors.rules": "Rules",
+  "next.connectors.rulesLead": "What to do with events. The agent only proposes: a letter or a message goes after your «OK» on the card.",
+  "next.connectors.ruleWords": "Words",
+  "next.connectors.ruleWordsHint": "comma separated"
 }
