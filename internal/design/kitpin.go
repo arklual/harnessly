@@ -293,8 +293,8 @@ func mountInside(root, dir string) string {
 		return ""
 	}
 	real, err := filepath.EvalSymlinks(dir)
-	if err != nil || !strings.HasPrefix(real, realRoot+string(filepath.Separator)) {
-		return ""
+	if err != nil || (real != realRoot && !strings.HasPrefix(real, realRoot+string(filepath.Separator))) {
+		return "" // a kit without themes mounts whole: the mount is its root
 	}
 	return real
 }

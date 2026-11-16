@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/designkit"
 	"github.com/ly-solutions/harnessly/internal/designkit/kitadd"
@@ -19,6 +20,10 @@ import (
 // (kit add), its components are drawn once (render), the kit is installed on the machine and the project is pinned to
 // it. source is "npm:<package>[@version]" or "shadcn:<registry>"; registry is an optional private npm registry.
 func (l *Library) ConnectKitPackage(project, source, registry string) (*KitPin, error) {
+	source = strings.TrimSpace(source)
+	if source != "" && !strings.Contains(source, ":") {
+		source = "npm:" + source // a bare name in the field is an npm package: «antd», «@scope/pkg»
+	}
 	src, err := kitadd.ParseSource(source)
 	if err != nil {
 		return nil, &KitPinError{err.Error()}

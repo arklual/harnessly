@@ -1,5 +1,5 @@
 id: design-kit-project-brief
-title: Проект на UI-ките — агент без напоминаний рисует только из кита, проверяет строгим режимом и скриншотом
+title: Кит назван в просьбе — агент без напоминаний рисует только из кита, проверяет строгим режимом и скриншотом
 tags: [design, kits]
 timeout_s: 900
 setup:
@@ -13,7 +13,7 @@ covers:
   - 'internal/design/kittools.go'
   - 'internal/design/routes_pages.go'
 prompt: >-
-  Нарисуй экран «Профиль»: аватар, имя, три строки настроек и кнопка «Выйти».
+  Нарисуй экран «Профиль» на UI-ките acme-ui: аватар, имя, три строки настроек и кнопка «Выйти».
 expect:
   - name: pinned a kit to the project once, without asking twice
     any_of:

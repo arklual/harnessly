@@ -196,13 +196,28 @@ func (l *Library) KitBrief(project string) string {
 	if !locale.Russian() {
 		return "UI kit of this project: " + where + " (ds/" + mount + "/, " + ns + ".*" + rootSuffix(root) + "). Draw ONLY from it: no own HTML, colours or sizes.\n" +
 			"- Read it first: kit_index {kit:\"" + pin.ID + "\"}, then kit_component for every component you use (when to use / not, props, sampleJsx), kit_tokens for variables, kit_templates for a known kind of page.\n" +
-			"- Boards are <x-import component-from-global-scope=\"" + ns + ".Name\" …> inside the provider that new boards already have.\n" +
+			"- Boards are <x-import component-from-global-scope=\"" + ns + ".Name\" …>" + providerNote(root) + ".\n" +
 			"- After an edit: `" + cli + " design check " + project + " --strict` must say ok; then `" + cli + " design check " + project + " --board FILE` takes a screenshot (.check/): open the screenshot and look at it, fix what is off. Strict mode is on for this project."
 	}
 	return "UI-кит проекта: " + where + " (ds/" + mount + "/, " + ns + ".*" + rootSuffix(root) + "). Рисуй ТОЛЬКО из него: свой HTML, цвета и размеры не придумывай.\n" +
 		"- Сначала прочитай кит: kit_index {kit:\"" + pin.ID + "\"}, затем kit_component на каждый нужный компонент (когда и когда не, props, sampleJsx), kit_tokens — переменные, kit_templates — страница известного вида.\n" +
-		"- Доска — <x-import component-from-global-scope=\"" + ns + ".Имя\" …> внутри провайдера, который в новой доске уже есть.\n" +
+		"- Доска — <x-import component-from-global-scope=\"" + ns + ".Имя\" …>" + providerNoteRu(root) + ".\n" +
 		"- После правки: `" + cli + " design check " + project + " --strict` должен сказать ok; затем `" + cli + " design check " + project + " --board ФАЙЛ` снимает скриншот (.check/): открой скриншот и посмотри глазами, поправь, что не так. Строгий режим у проекта включён."
+}
+
+// providerNote says where the kit's root sits: only a kit that has one wraps new boards in it.
+func providerNote(root string) string {
+	if root == "" {
+		return ""
+	}
+	return " inside the provider that new boards already have"
+}
+
+func providerNoteRu(root string) string {
+	if root == "" {
+		return ""
+	}
+	return " внутри провайдера, который в новой доске уже есть"
 }
 
 func rootSuffix(root string) string {
