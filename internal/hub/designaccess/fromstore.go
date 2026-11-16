@@ -81,7 +81,11 @@ func (s *Service) fromStore(ctx context.Context, machine string, req hubproto.De
 	if r != nil && r.Method == http.MethodHead {
 		method = http.MethodHead
 	}
-	in, err := http.NewRequestWithContext(ctx, method, "http://hub/", nil)
+	target := "http://hub/"
+	if q := assetVersionQuery(r); q != "" {
+		target += "?" + q
+	}
+	in, err := http.NewRequestWithContext(ctx, method, target, nil)
 	if err != nil {
 		return nil, true, err
 	}
