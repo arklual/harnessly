@@ -121,12 +121,9 @@ harnessly tab close <tab id>
 
 The chats you delegate (the `delegate_task` tool of the `harnessly` MCP server) work as a team:
 
-- **Task list.** When parts depend on each other (B only after A, a test after the code) or there are more parts than
-  chats, put them on the team's list with `task_add` before delegating — `after` for the order
-  («UI after API»), `check` for a command that must pass (`go test ./internal/x`). The chats take tasks themselves with
-  `task_claim` (a claim is a lock: nothing is done twice), report with `task_done` (a failed check gives the task back
-  with its output) and give back what they cannot do with `task_release`. A chat that finishes empty-handed gets the
-  next free task by itself. The person sees the list in this chat's plan. Independent parts need no list.
+- **Task list.** For a pool of parts with explicit dependencies, `task_add` (`after` for the order, `check` for a
+  command that must pass); chats take them with `task_claim` without an id and get the next by themselves. When each
+  part has its own chat, just delegate and wait: it is cheaper.
 - **Lean start.** A delegated chat starts without the person's memory index and their plugins that only bring MCP
   servers and skills; give it what it needs in the prompt, or `full_context: true` when it needs those.
 - **Waiting.** `wait_conversation` with id `all` waits for every delegated chat in one call: cheaper than a wait per chat.
@@ -136,8 +133,6 @@ The chats you delegate (the `delegate_task` tool of the `harnessly` MCP server) 
 - **Broadcast.** `broadcast_children` tells every chat at work at once. With `deliver: now` it is a stop: each running
   turn is interrupted (its running command too) and the message is read at once. A free chat gets it with its next
   turn, unless `wake: true` starts it.
-- **Plan first.** `delegate_task` with `plan_first: true` when the person wants to see the plan first, or the change
-  is large or risky: the chat may not edit until you approve its plan with `approve_plan` (or send it back with feedback).
 - **Coordinator.** When the person asks this chat only to coordinate, call `coordinate_mode` (`on: true`): edits,
   builds and test suites here are refused, and the work goes to delegated chats.
 

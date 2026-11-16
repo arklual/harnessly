@@ -1,7 +1,7 @@
 [
   {
     "name": "delegate_task",
-    "description": "Hand a task to another agent in a new chat of this machine that the person sees, nested under this chat, and can open, watch and take over. Use it for another provider or model than yours (e.g. Codex, or a stronger or cheaper model), for long work the person should be able to follow or continue, or work to run beside yours. For a quick subtask of your own kind inside this session, use your own subagents instead. The task must stand alone: the other agent sees nothing of this chat. Returns the chat's id at once; the agent works on it meanwhile — wait_conversation for its answer, or notify: true to be woken with it. Several delegated chats are a team: they can write to you and to each other mid-turn, and share a task list. Parts that depend on each other (B after A, a test after the code): task_add them first (after, check), then delegate chats that take them with task_claim.",
+    "description": "Hand a task to another agent in a new chat of this machine that the person sees, nested under this chat, and can open, watch and take over. Use it for another provider or model than yours (e.g. Codex, or a stronger or cheaper model), for long work the person should be able to follow or continue, or work to run beside yours. For a quick subtask of your own kind inside this session, use your own subagents instead. The task must stand alone: the other agent sees nothing of this chat. Returns the chat's id at once; the agent works on it meanwhile — wait_conversation for its answer, or notify: true to be woken with it. Several delegated chats can write to you and to each other mid-turn.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -55,7 +55,7 @@
         },
         "plan_first": {
           "type": "boolean",
-          "description": "The agent first sends you its plan (submit_plan) and may not change files until you approve it with approve_plan. Set it when the person wants to see the plan before the work, or the change is large or risky. Default false."
+          "description": "Only when the person asked to see the plan first: the agent sends you its plan (submit_plan) and may not change files until you approve it with approve_plan. Default false."
         },
         "full_context": {
           "type": "boolean",
@@ -189,7 +189,7 @@
   },
   {
     "name": "task_add",
-    "description": "Put a task on the team's shared task list (the chat that delegates and its delegated chats share one; the person sees it in the chat's plan). Use it when parts depend on each other (after) or must pass a check: the delegated chats claim them in order without your turns, and «done» means the check passed. Independent parts need no list. Returns the task's id (t1, t2…).",
+    "description": "Put a task on the team's shared task list (the chat that delegates and its delegated chats share one; the person sees it in the chat's plan). For a pool of parts with explicit dependencies (after) or a check that must pass, which delegated chats take one after another (task_claim without an id). When each part has its own chat, delegating them and waiting is cheaper: no list needed. Returns the task's id (t1, t2…).",
     "inputSchema": {
       "type": "object",
       "properties": {

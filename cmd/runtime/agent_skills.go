@@ -238,7 +238,12 @@ func delegationPromptText(agentName string) string {
 	own := "Your own subagents (the Agent tool) stay the way for a quick subtask of your own kind inside this session: " +
 		"a search, a review, a parallel edit whose result only you need."
 	if agentName == "Codex" {
-		own = "Work you can finish yourself in a few steps stays in this session."
+		// Codex took its own spawn_agent for every split (0 of 54 delegations in the HRN-1525 measurement): the
+		// criteria are the same as Claude's, said with its tool's name and with the case of the person asking.
+		own = "Your own subagents (spawn_agent) stay the way for a quick subtask whose result only you need: a search, " +
+			"a look at one file. When the person asks for helpers, agents or parallel work, or the task splits into parts " +
+			"that each take a while (several hypotheses, reviews, back end + front end + tests), give each part to a " +
+			"delegated chat with `delegate_task`: the person sees it and can take it over."
 	}
 	return "## Delegating to another agent\n\n" +
 		"The `harnessly` MCP server has `delegate_task`: it starts another agent — Claude Code or Codex, any model of this machine — " +
@@ -247,14 +252,9 @@ func delegationPromptText(agentName string) string {
 		"should be able to watch it, or is work the person may take over. " + own + " " +
 		"A delegated agent sees nothing of this chat: give it the whole task. Pass `notify: true` to be woken with its answer, " +
 		"or `wait_conversation` for it; check what it reports before you build on it.\n\n" +
-		"Several delegated chats are a team. When parts depend on each other (B only after A, a test after the code) or there " +
-		"are more parts than chats, put them on the team's task list before delegating — `task_add` with `after` for the " +
-		"order and `check` for a command that must pass — and tell the chats to take tasks from it (`task_claim`, `task_done`): " +
-		"the order and the check hold without your turns, and a chat that finishes takes the next task. Independent parts " +
-		"need no list. `wait_conversation` with id `all` waits for every chat in one call. A delegated chat writes to you and to the " +
-		"chats beside it mid-turn (`send_to_conversation`, id `parent`). `broadcast_children` with `deliver: \"now\"` stops " +
-		"all of them at once (their running commands are interrupted); use it for a stop. `plan_first: true` makes a chat send its " +
-		"plan for `approve_plan` before it may edit — when the person wants to see the plan first, or the change is large or risky. " +
+		"With several delegated chats, `wait_conversation` with id `all` waits for all of them in one call; " +
+		"`broadcast_children` with `deliver: \"now\"` stops all of them at once (their running commands are interrupted). " +
+		"A delegated chat writes to you and to the chats beside it mid-turn (`send_to_conversation`, id `parent`). " +
 		"When the person asks this chat only to " +
 		"coordinate (or not to do the work itself), call `coordinate_mode` with `on: true`.\n\n"
 }

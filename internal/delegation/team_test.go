@@ -388,3 +388,25 @@ func TestLeanStart(t *testing.T) {
 		t.Fatalf("lean: %v %v %v", r.svc.Lean(a), r.svc.Lean(b), r.svc.Lean("tab-root"))
 	}
 }
+
+// A chat that claimed its task by name is not handed the others: in the measurement it gave them back again and again.
+func TestNamedClaimGetsNoNextTask(t *testing.T) {
+	r := newTestRig(t)
+	a := r.delegate("tab-root", map[string]any{"notify": true})
+	r.call("tab-root", "task_add", map[string]any{"title": "Parser"})
+	r.call("tab-root", "task_add", map[string]any{"title": "Docs"})
+	if text, isErr := r.call(a, "task_claim", map[string]any{"id": "t1"}); isErr {
+		t.Fatal(text)
+	}
+	if text, isErr := r.call(a, "task_done", map[string]any{"id": "t1", "result": "ok"}); isErr {
+		t.Fatal(text)
+	}
+	r.convs.finish(a, "done\n\n"+MarkDone)
+	r.svc.Observe(mustRecord(t, r.convs, a))
+	if len(r.convs.told[a]) != 0 {
+		t.Fatalf("handed another task: %v", r.convs.told[a])
+	}
+	if tasks, _ := r.svc.TaskList(a); tasks[1].State != TaskOpen {
+		t.Fatalf("t2: %+v", tasks[1])
+	}
+}

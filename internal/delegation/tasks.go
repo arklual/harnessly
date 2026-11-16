@@ -71,7 +71,9 @@ type TeamTask struct {
 type teamBoard struct {
 	Next  int        `json:"next"`
 	Tasks []TeamTask `json:"tasks"`
-	// Joined are the chats that claimed a task of the list: one that ends its turn empty-handed gets the next.
+	// Joined are the chats that took «the next free task» (task_claim without an id): one that ends its turn
+	// empty-handed gets the next. A chat that claimed a task by name works on that one only: given others by itself,
+	// it gave them back and the chats sent them around (HRN-1524 measurement).
 	Joined []string `json:"joined,omitempty"`
 }
 
@@ -273,7 +275,7 @@ func (s *Service) ClaimTask(callerID, id, for_ string) (TeamTask, error) {
 			}
 		}
 		b.Tasks[i].State, b.Tasks[i].Owner, b.Tasks[i].Claimed, b.Tasks[i].Failed = TaskClaimed, owner.ID, s.now().UnixMilli(), ""
-		if owner.ParentID != nil && !slices.Contains(b.Joined, owner.ID) {
+		if id == "" && owner.ParentID != nil && !slices.Contains(b.Joined, owner.ID) {
 			b.Joined = append(b.Joined, owner.ID)
 		}
 		out = b.Tasks[i]
