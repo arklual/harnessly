@@ -178,5 +178,19 @@
   "next.chatgpt.voice.permission.onScreen": "The agent waits for a permission for a long command — please read it on screen and answer there.",
   "next.chatgpt.voice.cut.text": "The talk was cut",
   "next.chatgpt.voice.cut.go": "Continue",
-  "next.chatgpt.voice.removalFailed": "The removal did not go through — please ask again."
+  "next.chatgpt.voice.removalFailed": "The removal did not go through — please ask again.",
+  "next.chatgpt.voice.full.label": "Voice talk",
+  "next.chatgpt.voice.full.fold": "Fold into the chat",
+  "next.chatgpt.voice.full.chat": "Chat",
+  "next.chatgpt.voice.full.mute": "Mic",
+  "next.chatgpt.voice.full.unmute": "Unmute",
+  "next.chatgpt.voice.full.subsOn": "Show captions",
+  "next.chatgpt.voice.full.subsOff": "Hide captions",
+  "next.chatgpt.voice.full.s.starting": "Connecting",
+  "next.chatgpt.voice.full.s.listening": "Listening",
+  "next.chatgpt.voice.full.s.thinking": "Thinking",
+  "next.chatgpt.voice.full.s.speaking": "Speaking",
+  "next.chatgpt.voice.full.s.muted": "Mic is off",
+  "next.chatgpt.voice.full.s.failed": "No connection",
+  "next.chatgpt.voice.bar.expand": "Expand"
 }

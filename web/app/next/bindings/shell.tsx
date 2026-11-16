@@ -200,6 +200,7 @@ import { countRender } from '@/next/core/perf-journal';
 /** ⌥ Space away from a chat: the voice's field over the screen, loaded when asked. */
 const VoiceFloat = lazy(() => import('@/next/features/voice-live/voice-float'));
 const VoiceBar = lazy(() => import('@/next/features/voice-live/voice-bar'));
+const VoiceFull = lazy(() => import('@/next/features/voice-live/voice-full'));
 const WakeWord = lazy(() => import('@/next/features/voice-live/wake-word'));
 
 const CHAT_LEAVE_MS = 180;
@@ -1657,6 +1658,13 @@ const Shell = ({ owner }: IShellProps) => {
       <TourOverlay />
       <VoiceLayer />
       <Suspense fallback={null}>
+        <VoiceFull
+          titleOf={(id) => {
+            const gpt = gptIdOf(id);
+            if (gpt !== null) return gptChats?.find((c) => c.id === gpt)?.title ?? null;
+            return model.conversations?.find((c) => c.id === id)?.title ?? null;
+          }}
+        />
         <VoiceBar
           titleOf={(id) => {
             const gpt = gptIdOf(id);
