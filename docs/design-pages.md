@@ -193,7 +193,8 @@ is not carried back into the source yet.
 current (exit code 1 when not), and `design check` (the board check) lists the same under `sources`.
 `harnessly design check <project> --strict` reads the page, its local components and the hand-written boards against the
 kit: only its components, the props they declare and its tokens (see «Strict mode» in
-[design-kits.md](agents/design-kits.md#strict-mode)). A project or a kit can turn it on for good (`"strict": true`).
+[design-kits.md](agents/design-kits.md#strict-mode)). A project or a kit can turn it on for good (`"strict": true`); a project on a kit has it on by default
+([A project on a kit](agents/design-kits.md#a-project-on-a-kit)).
 
 **A page from an old board (HRN-1013).** `harnessly design migrate --to tsx <project>` turns boards of the old format
 into pages, by rules, and keeps each only when its page draws the board's picture pixel for pixel

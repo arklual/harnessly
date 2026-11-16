@@ -76,6 +76,19 @@ harnessly design kit search <id> <words a person would type>
 Open the kit screen in Sinopia: every component a picture, parts in their parent's panel, providers apart. A version is
 immutable — a fix is a new version.
 
+## Designing in a project on a kit
+
+A project that is on a kit (`harnessly design kit use <project> <kit>`, `design new --kit`, or the button «Подключить
+UI-кит») is drawn ONLY from that kit, and you do not wait to be reminded:
+
+1. Read it: `kit_index`, then `kit_component` for every component you use, `kit_tokens`, `kit_templates`.
+2. Start boards with `design new` / `design page create`: they come with the kit's files and provider; write the content
+   inside it as `<x-import component-from-global-scope="NS.Name">`, no own HTML, colours or sizes.
+3. After an edit: `harnessly design check <project> --strict` (no findings), then
+   `harnessly design check <project> --board FILE`; open the screenshot it writes to `.check/` and look at it.
+4. A new design, no kit in the project or in the request, kits installed: ask once with `notice_ask` (the fitting kit
+   recommended, another installed one, no kit), then `harnessly design kit use <project> <kit>|none`. Never ask twice.
+
 ## Traps the check cannot see
 
 - A sample that renders but shows nothing useful (an empty table, a closed dialog) passes: look at the pictures.

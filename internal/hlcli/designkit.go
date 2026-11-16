@@ -110,7 +110,7 @@ default the runtime serves from).
 // designKit is "design kit ..."; args are what follows "kit".
 func (c *cli) designKit(args []string) error {
 	if len(args) == 0 {
-		return usageErr("design kit takes: init|add|update|check|render|convert|install|list|export|import|search|show")
+		return usageErr("design kit takes: use|init|add|update|check|render|convert|install|list|export|import|search|show")
 	}
 	if args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
 		c.out("%s", kitHelp)
@@ -122,6 +122,8 @@ func (c *cli) designKit(args []string) error {
 		return err
 	}
 	switch sub {
+	case "use":
+		return c.kitUse(pos)
 	case "install":
 		return c.kitInstall(opt, pos)
 	case "export":
@@ -716,4 +718,33 @@ func (c *cli) readiness(rep *designkit.CheckReport, all bool) {
 		}
 		c.out("\n")
 	}
+}
+
+// kitUse is "design kit use <project> <kit>[@version][/theme]|none": the project is pinned to an installed kit (its new
+// boards start with the kit's files, strict mode turns on) or told «no kit» (HRN-1563).
+func (c *cli) kitUse(pos []string) error {
+	if len(pos) != 2 {
+		return usageErr("design kit use <project> <kit>[@VERSION][/THEME] | none")
+	}
+	raw, err := c.request(http.MethodPost, designPagesPath, nil, map[string]any{"action": "kit", "project": pos[0], "kit": pos[1]})
+	if err != nil {
+		return err
+	}
+	if c.json {
+		c.printRaw(raw)
+		return nil
+	}
+	var out struct {
+		Kit   string `json:"kit"`
+		Brief string `json:"brief"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return err
+	}
+	if out.Kit == "" {
+		c.out("Project %s: no kit (kept; it will not be asked again).\n", pos[0])
+		return nil
+	}
+	c.out("Project %s is on the kit %s; new boards start with its files.\n\n%s\n", pos[0], out.Kit, out.Brief)
+	return nil
 }

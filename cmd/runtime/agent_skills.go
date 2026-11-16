@@ -226,8 +226,11 @@ const designPromptText = "## Sinopia Design\n\n" +
 	"steps and states as `data-props` switches), then `harnessly design panel <project> show --board <file>`. " +
 	"A screen or a page by a screenshot or a mockup on a UI kit installed on the machine is a board too: find the kit with " +
 	"`kit_list`, `kit_index`, `kit_search`, `kit_component` and `kit_tokens`, start with `harnessly design new \"<title>\" --kit <id>`, " +
-	"build it of the kit's real components (`<x-import component-from-global-scope=…>`, as `kit_component` gives them), " +
-	"and make its scenes (a sheet, a transition, a toast) `data-props` switches and handlers of the `DCLogic` class. " +
+	"build it of the kit's real components (`<x-import component-from-global-scope=…>`, as `kit_component` gives them). " +
+	"A project on a kit is drawn only from it (the output of `design new` / `design page create` says which kit and how to check: " +
+	"`design check <project> --strict`, then `--board FILE` and look at the screenshot). A new design with no kit named while kits are " +
+	"installed: ask once with `notice_ask`, then `harnessly design kit use <project> <kit>|none`. " +
+	"Make its scenes (a sheet, a transition, a toast) `data-props` switches and handlers of the `DCLogic` class. " +
 	"Do not write a separate HTML file, build a separate app or start `python3 -m http.server`, a dev server or another localhost " +
 	"server to show a mockup. Only when the person asks for an app or the product's code is it code; even then offer the board " +
 	"as the prototype first and ask. If you still work outside Sinopia Design, the first line of your answer says why and asks " +

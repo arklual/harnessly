@@ -291,7 +291,7 @@ func (l *Library) CreatePage(id string, s PageSpec) (Page, error) {
 		}
 	}
 	if !adopt {
-		seed := l.boardSeed(id)
+		seed := l.kitSeed(id, l.boardSeed(id))
 		if layoutBoard != nil {
 			seed = layoutBoard
 		}

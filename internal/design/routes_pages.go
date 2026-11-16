@@ -25,6 +25,9 @@ func (a *API) CLIPages(r *http.Request) Answer {
 		if pe, ok := err.(*PageError); ok {
 			return JSON(r, pe.Status, errorBody(pe.Msg), h)
 		}
+		if ke, ok := err.(*KitPinError); ok {
+			return JSON(r, 422, errorBody(ke.Msg), h)
+		}
 		a.warn("design library request failed", err)
 		return JSON(r, 500, errorBody(locale.Pick("Could not change the pages", "Не удалось изменить страницы")), h)
 	}
@@ -70,7 +73,8 @@ func (a *API) CLIPages(r *http.Request) Answer {
 			OK      bool   `json:"ok"`
 			Project string `json:"project"`
 			Page    Page   `json:"page"`
-		}{true, project, p}, h)
+			Brief   string `json:"brief,omitempty"`
+		}{true, project, p, a.L.KitBrief(project)}, h)
 	}
 	cli := a.L.cfg.Texts.CLI
 	switch Field(body, "action") {
@@ -105,6 +109,41 @@ func (a *API) CLIPages(r *http.Request) Answer {
 			}
 		}
 		return answer(made, err)
+	case "kit":
+		ref, _ := strField(body, "kit")
+		pin, err := a.L.UseProjectKit(project, ref)
+		if err != nil {
+			return refuse(err)
+		}
+		out := map[string]any{"ok": true, "project": project, "brief": a.L.KitBrief(project)}
+		if pin != nil {
+			out["kit"] = pin.ID + "@" + pin.Version
+		}
+		return JSON(r, 200, out, h)
+	case "connect":
+		source, _ := strField(body, "source")
+		registry, _ := strField(body, "registry")
+		pin, err := a.L.ConnectKitPackage(project, source, registry)
+		if err != nil {
+			return refuse(err)
+		}
+		return JSON(r, 200, map[string]any{"ok": true, "project": project, "kit": pin.ID + "@" + pin.Version}, h)
+	case "kits":
+		ids := []string{}
+		for _, k := range a.L.installedKits() {
+			ids = append(ids, k.ID)
+		}
+		pin, _ := a.L.KitPinOf(project)
+		return JSON(r, 200, map[string]any{"ok": true, "installed": ids, "pinned": pin.ID}, h)
+	case "brief":
+		session, _ := strField(body, "session")
+		// The hook asks with pinned: only a project that has a kit is worth stopping an edit for.
+		if only, _ := Field(body, "pinned").(bool); only {
+			if _, ok := a.L.KitPinOf(project); !ok {
+				return JSON(r, 200, map[string]any{"ok": true, "brief": ""}, h)
+			}
+		}
+		return JSON(r, 200, map[string]any{"ok": true, "brief": a.L.BriefOnce(session, project)}, h)
 	case "rename":
 		return answer(a.L.RenamePage(project, page, optional("title"), optional("file")))
 	case "remove":
@@ -126,6 +165,8 @@ type NewProject struct {
 	Opened  bool   `json:"opened"`
 	// Kit is the installed UI kit the project is pinned to (id@version/theme), when one was asked for.
 	Kit string `json:"kit,omitempty"`
+	// Brief is what the agent is told about the project's kit (or the one question when it has none).
+	Brief string `json:"brief,omitempty"`
 }
 
 // cliNewProject makes a project of the person's from the library's template with a first page, from any chat: a
@@ -182,6 +223,7 @@ func (a *API) cliNewProject(r *http.Request, body *jsvalue.Object, h http.Header
 			out.Kit += "/" + pin.Mounts[0]
 		}
 	}
+	out.Brief = a.L.KitBrief(project.ID)
 	return JSON(r, 200, out, h)
 }
 

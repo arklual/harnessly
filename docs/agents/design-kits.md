@@ -681,6 +681,35 @@ keeps the semantic names as aliases in its `tokens.css` (`--acme-accent: var(--a
 them; the application loads only the package's CSS. The repository's `sinopia.export.json`, the checks and what is
 never touched are in [design-pages.md](../design-pages.md#into-the-products-code-hrn-1015).
 
+## A project on a kit
+
+A project remembers its kit: `meta/project.json` has `"kit": {id, version, …}` (the pin the runtime serves
+`ds/<mount>/…` from) and `"kits": [{id, version}]` (the same, as a list). Pin it one of three ways:
+
+```sh
+harnessly design new "<title>" --kit <id>[@version][/theme]
+harnessly design kit use <project> <id>[@version][/theme]   # an installed kit; `none` = «no kit», kept, not asked again
+```
+
+or the button **«Подключить UI-кит»** over a project without a kit in Sinopia Design: an installed kit in one click, or a
+package (`npm:@scope/name`, with a registry when it is not public) that is made into a kit (`kit add`), drawn once
+(`kit render`), installed and written into the project.
+
+What it changes:
+
+- every new board and page (`design new`, `design page create`) starts with the kit's `tokens.css`, `fonts.css`,
+  `components/bundle.css`, `components/bundle.js` and its provider (`<x-import component-from-global-scope="NS.Root">`)
+  around the content;
+- strict mode is on for the project;
+- an agent is told, once per chat and project, which kit it is, to draw only from it (`kit_index`, `kit_component`,
+  `kit_tokens`, `kit_templates`), and to end every edit with `design check <project> --strict` and
+  `design check <project> --board FILE`, then open the screenshot (`.check/`) and look. The text is printed by
+  `design new`, `design page create` and `design kit use`, held back once by the `design-guard` hook on the chat's first
+  edit of a board of such a project, and written into the design dialog's instructions and the MCP instructions;
+- a new design in a project with no kit, no kit named in the request, while kits are installed on the machine: the agent
+  asks once with a card (`notice_ask`: the fitting kit recommended, another installed one, no kit) and runs
+  `design kit use`; the answer is kept in `meta/project.json` (`kitAsk`) and never asked again.
+
 ## Strict mode
 
 A mockup on a kit is meant to become the product's code one to one, so it must be made of the kit and nothing else.
@@ -690,7 +719,8 @@ The strict check says where it is not:
 harnessly design check <project> --strict [--board home] [--json]   # local: no runtime, no browser; exit 1 on a finding
 ```
 
-It is on without the flag when the project says so (`meta/project.json` `"strict": true`) or its kit does (`kit.strict`);
+It is on without the flag when the project is on a kit (unless it says `"strict": false`), when it says `"strict": true`,
+or when its kit does (`kit.strict`);
 then `harnessly design check <project>` runs it before drawing the boards. Agents have it as `kit_check {kit, project}`
 (see [design-kit-mcp.md](design-kit-mcp.md)). It reads the project's files under `project/`:
 
