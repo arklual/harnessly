@@ -64,6 +64,7 @@ func (c *cli) kitAddRun(opt kitOptions, o kitadd.Options) error {
 	}
 	o.Cwd = c.env.Cwd
 	o.NoDraft = opt.noDraft
+	o.DraftOn = opt.draft
 	if o.Folder == "" {
 		o.Folder = o.ID
 		if o.Folder == "" {

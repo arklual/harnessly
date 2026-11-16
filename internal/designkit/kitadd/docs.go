@@ -93,7 +93,7 @@ func gatherDocs(o *Options, dir string, b *built, rep *Report) map[string]compDo
 			want = append(want, c)
 		}
 	}
-	if len(want) > 0 && !o.NoDraft {
+	if len(want) > 0 && (o.DraftOn || o.Draft != nil) && !o.NoDraft {
 		drafted := draftDocs(o, b, readme, want, out)
 		for id, dr := range drafted {
 			d := out[id]

@@ -428,7 +428,7 @@ bases deep and has no loop. `kit render` draws the child with its bases when the
 One command makes the kit from the package, the same command (or `kit update`) brings it to a new version:
 
 ```sh
-harnessly design kit add npm:@acme/ui@1.4.0 ./acme-ui [--root ThemeProvider] [--react 19] [--css @acme/ui/theme.css] [--registry URL] [--no-draft]
+harnessly design kit add npm:@acme/ui@1.4.0 ./acme-ui [--root ThemeProvider] [--react 19] [--css @acme/ui/theme.css] [--registry URL] [--draft]
 harnessly design kit add shadcn:ui ./shadcn-ui                 # shadcn/ui; shadcn:<folder or address> for another registry
 harnessly design kit update ./acme-ui --version 1.5.0          # the newest when --version is not given
 ```
@@ -440,7 +440,7 @@ harnessly design kit update ./acme-ui --version 1.5.0          # the newest when
 | Props | TypeScript reads each exported component's props: enums from string unions, booleans, nodes, functions, the doc comments as descriptions. The attributes React's own types add (`className`, `onClick`, `aria-*`) are left out; `children` stays where the component takes it |
 | Parts | a `…Provider` is a provider; in a file declaring several components, the ones named after another (`CardHeader` after `Card`) are its parts Flat compound exports (Chakra's `AccordionRoot`, `AccordionItem`, ...) are parts of their `<Name>Root`, wherever the package declares them; a part of a part belongs to the top component; `…Context` objects are not components. |
 | Tokens | the CSS variables of the package's stylesheets (shadcn: of the registry's colours) under `:root`, `[data-theme]`, `.dark`: `tokens.json` + `tokens.css` (see «Other formats», CSS) Then the kit is drawn in headless Chrome inside its root and the browser reads the custom properties it sees: what a theme builds in JavaScript (MUI, Ant Design, Chakra, emotion, styled-components) and values made of others (`calc()`, `color-mix()`, `var()` chains) arrive resolved, a dark pass applies the page's dark selector (or `[data-theme="dark"]`) and keeps what differs. Only names the stylesheet did not give are added. |
-| Index and cards | `kit.version` = the package's version, `kit.package`, `code` `{import, export}` for every component, a first sample (a value for every required prop; a parent holds its parts), variants from a `variant` prop, a card each (description, Props, Example, In code), `todo` with what a person writes, README.md with «Not in the kit» and Consuming Descriptions, «When to use», «When not to use» and keywords come, in order, from the package's JSDoc, its README and doc pages, its stories (`docs.description.component`), then a draft by one `claude -p --model sonnet` call per 40 components (`--no-draft` skips it), and last a plain sentence from the name and props; the card's Status says where a draft or generated text came from, so no component is left in `todo` for the texts. |
+| Index and cards | `kit.version` = the package's version, `kit.package`, `code` `{import, export}` for every component, a first sample (a value for every required prop; a parent holds its parts), variants from a `variant` prop, a card each (description, Props, Example, In code), `todo` with what a person writes, README.md with «Not in the kit» and Consuming Descriptions, «When to use», «When not to use» and keywords come, in order, from the package's JSDoc, its README and doc pages, its stories (`docs.description.component`), then, with `--draft`, a draft by one `claude -p --model sonnet` call per 40 components (it runs the login of the machine the command runs on, so it is opt-in; build-1 has no Claude login, and no path through the runtime exists for a command run there), and last a plain sentence from the name and props; the card's Status says where a draft or generated text came from, so no component is left in `todo` for the texts. |
 | Draw | every component in headless Chrome (`--no-render` skips it): one that throws or draws nothing alone loses its sample, says why in its `todo`, and is listed in the README under «Not in the kit»; the check and `--render` then pass over it One that draws nothing or throws gets up to three more first samples before it loses its sample: opened (`open`, `in`, `show`, ...) with a text, with the label-like props filled, with two plain entries in every list prop (`children` is declared when the types left it out). A required `component` / `as` prop gets `"div"`. |
 
 The run ends with the report: components, parts, providers, tokens; on an update what changed (`+` a component, `-` a
@@ -490,6 +490,15 @@ fields in a textfield with a label. This is a limitation: the kit is not built f
 that takes `@taiga-ui/kit` gets the core pieces in the same bundle and `@taiga-ui/core` is not added next to it. About
 one in seven kit components still does not draw on `check --render` (Pager, Filter, Timeline, InputChip, Password,
 InputPhoneInternational, …); the report lists them.
+
+### Kits it was checked on
+
+The sample rules are general (by component kind and name, not by package); the recipes in `recipes.go` are only optional hints.
+Checked on packages without recipes, drawn alone / components (parts inside parents are not counted), check errors 0:
+@mantine/core 123/144, react-bootstrap 60/67, @fluentui/react-components 78/86, @blueprintjs/core 65/73,
+@radix-ui/themes 37/42, and with hints: @mui/material 97/102, @chakra-ui/react 116/128, @heroui/react 87/94, antd 63/70.
+What stays «drawn only inside an application» is listed in the kit's README.md (hooks-only helpers, portals, layout
+measurers, components that need a live parent).
 
 ### A draft kit
 

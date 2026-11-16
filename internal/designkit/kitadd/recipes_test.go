@@ -30,3 +30,30 @@ func TestRecipeSampleNeedsItsNames(t *testing.T) {
 		t.Error("recipe not applied")
 	}
 }
+
+func TestGeneralSampleRules(t *testing.T) {
+	have := map[string]bool{"Tabs": true, "RadioGroup": true, "Select": true}
+	for id, want := range map[string]string{"Tab": "Tabs", "Radio": "RadioGroup", "SelectOption": "Select", "Other": ""} {
+		if got := collectionParent(id, have); got != want {
+			t.Errorf("collectionParent(%s) = %q, want %q", id, got, want)
+		}
+	}
+	props := []kitProp{{Name: "isOpen", Type: "boolean"}, {Name: "children", Type: "node"}}
+	parts := []string{"DlgTrigger", "DlgBackdrop", "DlgDialog", "DlgBody"}
+	pp := map[string][]kitProp{}
+	for _, p := range parts {
+		pp[p] = []kitProp{{Name: "children", Type: "node"}}
+	}
+	s := sampleFor("Dlg", props, parts, pp, "Box")
+	if s["isOpen"] != true {
+		t.Errorf("not opened: %v", s)
+	}
+	kids, _ := s["children"].([]any)
+	if len(kids) != 2 || kids[0].(map[string]any)["$c"] != "DlgTrigger" || kids[1].(map[string]any)["$c"] != "DlgBackdrop" {
+		t.Errorf("overlay not nested: %v", s["children"])
+	}
+	tr := sampleFor("Fade", []kitProp{{Name: "in", Type: "boolean"}, {Name: "children", Type: "node"}}, nil, nil, "Box")
+	if tr["in"] != true || tr["children"].(map[string]any)["$c"] != "Box" {
+		t.Errorf("transition: %v", tr)
+	}
+}

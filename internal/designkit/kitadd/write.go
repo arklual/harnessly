@@ -232,10 +232,17 @@ func valueFor(p kitProp) any {
 	case "array":
 		return []any{}
 	case "object":
+		if textLikeRe.MatchString(p.Name) {
+			return titleCase(humanize(p.Name)) // typed as an element alias the analysis could not see through: a text draws
+		}
 		return map[string]any{}
 	}
 	return titleCase(humanize(p.Name))
 }
+
+var tooltipRe = regexp.MustCompile(`Tooltip$`)
+
+var textLikeRe = regexp.MustCompile(`^(content|title|label|text|description|message|heading|header|caption|tooltip|placeholder|children)$`)
 
 var (
 	overlayRe   = regexp.MustCompile(`(?i)modal|drawer|dialog|tour|sheet|popover|popconfirm|tooltip|dropdown|snackbar|backdrop|popup|overlay`)
@@ -287,7 +294,7 @@ func hasProp(ps []kitProp, name string) bool {
 // sampleFor is a first sample of a new component: its label as children, a value for every required prop, and for a
 // compound component its parts inside it, so they get a picture. A component the live preview cannot draw alone loses
 // it after the render (DropSamples).
-func sampleFor(id string, props []kitProp, parts []string, partProps map[string][]kitProp) map[string]any {
+func sampleFor(id string, props []kitProp, parts []string, partProps map[string][]kitProp, filler string) map[string]any {
 	s := map[string]any{}
 	listed := false
 	for _, p := range props {
@@ -306,6 +313,10 @@ func sampleFor(id string, props []kitProp, parts []string, partProps map[string]
 			}
 		}
 	}
+	shown := shownProp(props)
+	if shown != "" {
+		s[shown] = true // an overlay, a collapsible and a transition draw their content only while shown
+	}
 	if listed {
 		// the entries are the content: a label as children would replace them (a Tabs, a Cascader's trigger)
 		return s
@@ -317,27 +328,21 @@ func sampleFor(id string, props []kitProp, parts []string, partProps map[string]
 	if !hasProp(props, "children") {
 		return s
 	}
-	var kids []any
-	for _, part := range parts {
-		pp := partProps[part]
-		el := map[string]any{"$c": part}
-		req := map[string]any{}
-		for _, p := range pp {
-			if p.Required && p.Name != "children" {
-				req[p.Name] = valueFor(p)
-			}
-		}
-		if len(req) > 0 {
-			el["props"] = req
-		}
-		if hasProp(pp, "children") {
-			el["children"] = humanize(part)
-		}
-		kids = append(kids, el)
-		if len(kids) == 8 {
-			break
+	if shown != "" && len(parts) > 0 {
+		if nested := composeOpen(parts, partProps, filler); len(nested) > 0 {
+			s["children"] = nested
+			return s
 		}
 	}
+	if filler != "" && tooltipRe.MatchString(id) {
+		s["children"] = map[string]any{"$c": filler, "children": humanize(id)} // a tooltip points at one element
+		return s
+	}
+	if (shown == "in" || shown == "present") && len(parts) == 0 && filler != "" {
+		s["children"] = map[string]any{"$c": filler, "children": humanize(id)} // a transition moves an element
+		return s
+	}
+	kids := flatParts(id, parts, partProps, filler)
 	if len(kids) > 0 {
 		s["children"] = kids
 	} else {
@@ -543,7 +548,7 @@ func writeKit(o *Options, b *built, old *oldKit, rep *Report) error {
 					if k == "sample" && len(c.Sample) > 0 {
 						co.set("sample", c.Sample)
 					} else if k == "sample" {
-						smp := sampleFor(c.ID, props, partsOf[c.ID], newProps)
+						smp := sampleFor(c.ID, props, partsOf[c.ID], newProps, fillerFor(func(n string) bool { _, ok := gen[n]; return ok }))
 						if r := recipeSample(b.pkg, c.ID, func(n string) bool { _, ok := gen[n]; return ok }, props); r != nil {
 							for k, v := range smp { // what the component requires and the recipe leaves out (MUI's `component`)
 								if _, has := r[k]; !has && k != "children" {

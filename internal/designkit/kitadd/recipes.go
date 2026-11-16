@@ -2,7 +2,10 @@ package kitadd
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
+
+	"github.com/ly-solutions/harnessly/internal/designkit"
 )
 
 // foldRoots drops <Name>Root where <Name> is exported too (HeroUI: Modal and ModalRoot are the same component, the
@@ -184,13 +187,12 @@ func declareRecipeProps(pkg, id string, props []kitProp) []kitProp {
 	return props
 }
 
-// itemParents are collection items whose parent has another name; a name that is <Parent>Item or <Parent>Section is
-// found by itself.
+// itemParents are hints for collection items whose parent the general rule (collectionParent) cannot find.
 var itemParents = map[string]map[string]string{
 	"@heroui/react": {"Radio": "RadioGroup", "Tab": "Tabs", "Tag": "TagGroup"},
 }
 
-// headless are exports that are utilities and not drawn things (collection helpers, press and focus wrappers).
+// headless are hints: exports that are utilities and not drawn things (collection helpers, press and focus wrappers).
 var headless = map[string]map[string]bool{
 	"@heroui/react": {"Collection": true, "Focusable": true, "Pressable": true, "Virtualizer": true},
 }
@@ -199,20 +201,33 @@ var headless = map[string]map[string]bool{
 // does not draw alone, and the parent's sample shows it. A headless utility of the package is left out of the kit.
 func adoptItems(pkg string, comps []genComp) []genComp {
 	have := map[string]bool{}
+	partOf := map[string]string{}
 	for _, c := range comps {
 		have[c.ID] = true
+		partOf[c.ID] = c.Part
+	}
+	for _, c := range comps { // the hint says the group is the top: what its own name made a part of the item is not
+		if parent := itemParents[pkg][c.ID]; parent != "" && partOf[parent] == c.ID {
+			for j := range comps {
+				if comps[j].ID == parent {
+					comps[j].Part = ""
+				}
+			}
+			partOf[parent] = ""
+		}
 	}
 	var out []genComp
 	moved := map[string]string{}
 	for _, c := range comps {
-		if headless[pkg][c.ID] {
+		if headless[pkg][c.ID] || nonVisualRe.MatchString(c.ID) {
 			continue
 		}
 		if c.Part == "" {
 			parent := itemParents[pkg][c.ID]
-			for _, suf := range []string{"Item", "Section"} {
-				if base, ok := strings.CutSuffix(c.ID, suf); ok && base != "" && have[base] {
-					parent = base
+			if parent == "" {
+				parent = collectionParent(c.ID, have)
+				if partOf[parent] == c.ID {
+					parent = "" // the group already hangs under it (Avatar and AvatarGroup): no cycle
 				}
 			}
 			if parent != "" && have[parent] {
@@ -222,10 +237,19 @@ func adoptItems(pkg string, comps []genComp) []genComp {
 		}
 		out = append(out, c)
 	}
-	for i, c := range out { // the parts of an adopted item belong to the top component
-		if to, ok := moved[c.Part]; ok {
-			out[i].Part = to
+	for n := 0; n < 3; n++ { // the parts of an adopted item belong to the top component
+		for i, c := range out {
+			for _, p := range out {
+				if p.ID == c.Part && p.Part != "" && p.Part != designkit.PartProvider && c.Part != designkit.PartProvider {
+					out[i].Part = p.Part
+					break
+				}
+			}
 		}
 	}
 	return out
 }
+
+// nonVisualRe are exports that are base classes or helpers a page never draws (an AbstractComponent, a ColorSchemeScript,
+// an InlineStyles, a ResizeSensor): they stay out of the kit.
+var nonVisualRe = regexp.MustCompile(`^Abstract|Script$|Styles$|Sensor$|Observer$`)

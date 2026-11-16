@@ -31,6 +31,7 @@ type Options struct {
 	Version   string // a shadcn kit's version (a registry has none); an npm kit takes the package's
 	Root      string // an npm kit's provider every board wraps its content in; found by itself when empty
 	React     string // "19" for a kit that needs React 19 on the page; found from the package when empty
+	DraftOn   bool   // `--draft`: call `claude -p` on this machine for the cards the docs leave empty (off by default: it uses the machine's login)
 	NoDraft   bool   // no `claude -p` drafts for cards the package's own docs leave empty
 	CSS       []string
 	License   string // PrimeNG 22+: the PrimeUI license key (from the safe); empty = no key
@@ -576,6 +577,40 @@ func markParts(comps []genComp) {
 		}
 	}
 	defer flatten()
+	// Slot parts: <Name><Slot> next to <Name> is a part of it even from another file (Mantine's AccordionControl,
+	// AppShellHeader), when the rest is a slot noun and not a component of its own (ButtonGroup, TextInput).
+	have := map[string]int{}
+	for i, c := range comps {
+		have[c.ID] = i
+	}
+	slotted := map[string]bool{} // parents that have a slot part
+	for _, c := range comps {
+		for j := len(c.ID) - 1; j > 1; j-- {
+			if c.ID[j] >= 'A' && c.ID[j] <= 'Z' && slotRe.MatchString(c.ID[j:]) {
+				if _, ok := have[c.ID[:j]]; ok {
+					slotted[c.ID[:j]] = true
+				}
+				break
+			}
+		}
+	}
+	for i, c := range comps {
+		if c.Part != "" {
+			continue
+		}
+		best := ""
+		for j := len(c.ID) - 1; j > 1; j-- {
+			if c.ID[j] >= 'A' && c.ID[j] <= 'Z' {
+				if k, ok := have[c.ID[:j]]; ok && comps[k].Part == "" && (slotRe.MatchString(c.ID[j:]) || (groupSlotRe.MatchString(c.ID[j:]) && slotted[c.ID[:j]])) {
+					best = c.ID[:j]
+					break
+				}
+			}
+		}
+		if best != "" {
+			comps[i].Part = best
+		}
+	}
 	// Flat compound exports (Chakra's AccordionRoot, AccordionItem, ...): <Name>Root is the parent of every <Name><Part>,
 	// wherever the package declares them.
 	roots := map[string]bool{}
@@ -599,3 +634,9 @@ func markParts(comps []genComp) {
 		}
 	}
 }
+
+// slotRe are the nouns that name a slot of a compound component and are not a component alone.
+var slotRe = regexp.MustCompile(`^(?:Control|Panel|Item|Header|Footer|Main|Navbar|Aside|Section|Target|Dropdown|Trigger|Anchor|Content|Body|Title|Description|Label|Value|Actions|Indicator|Divider|Empty|Search|Options|Option|Arrow|Backdrop|Positioner|Close|CloseButton|CloseTrigger|Chevron|Thumb|Track|Tab|Step|Legend|Caption|Col|Handle|Separator|Tr|Td|Th|Thead|Tbody|Tfoot|Sub|Pane|List|ContextMenu|Completed|Events|Floating|Hidden|Checkbox|Radio|Toggle|Input)(?:(?:Control|Panel|Item|Header|Footer|Main|Navbar|Aside|Section|Target|Dropdown|Trigger|Anchor|Content|Body|Title|Description|Label|Value|Actions|Indicator|Divider|Empty|Search|Options|Option|Arrow|Backdrop|Positioner|Close|CloseButton|CloseTrigger|Chevron|Thumb|Track|Tab|Step|Legend|Caption|Col|Handle|Separator|Tr|Td|Th|Thead|Tbody|Tfoot|Sub|Pane|List|ContextMenu|Completed|Events|Floating|Hidden|Checkbox|Radio|Toggle|Group|Input))*$`)
+
+// groupSlotRe is a slot only when the parent has other slots: HoverCardGroup, ToolbarGroup, but not ButtonGroup.
+var groupSlotRe = regexp.MustCompile(`^Group$`)

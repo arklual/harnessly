@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -570,7 +571,34 @@ func compileTailwindSources(o *Options, dir, pkg string, css []string, rep *Repo
 	return out
 }
 
+var tailwindCodeRe = regexp.MustCompile(`@plugin\b|@config\b`)
+
+// tailwindLoadsCode: a stylesheet of the package asks Tailwind to load a script (@plugin, @config), which would run the
+// package's code inside the compiler; such a package is not compiled.
+func tailwindLoadsCode(dir, spec string) bool {
+	root := filepath.Join(dir, "node_modules", filepath.FromSlash(specPackage(spec)))
+	found := false
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || found {
+			return nil
+		}
+		if d.IsDir() && d.Name() == "node_modules" && p != root {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() && strings.HasSuffix(p, ".css") {
+			if raw, rerr := os.ReadFile(p); rerr == nil && tailwindCodeRe.Match(raw) {
+				found = true
+			}
+		}
+		return nil
+	})
+	return found
+}
+
 func tailwindCompile(o *Options, dir, pkg, spec string, n int) (string, error) {
+	if tailwindLoadsCode(dir, spec) {
+		return "", fmt.Errorf("its stylesheets load scripts through @plugin or @config, which the kit does not run")
+	}
 	cli := filepath.Join(dir, "node_modules", "@tailwindcss", "cli", "dist", "index.mjs")
 	if _, err := os.Stat(cli); err != nil && o.From == "" {
 		need := []string{"tailwindcss@4", "@tailwindcss/cli@4"}
