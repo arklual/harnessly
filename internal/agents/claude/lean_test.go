@@ -91,3 +91,62 @@ func TestLeanSettings(t *testing.T) {
 		t.Fatalf("not lean: %s", flags)
 	}
 }
+
+// HRN-1524: without the memory index a lean chat keeps the person's standing rules: the 🔴 lines and the access section.
+func TestMemoryDigest(t *testing.T) {
+	index := "## People\n- [Who](user.md) — the person\n- [🔴 Never push the bank's kit to GitHub](f.md) — private GitLab only\n" +
+		"## Access and tools\n- [Short replies](r.md) — 2–4 lines\n- [Full list](index.md)\n## UI\n- [No inline styles](s.md)\n" +
+		"- [🔴 Heavy work on the build machine](h.md) — always\n"
+	got := MemoryDigest(index)
+	for _, want := range []string{"🔴 Never push the bank's kit to GitHub — private GitLab only", "🔴 Heavy work on the build machine", "Short replies — 2–4 lines"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("digest lacks %q:\n%s", want, got)
+		}
+	}
+	for _, not := range []string{"Who", "Full list", "inline", "f.md"} {
+		if strings.Contains(got, not) {
+			t.Fatalf("digest has %q:\n%s", not, got)
+		}
+	}
+	if strings.Index(got, "Heavy work") > strings.Index(got, "Short replies") {
+		t.Fatal("the 🔴 rules go first")
+	}
+	long := strings.Repeat("- [🔴 rule](x.md) "+strings.Repeat("x", 200)+"\n", 100)
+	if d := MemoryDigest(strings.ReplaceAll(long, "rule", "rule ")); len(d) > LeanMemoryMax+300 {
+		t.Fatalf("digest of %d bytes", len(d))
+	}
+	if MemoryDigest("## A\n- [plain](p.md)\n") != "" {
+		t.Fatal("nothing to keep")
+	}
+}
+
+// A lean launch adds the digest of the memory index to its prompt and denies the platform's notices.
+func TestLeanLaunchKeepsTheRules(t *testing.T) {
+	dir := t.TempDir()
+	claudeDir := filepath.Join(dir, ".claude")
+	mem := filepath.Join(dir, "mem")
+	for path, body := range map[string]string{
+		filepath.Join(claudeDir, "settings.json"): `{"autoMemoryDirectory":"` + mem + `"}`,
+		filepath.Join(mem, "MEMORY.md"):           "## Rules\n- [🔴 Never on GitHub](g.md) — private only\n",
+		filepath.Join(dir, "hooks.json"):          `{}`,
+		filepath.Join(dir, "mcp.json"):            `{"mcpServers":{"platform":{}}}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := LaunchConfig{HooksPath: filepath.Join(dir, "hooks.json"), MCPConfigPath: filepath.Join(dir, "mcp.json"), ClaudeDir: claudeDir, JoinDir: filepath.Join(dir, "join")}
+	flags, err := c.Flags("", &agents.Launch{Lean: true}, nil)
+	if err != nil || !strings.Contains(flags, "--append-system-prompt-file") {
+		t.Fatalf("flags: %s %v", flags, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "lean-memory.md")); !strings.Contains(string(got), "🔴 Never on GitHub — private only") {
+		t.Fatalf("digest: %s", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "hooks.lean.json")); !strings.Contains(string(got), "mcp__platform__notice_ask") {
+		t.Fatalf("lean settings: %s", got)
+	}
+}

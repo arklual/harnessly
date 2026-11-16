@@ -21,7 +21,9 @@ take it over.
 A delegated Claude Code chat gets a whole task and starts lean: without the person's memory index (auto memory off)
 and without the person's plugins that bring neither hooks nor language servers (only MCP servers, skills, agents).
 The project's CLAUDE.md, the platform's own tools and skills and every plugin with hooks (guards of pushes and
-releases) stay. In a profile with many plugins this took the start from 63 to 40 thousand tokens. `full_context: true`
+releases) stay. Instead of the memory index the chat gets a digest of it in its system prompt, built at every start:
+the lines marked 🔴 (rules the person holds every chat to) and the lines of a section about access and tools, up to
+about 1.5 thousand tokens. The smart notice tools (`notice_*`) are denied: asking the person is the leading chat's job. In a profile with many plugins this took the start from 63 to 40 thousand tokens. `full_context: true`
 of `delegate_task` starts a chat with everything, for a task that needs the person's notes or one of their MCP servers;
 `RUNTIME_DELEGATE_FULL_CONTEXT=1` turns lean starts off for the machine.
 

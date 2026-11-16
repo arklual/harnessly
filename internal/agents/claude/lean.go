@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -14,7 +15,7 @@ import (
 // memory index (11) and plugins that only bring MCP servers and skills (12) (HRN-1524). The copy turns Claude Code's
 // auto memory off and the person's plugins that have no hooks and no language servers: a plugin with hooks may guard
 // what the agent does (a push, a release), so it stays, as do the plugins of the platform itself (--plugin-dir).
-func LeanSettings(settingsPath, claudeDir string) (string, error) {
+func LeanSettings(settingsPath, claudeDir string, deny ...string) (string, error) {
 	raw, err := os.ReadFile(settingsPath)
 	if err != nil {
 		return "", err
@@ -24,6 +25,18 @@ func LeanSettings(settingsPath, claudeDir string) (string, error) {
 		return "", err
 	}
 	settings["autoMemoryEnabled"] = false
+	if len(deny) > 0 {
+		perms, _ := settings["permissions"].(map[string]any)
+		if perms == nil {
+			perms = map[string]any{}
+		}
+		have, _ := perms["deny"].([]any)
+		for _, d := range deny {
+			have = append(have, d)
+		}
+		perms["deny"] = have
+		settings["permissions"] = perms
+	}
 	if off := quietPlugins(claudeDir); len(off) > 0 {
 		plugins, _ := settings["enabledPlugins"].(map[string]any)
 		if plugins == nil {
@@ -160,4 +173,122 @@ func quiet(dir string) bool {
 	_, hooks := manifest["hooks"]
 	_, lsp := manifest["lspServers"]
 	return !hooks && !lsp
+}
+
+// LeanMemoryMax is how long the memory digest of a lean start may be, in bytes: about 1.5 thousand tokens.
+const LeanMemoryMax = 4500
+
+var (
+	mdLink     = regexp.MustCompile(`\[([^\]]+)\]\([^)]*\)`)
+	rulesTitle = regexp.MustCompile(`(?i)^(доступ|access|rules|правила)`)
+)
+
+// MemoryDigest is what a lean start keeps of the person's memory index (MEMORY.md) instead of the whole of it: the
+// lines marked 🔴 (rules the person holds every chat to), then the lines of a section about access and tools, links
+// reduced to their titles, up to LeanMemoryMax. Built from the index at every start, so a new 🔴 rule goes in by itself.
+// "" when the index has none of them.
+func MemoryDigest(index string) string {
+	var red, rules []string
+	section := ""
+	for _, line := range strings.Split(index, "\n") {
+		if strings.HasPrefix(line, "## ") {
+			section = strings.TrimSpace(strings.TrimPrefix(line, "## "))
+			continue
+		}
+		if !strings.HasPrefix(line, "- ") {
+			continue
+		}
+		text := mdLink.ReplaceAllString(strings.TrimSpace(line), "$1")
+		switch {
+		case strings.Contains(line, "🔴"):
+			red = append(red, text)
+		case rulesTitle.MatchString(section) && !strings.Contains(strings.ToLower(text), "полный список") && !strings.Contains(strings.ToLower(text), "full list"):
+			rules = append(rules, text)
+		}
+	}
+	var out []string
+	size := 0
+	seen := map[string]bool{}
+	for _, l := range append(red, rules...) {
+		if seen[l] {
+			continue
+		}
+		if size+len(l)+1 > LeanMemoryMax {
+			break
+		}
+		seen[l] = true
+		out = append(out, l)
+		size += len(l) + 1
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return "# The person's standing rules\n\nThis chat starts without the person's memory; these lines of it hold in every chat " +
+		"they run. Keep to them.\n\n" + strings.Join(out, "\n")
+}
+
+// memoryIndex is the person's memory index: MEMORY.md in the autoMemoryDirectory of Claude Code's settings; "" when
+// it names none or the file cannot be read.
+func memoryIndex(claudeDir, home string) string {
+	var user struct {
+		Dir string `json:"autoMemoryDirectory"`
+	}
+	if raw, err := os.ReadFile(filepath.Join(claudeDir, "settings.json")); err != nil || json.Unmarshal(raw, &user) != nil || user.Dir == "" {
+		return ""
+	}
+	dir := user.Dir
+	if rest, ok := strings.CutPrefix(dir, "~/"); ok {
+		dir = filepath.Join(home, rest)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "MEMORY.md"))
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+// LeanMemoryFile writes the digest of the person's memory index beside a settings file (rewritten only when it
+// changes) and gives its path, "" when there is nothing to keep.
+func LeanMemoryFile(settingsPath, claudeDir string) string {
+	digest := MemoryDigest(memoryIndex(claudeDir, filepath.Dir(claudeDir)))
+	if digest == "" {
+		return ""
+	}
+	target := filepath.Join(filepath.Dir(settingsPath), "lean-memory.md")
+	if have, err := os.ReadFile(target); err == nil && string(have) == digest+"\n" {
+		return target
+	}
+	tmp := target + ".tmp"
+	if os.WriteFile(tmp, []byte(digest+"\n"), 0o600) != nil || os.Rename(tmp, target) != nil {
+		_ = os.Remove(tmp)
+		return ""
+	}
+	return target
+}
+
+// leanDeny are the tools of the platform's own MCP servers (in the --mcp-config file at mcpPath) a delegated chat goes
+// without: the smart notice at the top of the person's screen is the leading chat's to ask through.
+func leanDeny(mcpPath string) []string {
+	raw, err := os.ReadFile(mcpPath)
+	if err != nil {
+		return nil
+	}
+	var cfg struct {
+		Servers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil {
+		return nil
+	}
+	names := make([]string, 0, len(cfg.Servers))
+	for n := range cfg.Servers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var out []string
+	for _, n := range names {
+		for _, t := range []string{"notice_ask", "notice_show", "notice_update", "notice_close"} {
+			out = append(out, "mcp__"+n+"__"+t)
+		}
+	}
+	return out
 }

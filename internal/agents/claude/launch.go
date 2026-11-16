@@ -356,8 +356,12 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 		settings, settingsFile = agents.ShellQuote(path), path
 	}
 	if launch != nil && launch.Lean && launch.Profile == "" {
-		if path, err := LeanSettings(settingsFile, c.ClaudeDir); err == nil {
+		if path, err := LeanSettings(settingsFile, c.ClaudeDir, leanDeny(c.MCPConfigPath)...); err == nil {
 			settings, settingsFile = agents.ShellQuote(path), path
+			// Without the memory index the chat still keeps the person's standing rules.
+			if digest := LeanMemoryFile(c.HooksPath, c.ClaudeDir); digest != "" {
+				promptFiles = append(slices.Clone(promptFiles), digest)
+			}
 		}
 	}
 	// The person's MCP servers: their tools are allowed in a copy of the settings chosen above, which the apps' file
