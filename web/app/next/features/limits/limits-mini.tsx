@@ -5,7 +5,7 @@
 // machine's forecast when the limit runs out before its reset. No figure is made up: no reading, the card says so.
 import { memo, useLayoutEffect, useRef } from 'react';
 import CtxCard from '@/next/features/composer/ctx-card';
-import { runsOutLine, slotsOf, type ISlot } from '@/next/features/limits/limits-brief';
+import { ofModel, runsOutLine, slotsOf, type ISlot } from '@/next/features/limits/limits-brief';
 import { useNow } from '@/next/features/limits/limits-chip';
 import {
   LEVEL,
@@ -21,10 +21,6 @@ import {
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import '@/next/styles/limits.css';
-
-/** A model's own limit is the chat's when the model's id names it («claude-fable-5-2» and «Fable»). */
-const ofModel = (slot: ISlot, model: string | null): boolean =>
-  slot.model !== null && model !== null && model.toLowerCase().includes(slot.model.toLowerCase());
 
 const DAY_SEC = 24 * 3600;
 

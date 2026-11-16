@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import LimitsBrief, { runsOutLine, slotsOf } from '@/next/features/limits/limits-brief';
 import type { LimitForecast, LimitsView, LimitWindow } from '@/next/features/limits/model';
 
@@ -90,5 +90,59 @@ describe('the quiet limits card (HRN-1496)', () => {
     expect(container.querySelector('.hx-limb__win[data-level="low"] .hx-limb__pct')?.textContent).toBe('20%');
     expect(container.textContent).toContain('Lasts until');
     expect(container.textContent).not.toMatch(/confidence/i);
+  });
+
+  const plan = (over: object = {}) => ({
+    fiveHour: null,
+    sevenDay: win(7, 5 * 86400),
+    month: null,
+    balance: null,
+    estimate: false,
+    unofficial: false,
+    updatedAt: null,
+    plan: null,
+    error: null,
+    rejected: false,
+    ...over,
+  });
+  const claude = plan({ extra: [{ id: 'f', title: 'Fable', window: win(58, 5 * 86400) }] });
+  const view = (limits: ReturnType<typeof plan>, others?: never) =>
+    ({ state: 'ready', provider: 'claude', limits, spend: null, others }) as LimitsView;
+  const other = (key: string, name: string, usedPct: number) => ({
+    key,
+    name,
+    provider: null,
+    limits: plan({ sevenDay: win(usedPct, 5 * 86400) }),
+  });
+
+  it("shows a model's own windows only: Sonnet has the week, Fable adds its own when it presses", () => {
+    const sonnet = render(<LimitsBrief view={view(claude)} model="claude-sonnet-5-5" />);
+    expect(sonnet.container.querySelectorAll('.hx-limb__win')).toHaveLength(1);
+    expect(sonnet.container.textContent).not.toContain('Fable');
+    sonnet.unmount();
+    const fable = render(<LimitsBrief view={view(claude)} model="claude-fable-5-2" />);
+    // 93% left of the week, 42% of Fable's: only the nearer one, nothing presses
+    expect(fable.container.querySelectorAll('.hx-limb__win')).toHaveLength(1);
+    expect(fable.container.textContent).toContain('Fable');
+  });
+
+  it('adds the second window only when it presses (25% or less left)', () => {
+    const tight = plan({ fiveHour: win(80, 3600), sevenDay: win(80, 5 * 86400) });
+    const { container } = render(<LimitsBrief view={view(tight)} model="gpt-5" />);
+    expect(container.querySelectorAll('.hx-limb__win')).toHaveLength(2);
+  });
+
+  it('tells the others in one line that opens on a click, and lifts one at 10% or less', () => {
+    const v = view(claude, [other('c', 'Codex', 41), other('k', 'Kimi', 52)] as never);
+    const { container } = render(<LimitsBrief view={v} model="claude-sonnet-5-5" />);
+    expect(container.querySelector('.hx-limo__sum')?.textContent).toBe('Others: Codex 59% · Kimi 48%');
+    const sum = container.querySelector('.hx-limo__sum') as HTMLElement;
+    expect(sum.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(sum);
+    expect(sum.getAttribute('aria-expanded')).toBe('true');
+    const low = view(claude, [other('c', 'Codex', 95), other('k', 'Kimi', 52)] as never);
+    const warm = render(<LimitsBrief view={low} model="claude-sonnet-5-5" />);
+    expect(warm.container.querySelector('.hx-limb__warm')?.textContent).toContain('Codex');
+    expect(warm.container.querySelector('.hx-limo__sum')?.textContent).toBe('Others: Kimi 48%');
   });
 });

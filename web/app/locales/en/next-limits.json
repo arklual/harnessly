@@ -81,6 +81,8 @@
   "next.limits.alert.textOut": "Used up, resets at {at}",
   "next.limits.brief.five": "5 h",
   "next.limits.brief.week": "week",
+  "next.limits.brief.reset": "resets {at}",
+  "next.limits.brief.others": "Others: {list}",
   "next.limits.brief.month": "month",
   "next.limits.brief.lastsTo": "Lasts until {at}",
   "next.limits.brief.aria": "{provider}, {window}: {left}% left",

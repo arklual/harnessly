@@ -609,7 +609,7 @@ const ModelPicker = ({
               )}
               {limits && (
                 <div className="hx-picker__limits">
-                  <LimitsBrief view={limits} />
+                  <LimitsBrief view={limits} model={value.model} />
                 </div>
               )}
             </div>

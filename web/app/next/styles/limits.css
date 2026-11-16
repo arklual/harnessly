@@ -406,3 +406,44 @@
 .hx-limmini i[data-none] {
   opacity: 0.5;
 }
+
+/* Other subscriptions in one quiet line, opened on a click (HRN-1568); one that runs low stands out above it. */
+.hx-limo__sum {
+  all: unset;
+  cursor: pointer;
+  font-size: var(--hx-text-xs);
+  color: var(--hx-fg-3);
+}
+.hx-limo__sum:hover {
+  color: var(--hx-fg-2);
+}
+.hx-limo__sum:focus-visible {
+  outline: 2px solid var(--hx-focus, currentColor);
+  outline-offset: 2px;
+}
+.hx-limo__body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 200ms var(--hx-ease-out);
+}
+.hx-limo[data-open='true'] .hx-limo__body {
+  grid-template-rows: 1fr;
+}
+.hx-limo__in {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.hx-limo[data-open='true'] .hx-limo__in {
+  padding-top: 10px;
+}
+.hx-limb__warm .hx-limb__win .hx-limb__pct {
+  color: var(--hx-warning);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-limo__body {
+    transition: none;
+  }
+}
