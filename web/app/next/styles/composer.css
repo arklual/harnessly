@@ -227,7 +227,9 @@ html[data-theme='dark'] .hx-dock,
 }
 .hx-dock .hx-composer__input::placeholder {
   color: var(--hx-fg-3);
-  transition: color var(--hx-dur-sm) ease-out;
+  transition:
+    color var(--hx-dur-sm) ease-out,
+    opacity 180ms var(--hx-ease-out);
 }
 .hx-composer[data-lifting='true'] .hx-composer__input::placeholder {
   color: transparent;
@@ -3029,6 +3031,50 @@ span.hx-takes__act {
   .hx-fold[data-open='true'] .hx-fold__full {
     transition: none;
   }
+}
+
+/* A control of the bar put away (composer.tsx Tuck, the «Разговор» of a new chat): it folds by width and fades out,
+   ease-out, and unfolds the same way back; its column goes from its own width to none. */
+.hx-tuck {
+  display: inline-grid;
+  grid-template-columns: 1fr;
+  align-items: center;
+  opacity: 1;
+  transition:
+    grid-template-columns var(--hx-dur-md) var(--hx-ease-out),
+    opacity var(--hx-dur-sm) var(--hx-ease-out) 80ms,
+    transform var(--hx-dur-md) var(--hx-ease-out);
+}
+.hx-tuck__in {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.hx-tuck[data-tucked] {
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transform: scale(0.94);
+  transition:
+    grid-template-columns var(--hx-dur-md) var(--hx-ease-out),
+    opacity 160ms var(--hx-ease-out),
+    transform var(--hx-dur-md) var(--hx-ease-out);
+}
+.hx-tuck[data-tucked] > .hx-tuck__in {
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-tuck,
+  .hx-tuck[data-tucked] {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* The field's hint changes (composer.tsx useHintSwap): the old words fade out, the new ones fade in (the way in is
+   the placeholder's own transition above). */
+.hx-dock .hx-composer__input[data-hint='out']::placeholder {
+  opacity: 0;
+  transition-duration: 140ms;
 }
 
 /* The pill held over a change of chat (composer.tsx): a box of no layout of its own, only there to take no click. */

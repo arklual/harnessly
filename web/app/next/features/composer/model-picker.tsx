@@ -132,7 +132,8 @@ export interface IPickerExtra {
   models: readonly { id: string; label: string }[] | null;
   /** The sign-in, right in the tab, while no account is signed in; null when one is. */
   signIn: ReactNode;
-  onPick: (model: string | null) => void;
+  /** Starts the chat with the model; `voice` also begins the live voice in it (the wave of «Разговор»). */
+  onPick: (model: string | null, opts?: { voice?: boolean }) => void;
 }
 
 /** The key of the extra tab among the agents'. */
