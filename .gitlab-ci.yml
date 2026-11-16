@@ -699,7 +699,10 @@ agent-evals-coverage:
       changes: [cmd/**/*, internal/**/*, skills/**/*, evals/agent/**/*]
   script:
     - BASE="$CI_COMMIT_BEFORE_SHA"; case "$BASE" in ""|0000000000000000000000000000000000000000) BASE=HEAD~1;; esac
-    - go run ./cmd/harnessly eval affected --base "$BASE" --check
+    # Built, not `go run`: go run exits 1 whatever the program's code, and 3 (a warning, allow_failure above) must reach
+    # the runner as 3.
+    - go build -o /tmp/harnessly-eval ./cmd/harnessly
+    - /tmp/harnessly-eval eval affected --base "$BASE" --check
 
 # A smoke run of the scenarios a push touches, on haiku, once each: real agent runs cost money, so only when asked
 # (AGENT_EVAL_SMOKE=1 on the pipeline, or "[eval]" in the commit message) and only on a runner that has Landlock, the
