@@ -13,8 +13,8 @@ out="${1:?usage: release-linux.sh <out-dir> <version>}"
 version="${2:?usage: release-linux.sh <out-dir> <version>}"
 test -f web/dist/index.html || { echo 'no web/dist: build the page first' >&2; exit 1; }
 mkdir -p "$out"
-# Where anonymous telemetry goes (docs/telemetry.md): protected CI variables, so only main and the tags carry them; a
-# merge request's build, like a checkout, sends nothing.
+# Where anonymous telemetry goes (docs/self-host/telemetry.md): CI variables of the release project. Both are public (an
+# ingest address and a write-only project key); a checkout without them sends nothing.
 tflags="-X 'github.com/ly-solutions/harnessly/internal/telemetry.DefaultURL=${HARNESSLY_TELEMETRY_URL:-}' -X 'github.com/ly-solutions/harnessly/internal/telemetry.DefaultKey=${HARNESSLY_TELEMETRY_KEY:-}'"
 for bin in agent harnessly runtime; do
   tags=""

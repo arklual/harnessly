@@ -1429,7 +1429,10 @@ harnessly-hub-candidate-image-build:
       mkdir -p "$CI_PROJECT_DIR/.ci/shim"
       # The release's number comes after the merge (the image is promoted, not rebuilt): the hub says dev-<commit> until
       # the deployment's HUB_VERSION names it (internal/hub/buildinfo).
-      printf '#!/bin/sh\nexec "%s" "$@" --opt target=hub --opt build-arg:VERSION=dev-%s\n' "$real" "$CI_COMMIT_SHORT_SHA" > "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
+      # The runtime the hub serves to machines is built here and promoted as is, so the telemetry target goes in here too
+      # (docs/self-host/telemetry.md): public CI variables, not protected, since a merge request pipeline builds it.
+      printf '#!/bin/sh\nexec "%s" "$@" --opt target=hub --opt build-arg:VERSION=dev-%s --opt build-arg:HARNESSLY_TELEMETRY_URL=%s --opt build-arg:HARNESSLY_TELEMETRY_KEY=%s\n' \
+        "$real" "$CI_COMMIT_SHORT_SHA" "${HARNESSLY_TELEMETRY_URL:-}" "${HARNESSLY_TELEMETRY_KEY:-}" > "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
       chmod +x "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
       export PATH="$CI_PROJECT_DIR/.ci/shim:$PATH"
 
