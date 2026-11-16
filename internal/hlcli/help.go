@@ -174,8 +174,11 @@ SETTINGS (harnessly's own settings, changed when the person asks you to)
 
 THEME (the person's own look: colours, the chats' background, animated scenes, per folder or chat)
   harnessly theme presets           the ready looks (matrix, stars, aurora, rain, synthwave, tokyo…)
+  harnessly theme fx-presets        the live effects: snowplay (Снежная игра), nightlamp (Ночник), laser (Лазер)
   harnessly theme preset ID [--scope all|folder|chat] --why "…"
   harnessly theme set '<look JSON>' [--scope all|folder|chat] --why "…"   harnessly theme --help: the look's fields
+                                    (a live effect: "fx":{"preset":"snowplay|nightlamp|laser"} or {"script":"<sha256>"}, "back":bool,
+                                    "power":0-100; your own effect code: --fx-file effect.js, only against the page's sandbox SDK hx)
   harnessly theme get | reset [--scope …]
 
 HEAVY CHECKS (the machine is shared with other agents and people's chats)
