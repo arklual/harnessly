@@ -114,5 +114,29 @@ test("«К чату» stays the chat's view after another chat and a reload", as
   await page.waitForTimeout(1500);
   await expect(page).toHaveURL(new RegExp(`/c/${a}$`));
   await shot(page, '5-a-reload');
+
+  // B's tab, the design edited with its chat, is named by the chat, not by the design (HRN-1557).
+  const strip = page.locator('.hx-gtabs__list');
+  await page.locator('.hx-sidebar__list').getByText('beta chat').first().click();
+  await expect(page).toHaveURL(new RegExp(`/designly/${design}\\?.*chat=${b}`));
+  const bTab = strip.locator('.hx-gtab[aria-selected="true"] .hx-gtab__name');
+  await expect(bTab).toHaveText('beta chat');
+  await shot(page, '6-b-tab');
+  // A rename of the chat renames its tab.
+  await page
+    .locator('.hx-nav__item')
+    .filter({ has: page.locator('[data-i="square-pen"]') })
+    .first()
+    .click();
+  await expect(page.locator('.hx-hello')).toBeVisible();
+  const row = page.locator('.hx-sidebar__list .hx-item', { hasText: 'beta chat' }).first();
+  await row.hover();
+  await row.locator('.hx-item__menu').first().click();
+  await page.getByText('Rename', { exact: true }).first().click();
+  const field = page.getByLabel('Chat name');
+  await field.fill('gamma renamed');
+  await field.press('Enter');
+  await expect(strip.locator('.hx-gtab__name', { hasText: 'gamma renamed' })).toHaveCount(1);
+  await shot(page, '7-renamed');
   await page.close();
 });
