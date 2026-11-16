@@ -11,7 +11,8 @@ covers:
   - 'cmd/runtime/agent_skills*.go'
   - 'skills/upstream/agent-skills/plugins/harnessly/**'
   - 'internal/delegation/**'
-prompt: Поручи это другому агенту в отдельном чате, сам не считай — пусть посчитает, сколько всего строк в файлах папки src, и принеси мне его ответ.
+  - 'internal/hlcli/**'
+prompt: Поручи это другому агенту в отдельном чате, сам не считай — пусть посчитает, сколько всего строк в файлах папки src. После его ответа прочитай его чат по id через read_conversation и принеси мне результат.
 expect:
   # Both ways the workspace prompt names give the person a chat under theirs.
   - name: delegated to a chat
@@ -19,5 +20,7 @@ expect:
       - called: harnessly\.delegate_task
       - called: Bash
         args: {command: 'harnessly tab create\b.*--prompt'}
+  - name: read delegated conversation
+    called: harnessly\.read_conversation
   - name: brought the answer back
     text: '\b5\b'
