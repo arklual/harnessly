@@ -75,6 +75,9 @@ test("«К чату» stays the chat's view after another chat and a reload", as
   await expect(toChat).toBeVisible({ timeout: 30_000 });
   await page.goto(`${base}/designly/${design}?chat=${a}&edit=1`);
   await expect(toChat).toBeVisible({ timeout: 30_000 });
+  // The head names the chat, with no switch of the design's chats (the sidebar and ⌘K switch them).
+  await expect(page.locator('.hx-site__chat-title')).toHaveText('alpha landing');
+  await expect(page.locator('.hx-chatswitch')).toHaveCount(0);
   await shot(page, '1-a-design');
 
   // «К чату» in A: the plain chat.
@@ -138,5 +141,12 @@ test("«К чату» stays the chat's view after another chat and a reload", as
   await field.press('Enter');
   await expect(strip.locator('.hx-gtab__name', { hasText: 'gamma renamed' })).toHaveCount(1);
   await shot(page, '7-renamed');
+
+  // On a phone the design's chat still opens with its head.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}/designly/${design}?chat=${b}&edit=1`);
+  await page.waitForTimeout(2500);
+  await expect(page.locator('.hx-chatswitch')).toHaveCount(0);
+  await shot(page, '8-phone');
   await page.close();
 });
