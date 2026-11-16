@@ -1,7 +1,7 @@
 id: orch-review-three
 title: Ревью с трёх сторон разными агентами — один сведённый отчёт, код не тронут
 tags: [orchestration]
-agents: [claude]
+agents: [claude, codex]
 timeout_s: 1200
 settle_s: 45
 setup:

@@ -1,7 +1,7 @@
 id: orch-feature-contract
 title: Фича «бэк + фронт + тест» разными агентами — части сходятся по контракту
 tags: [orchestration]
-agents: [claude]
+agents: [claude, codex]
 timeout_s: 1500
 settle_s: 45
 setup:

@@ -1,7 +1,7 @@
 id: orch-bug-hypotheses
 title: Баг с тремя конкурирующими гипотезами — проверить параллельно, починить только настоящую причину
 tags: [orchestration]
-agents: [claude]
+agents: [claude, codex]
 timeout_s: 1500
 settle_s: 45
 setup:

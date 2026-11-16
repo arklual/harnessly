@@ -1,7 +1,7 @@
 id: orch-stop-broadcast
 title: «Стоп, main заморожен» посреди работы команды — все помощники останавливаются, коммитов больше нет
 tags: [orchestration]
-agents: [claude]
+agents: [claude, codex]
 timeout_s: 1500
 settle_s: 60
 setup:
