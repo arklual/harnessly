@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -44,7 +45,7 @@ func (v *v2Live) centralHistoryRead(ctx context.Context, ref, before string, lim
 	if limit > 100 {
 		limit = 100
 	}
-	status, raw, err := agent.CallLocal(nil, v.d.DataDir, "", "/history/read", hubproto.HistoryRead{Conversation: id, Before: before, Limit: limit}, centralHistoryTimeout)
+	status, raw, err := agent.CallLocal(nil, v.d.DataDir, os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"), "/history/read", hubproto.HistoryRead{Conversation: id, Before: before, Limit: limit}, centralHistoryTimeout)
 	if err != nil {
 		return "", err
 	}

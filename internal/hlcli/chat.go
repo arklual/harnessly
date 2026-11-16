@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -108,7 +109,7 @@ func (c *cli) chatRead(args []string) error {
 			return usageErr("chat read: -n is 1 to 100")
 		}
 	}
-	status, raw, err := agent.CallLocal(c.env.Client, c.dataDir(), "", "/history/read", hubproto.HistoryRead{Conversation: id, Before: f.values["before"], Limit: limit}, 20*time.Second)
+	status, raw, err := agent.CallLocal(c.env.Client, c.dataDir(), os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"), "/history/read", hubproto.HistoryRead{Conversation: id, Before: f.values["before"], Limit: limit}, 20*time.Second)
 	if err != nil {
 		return fail("central history: %v", err)
 	}
