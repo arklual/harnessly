@@ -68,6 +68,9 @@ const (
 	DeliverNow Deliver = "now"
 	// DeliverQueue: when the turn ends, as the head of the queue.
 	DeliverQueue Deliver = "queue"
+	// DeliverInterrupt: the running turn is cut (Escape: the command the agent runs is stopped, not handed to the
+	// background) and the message starts the next turn. For a stop that must hold at once (HRN-1531).
+	DeliverInterrupt Deliver = "interrupt"
 	// deliverStep: into the running turn whatever the setting says. Not a value of the tools: the runtime uses it for
 	// a child's question, which nobody answers while it waits for the parent's turn to end.
 	deliverStep Deliver = "step"
@@ -396,6 +399,16 @@ func (s *Service) plainModel(t Task) (*wire.Model, error) {
 	}
 	i := slices.IndexFunc(models, func(am wire.AgentModel) bool { return am.ID == id })
 	if i < 0 {
+		// A full id of the family (claude-sonnet-5-5 for sonnet) is the model the picker names: refusing it cost an
+		// agent a turn per chat.
+		i = slices.IndexFunc(models, func(am wire.AgentModel) bool {
+			return len(am.ID) >= 3 && strings.Contains(strings.ToLower(id), "-"+strings.ToLower(am.ID))
+		})
+		if i >= 0 {
+			id, m.ID = models[i].ID, models[i].ID
+		}
+	}
+	if i < 0 {
 		ids := make([]string, len(models))
 		for j, am := range models {
 			ids[j] = am.ID
@@ -450,8 +463,8 @@ func (s *Service) Send(ctx context.Context, callerID, id, text string, how Deliv
 	if text == "" || len([]rune(text)) > PromptMax {
 		return Sent{}, refuse("bad-request", "text: 1 to %d characters", PromptMax)
 	}
-	if how != DeliverDefault && how != DeliverNow && how != DeliverQueue {
-		return Sent{}, refuse("bad-request", "deliver: now or queue")
+	if how != DeliverDefault && how != DeliverNow && how != DeliverQueue && how != DeliverInterrupt {
+		return Sent{}, refuse("bad-request", "deliver: now, interrupt or queue")
 	}
 	rec, err := s.target(caller, id)
 	if err != nil {
@@ -475,7 +488,7 @@ func (s *Service) Send(ctx context.Context, callerID, id, text string, how Deliv
 		s.Book.Update(id, func(p *Page) { p.asked(asked) })
 	}
 	sent := Sent{To: rec, How: how, PeerOutcome: convo.PeerOutcome{Where: convo.PeerQueued, Reason: wire.QueuedAgentBusy}}
-	if s.steers(how) {
+	if s.steers(how) || how == DeliverInterrupt {
 		sent.PeerOutcome = s.Convs.PeerOutcome(ctx, id, clientID, SentWait)
 	}
 	if now, ok := s.Convs.Record(id); ok {
@@ -498,6 +511,16 @@ func (s *Service) deliver(ctx context.Context, from wire.Conversation, to, text 
 		env.Ref = s.Self.Machine + "/" + from.ID
 	}
 	clientID := convo.PeerClientPrefix + id
+	if how == DeliverInterrupt {
+		if rec, ok := s.Convs.Record(to); ok && !free(rec) && live(rec) {
+			keep := false
+			if res := s.Convs.Do(ctx, Device, wire.InterruptCmd{OpID: "delegate-stop-" + id, ConversationID: to, PauseQueue: &keep}); res.R == wire.ResultRefused && s.Log != nil {
+				s.Log("delegation: the running turn was not interrupted", "chat", to, "code", string(res.Code))
+			}
+		}
+		env.Text = "[Your running turn was interrupted for this message: anything you ran in the foreground was stopped.]\n\n" + env.Text
+		return clientID, s.Convs.DeliverPeer(ctx, to, clientID, peers.Wrap(env), false)
+	}
 	if how == DeliverNow {
 		return clientID, s.Convs.DeliverPeerAtOnce(ctx, to, clientID, peers.Wrap(env))
 	}

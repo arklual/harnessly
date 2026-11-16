@@ -1,7 +1,7 @@
 [
   {
     "name": "delegate_task",
-    "description": "Hand a task to another agent in a new chat of this machine that the person sees, nested under this chat, and can open, watch and take over. Use it for another provider or model than yours (e.g. Codex, or a stronger or cheaper model), for long work the person should be able to follow or continue, or work to run beside yours. For a quick subtask of your own kind inside this session, use your own subagents instead. The task must stand alone: the other agent sees nothing of this chat. Returns the chat's id at once; the agent works on it meanwhile — wait_conversation for its answer, or notify: true to be woken with it. Several delegated chats are a team: they can write to you and to each other mid-turn, and share a task list (task_add) with dependencies that they claim tasks from.",
+    "description": "Hand a task to another agent in a new chat of this machine that the person sees, nested under this chat, and can open, watch and take over. Use it for another provider or model than yours (e.g. Codex, or a stronger or cheaper model), for long work the person should be able to follow or continue, or work to run beside yours. For a quick subtask of your own kind inside this session, use your own subagents instead. The task must stand alone: the other agent sees nothing of this chat. Returns the chat's id at once; the agent works on it meanwhile — wait_conversation for its answer, or notify: true to be woken with it. Several delegated chats are a team: they can write to you and to each other mid-turn, and share a task list. Parts that depend on each other (B after A, a test after the code): task_add them first (after, check), then delegate chats that take them with task_claim.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -55,7 +55,7 @@
         },
         "plan_first": {
           "type": "boolean",
-          "description": "The agent first sends you its plan (submit_plan) and may not change files until you approve it with approve_plan. Use it for a large or risky change where a wrong start costs more than a plan. Default false."
+          "description": "The agent first sends you its plan (submit_plan) and may not change files until you approve it with approve_plan. Set it when the person wants to see the plan before the work, or the change is large or risky. Default false."
         }
       },
       "required": [
@@ -124,13 +124,13 @@
   },
   {
     "name": "wait_conversation",
-    "description": "Wait until a chat you delegated finishes what it was last given (or needs the person, or stops), at most timeout_s seconds, and get its last answer. A timeout means it still works: wait again or read it.",
+    "description": "Wait until a chat you delegated (or all of them: id \"all\") finishes what it was last given (or needs the person, or stops), at most timeout_s seconds, and get its last answer. A timeout means it still works: wait again or read it.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
-          "description": "The chat's id (tab-…)."
+          "description": "The chat's id (tab-…), or \"all\" to wait for every chat you delegated in one call."
         },
         "timeout_s": {
           "type": "integer",
@@ -170,7 +170,7 @@
             "now",
             "queue"
           ],
-          "description": "now: urgent, read at once (use it for a stop). queue: after each one's turn. Omit for the next step of each running turn."
+          "description": "now: a stop — each running turn is interrupted (the command it runs is stopped) and the message is read at once. queue: after each one's turn. Omit for the next step of each running turn."
         },
         "wake": {
           "type": "boolean",
@@ -185,7 +185,7 @@
   },
   {
     "name": "task_add",
-    "description": "Put a task on the team's shared task list (the chat that delegates and its delegated chats share one; the person sees it in the chat's plan). Split a large job into tasks with dependencies (after) so delegated chats take them one by one without doing the same work twice; a check command makes «done» mean «the check passed». Returns the task's id (t1, t2…).",
+    "description": "Put a task on the team's shared task list (the chat that delegates and its delegated chats share one; the person sees it in the chat's plan). Use it when parts depend on each other (after) or must pass a check: the delegated chats claim them in order without your turns, and «done» means the check passed. Independent parts need no list. Returns the task's id (t1, t2…).",
     "inputSchema": {
       "type": "object",
       "properties": {

@@ -247,12 +247,15 @@ func delegationPromptText(agentName string) string {
 		"should be able to watch it, or is work the person may take over. " + own + " " +
 		"A delegated agent sees nothing of this chat: give it the whole task. Pass `notify: true` to be woken with its answer, " +
 		"or `wait_conversation` for it; check what it reports before you build on it.\n\n" +
-		"Several delegated chats are a team. A job of several parts goes on the team's task list — `task_add` with `after` for " +
-		"the order and `check` for a command that must pass — and the chats take the tasks themselves (`task_claim`, `task_done`): " +
-		"no part is done twice, a failed check gives the task back, and a chat that finishes gets the next free task. " +
-		"A delegated chat writes to you and to the chats beside it mid-turn (`send_to_conversation`, id `parent`); " +
-		"`broadcast_children` tells all of them at once (a stop, a changed contract). `plan_first: true` makes a chat send its " +
-		"plan for `approve_plan` before it may edit — for a large or risky change. When the person asks this chat only to " +
+		"Several delegated chats are a team. When parts depend on each other (B only after A, a test after the code) or there " +
+		"are more parts than chats, put them on the team's task list before delegating — `task_add` with `after` for the " +
+		"order and `check` for a command that must pass — and tell the chats to take tasks from it (`task_claim`, `task_done`): " +
+		"the order and the check hold without your turns, and a chat that finishes takes the next task. Independent parts " +
+		"need no list. `wait_conversation` with id `all` waits for every chat in one call. A delegated chat writes to you and to the " +
+		"chats beside it mid-turn (`send_to_conversation`, id `parent`). `broadcast_children` with `deliver: \"now\"` stops " +
+		"all of them at once (their running commands are interrupted); use it for a stop. `plan_first: true` makes a chat send its " +
+		"plan for `approve_plan` before it may edit — when the person wants to see the plan first, or the change is large or risky. " +
+		"When the person asks this chat only to " +
 		"coordinate (or not to do the work itself), call `coordinate_mode` with `on: true`.\n\n"
 }
 

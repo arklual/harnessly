@@ -8,7 +8,8 @@ take it over.
 | What | Tools | What happens |
 |---|---|---|
 | Messages mid-turn | `send_to_conversation` (id `parent` or a sibling's id), `list_children` | the message reaches the other agent at its next step |
-| Broadcast | `broadcast_children` | one message to every delegated chat at work; free ones get it with their next turn |
+| Broadcast | `broadcast_children` | one message to every delegated chat at work; `deliver: now` interrupts their turns; free ones get it with their next turn |
+| Wait for all | `wait_conversation` id `all` | one call until every delegated chat has answered |
 | Task list | `task_add`, `task_list`, `task_claim`, `task_done`, `task_release` | shared tasks with an order, claimed under a lock |
 | Checks | `check` of `task_add` | «done» only when the command exits 0; otherwise the task goes back with the output |
 | Next task | (automatic) | a chat that finishes empty-handed gets the next free task |
@@ -26,9 +27,14 @@ can answer. A sibling's message is news, not work from the parent: a `wait_conve
 Messages within a team are paced so two agents cannot spin answering each other: at most 6 to one chat and 20 to the
 whole team in 10 minutes; past that the send is refused with `too-often`.
 
-`broadcast_children` sends one text to every delegated chat at once. A chat at work gets it in its running turn. A free
+`broadcast_children` sends one text to every delegated chat at once. A chat at work gets it in its running turn; with
+`deliver: now` (a stop) its turn is interrupted as by Escape — the command it runs in the foreground is stopped, not
+handed to the background — and the message starts its next turn, so nothing more happens before it is read. A free
 one (its turn ended) is not woken: the message is kept and goes into its next turn when that starts; `wake: true` starts
 the free ones on it now. A stopped chat (closed, or stopped for standing idle) is skipped. The answer names each.
+
+`wait_conversation` with id `all` waits for every chat the caller delegated and answers each one's result in one
+call: a lead does not pay for its whole context once per chat and per poll.
 
 ## The task list
 

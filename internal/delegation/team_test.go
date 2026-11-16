@@ -105,12 +105,17 @@ func TestBroadcastSkipsStopped(t *testing.T) {
 	r.convs.recs[c] = rec
 	r.convs.mu.Unlock()
 
-	text, isErr := r.call("tab-root", "broadcast_children", map[string]any{"text": "Stop: main is frozen", "deliver": "now"})
+	// An agent that has not loaded the schema says message instead of text.
+	text, isErr := r.call("tab-root", "broadcast_children", map[string]any{"message": "Stop: main is frozen", "deliver": "now"})
 	if isErr || !strings.Contains(text, "sent to 1 of 3") || !strings.Contains(text, "kept for the next turn of "+b) || !strings.Contains(text, "skipped "+c) {
 		t.Fatalf("broadcast: %s", text)
 	}
-	if len(r.convs.sent[a]) != 1 || !strings.Contains(r.convs.sent[a][0], "main is frozen") || !r.convs.atOnce[a][0] {
+	// «now» cuts the running turn (its command is stopped) and the message starts the next one.
+	if len(r.convs.sent[a]) != 1 || !strings.Contains(r.convs.sent[a][0], "main is frozen") || !strings.Contains(r.convs.sent[a][0], "interrupted") || r.convs.steers[a][0] {
 		t.Fatalf("the working chat got %v", r.convs.sent[a])
+	}
+	if len(r.convs.stopped) != 1 || r.convs.stopped[0] != a {
+		t.Fatalf("interrupted: %v", r.convs.stopped)
 	}
 	if len(r.convs.sent[b]) != 0 || len(r.convs.sent[c]) != 0 {
 		t.Fatalf("a free or stopped chat was woken: %v %v", r.convs.sent[b], r.convs.sent[c])
@@ -335,5 +340,24 @@ func TestPlanFirstAndCoordinator(t *testing.T) {
 	r.svc.Sweep()
 	if text, isErr := r.call("tab-root", "coordinate_mode", map[string]any{"on": false}); isErr || marks["tab-root"] != chatrole.None {
 		t.Fatalf("work again: %s %q", text, marks["tab-root"])
+	}
+}
+
+// HRN-1524: wait_conversation id "all" waits for every delegated chat in one call and answers each.
+func TestWaitAll(t *testing.T) {
+	r := newTestRig(t)
+	a := r.delegate("tab-root", nil)
+	b := r.delegate("tab-root", nil)
+	r.convs.finish(a, "A done\n\n"+MarkDone)
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		r.convs.finish(b, "B done\n\n"+MarkDone)
+	}()
+	text, isErr := r.call("tab-root", "wait_conversation", map[string]any{"id": "all", "timeout_s": 5})
+	if isErr || !strings.Contains(text, "A done") || !strings.Contains(text, "B done") {
+		t.Fatalf("wait all: %s", text)
+	}
+	if text, isErr := r.call(a, "wait_conversation", map[string]any{"id": "all"}); !isErr {
+		t.Fatalf("a chat that delegated nothing: %s", text)
 	}
 }

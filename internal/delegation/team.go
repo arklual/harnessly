@@ -171,7 +171,12 @@ func (s *Service) BroadcastAll(ctx context.Context, callerID, text string, how D
 			out.Held = append(out.Held, k)
 			continue
 		}
-		sent, err := s.Send(ctx, callerID, k.ID, text, how)
+		// A broadcast «now» is a stop: the running turns are cut, not just told at their next step (HRN-1531).
+		send := how
+		if send == DeliverNow {
+			send = DeliverInterrupt
+		}
+		sent, err := s.Send(ctx, callerID, k.ID, text, send)
 		if err != nil {
 			out.Failed[k.ID] = errText(err)
 			continue
@@ -241,4 +246,70 @@ func (s *Service) sendTeam(ctx context.Context, from, to wire.Conversation, text
 		sent.To = now
 	}
 	return sent, nil
+}
+
+// WaitAll blocks until every chat the caller delegated that works has finished what it was last given (or needs the
+// person, or ended), or the timeout passes: one call instead of a wait per chat, so a lead does not pay for its whole
+// context once per chat and per poll. Chats that already finished come back at once with the rest.
+func (s *Service) WaitAll(ctx context.Context, callerID string, timeout time.Duration) ([]Result, error) {
+	caller, err := s.caller(callerID)
+	if err != nil {
+		return nil, err
+	}
+	kids, err := s.children(ctx, caller.ID)
+	if err != nil {
+		return nil, refuse("unavailable", "the machine's chats did not answer: %v", err)
+	}
+	if len(kids) == 0 {
+		return nil, refuse("no-children", "this chat has delegated nothing")
+	}
+	poll := s.Poll
+	if poll <= 0 {
+		poll = 500 * time.Millisecond
+	}
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	tick := time.NewTicker(poll)
+	defer tick.Stop()
+	for {
+		out := make([]Result, 0, len(kids))
+		open := 0
+		for _, k := range kids {
+			rec, ok := s.Convs.Record(k.ID)
+			if !ok {
+				continue
+			}
+			var asked int64
+			if p, ok := s.Book.Get(rec.ID); ok {
+				asked = p.AskedAt
+			}
+			if o := outcome(rec, asked); o != "" {
+				if r, ok := s.waited(ctx, rec, o); ok {
+					out = append(out, r)
+					continue
+				}
+			}
+			open++
+			out = append(out, Result{Conv: rec, Outcome: Timeout})
+		}
+		if open == 0 {
+			return out, nil
+		}
+		select {
+		case <-ctx.Done():
+			return out, nil
+		case <-deadline.C:
+			return out, nil
+		case <-tick.C:
+		}
+	}
+}
+
+// AllText is the answer of a wait for all chats.
+func AllText(rs []Result) string {
+	parts := make([]string, len(rs))
+	for i, r := range rs {
+		parts[i] = ResultText(r)
+	}
+	return strings.Join(parts, "\n---\n")
 }
