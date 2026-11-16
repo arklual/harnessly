@@ -281,7 +281,7 @@ describe('ChatGPT beside the agents', () => {
     act(() => tab?.click());
     expect(tab?.getAttribute('aria-pressed')).toBe('true');
     expect(view.container.querySelector('.hx-picker__modes')).toBeNull();
-    expect(view.container.querySelector('.hx-picker__about')?.textContent).toBeTruthy();
+    expect(view.container.querySelector('.hx-picker__about')).toBeNull();
     act(() => view.getByText('GPT-6.1 Sol').click());
     expect(onPick).toHaveBeenCalledWith('gpt-6.1-sol');
   });
