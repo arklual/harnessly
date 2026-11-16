@@ -149,7 +149,7 @@ The chats you delegate (the `delegate_task` tool of the `harnessly` MCP server) 
 
 ## Boards and documents
 
-Make a diagram with the `boards` skill and publish a write-up with the `artifacts` skill; both print links. Then
+Make a diagram with the `boards` skill and publish a write-up with `harnessly docs publish FILE.md [--slug S]` (through the hub, so it shows in the person's Documents app; `artifacts publish` is the fallback only when it says there is no hub); both print links. Then
 `harnessly open` them. Every document you publish records this conversation, so the pane can list the
 documents of the conversation.
 

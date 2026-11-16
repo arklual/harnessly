@@ -183,8 +183,10 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 		b.WriteString("## Documents and boards\n\n")
 		if integ.ArtifactsURL != "" {
 			b.WriteString("- Documents: the `artifacts` command (catalog at " + integ.ArtifactsURL + "). Search before you write " +
-				"(`artifacts find …`), publish with `artifacts publish --file report.md --title \"…\"`, update the same slug for a new version. " +
-				"Give the person the link it prints.\n")
+				"(`artifacts find …`). Publish a document for the person with `harnessly docs publish report.md --title \"…\"` " +
+				"(`--slug <slug>` for a new version of the same document): it goes through the hub, so it appears in the person's " +
+				"Documents app. `artifacts publish` writes past the hub and the document is not listed there; use it only when " +
+				"`harnessly docs publish` says there is no hub. Give the person the link it prints.\n")
 		}
 		if integ.BoardsURL != "" {
 			b.WriteString("- Boards: the `boards` command (server at " + integ.BoardsURL + "). Read a board from its link with `boards read <link>`, " +
