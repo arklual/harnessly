@@ -244,6 +244,7 @@ func buildNpm(o *Options, rep *Report) (*built, error) {
 	if len(css) == 0 {
 		css = packageCSS(dir, src.Package)
 	}
+	css = compileTailwindSources(o, dir, src.Package, css, rep)
 	b := &built{pkg: src.Package, version: version, kitPackage: src.Package, root: o.Root,
 		codeImport: func(string) string { return src.Package }}
 	recipe, _ := rootFor(src.Package, nil)
@@ -489,6 +490,8 @@ func components(o *Options, dir, entry, module string, rep *Report, reg *shadcnB
 		comps = append(comps, c)
 	}
 	markParts(comps)
+	comps = foldRoots(comps)
+	comps = adoptItems(module, comps)
 	return comps, others
 }
 

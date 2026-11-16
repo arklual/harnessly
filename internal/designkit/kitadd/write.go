@@ -495,6 +495,9 @@ func writeKit(o *Options, b *built, old *oldKit, rep *Report) error {
 			co, fresh = old.comps[c.ID], false
 		}
 		props := newProps[c.ID]
+		if fresh {
+			props = declareRecipeProps(b.pkg, c.ID, props)
+		}
 		if !fresh {
 			var had []kitProp
 			_ = json.Unmarshal(co.vals["props"], &had)
@@ -540,7 +543,16 @@ func writeKit(o *Options, b *built, old *oldKit, rep *Report) error {
 					if k == "sample" && len(c.Sample) > 0 {
 						co.set("sample", c.Sample)
 					} else if k == "sample" {
-						co.set("sample", sampleFor(c.ID, props, partsOf[c.ID], newProps))
+						smp := sampleFor(c.ID, props, partsOf[c.ID], newProps)
+						if r := recipeSample(b.pkg, c.ID, func(n string) bool { _, ok := gen[n]; return ok }, props); r != nil {
+							for k, v := range smp { // what the component requires and the recipe leaves out (MUI's `component`)
+								if _, has := r[k]; !has && k != "children" {
+									r[k] = v
+								}
+							}
+							smp = r
+						}
+						co.set("sample", smp)
 					} else if vs := variantsFor(props); len(vs) > 0 {
 						co.set("variants", vs)
 					}
@@ -1123,6 +1135,9 @@ func DropSamples(folder, ns, root string, failed map[string]string) error {
 		for _, c := range cs {
 			co, _ := parseObj(c)
 			if why, bad := failed[co.str("id")]; bad {
+				if notAComponent(why) {
+					continue // a class or a factory the package exports: a board cannot place it
+				}
 				co.del("sample")
 				co.del("variants")
 				var todo []string
@@ -1159,4 +1174,9 @@ func DropSamples(folder, ns, root string, failed map[string]string) error {
 // the component draws by default without it.
 func elementTypeProp(p kitProp) bool {
 	return p.Type == "object" && (p.Name == "component" || p.Name == "as" || p.Name == "ref" || p.Name == "slots")
+}
+
+// notAComponent: the render's verdict says the export is a class or a constructor, not something React draws.
+func notAComponent(why string) bool {
+	return strings.Contains(why, "cannot be invoked without 'new'") || strings.Contains(why, "is not a constructor")
 }

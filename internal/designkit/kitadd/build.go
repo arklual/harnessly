@@ -502,10 +502,6 @@ func styleSpecifier(dir, pkg string) string {
 	if json.Unmarshal(raw, &pj) != nil || pj.Style == "" {
 		return ""
 	}
-	if css, err := os.ReadFile(filepath.Join(dir, "node_modules", filepath.FromSlash(pkg), filepath.FromSlash(pj.Style))); err == nil &&
-		regexp.MustCompile(`@import\s+["']tailwindcss["']|@tailwind\s`).Match(css) {
-		return "" // Tailwind source, not a stylesheet: it needs Tailwind to compile it
-	}
 	if len(pj.Exports) == 0 {
 		return pkg + "/" + strings.TrimPrefix(pj.Style, "./")
 	}
@@ -524,4 +520,79 @@ func sortedKeysRaw(m map[string]json.RawMessage) []string {
 	}
 	sort.Strings(ks)
 	return ks
+}
+
+var tailwindSourceRe = regexp.MustCompile(`@import\s+["']tailwindcss["']|@tailwind\s`)
+
+// specPackage is the package a specifier like "@heroui/styles/css" names.
+func specPackage(spec string) string {
+	parts := strings.Split(spec, "/")
+	if strings.HasPrefix(spec, "@") && len(parts) >= 2 {
+		return parts[0] + "/" + parts[1]
+	}
+	return parts[0]
+}
+
+// isTailwindSource is true when a package's stylesheet is Tailwind input (it imports "tailwindcss"): it is not CSS yet,
+// Tailwind has to compile it with the classes the components use.
+func isTailwindSource(dir, spec string) bool {
+	pkg := specPackage(spec)
+	raw, err := os.ReadFile(filepath.Join(dir, "node_modules", filepath.FromSlash(pkg), "package.json"))
+	if err != nil {
+		return false
+	}
+	var pj struct {
+		Style string `json:"style"`
+	}
+	if json.Unmarshal(raw, &pj) != nil || pj.Style == "" {
+		return false
+	}
+	css, err := os.ReadFile(filepath.Join(dir, "node_modules", filepath.FromSlash(pkg), filepath.FromSlash(pj.Style)))
+	return err == nil && tailwindSourceRe.Match(css)
+}
+
+// compileTailwindSources replaces the stylesheets that are Tailwind input by what Tailwind makes of them, with the
+// classes the package's components use (@source its folder): a package such as HeroUI styles its components only that way.
+func compileTailwindSources(o *Options, dir, pkg string, css []string, rep *Report) []string {
+	var out []string
+	for i, spec := range css {
+		if !isTailwindSource(dir, spec) {
+			out = append(out, spec)
+			continue
+		}
+		file, err := tailwindCompile(o, dir, pkg, spec, i)
+		if err != nil {
+			rep.NotCarried = append(rep.NotCarried, "styles: "+spec+" is Tailwind input and Tailwind did not compile it: "+firstLine(err.Error()))
+			continue
+		}
+		out = append(out, file)
+	}
+	return out
+}
+
+func tailwindCompile(o *Options, dir, pkg, spec string, n int) (string, error) {
+	cli := filepath.Join(dir, "node_modules", "@tailwindcss", "cli", "dist", "index.mjs")
+	if _, err := os.Stat(cli); err != nil && o.From == "" {
+		need := []string{"tailwindcss@4", "@tailwindcss/cli@4"}
+		if err := npmInstall(o, dir, need); err != nil {
+			return "", err
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "node_modules", "tw-animate-css")); err != nil && o.From == "" {
+		_ = npmInstall(o, dir, []string{"tw-animate-css"}) // imported by some themes; one that does not need it ignores it
+	}
+	in := filepath.Join(dir, fmt.Sprintf(".kit-pkg-%d.src.css", n))
+	src := fmt.Sprintf("@import %q;\n@source %q;\n", spec, "./node_modules/"+pkg)
+	if err := os.WriteFile(in, []byte(src), 0o644); err != nil {
+		return "", err
+	}
+	out := filepath.Join(dir, fmt.Sprintf(".kit-pkg-%d.css", n))
+	run := o.Node
+	if run == nil {
+		run = func(dir string, args ...string) ([]byte, error) { return runCmd(dir, nil, "node", args...) }
+	}
+	if _, err := run(dir, cli, "-i", in, "-o", out, "--minify"); err != nil {
+		return "", err
+	}
+	return out, nil
 }
