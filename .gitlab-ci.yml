@@ -1182,6 +1182,8 @@ runtime-tag:
   script:
     - |
       set -eu
+      # The steps go into the log: the job failed in a second without a line (pipelines 22620, 22633).
+      set -x
       runtime_paths='^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum)'
       if [ -n "${RELEASE_GITLAB_TOKEN:-}" ]; then auth="PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN"; else auth="JOB-TOKEN: $CI_JOB_TOKEN"; fi
       api="$CI_API_V4_URL/projects/$CI_PROJECT_ID"
