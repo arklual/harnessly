@@ -479,8 +479,15 @@ as a standalone one. The `Mat`, `P` and `Tui` prefixes are taken off the ids wit
 in the bundle (data addresses), not read from the machine.
 
 What does not carry: components that need a host the board cannot give — service-driven ones (Toast, ConfirmDialog, Taiga's
-Root, Dialog and Notification services), and Taiga `kit` components that need `tui-textfield` from the core package (the
-kit is built from its own package only); they are not carried (skipped by the library presets, not drawn blank).
+Root, Dialog and Notification services) and the non-visual directives (Copy, Fullscreen, Pulse, LineClamp); they are skipped
+by the library presets, not drawn blank.
+
+Kit on a kit: Taiga `@taiga-ui/kit` fields (Input, Select, DateTime, …) live inside `tui-textfield`, which belongs to
+`@taiga-ui/core`. The kit build mixes the core package in (its providers, `tui-textfield`, `tui-label`) and draws these
+fields in a textfield with a label. This is a limitation: the kit is not built from its own package only, so a project
+that takes `@taiga-ui/kit` gets the core pieces in the same bundle and `@taiga-ui/core` is not added next to it. About
+one in seven kit components still does not draw on `check --render` (Pager, Filter, Timeline, InputChip, Password,
+InputPhoneInternational, …); the report lists them.
 
 ### A draft kit
 
