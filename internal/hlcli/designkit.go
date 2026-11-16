@@ -22,7 +22,9 @@ import (
 // (RUNTIME_DESIGN_KITS_DIR) and served by the library server at /kit/<id>/<version>/. Both work on the folder itself,
 // they do not need the runtime to be up.
 
-const kitHelp = `harnessly design kit install <id> <version> <tarball-or-url> [--force] [--dir DIR] [--header 'Name: value']
+const kitHelp = `A kit from an npm package (React or Angular: antd, @mui/material, @angular/material, primeng, @taiga-ui/kit): harnessly design kit add npm:<package> ./<folder> --id ID; then tar -czf ID.tgz -C ./<folder> . && harnessly design kit install ID <version> ID.tgz; then harnessly design kit use <project> ID. Nothing to write by hand; contract: harnessly docs read agents/design-kits.
+
+harnessly design kit install <id> <version> <tarball-or-url> [--force] [--dir DIR] [--header 'Name: value']
 harnessly design kit list [--dir DIR]
 harnessly design kit export <id> [--version V] [--out FILE] [--with-sources] [--accept-restricted] [--dir DIR]
 harnessly design kit import <file-or-url> [--as-id ID] [--as-version V] [--dry-run] [--dir DIR] [--header 'Name: value']

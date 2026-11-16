@@ -5,6 +5,8 @@ description: Make, change, check or install a design kit for Sinopia — a desig
 
 # Making a design kit for Sinopia
 
+A kit from an npm package (React or Angular: antd, @mui/material, @angular/material, primeng, @taiga-ui/kit) is one command, no script of your own: `harnessly design kit add npm:<package> ./<folder>`, then `harnessly design kit check ./<folder> --render`, `tar -czf <id>.tgz -C ./<folder> .`, `harnessly design kit install <id> <version> <id>.tgz` and `harnessly design kit use <project> <id>`. Details below.
+
 The contract — every file, every field, how the preview draws a component, every rule the check runs — is one page.
 Read it first, whole; this skill is the order of work:
 
