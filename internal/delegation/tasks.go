@@ -1,7 +1,6 @@
 package delegation
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -350,8 +350,12 @@ func checkEnv() []string {
 func shCheck(ctx context.Context, dir, command string) (string, int, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
 	cmd.Dir, cmd.Env = dir, checkEnv()
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
+	// Its own process group, killed whole at the timeout: a child left behind would hold the pipe and the task.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
+	out := &tailBuffer{max: 4 * CheckOutputMax}
+	cmd.Stdout, cmd.Stderr = out, out
 	err := cmd.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
@@ -361,6 +365,29 @@ func shCheck(ctx context.Context, dir, command string) (string, int, error) {
 		return out.String(), -1, err
 	}
 	return out.String(), 0, nil
+}
+
+// tailBuffer keeps the last max bytes written to it: a noisy check does not fill the memory.
+type tailBuffer struct {
+	mu  sync.Mutex
+	max int
+	b   []byte
+}
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.b = append(t.b, p...)
+	if over := len(t.b) - t.max; over > 0 {
+		t.b = append(t.b[:0], t.b[over:]...)
+	}
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return string(t.b)
 }
 
 // DoneOutcome is how task_done ended.
@@ -470,6 +497,11 @@ func (s *Service) finishTask(team, owner, id string, code int, output string) Do
 			return false
 		}
 		t := &b.Tasks[i]
+		if t.State != TaskClaimed || t.Owner != owner {
+			// Released and taken again while the check ran: its result is the old owner's, not this task's now.
+			o.Passed, o.Task = false, *t
+			return false
+		}
 		t.Checking = false
 		if o.Passed {
 			t.State, t.Done, t.Failed = TaskDone, s.now().UnixMilli(), ""
