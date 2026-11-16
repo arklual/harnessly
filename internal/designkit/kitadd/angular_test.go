@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -69,5 +70,29 @@ func TestNgMarkParts(t *testing.T) {
 	want := map[string]string{"Table": "", "Cell": "Table", "Card": "", "CardHeader": "Card", "CardHeaderTitle": "Card", "Cardinal": ""}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestPrimengLicense(t *testing.T) {
+	dir := t.TempDir()
+	prov := "providers.push(providePrimeNG({ theme: { preset: Aura } }));"
+	var log strings.Builder
+	o := &Options{Log: &log}
+	if got := primengLicense(o, dir, prov); got != prov || log.Len() != 0 {
+		t.Fatalf("a version without the check must stay as it is: %q %q", got, log.String())
+	}
+	f := filepath.Join(dir, "node_modules", "primeng", "fesm2022")
+	if err := os.MkdirAll(f, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f, "primeng-license.mjs"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := primengLicense(o, dir, prov); got != prov || !strings.Contains(log.String(), "21.1.10") {
+		t.Fatalf("no key: a warning naming the version, provider unchanged: %q %q", got, log.String())
+	}
+	o.License = `k"1`
+	if got := primengLicense(o, dir, prov); !strings.Contains(got, `providePrimeNG({ license: "k\"1", theme:`) {
+		t.Fatalf("the key is put into the provider: %q", got)
 	}
 }

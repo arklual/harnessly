@@ -482,6 +482,8 @@ What does not carry: components that need a host the board cannot give — servi
 Root, Dialog and Notification services) and the non-visual directives (Copy, Fullscreen, Pulse, LineClamp); they are skipped
 by the library presets, not drawn blank.
 
+**PrimeNG license.** PrimeNG 22 and newer check a PrimeUI (commercial) license and draw a red «Invalid PrimeUI License» badge in the corner of every board without a key. The badge is theirs: the kit does not hide it. `kit add npm:primeng --license-secret NAME` takes the key from the safe (`harnessly secret ask NAME`) and puts it into the Root provider (`providePrimeNG({ license })`); the key then sits in the kit's `bundle.js`, so keep such a kit inside the licensed team. Without a key `kit add` warns about the badge. The last PrimeNG without the check is `npm:primeng@21.1.10` (the check came with 22.0.0-rc.1); it needs Angular 21, which `kit add` installs by itself.
+
 Kit on a kit: Taiga `@taiga-ui/kit` fields (Input, Select, DateTime, …) live inside `tui-textfield`, which belongs to
 `@taiga-ui/core`. The kit build mixes the core package in (its providers, `tui-textfield`, `tui-label`) and draws these
 fields in a textfield with a label. This is a limitation: the kit is not built from its own package only, so a project

@@ -391,6 +391,9 @@ func buildAngular(o *Options, rep *Report, dir string, version string) (*built, 
 		preset.Imports += im
 		preset.Providers += pv
 	}
+	if pkg == "primeng" {
+		preset.Providers = primengLicense(o, dir, preset.Providers)
+	}
 	a, err := analyzeAngular(o, dir, pkg)
 	if err != nil {
 		return nil, fmt.Errorf("%s: the Angular components could not be read: %v", pkg, firstLine(err.Error()))
@@ -685,4 +688,21 @@ func propNamed(ps []TypeProp, n string) bool {
 		}
 	}
 	return false
+}
+
+// primengLicense: PrimeNG 22 and newer check a PrimeUI license and draw «Invalid PrimeUI License» on every page without
+// one; 21.1.10 is the last version without the check. A key (--license-secret) goes into the provider, so the badge
+// is not drawn for a licensed team; without one the kit says what the boards will show. The key is part of the kit's
+// bundle.js: a kit with a key is not for sharing outside the licensed team.
+func primengLicense(o *Options, dir, providers string) string {
+	if _, err := os.Stat(filepath.Join(dir, "node_modules", "primeng", "fesm2022", "primeng-license.mjs")); err != nil {
+		return providers // a version without the check
+	}
+	if o.License == "" {
+		o.logf("warning: this version of PrimeNG needs a commercial PrimeUI license: every board will show «Invalid PrimeUI License». Give the key with --license-secret NAME (a secret of the safe) or take the last version without the check: npm:primeng@21.1.10\n")
+		return providers
+	}
+	key, _ := json.Marshal(o.License)
+	o.logf("PrimeUI license key is set: it is written into the kit's bundle.js, keep the kit inside the licensed team\n")
+	return strings.Replace(providers, "providePrimeNG({ theme:", "providePrimeNG({ license: "+string(key)+", theme:", 1)
 }

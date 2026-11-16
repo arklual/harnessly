@@ -33,6 +33,7 @@ type Options struct {
 	React     string // "19" for a kit that needs React 19 on the page; found from the package when empty
 	NoDraft   bool   // no `claude -p` drafts for cards the package's own docs leave empty
 	CSS       []string
+	License   string // PrimeNG 22+: the PrimeUI license key (from the safe); empty = no key
 	Registry  string // npm: --registry
 	From      string // a folder with node_modules already installed: nothing is installed (offline, tests)
 	WorkDir   string // the build folder; the user cache when empty

@@ -25,6 +25,15 @@ func (c *cli) kitAdd(opt kitOptions, pos []string) error {
 	if len(pos) == 2 {
 		o.Folder = pos[1]
 	}
+	if opt.licenseSecret != "" {
+		vals, err := c.secretValues(map[string]string{"LICENSE": opt.licenseSecret}, nil)
+		if err != nil {
+			return err
+		}
+		if o.License = vals[opt.licenseSecret]; o.License == "" {
+			return fail("the safe has no secret %q (harnessly secret ask %s --why \"PrimeUI license for kit add\")", opt.licenseSecret, opt.licenseSecret)
+		}
+	}
 	return c.kitAddRun(opt, o)
 }
 
