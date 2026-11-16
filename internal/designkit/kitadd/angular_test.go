@@ -106,3 +106,17 @@ func TestAngularRuntimeSetsOwnDefs(t *testing.T) {
 		}
 	}
 }
+
+func TestImproveAngularDocsReplacesGeneratedAlternatives(t *testing.T) {
+	docs := map[string]compDoc{
+		"Chip":   {WhenSrc: srcGenerated, WhenNot: []string{"A chip avatar fits better: take ChipAvatar instead."}},
+		"Button": {WhenSrc: srcJSDoc, WhenNot: []string{"kept"}},
+	}
+	improveAngularDocs(docs, []genComp{{ID: "Chip"}, {ID: "Button"}})
+	if got := docs["Chip"].WhenNot[0]; !strings.Contains(got, "Badge") {
+		t.Fatalf("Chip alternative not replaced: %q", got)
+	}
+	if docs["Button"].WhenNot[0] != "kept" {
+		t.Fatalf("authors' text must stay")
+	}
+}

@@ -591,6 +591,8 @@ func buildAngular(o *Options, rep *Report, dir string, version string) (*built, 
 	b := &built{pkg: pkg, version: version, kitPackage: pkg, js: js, css: styles, tokensCSS: string(styles), comps: comps,
 		codeImport: func(string) string { return pkg }, root: "Root"}
 	b.comps = append(b.comps, genComp{ID: "Root", Part: designkit.PartProvider, Description: "Wraps the content of a board in the library's page background and type"})
+	b.docs = gatherDocs(o, dir, b, rep)
+	improveAngularDocs(b.docs, b.comps)
 	return b, nil
 }
 
