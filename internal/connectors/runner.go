@@ -57,6 +57,8 @@ type runner struct {
 	ctx     context.Context
 	dests   []Destination
 	running map[string]context.CancelFunc
+	// sources counts the sources' goroutines still running, for WaitStopped.
+	sources sync.WaitGroup
 	// states are serialized per connection by stateMu.
 	stateMu sync.Mutex
 	kick    chan struct{}
@@ -122,7 +124,11 @@ func (r *runner) start(c Conn) {
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
 	r.running[c.ID] = cancel
-	go r.watch(ctx, c, conn, src)
+	r.sources.Add(1)
+	go func() {
+		defer r.sources.Done()
+		r.watch(ctx, c, conn, src)
+	}()
 }
 
 func (r *runner) stop(id string) {

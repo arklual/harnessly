@@ -404,6 +404,9 @@ actions.
 - A test of `Check` (right and wrong credentials), of the source (first run learns, a repeat gives nothing, a new
   thing gives one event, the cursor survives), of each read and action — against an `httptest` server or a fake, never
   a real service. See `internal/connectors/rss/rss_test.go` and `internal/connectors/connectors_test.go`.
+- A test that runs a whole `connectors.Service` (`Start`) cancels its context and calls `WaitStopped()` before it
+  changes a package knob the source reads (a clock, a timeout) or starts a second runtime on the same folder: the
+  sources stop a moment after their context, and a sleep instead is a data race under `-race`.
 - Its error words for the person: "IMAP is off or needs a paid plan" is not "wrong password".
 - A new `harnessly` command or MCP tool comes with a scenario in `evals/agent/` (`AGENTS.md`).
 

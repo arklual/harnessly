@@ -122,7 +122,7 @@ func TestRuleDraftsAndSendsOnlyTheShownReply(t *testing.T) {
 	f.deliver("INBOX", letterRaw("s1@example.org", "Ann <ann@example.org>", "Slides", "", injected))
 	waitUntil(t, "mail.received", func() bool { return watch1.has(EventReceived) })
 	stop1()
-	time.Sleep(300 * time.Millisecond)
+	svc.WaitStopped() // its watcher reads now and the test's knobs; they change only after it is gone
 
 	// Four days later: a second runtime on the same data, with the default rule on.
 	prev := now
@@ -153,6 +153,11 @@ func TestRuleDraftsAndSendsOnlyTheShownReply(t *testing.T) {
 	defer stop2()
 	watch2 := &seen{}
 	svc2.Start(run2, watch2, engine.Destination())
+	// Runs before the knobs of fastWatch and now are put back (cleanups run last first).
+	t.Cleanup(func() {
+		stop2()
+		svc2.WaitStopped()
+	})
 	waitUntil(t, "mail.unanswered", func() bool { return watch2.has(EventUnanswered) })
 	var started []rules.Started
 	waitUntil(t, "the rule's chat", func() bool {
