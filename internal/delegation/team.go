@@ -176,7 +176,7 @@ func (s *Service) BroadcastAll(ctx context.Context, callerID, text string, how D
 		if send == DeliverNow {
 			send = DeliverInterrupt
 		}
-		sent, err := s.Send(ctx, callerID, k.ID, text, send)
+		sent, err := s.send(ctx, callerID, k.ID, text, send)
 		if err != nil {
 			out.Failed[k.ID] = errText(err)
 			continue

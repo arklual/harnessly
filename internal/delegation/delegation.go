@@ -455,6 +455,15 @@ func (s *Service) Read(ctx context.Context, callerID, id, since string, limit in
 // into its queue, as how says, and the answer tells which it was. A message that could not go into the turn stays in
 // the queue and goes in when the agent can take it; it is never typed twice.
 func (s *Service) Send(ctx context.Context, callerID, id, text string, how Deliver) (Sent, error) {
+	if how == DeliverInterrupt {
+		return Sent{}, refuse("bad-request", "deliver: now or queue")
+	}
+	return s.send(ctx, callerID, id, text, how)
+}
+
+// send is Send with DeliverInterrupt allowed, which only a parent's broadcast to the chats it delegated uses: a chat
+// never cuts the turn of its parent, of a sibling or of a chat that is not under it.
+func (s *Service) send(ctx context.Context, callerID, id, text string, how Deliver) (Sent, error) {
 	caller, err := s.caller(callerID)
 	if err != nil {
 		return Sent{}, err
@@ -472,6 +481,9 @@ func (s *Service) Send(ctx context.Context, callerID, id, text string, how Deliv
 		mate, ok := s.teammate(caller, id)
 		if !ok {
 			return Sent{}, err
+		}
+		if how == DeliverInterrupt {
+			how = DeliverNow
 		}
 		if err := s.pace.take(caller.ID, mate.ID, s.now()); err != nil {
 			return Sent{}, err
@@ -511,6 +523,9 @@ func (s *Service) deliver(ctx context.Context, from wire.Conversation, to, text 
 		env.Ref = s.Self.Machine + "/" + from.ID
 	}
 	clientID := convo.PeerClientPrefix + id
+	if how == DeliverInterrupt && !s.descends(to, from.ID) {
+		how = DeliverNow // only a chat's own delegated chats are cut
+	}
 	if how == DeliverInterrupt {
 		if rec, ok := s.Convs.Record(to); ok && !free(rec) && live(rec) {
 			keep := false

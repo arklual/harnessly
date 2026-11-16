@@ -361,3 +361,20 @@ func TestWaitAll(t *testing.T) {
 		t.Fatalf("a chat that delegated nothing: %s", text)
 	}
 }
+
+// A chat cuts only the turns of chats it delegated: send_to_conversation refuses «interrupt», and a child's message to a
+// sibling never interrupts it.
+func TestInterruptOnlyDownward(t *testing.T) {
+	r := newTestRig(t)
+	a := r.delegate("tab-root", nil)
+	b := r.delegate("tab-root", nil)
+	if text, isErr := r.call("tab-root", "send_to_conversation", map[string]any{"id": a, "text": "x", "deliver": "interrupt"}); !isErr {
+		t.Fatalf("interrupt by send: %s", text)
+	}
+	if _, err := r.svc.send(context.Background(), a, b, "stop", DeliverInterrupt); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.convs.stopped) != 0 {
+		t.Fatalf("a sibling was interrupted: %v", r.convs.stopped)
+	}
+}
