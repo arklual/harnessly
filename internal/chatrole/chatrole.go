@@ -134,9 +134,10 @@ func readOnlyStep(words []string) bool {
 		return len(words) > 1 && readGit[words[1]] && !(words[1] == "branch" && strings.Contains(line, " -D")) &&
 			!(words[1] == "worktree" && (len(words) < 3 || words[2] != "list")) &&
 			!(words[1] == "remote" && len(words) > 2 && words[2] != "-v") &&
-			!(words[1] == "branch" && !branchLook(words[2:]))
+			!(words[1] == "branch" && (strings.ContainsAny(line, "'\"\\$`{}") && len(words) > 2 || !branchLook(words[2:])))
 	case w == "sort":
-		return sortLook(words[1:])
+		// Quotes and escapes would hide a flag from the words seen here ("-o" is a word that starts with a quote).
+		return !strings.ContainsAny(line, "'\"\\$`{}") && sortLook(words[1:])
 	case w == "sed":
 		return sedPrint.MatchString(line)
 	case w == "find" || w == "/usr/bin/find":
