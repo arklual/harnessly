@@ -108,16 +108,31 @@ def summarize(out):
     return res
 
 
+def n_of(k):
+    n = k.get("components") or 0
+    if k.get("framework") == "angular":  # an Angular kit draws its parts as cards of their own: they count too
+        n += k.get("parts") or 0
+    return n
+
+
+def real_pct(k):
+    """The kit's own count: components the kit carries; a component with a todo card is not drawn (no sample)."""
+    n = n_of(k)
+    return 100.0 * max(n - (k.get("todo") or 0), 0) / n if n else None
+
+
 def part_a_table(kits):
-    L = ["| Кит | Собрался | Компонентов | Нарисовано | % | Токенов | Карточек с todo | Ошибок |", "|---|---|---|---|---|---|---|---|"]
+    L = ["| Кит | Собрался | Компонентов в ките (Angular: с частями) | Не вошло в кит | Карточек проверено | Без ошибок рендера | Без todo, % от компонентов | Токенов | Карточек с todo | Ошибок |",
+         "|---|---|---|---|---|---|---|---|---|---|"]
     for name, k in kits.items():
         if not k.get("built"):
-            L.append("| %s (%s) | нет | – | – | – | – | – | %s |" % (name, k.get("package"), (k.get("errors") or [""])[0][:90].replace("|", "/")))
+            L.append("| %s (%s) | нет | – | – | – | – | – | – | – | %s |" % (name, k.get("package"), (k.get("errors") or [""])[0][:90].replace("|", "/")))
             continue
-        total = k.get("checkComponents")
-        L.append("| %s (%s) | да | %s | %s | %s | %s | %s | %s |" % (name, k.get("package"), total if total is not None else k.get("components"),
-                 k.get("drawn", "–"), ("%.0f%%" % k["drawnPct"]) if k.get("drawnPct") is not None else "–", k.get("tokens"),
-                 k.get("todo", "–"), k.get("errorProblems", "–") if k.get("errorProblems") is not None else "; ".join(k.get("errors", []))[:60]))
+        rp = real_pct(k)
+        L.append("| %s (%s) | да | %s | %s | %s | %s | %s | %s | %s | %s |" % (name, k.get("package"), n_of(k), len(k.get("notCarried") or []),
+                 k.get("checkComponents", "–"), ("%s (%.0f%%)" % (k["drawn"], k["drawnPct"])) if k.get("drawnPct") is not None else "–",
+                 ("%.0f%%" % rp) if rp is not None else "–", k.get("tokens"), k.get("todo", "–"),
+                 k.get("errorProblems", "–") if k.get("errorProblems") is not None else "; ".join(k.get("errors", []))[:60]))
     return L
 
 
@@ -146,13 +161,15 @@ def report(a):
         L += ["## Часть B — агент", ""] + part_b_table(res) + [""]
     if getattr(a, "against", None):
         L += ["## До → после", ""]
-        bk = json.load(open(os.path.join(a.against, "kits.json"))) if os.path.exists(os.path.join(a.against, "kits.json")) else {}
+        bk = json.load(open(os.path.join(a.against.split(",")[0], "kits.json"))) if os.path.exists(os.path.join(a.against.split(",")[0], "kits.json")) else {}
         L += ["| Кит | Нарисовано до | после | Токены до | после | todo до | после |", "|---|---|---|---|---|---|---|"]
         for n in kits:
             b, k = bk.get(n, {}), kits[n]
             L.append("| %s | %s | %s | %s | %s | %s | %s |" % (n, pct(b), pct(k), b.get("tokens", "–"), k.get("tokens", "–"), b.get("todo", "–"), k.get("todo", "–")))
         L += [""]
-        bres = summarize(a.against)
+        bres = {}
+        for part in a.against.split(","):  # several runs: the later one wins for the same kit and model
+            bres.update(summarize(part))
         L += ["| Кит | Модель | Доля кита до → после | strict среднее до → после | Скриншот до → после | Судья до → после |", "|---|---|---|---|---|---|"]
         for key in sorted(set(res) | set(bres)):
             b, k = bres.get(key), res.get(key)

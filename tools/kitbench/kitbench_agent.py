@@ -132,6 +132,7 @@ def write_scenarios(a, KITS, env, run, h):
                 "  workspace: [kitpkg-%s]" % name,
                 "  run: " + yq(inst + " && rm -f kit.tar.gz"),
                 "  design: [%s/%s]" % (fx, PROJECT),
+            ] + (["  runtime_env: {HARNESSLY_EVAL_NOTICE_FIRST: \"1\"}"] if pid == "ask" else []) + [
                 "prompt: " + yq(prompt),
                 "expect:",
                 "  - name: did a screenshot check of the screen",
