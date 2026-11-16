@@ -122,10 +122,18 @@ const Card = memo(({ widget, look, root, renderBody, tool, onFold, onRemove }: I
               </button>
             }
           />
-          <MenuPanel actions={menu} className="hx-cmenu" label={t('next.widgets.menu')} side="bottom" align="end">
+          <MenuPanel
+            actions={menu}
+            className="hx-cmenu"
+            label={t('next.widgets.menu')}
+            side="bottom"
+            align="end"
+          >
             <Menu.Item className="hx-cmenu__item" onClick={() => onFold(widget.id, !folded)}>
               <Icon name={folded ? 'chevron-down' : 'chevron-up'} size="sm" />
-              <span className="hx-cmenu__txt">{folded ? t('next.widgets.unfold') : t('next.widgets.fold')}</span>
+              <span className="hx-cmenu__txt">
+                {folded ? t('next.widgets.unfold') : t('next.widgets.fold')}
+              </span>
             </Menu.Item>
             <Menu.Item className="hx-cmenu__item" data-danger="true" onClick={() => onRemove(widget.id)}>
               <Icon name="trash-2" size="sm" />

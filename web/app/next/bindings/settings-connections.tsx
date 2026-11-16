@@ -249,14 +249,20 @@ const ConnectorsPart = ({ machine }: { machine: MachineId }) => {
         : cur,
     );
 
-  const loadRules = useCallback(async (id: string) => {
-    const got = connectorOutcome(await loadConnectorRules(machine, id));
-    return 'error' in got ? got.error : got.value;
-  }, [machine]);
-  const setRule = useCallback(async (id: string, input: IConnectorRuleInput) => {
-    const got = connectorOutcome(await setConnectorRule(machine, id, input));
-    return 'error' in got ? got.error : got.value;
-  }, [machine]);
+  const loadRules = useCallback(
+    async (id: string) => {
+      const got = connectorOutcome(await loadConnectorRules(machine, id));
+      return 'error' in got ? got.error : got.value;
+    },
+    [machine],
+  );
+  const setRule = useCallback(
+    async (id: string, input: IConnectorRuleInput) => {
+      const got = connectorOutcome(await setConnectorRule(machine, id, input));
+      return 'error' in got ? got.error : got.value;
+    },
+    [machine],
+  );
 
   const replaced = async (res: Promise<TConnectorOutcome<IConnectorConn>>): Promise<string | null> => {
     const got = connectorOutcome(await res);

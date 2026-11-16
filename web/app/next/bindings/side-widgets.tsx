@@ -55,7 +55,8 @@ const BUILTIN_ICON = {
   clock: 'clock',
 } as const satisfies Record<TBuiltinWidget, string>;
 
-const isBuiltin = (kind: string): kind is TBuiltinWidget => (BUILTIN_WIDGETS as readonly string[]).includes(kind);
+const isBuiltin = (kind: string): kind is TBuiltinWidget =>
+  (BUILTIN_WIDGETS as readonly string[]).includes(kind);
 
 /** The app's views a side widget can be. */
 const sideViews = (apps: readonly IInstalledApp[]): { app: IInstalledApp; view: IAppView }[] =>
@@ -75,7 +76,11 @@ const limitRows = (limits: MachineLimits): { key: string; name: string; limits: 
   if (limits.claude) rows.push({ key: 'claude', name: 'Claude', limits: limits.claude });
   if (limits.codex) rows.push({ key: 'codex', name: 'Codex', limits: limits.codex });
   for (const [key, p] of Object.entries(limits.profiles))
-    rows.push({ key, name: p.account ? `${profileName(p.profile)} · ${p.account}` : profileName(p.profile), limits: p });
+    rows.push({
+      key,
+      name: p.account ? `${profileName(p.profile)} · ${p.account}` : profileName(p.profile),
+      limits: p,
+    });
   return rows.filter((r) => windowsOf(r.limits).length > 0);
 };
 
@@ -116,7 +121,11 @@ const MachineBody = ({ machine }: { machine: MachineId }) => {
   const rows = [
     { key: 'cpu', label: t('next.widgets.machine.cpu'), used: Math.round(load.cpu * 100) },
     { key: 'mem', label: t('next.widgets.machine.mem'), used: pct(load.memUsed, load.memTotal) },
-    { key: 'disk', label: t('next.widgets.machine.disk'), used: pct(load.diskTotal - load.diskFree, load.diskTotal) },
+    {
+      key: 'disk',
+      label: t('next.widgets.machine.disk'),
+      used: pct(load.diskTotal - load.diskFree, load.diskTotal),
+    },
   ];
   return (
     <div className="hx-wgl">
@@ -132,7 +141,12 @@ const MachineBody = ({ machine }: { machine: MachineId }) => {
   );
 };
 
-const ACTIVE: ReadonlySet<string> = new Set(['starting', 'working', 'waiting-question', 'waiting-permission']);
+const ACTIVE: ReadonlySet<string> = new Set([
+  'starting',
+  'working',
+  'waiting-question',
+  'waiting-permission',
+]);
 const SUBS_SHOWN = 5;
 
 const activeSubchats = (list: readonly Conversation[] | null): Conversation[] =>
@@ -243,7 +257,9 @@ const ClockBody = ({ widget }: { widget: ISideWidget }) => {
   const time = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return (
     <div className="hx-wgc">
-      <span className="hx-wgc__big">{running && endsAt !== null ? clockText(timerLeft(endsAt, now)) : time}</span>
+      <span className="hx-wgc__big">
+        {running && endsAt !== null ? clockText(timerLeft(endsAt, now)) : time}
+      </span>
       <span className="hx-wgc__row">
         {running ? (
           <button
@@ -284,11 +300,14 @@ const useSources = (machine: MachineId, sources: readonly string[]) => {
     if (sources.includes('limits') && limits)
       out.limits = limitRows(limits).map((r) => ({
         name: r.name,
-        windows: windowsOf(r.limits).map((w) => ({ kind: w.kind, leftPct: leftOf(w.window), resetsAt: w.window.resetsAt })),
+        windows: windowsOf(r.limits).map((w) => ({
+          kind: w.kind,
+          leftPct: leftOf(w.window),
+          resetsAt: w.window.resetsAt,
+        })),
       }));
     if (sources.includes('machine') && load) out.machine = machineSummary(load);
-    if (wantSubs)
-      out.subagents = activeSubchats(convs).map((c) => ({ title: c.title, state: c.state.k }));
+    if (wantSubs) out.subagents = activeSubchats(convs).map((c) => ({ title: c.title, state: c.state.k }));
     return out;
   }, [sources, limits, load, convs, wantSubs]);
 };
@@ -311,7 +330,18 @@ interface IAppWidgetProps {
 const AppWidgetBody = ({ machine, app, view, viewPort, smart, data }: IAppWidgetProps) => {
   const [reload, setReload] = useState(0);
   const full = useMemo(
-    () => ({ sources: data, ...(smart ? { smart: { text: smart.answer?.text ?? null, at: smart.answer?.at ?? null, asking: smart.k === 'asking' } } : {}) }),
+    () => ({
+      sources: data,
+      ...(smart
+        ? {
+            smart: {
+              text: smart.answer?.text ?? null,
+              at: smart.answer?.at ?? null,
+              asking: smart.k === 'asking',
+            },
+          }
+        : {}),
+    }),
     [data, smart],
   );
   return (
@@ -414,14 +444,23 @@ const SideWidgetsBinding = ({ machine, onOpenChat }: ISideWidgetsBindingProps) =
   // A widget an agent made joins the stack once by itself.
   useEffect(() => {
     if (!found) return;
-    updateWidgets((now) => withNewApps(now, found.map((f) => ({ app: f.app.id, view: f.view.id }))));
+    updateWidgets((now) =>
+      withNewApps(
+        now,
+        found.map((f) => ({ app: f.app.id, view: f.view.id })),
+      ),
+    );
   }, [found]);
   const appOf = useCallback(
     (w: ISideWidget) => found?.find((f) => f.app.id === w.app && f.view.id === w.view) ?? null,
     [found],
   );
   const widgets = useMemo(
-    () => shownWidgets(state, found ? (app, view) => found.some((f) => f.app.id === app && f.view.id === view) : null),
+    () =>
+      shownWidgets(
+        state,
+        found ? (app, view) => found.some((f) => f.app.id === app && f.view.id === view) : null,
+      ),
     [state, found],
   );
 
@@ -429,7 +468,10 @@ const SideWidgetsBinding = ({ machine, onOpenChat }: ISideWidgetsBindingProps) =
     (w: ISideWidget): IWidgetLook => {
       if (isBuiltin(w.kind)) return { title: t(`next.widgets.${w.kind}.title`), icon: BUILTIN_ICON[w.kind] };
       const f = appOf(w);
-      return { title: f?.view.label ?? f?.view.title ?? f?.app.name ?? '', icon: f?.view.icon ?? f?.app.icon ?? 'layout-grid' };
+      return {
+        title: f?.view.label ?? f?.view.title ?? f?.app.name ?? '',
+        icon: f?.view.icon ?? f?.app.icon ?? 'layout-grid',
+      };
     },
     [appOf],
   );
@@ -452,7 +494,9 @@ const SideWidgetsBinding = ({ machine, onOpenChat }: ISideWidgetsBindingProps) =
         case WIDGET_KIND.app: {
           const f = appOf(w);
           if (!f || !list) return null;
-          return <AppWidget machine={machine} app={f.app} view={f.view} viewPort={list.viewPort} widget={w} />;
+          return (
+            <AppWidget machine={machine} app={f.app} view={f.view} viewPort={list.viewPort} widget={w} />
+          );
         }
       }
     },
@@ -493,7 +537,8 @@ const SideWidgetsBinding = ({ machine, onOpenChat }: ISideWidgetsBindingProps) =
         title: f.view.label ?? f.view.title ?? f.app.name,
         hint: f.app.description,
         icon: f.view.icon ?? f.app.icon ?? 'layout-grid',
-        onAdd: () => add(() => updateWidgets((s) => withAdded(s, WIDGET_KIND.app, { app: f.app.id, view: f.view.id }))),
+        onAdd: () =>
+          add(() => updateWidgets((s) => withAdded(s, WIDGET_KIND.app, { app: f.app.id, view: f.view.id }))),
       })),
   ];
 

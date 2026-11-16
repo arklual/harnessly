@@ -48,7 +48,13 @@ describe('the widgets under the right column (HRN-1510)', () => {
     expect(parseWidgets('{oops')).toEqual(NO_WIDGETS);
     expect(parseWidgets(null)).toEqual(NO_WIDGETS);
     const s = parseWidgets(
-      JSON.stringify({ items: [{ id: 'a', kind: 'nope' }, { id: 'b', kind: 'app' }, { id: 'c', kind: 'machine' }] }),
+      JSON.stringify({
+        items: [
+          { id: 'a', kind: 'nope' },
+          { id: 'b', kind: 'app' },
+          { id: 'c', kind: 'machine' },
+        ],
+      }),
     );
     expect(s.items).toEqual([{ id: 'c', kind: 'machine' }]);
   });

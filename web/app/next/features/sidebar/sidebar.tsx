@@ -812,7 +812,8 @@ const Sidebar = ({
     tracked: false,
     resolve: (source, target) =>
       target.id && target.edge ? withPlaced(layout, source.id, target.id, target.edge === EDGE.after) : null,
-    onDrop: (next) => onNav?.(navSettingsOf(next)).catch(() => toast(t('next.sidebar.navFailed'), { tone: 'error' })),
+    onDrop: (next) =>
+      onNav?.(navSettingsOf(next)).catch(() => toast(t('next.sidebar.navFailed'), { tone: 'error' })),
   });
   const appIds = layout.apps.filter((id) => !layout.hidden.has(`app:${id}`));
   const namedApps = nav.apps.length > 0 ? nav.apps : PINNED_APPS;
@@ -1338,7 +1339,7 @@ const Sidebar = ({
             return (
               <NavItem
                 key={key}
-                  dragKey={key}
+                dragKey={key}
                 icon={row.icon || 'layout-grid'}
                 label={row.name}
                 current={row.id === apps.current}

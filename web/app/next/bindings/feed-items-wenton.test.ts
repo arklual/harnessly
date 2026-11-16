@@ -11,7 +11,12 @@ const turn = (id: string, status: string, code = 'agent-exited', auto?: 'restart
   }) as unknown as TurnItem;
 
 const going = (auto?: 'restart'): OutgoingItem =>
-  ({ kind: 'outgoing', key: 'auto-1', message: {}, ...(auto && { auto: { why: auto, own: true } }) }) as unknown as OutgoingItem;
+  ({
+    kind: 'outgoing',
+    key: 'auto-1',
+    message: {},
+    ...(auto && { auto: { why: auto, own: true } }),
+  }) as unknown as OutgoingItem;
 
 // HRN-1521: a restart cut the turn short, the runtime goes on by itself — the person sees one status, not a red
 // «Ход прервался» with its buttons next to «продолжаю…».

@@ -145,8 +145,7 @@ const toolCall = (
   call: ToolEntry['call'],
 ): ToolEntry => ({ ...tool(name, summary, at, ok, out), call });
 
-const CM_DIR =
-  'S=/tmp/claude-995/-srv-acme-design-analytics-page/56e4efc7-2442-4d3d-b3f0-1c2a9e0f7d11';
+const CM_DIR = 'S=/tmp/claude-995/-srv-acme-design-analytics-page/56e4efc7-2442-4d3d-b3f0-1c2a9e0f7d11';
 
 /** HRN-1522: the steps of the screenshot — three runs of one script under a long path — and the other tools. */
 const actionSteps = (at: Ms): Entry[] => [
@@ -183,18 +182,11 @@ const actionSteps = (at: Ms): Entry[] => [
     command: `${CM_DIR}; cd $S && node bench.mjs --mode plain`,
   }),
   say('Code Mode прошёл все 33 из 33. Сейчас беру расход токенов и смотрю, где правка.', at),
-  toolCall(
-    'Read',
-    'Read /home/dev/projects/app/web/app/next/features/chat/steps.tsx',
-    at,
-    true,
-    null,
-    {
-      offset: 120,
-      limit: 61,
-      lines: 61,
-    },
-  ),
+  toolCall('Read', 'Read /home/dev/projects/app/web/app/next/features/chat/steps.tsx', at, true, null, {
+    offset: 120,
+    limit: 61,
+    lines: 61,
+  }),
   tool(
     'Grep',
     'Grep "toolView" → 3 results',

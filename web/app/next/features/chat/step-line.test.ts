@@ -27,8 +27,7 @@ const entry = (over: Partial<ToolEntry>): ToolEntry => ({
   ...over,
 });
 
-const LONG =
-  'S=/tmp/claude-995/-srv-acme-design-analytics-page/56e4efc7-2442-4d3d-b3f0-1c2a9e0f7d11';
+const LONG = 'S=/tmp/claude-995/-srv-acme-design-analytics-page/56e4efc7-2442-4d3d-b3f0-1c2a9e0f7d11';
 
 describe('a command in its line', () => {
   it('drops the set-up in front and keeps what tells commands apart', () => {

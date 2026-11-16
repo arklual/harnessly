@@ -258,8 +258,20 @@ describe('ConnectorsSection', () => {
   });
 
   it('opens the rules of a connection and switches one, words under a rule that has them', async () => {
-    const conn = readConnectorConn({ id: 'cx9', connector: 'imap', kind: 'mail', name: 'Work mail', state: 'ok' });
-    const draft = { id: 'mail-unanswered-draft', title: 'Draft a reply', summary: 'After 3 days', on: false, keywords: null };
+    const conn = readConnectorConn({
+      id: 'cx9',
+      connector: 'imap',
+      kind: 'mail',
+      name: 'Work mail',
+      state: 'ok',
+    });
+    const draft = {
+      id: 'mail-unanswered-draft',
+      title: 'Draft a reply',
+      summary: 'After 3 days',
+      on: false,
+      keywords: null,
+    };
     const hw = { id: 'homework', title: 'An assignment', summary: 'Words below', on: true, keywords: ['ДЗ'] };
     const onRules = vi.fn(async () => [draft, hw]);
     const onSetRule = vi.fn(async () => [{ ...draft, on: true }, hw]);
@@ -276,7 +288,11 @@ describe('ConnectorsSection', () => {
 
   it('shows no rules button for a connector without rules', () => {
     const conn = readConnectorConn({ id: 'cx8', connector: 'rss', kind: 'feed', name: 'Blog', state: 'ok' });
-    render(<ConnectorsSection {...props({ connections: [conn], ruled: ['imap'], onRules: vi.fn(), onSetRule: vi.fn() })} />);
+    render(
+      <ConnectorsSection
+        {...props({ connections: [conn], ruled: ['imap'], onRules: vi.fn(), onSetRule: vi.fn() })}
+      />,
+    );
     expect(screen.queryByRole('button', { name: 'Rules' })).toBeNull();
   });
 });

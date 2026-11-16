@@ -84,8 +84,7 @@ const Dialog = ({ machine, conv, path, open, onClose, doc, onDoc }: IDialogProps
       <span>{t('next.share.unlink')}</span>
     </button>
   );
-  const one =
-    isResourceView(shared.state) && shared.state.owner !== null ? shared.state : null;
+  const one = isResourceView(shared.state) && shared.state.owner !== null ? shared.state : null;
   if (one) {
     return (
       <ResourceShare

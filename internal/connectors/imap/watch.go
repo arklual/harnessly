@@ -177,7 +177,7 @@ func session(ctx context.Context, in connectors.Instance, from connectors.Cursor
 		select {
 		case <-ctx.Done():
 			close(stopIdle)
-			_ = <-idled // the IDLE goroutine is done; its error does not matter on the way out
+			<-idled //nolint:errcheck // waits for the IDLE goroutine to end; its error does not matter on the way out
 			t.Stop()
 			return w.cur.encode(), progressed, nil
 		case <-poke:

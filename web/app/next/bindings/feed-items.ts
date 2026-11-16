@@ -131,7 +131,8 @@ const isFollower = (item: FeedItem): item is TurnItem | OutgoingItem =>
  */
 export const markWentOn = (items: FeedItem[], kept: WeakMap<TurnItem, TurnItem>): void => {
   items.forEach((item, i) => {
-    if (item.kind !== 'turn' || item.turn.status !== 'failed' || item.turn.failure?.code === 'rate-limit') return;
+    if (item.kind !== 'turn' || item.turn.status !== 'failed' || item.turn.failure?.code === 'rate-limit')
+      return;
     const next = items.slice(i + 1).find(isFollower);
     if (next?.auto?.why !== 'restart') return;
     const have = kept.get(item) ?? { ...item, wentOn: true as const };

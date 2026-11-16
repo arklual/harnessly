@@ -307,11 +307,7 @@ const ConnectorRow = ({ conn, title, leaving, onCheck, onRemove, onReissue, rule
             </span>
             <span className="hx-cx-row__acts">
               {rules !== null && (
-                <SetButton
-                  tone="ghost"
-                  disabled={leaving}
-                  onClick={() => setRulesOpen((open) => !open)}
-                >
+                <SetButton tone="ghost" disabled={leaving} onClick={() => setRulesOpen((open) => !open)}>
                   {t('next.connectors.rules')}
                 </SetButton>
               )}

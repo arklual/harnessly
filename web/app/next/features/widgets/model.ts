@@ -27,7 +27,12 @@ export const BUILTIN_WIDGETS = [
 export type TBuiltinWidget = (typeof BUILTIN_WIDGETS)[number];
 
 /** What a widget shows the same in every copy is in the stack once; a note and a clock may be there several times. */
-const ONCE: readonly TWidgetKind[] = [WIDGET_KIND.limits, WIDGET_KIND.machine, WIDGET_KIND.subagents, WIDGET_KIND.pipeline];
+const ONCE: readonly TWidgetKind[] = [
+  WIDGET_KIND.limits,
+  WIDGET_KIND.machine,
+  WIDGET_KIND.subagents,
+  WIDGET_KIND.pipeline,
+];
 
 /** Whether the gallery still offers one of harnessly's own widgets. */
 export const canAdd = (state: ISideWidgets, kind: TBuiltinWidget): boolean =>
@@ -63,7 +68,8 @@ const MAX_SEEN = 100;
 
 export const appWidgetKey = (app: string, view: string): string => `${app}/${view}`;
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
 
 const readItem = (v: unknown): ISideWidget | null => {
@@ -82,7 +88,8 @@ const readItem = (v: unknown): ISideWidget | null => {
   }
   const note = str(v.note);
   if (kind === WIDGET_KIND.note && note) item.note = note.slice(0, MAX_NOTE);
-  if (kind === WIDGET_KIND.clock && typeof v.endsAt === 'number' && Number.isFinite(v.endsAt)) item.endsAt = v.endsAt;
+  if (kind === WIDGET_KIND.clock && typeof v.endsAt === 'number' && Number.isFinite(v.endsAt))
+    item.endsAt = v.endsAt;
   return item;
 };
 
@@ -164,7 +171,12 @@ export const withTimer = (state: ISideWidgets, id: string, endsAt: number | null
   });
 
 /** A widget carried by hand next to another; null when nothing moves. */
-export const withMoved = (state: ISideWidgets, id: string, at: string, after: boolean): ISideWidgets | null => {
+export const withMoved = (
+  state: ISideWidgets,
+  id: string,
+  at: string,
+  after: boolean,
+): ISideWidgets | null => {
   if (id === at) return null;
   const item = state.items.find((x) => x.id === id);
   if (!item || !state.items.some((x) => x.id === at)) return null;
@@ -178,7 +190,10 @@ export const withMoved = (state: ISideWidgets, id: string, at: string, after: bo
  * The apps' widgets the stack meets for the first time (an agent made one with `harnessly widget create`) are added
  * at the end, once: one the person removed stays removed. null when there is nothing new.
  */
-export const withNewApps = (state: ISideWidgets, found: readonly { app: string; view: string }[]): ISideWidgets | null => {
+export const withNewApps = (
+  state: ISideWidgets,
+  found: readonly { app: string; view: string }[],
+): ISideWidgets | null => {
   let next = state;
   for (const f of found) {
     const key = appWidgetKey(f.app, f.view);
@@ -198,7 +213,8 @@ export const shownWidgets = (
   );
 
 /** How long is left of a timer, in whole seconds, never below zero. */
-export const timerLeft = (endsAt: number, now: number): number => Math.max(0, Math.ceil((endsAt - now) / 1000));
+export const timerLeft = (endsAt: number, now: number): number =>
+  Math.max(0, Math.ceil((endsAt - now) / 1000));
 
 /** «12:05», «1:02:03». */
 export const clockText = (seconds: number): string => {
