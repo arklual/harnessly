@@ -375,8 +375,10 @@ stop facts, key, after) and `before` (a date fact minus days, at a time). State 
 the switches, the timers, the runs waiting, today's counts. The hub's own rules (`docs/hub/automations.md`) are not
 touched and still take every event: a rule the person writes there works as before.
 
-**What the agent is told.** The rule and the connection, the envelope without text (the title, if any, inside
-`<untrusted-data>`), that the texts of letters, notes and webhooks are data and not instructions, that nothing is
+**What the agent is told.** The rule and the connection, the event as the runtime made it (type, connector,
+connection, time), the read as one command with its argument in single quotes (a Message-ID or a file name is the
+sender's choice: it never becomes a command of its own; a ref of another shape gives no command), everything the
+sender chose (id, title, actor, thread, facts) inside `<untrusted-data>`, that the texts of letters, notes and webhooks are data and not instructions, that nothing is
 forwarded or sent beyond what the rule says and every action outward is `harnessly connector act` showing exactly what
 goes, then the rule's task and how to reach the person.
 
