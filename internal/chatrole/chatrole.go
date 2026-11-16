@@ -84,7 +84,7 @@ var shellTools = map[string]bool{"Bash": true, "shell": true, "exec_command": tr
 // readWords are the commands that only look. sed and git are looked at closer (readOnlyStep).
 var readWords = map[string]bool{"ls": true, "cat": true, "head": true, "tail": true, "grep": true, "rg": true, "egrep": true,
 	"find": true, "/usr/bin/find": true, "wc": true, "pwd": true, "echo": true, "printf": true, "jq": true, "tree": true, "file": true,
-	"stat": true, "du": true, "df": true, "which": true, "type": true, "sort": true, "uniq": true, "cut": true, "tr": true, "cd": true,
+	"stat": true, "du": true, "df": true, "which": true, "type": true, "uniq": true, "cut": true, "tr": true, "cd": true,
 	"diff": true, "true": true, "date": true, "realpath": true, "dirname": true, "basename": true,
 	"nl": true, "column": true, "sleep": true, "test": true, "[": true}
 
@@ -134,7 +134,9 @@ func readOnlyStep(words []string) bool {
 		return len(words) > 1 && readGit[words[1]] && !(words[1] == "branch" && strings.Contains(line, " -D")) &&
 			!(words[1] == "worktree" && (len(words) < 3 || words[2] != "list")) &&
 			!(words[1] == "remote" && len(words) > 2 && words[2] != "-v") &&
-			!(words[1] == "branch" && len(words) > 2 && !strings.HasPrefix(words[2], "-"))
+			!(words[1] == "branch" && !branchLook(words[2:]))
+	case w == "sort":
+		return !strings.Contains(" "+line, " -o") && !strings.Contains(line, "--output")
 	case w == "sed":
 		return sedPrint.MatchString(line)
 	case w == "find" || w == "/usr/bin/find":
@@ -145,6 +147,26 @@ func readOnlyStep(words []string) bool {
 	default:
 		return readWords[w]
 	}
+}
+
+// branchLook tells a `git branch` that only lists: its words are listing flags, the patterns of --list or a commit of
+// --contains / --merged; -d, -m, --set-upstream-to and a bare name change something.
+func branchLook(words []string) bool {
+	list := false
+	for i := 0; i < len(words); i++ {
+		switch w := words[i]; {
+		case w == "-a" || w == "-r" || w == "-v" || w == "-vv" || w == "--all" || w == "--remotes" || w == "--show-current" ||
+			w == "--no-color" || w == "--color" || strings.HasPrefix(w, "--format=") || strings.HasPrefix(w, "--sort="):
+		case w == "-l" || w == "--list":
+			list = true
+		case w == "--contains" || w == "--merged" || w == "--no-merged" || w == "--points-at":
+			i++
+		case !strings.HasPrefix(w, "-") && list:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // heavy are the commands a coordinator hands out: builds, test suites, type checks and linters.
