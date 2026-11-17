@@ -417,125 +417,127 @@ const ChatView = ({
                       <RewindActions value={rewindActions}>
                         <DelegatedChats.Provider value={delegated}>
                           <SubchatsMade.Provider value={subchatsMade}>
-                          <LiftedMade.Provider value={lifted}>
-                            <WorkflowRuns value={workflowRuns}>
-                              <Feed
-                                items={items}
-                                lead={lead}
-                                placeKey={conv}
-                                onCopyChatLink={() => copyLink(chatUrl(conv))}
-                                onReloadChat={() => hub.reloadConversation(machine, conv)}
-                                failed={notFound || wait.expired}
-                                failedReason={notFound ? null : failedReason}
-                                onRetryLoad={() => {
-                                  onRetryLoad();
-                                  wait.restart();
-                                }}
-                                olderFailed={olderFailed}
-                                hasOlder={before !== null}
-                                loadingOlder={loadingOlder}
-                                catchingUp={catchingUp}
-                                onLoadOlder={onLoadOlder}
-                                reveal={reveal}
-                                onRevealed={doneReveal}
-                                density={density}
-                                offline={connection !== undefined && connection.k !== 'live'}
-                                enterAfter={feed?.subscribedAt ?? openedAt}
-                                machineName={machineView?.machine.name ?? machine}
-                                workingSince={workingSince}
-                                terminalStop={terminalStop}
-                                goalReached={goalReached}
-                                limit={
-                                  <LimitCard
-                                    limited={limited}
-                                    clock={machineClock}
-                                    controls={machineView?.features.includes('auto-continue') ?? false}
-                                    onDecide={(action) => settled(decideLimit(machine, conv, action))}
-                                  />
-                                }
-                                terminalFailure={
-                                  <>
-                                    <PostedCards />
-                                    <TerminalFailureCard
-                                      failure={record?.terminalFailure ?? null}
-                                      onChooseTarget={handoff.handoff ? () => requestContinue(conv) : null}
-                                      onRetry={() => {
-                                        const text = retryText(items, queue?.items.length ?? 0);
-                                        if (text) sendMessage(machine, { conversationId: conv, text });
-                                        return settled(resumeQueue(machine, conv));
-                                      }}
+                            <LiftedMade.Provider value={lifted}>
+                              <WorkflowRuns value={workflowRuns}>
+                                <Feed
+                                  items={items}
+                                  lead={lead}
+                                  placeKey={conv}
+                                  onCopyChatLink={() => copyLink(chatUrl(conv))}
+                                  onReloadChat={() => hub.reloadConversation(machine, conv)}
+                                  failed={notFound || wait.expired}
+                                  failedReason={notFound ? null : failedReason}
+                                  onRetryLoad={() => {
+                                    onRetryLoad();
+                                    wait.restart();
+                                  }}
+                                  olderFailed={olderFailed}
+                                  hasOlder={before !== null}
+                                  loadingOlder={loadingOlder}
+                                  catchingUp={catchingUp}
+                                  onLoadOlder={onLoadOlder}
+                                  reveal={reveal}
+                                  onRevealed={doneReveal}
+                                  density={density}
+                                  offline={connection !== undefined && connection.k !== 'live'}
+                                  enterAfter={feed?.subscribedAt ?? openedAt}
+                                  machineName={machineView?.machine.name ?? machine}
+                                  workingSince={workingSince}
+                                  terminalStop={terminalStop}
+                                  goalReached={goalReached}
+                                  limit={
+                                    <LimitCard
+                                      limited={limited}
+                                      clock={machineClock}
+                                      controls={machineView?.features.includes('auto-continue') ?? false}
+                                      onDecide={(action) => settled(decideLimit(machine, conv, action))}
                                     />
-                                    {loginLost && provider && (
-                                      <ChatLogin
-                                        key={loginLost.key}
-                                        machine={machine}
-                                        provider={provider}
-                                        onRetry={
-                                          loginLost.prompt ? () => resend(loginLost.prompt?.text ?? '') : null
-                                        }
+                                  }
+                                  terminalFailure={
+                                    <>
+                                      <PostedCards />
+                                      <TerminalFailureCard
+                                        failure={record?.terminalFailure ?? null}
+                                        onChooseTarget={handoff.handoff ? () => requestContinue(conv) : null}
+                                        onRetry={() => {
+                                          const text = retryText(items, queue?.items.length ?? 0);
+                                          if (text) sendMessage(machine, { conversationId: conv, text });
+                                          return settled(resumeQueue(machine, conv));
+                                        }}
                                       />
-                                    )}
-                                  </>
-                                }
-                                waiting={
-                                  waitingAgents.length > 0
-                                    ? { agents: waitingAgents, onOpen: onShowBackground }
-                                    : null
-                                }
-                                modelLabel={modelLabel}
-                                onOpenFile={onOpenFile}
-                                onOpenOutput={onOpenOutput}
-                                onReviewMr={(url) => goTo({ kind: ROUTE.review, url, chat: conv })}
-                                inheritedMrs={inherited}
-                                onShareFile={(path) => setSharing({ path, open: true })}
-                                shown={shown}
-                                downloadUrl={(path, output) => downloadUrl(machine, path, output)}
-                                viewUrl={(path, output) => viewUrl(machine, path, output)}
-                                machine={machine}
-                                onOpenRef={
-                                  onOpenFile || onOpenRef
-                                    ? (kind, label, href) => {
-                                        // A chat the answer names opens as its row in the sidebar does (HRN-1541).
-                                        if (kind === 'chat') goTo({ kind: ROUTE.chat, id: label });
-                                        else if (kind === 'file' && !href)
-                                          onOpenFile?.(label.replace(/:\d+$/, ''));
-                                        else onOpenRef?.(href ?? label);
-                                      }
-                                    : undefined
-                                }
-                                onLoadSteps={onLoadSteps}
-                                onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
-                                onRetryTurn={(turnId) =>
-                                  resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))
-                                }
-                                onRetryMessage={(clientId) => settled(retryMessage(clientId))}
-                                onResendMessage={(clientId) => {
-                                  resendRefused(clientId);
-                                  return Promise.resolve();
-                                }}
-                                onDeleteMessage={(clientId) => {
-                                  const m = messagesStore.get(clientId);
-                                  if (!m) return Promise.resolve();
-                                  return settled(cancelMessage(clientId));
-                                }}
-                                onEditMessage={(clientId) => takeBackMessage(conv, clientId)}
-                                renderGate={renderGate}
-                                onForkTurn={handoff.onForkTurn}
-                                dock={
-                                  move.moved ? (
-                                    <MovedNote moved={move.moved} onOpen={move.openMoved} />
-                                  ) : (
-                                    <ChatDock
-                                      conv={conv}
-                                      machine={machine}
-                                      extra={dockExtra}
-                                      handoff={handoff.handoff}
-                                    />
-                                  )
-                                }
-                              />
-                            </WorkflowRuns>
-                          </LiftedMade.Provider>
+                                      {loginLost && provider && (
+                                        <ChatLogin
+                                          key={loginLost.key}
+                                          machine={machine}
+                                          provider={provider}
+                                          onRetry={
+                                            loginLost.prompt
+                                              ? () => resend(loginLost.prompt?.text ?? '')
+                                              : null
+                                          }
+                                        />
+                                      )}
+                                    </>
+                                  }
+                                  waiting={
+                                    waitingAgents.length > 0
+                                      ? { agents: waitingAgents, onOpen: onShowBackground }
+                                      : null
+                                  }
+                                  modelLabel={modelLabel}
+                                  onOpenFile={onOpenFile}
+                                  onOpenOutput={onOpenOutput}
+                                  onReviewMr={(url) => goTo({ kind: ROUTE.review, url, chat: conv })}
+                                  inheritedMrs={inherited}
+                                  onShareFile={(path) => setSharing({ path, open: true })}
+                                  shown={shown}
+                                  downloadUrl={(path, output) => downloadUrl(machine, path, output)}
+                                  viewUrl={(path, output) => viewUrl(machine, path, output)}
+                                  machine={machine}
+                                  onOpenRef={
+                                    onOpenFile || onOpenRef
+                                      ? (kind, label, href) => {
+                                          // A chat the answer names opens as its row in the sidebar does (HRN-1541).
+                                          if (kind === 'chat') goTo({ kind: ROUTE.chat, id: label });
+                                          else if (kind === 'file' && !href)
+                                            onOpenFile?.(label.replace(/:\d+$/, ''));
+                                          else onOpenRef?.(href ?? label);
+                                        }
+                                      : undefined
+                                  }
+                                  onLoadSteps={onLoadSteps}
+                                  onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
+                                  onRetryTurn={(turnId) =>
+                                    resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))
+                                  }
+                                  onRetryMessage={(clientId) => settled(retryMessage(clientId))}
+                                  onResendMessage={(clientId) => {
+                                    resendRefused(clientId);
+                                    return Promise.resolve();
+                                  }}
+                                  onDeleteMessage={(clientId) => {
+                                    const m = messagesStore.get(clientId);
+                                    if (!m) return Promise.resolve();
+                                    return settled(cancelMessage(clientId));
+                                  }}
+                                  onEditMessage={(clientId) => takeBackMessage(conv, clientId)}
+                                  renderGate={renderGate}
+                                  onForkTurn={handoff.onForkTurn}
+                                  dock={
+                                    move.moved ? (
+                                      <MovedNote moved={move.moved} onOpen={move.openMoved} />
+                                    ) : (
+                                      <ChatDock
+                                        conv={conv}
+                                        machine={machine}
+                                        extra={dockExtra}
+                                        handoff={handoff.handoff}
+                                      />
+                                    )
+                                  }
+                                />
+                              </WorkflowRuns>
+                            </LiftedMade.Provider>
                           </SubchatsMade.Provider>
                         </DelegatedChats.Provider>
                       </RewindActions>

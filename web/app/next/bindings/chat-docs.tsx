@@ -75,7 +75,9 @@ const ChatDocs = ({ machine, conv, onOpen }: IChatDocsProps) => {
             <button
               type="button"
               className="hx-chat-docs__row"
-              onClick={() => onOpen({ kind: DOC_KINDS[doc.kind], op: doc.op, ref: doc.ref, title: doc.title })}
+              onClick={() =>
+                onOpen({ kind: DOC_KINDS[doc.kind], op: doc.op, ref: doc.ref, title: doc.title })
+              }
             >
               <Icon name={ICON[doc.kind]} size="sm" className="hx-chat-docs__ic" />
               <span className="hx-chat-docs__name">{doc.title || doc.ref}</span>

@@ -64,7 +64,10 @@ const outputOf = (item: MadeItem): TurnOutput => {
  * or had just ended when it was made: the first turn that ended at or after it, the running one, or — made after the
  * last turn — the last one. Each thing once, by its latest change.
  */
-export const liftedByTurn = (items: readonly MadeItem[], turns: readonly ITurnSpan[]): Map<string, TurnOutput[]> => {
+export const liftedByTurn = (
+  items: readonly MadeItem[],
+  turns: readonly ITurnSpan[],
+): Map<string, TurnOutput[]> => {
   const out = new Map<string, TurnOutput[]>();
   if (turns.length === 0) return out;
   const ordered = [...turns].sort((a, b) => a.startedAt - b.startedAt);

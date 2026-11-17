@@ -17,7 +17,12 @@ describe('«Документы» of the chat (HRN-1631)', () => {
   it('documents, boards and designs only, each once by its latest change, newest first', () => {
     const docs = docsOf([
       item({ ref: 'https://docs/a', at: 1 }),
-      item({ ref: 'https://docs/a', op: 'changed', at: 5, from: { kind: 'subchat', id: 'tab-k', title: 'Kid' } }),
+      item({
+        ref: 'https://docs/a',
+        op: 'changed',
+        at: 5,
+        from: { kind: 'subchat', id: 'tab-k', title: 'Kid' },
+      }),
       item({ kind: 'board', ref: 'https://docs/b', at: 3 }),
       item({ kind: 'design', ref: 'shop', at: 4 }),
       item({ kind: 'file', ref: '/w/report.pdf', at: 9 }),

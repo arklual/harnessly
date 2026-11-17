@@ -180,7 +180,13 @@ import { deleteChat as deleteGptChat, renameChat as renameGptChat } from '@/next
 import LearnWelcome from '@/next/features/learn/learn-welcome';
 import TourOverlay from '@/next/features/tour/tour-overlay';
 import WhatsNew from '@/next/features/whats-new/whats-new';
-import { REFS_MAX, type Conversation, type ConvId, type MachineId, type TurnOutput } from '@/next/protocol/v2';
+import {
+  REFS_MAX,
+  type Conversation,
+  type ConvId,
+  type MachineId,
+  type TurnOutput,
+} from '@/next/protocol/v2';
 import { chatRef } from '@/next/features/composer/chat-sources';
 import { addDraftRef } from '@/next/stores/drafts';
 import { conversationsStore, useConversation, useConvsAnswered } from '@/next/stores/conversations';
@@ -958,8 +964,12 @@ const Shell = ({ owner }: IShellProps) => {
   const term = useAgentTerminal(route.kind === ROUTE.chat ? (record ?? null) : (designRecord ?? null));
   // The pane is made further down; the column's «Документы» opens through it once it is there.
   const openOutputRef = useRef<((output: TurnOutput) => void) | null>(null);
-  const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now, openChat, (output) =>
-    openOutputRef.current?.(output),
+  const bg = useChatBackground(
+    stageId && isConvId(stageId) ? stageId : null,
+    chatMachine,
+    now,
+    openChat,
+    (output) => openOutputRef.current?.(output),
   );
   const present = stageId !== null && chatMachine !== null;
   // The last chats opened stay mounted, hidden (<Activity>): back to one of them, its feed and field are already drawn
