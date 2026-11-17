@@ -385,6 +385,11 @@ const VideoView = (props: IVideoViewProps) => {
         badge={renderBadge(info)}
         onShare={onShare}
         shareOn={pop === POP.share}
+        onChatFull={
+          stage && !embed && stage.mode !== 'chat'
+            ? () => stage.onMode('chat', { width: window.innerWidth, height: window.innerHeight })
+            : undefined
+        }
         downloads={[
           {
             id: 'mp4',
