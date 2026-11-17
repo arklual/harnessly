@@ -393,8 +393,10 @@ func (accountConn) Next(_ context.Context, in connectors.Instance) (connectors.S
 		return connectors.Step{Text: connectors.T("Making the code to sign in…", "Готовлю код для входа…")}, true
 	}
 	return connectors.Step{
-		Text: connectors.T("Scan the code in Telegram on your phone: Settings → Devices → Link Desktop Device",
-			"Отсканируйте код в Telegram на телефоне: Настройки → Устройства → Подключить устройство"),
+		Text: connectors.T("Scan the code from Telegram on your phone, not with the camera: Settings → Devices → "+
+			"Link Desktop Device. The code changes every half a minute.",
+			"Отсканируйте код из самого Telegram на телефоне, не камерой: Настройки → Устройства → "+
+				"Подключить устройство. Код меняется каждые полминуты."),
 		Image: l.image,
 	}, true
 }
