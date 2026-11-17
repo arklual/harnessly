@@ -4,7 +4,9 @@
 // window of its own; the page asks for the day again when that window closes.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { openConversation } from '@/next/features/app-views/agents';
-import { cardChatOf, chatOf, itemChatOf } from '@/next/features/day/chat-link';
+import { cardChatOf, chatOf, itemChatOf, runChatOf } from '@/next/features/day/chat-link';
+import { conversationsStore } from '@/next/stores/conversations';
+import { useHomeReset } from '@/next/stores/new-chat';
 import { sendMessage } from '@/next/commands';
 import type { MachineId } from '@/next/protocol/v2';
 import {
@@ -305,13 +307,32 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now, machine = null }: I
   const day = load.k === LOAD.ready ? load.day : null;
   const clock = useMemo(() => dayClock(day?.tz), [day?.tz]);
 
+  // A thing an agent has worked on opens as its chat, in a tab of its own: the chat is where the work is seen and talked
+  // about. One this hub does not know (a machine not connected) opens at its address beside the day.
+  const openRun = (named: IActResult & { chat?: string }): boolean => {
+    const conv = runChatOf(named);
+    if (conv === null) return false;
+    if (conversationsStore.has(conv)) {
+      openConversation(conv);
+      return true;
+    }
+    const url = webUrl(named.run?.url ?? named.url);
+    if (url === undefined) return false;
+    window.open(url, '_blank', 'noopener');
+    return true;
+  };
+
   const openItem = useStableFn(async (id: TItemId, from: HTMLElement) => {
     const origin = from.isConnected ? from.getBoundingClientRect() : null;
     opening.current += 1;
     const turn = opening.current;
+    const run = day?.priorities?.find((p) => sameItem(p.itemId, id))?.runUrl;
+    if (run && openRun({ url: run })) return;
     try {
       const card = await loadCard(feed, id);
-      if (turn === opening.current) setItem({ card, origin });
+      if (turn !== opening.current) return;
+      if (card.run && openRun(card.run)) return;
+      setItem({ card, origin });
     } catch (error) {
       const stands = standsFor(error, feed);
       if (stands) setLoad(stands);
@@ -497,6 +518,16 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now, machine = null }: I
   };
 
   const close = useStableFn(() => setItem(null));
+  // «Новый диалог» pressed again on the start page: the thing open on it closes, the day stands clean.
+  const reset = useHomeReset();
+  const resetSeen = useRef(reset);
+  useEffect(() => {
+    if (resetSeen.current === reset) return;
+    resetSeen.current = reset;
+    opening.current += 1;
+    setItem(null);
+    rootRef.current?.querySelector('[data-home-scroll]')?.scrollTo({ top: 0 });
+  }, [reset]);
   const open = shown.value;
 
   return (

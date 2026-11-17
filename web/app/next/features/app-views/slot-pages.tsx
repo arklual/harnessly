@@ -15,6 +15,7 @@ import UiSlot from '@/next/features/app-views/ui-slot';
 import { Group } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
+import { useHomeReset } from '@/next/stores/new-chat';
 import Icon from '@/next/ui/icon';
 
 // The page of the day the host draws from a stage view's feed: loaded only for a person who has such a view.
@@ -184,6 +185,8 @@ export const useHomeStage = (
   const { list } = useInstalledApps(machine ?? ('' as MachineId), 0, machine !== null);
   const entry = slotViews(list, 'home').find(isStageView) ?? null;
   const key = entry ? keyOf(entry) : null;
+  // «Новый диалог» again on the start page: a view drawn by the app starts anew, closing what it had open.
+  const reset = useHomeReset();
   const [greeting, setGreeting] = useState<{ key: string; value: IHomeGreeting } | null>(null);
   const onGreet = (title: string, sub: ReactNode) => {
     if (key !== null) setGreeting(title === '' ? null : { key, value: { title, sub } });
@@ -205,7 +208,7 @@ export const useHomeStage = (
           </Suspense>
         ) : (
           <UiSlot
-            key={keyOf(entry)}
+            key={`${keyOf(entry)}:${reset}`}
             machine={machine}
             app={entry.app}
             view={entry.view}
