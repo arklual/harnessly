@@ -368,7 +368,7 @@ const ChatView = ({
     () =>
       liftedByTurn(
         subchatsMade,
-        items.flatMap((item) =>
+        (items ?? []).flatMap((item) =>
           item.kind === 'turn'
             ? [{ key: item.key, startedAt: item.turn.startedAt, endedAt: item.turn.endedAt }]
             : [],

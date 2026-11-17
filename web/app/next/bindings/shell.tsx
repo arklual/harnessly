@@ -1271,7 +1271,9 @@ const Shell = ({ owner }: IShellProps) => {
     };
   });
   // A full-screen design has no chat page around it: its chat opens links, files and cards in the pane beside it.
-  openOutputRef.current = pane.openOutput;
+  useEffect(() => {
+    openOutputRef.current = pane.openOutput;
+  }, [pane.openOutput]);
   const designOpeners = {
     onOpenRef: pane.openRef,
     onOpenFile: pane.openFile,
