@@ -89,9 +89,9 @@ variables:
   # HRN-1372: a main pipeline with this many unreleased commits is not cancelled by newer pushes and releases them
   # (tools/ci/unreleased-commits.sh, main-supersede, runtime-tag). A project variable of the same name overrides it.
   HL_RELEASE_EVERY: '10'
-  # 14.11 (Сергей): the test jobs are off in CI for the release; they run on ticksly-build-1. 'on' brings them back.
+  # 14.11 (Сергей): the test jobs were off in CI for the release; 17.11 back on in MR pipelines (HRN-1596). 'off' turns them off.
   # HRN-1448: the nightly schedule runs them all the same (it holds no release); a red night alerts (nightly-alert).
-  HL_CI_TESTS: 'off'
+  HL_CI_TESTS: 'on'
 
 include:
   - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/go@1.0.0-rc.47'
