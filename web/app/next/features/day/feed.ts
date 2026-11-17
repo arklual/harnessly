@@ -115,6 +115,8 @@ export interface IDay {
   name?: string;
   headline?: { text?: string; itemId?: TItemId; rich?: TRichPart[] };
   digest?: { text?: string; rich?: TRichPart[] };
+  /** The app can replay a past day for this person and tune itself on it (HRN-1590): the page offers «Настроить». */
+  tune?: boolean;
   tomorrow?: {
     title?: string;
     text?: string;

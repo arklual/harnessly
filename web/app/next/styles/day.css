@@ -115,6 +115,14 @@
 .hx-day-sum__t {
   min-width: 0;
 }
+.hx-day-sum__acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hx-day-sum__acts:empty {
+  display: none;
+}
 .hx-day-sum__h > :not(.hx-day-sum__t) {
   flex: none;
 }

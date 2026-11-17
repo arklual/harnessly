@@ -52,6 +52,7 @@ import { DIGEST_ITEM } from '@/next/features/voice-live/digest-line';
 import { DIGEST_PHRASE, DIGEST_READING, DIGEST_VOICE } from '@/next/features/voice-live/digest-listen';
 import { t } from '@/next/i18n';
 import { goTo, ROUTE } from '@/next/routes/routes';
+import { Button } from '@/next/ui/button';
 import { usePresence } from '@/next/ui/presence';
 import { Delayed, Skeleton } from '@/next/ui/skeleton';
 import { toast } from '@/next/ui/toast';
@@ -106,6 +107,8 @@ export interface IDayStageProps {
   clockNow?: () => number;
   /** The page's machine: an agent's chat of a thing that runs on it opens inside the thing. */
   machine?: MachineId | null;
+  /** «Настроить» for a feed that offers it (`tune`): the host shows the app's own page in its rehearsal. */
+  onTune?: () => void;
 }
 
 const smooth = (): ScrollBehavior =>
@@ -209,6 +212,7 @@ const Digest = ({
   phrases,
   dv,
   onTalkOpen,
+  onTune,
 }: {
   day: IDay;
   clock: IDayClock;
@@ -218,6 +222,8 @@ const Digest = ({
   /** The voice that reads the digest; null where the page has no machine to call through. */
   dv: IDayVoice | null;
   onTalkOpen: (anchor: string) => void;
+  /** «Настроить»: the feed lets the person replay a past day and tune the app (HRN-1590). */
+  onTune?: () => void;
 }) => {
   const part = clock.part(now);
   const tomorrow = day.tomorrow;
@@ -227,7 +233,20 @@ const Digest = ({
   const head = (title: ReactNode) => (
     <div className="hx-day-sum__h">
       <span className="hx-day-sum__t">{title}</span>
-      {dv && phrases.length > 0 && <DayListen dv={dv} />}
+      <span className="hx-day-sum__acts">
+        {onTune && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="sliders-horizontal"
+            title={t('next.day.tune.hint')}
+            onClick={onTune}
+          >
+            {t('next.day.tune.open')}
+          </Button>
+        )}
+        {dv && phrases.length > 0 && <DayListen dv={dv} />}
+      </span>
     </div>
   );
   const talk = dv && <DayTalk dv={dv} onOpen={onTalkOpen} />;
@@ -244,7 +263,7 @@ const Digest = ({
       </section>
     );
   }
-  if (phrases.length === 0) return null;
+  if (phrases.length === 0 && !onTune) return null;
   return (
     <section className="hx-day-sum" {...voiceAttr}>
       {head(t(`next.day.digest.${part}`, { weekday: capitalize(clock.weekday(now)) }))}
@@ -254,7 +273,7 @@ const Digest = ({
   );
 };
 
-const DayStage = ({ app, feed, onGreet, clockNow = Date.now, machine = null }: IDayStageProps) => {
+const DayStage = ({ app, feed, onGreet, clockNow = Date.now, machine = null, onTune }: IDayStageProps) => {
   const [load, setLoad] = useState<TLoad>({ k: LOAD.loading });
   const [now, setNow] = useState(clockNow);
   const [item, setItem] = useState<IOpenItem | null>(null);
@@ -590,6 +609,7 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now, machine = null }: I
             phrases={phrases}
             dv={machine === null ? null : dayVoice}
             onTalkOpen={openTalked}
+            onTune={day.tune ? onTune : undefined}
           />
           <Timeline day={day} clock={clock} now={now} slotEls={slotEls} onItem={actions.onItem} />
           <Priorities

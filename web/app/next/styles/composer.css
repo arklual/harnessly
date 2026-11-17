@@ -1524,6 +1524,14 @@ html[data-theme='dark'] .hx-dock,
   display: flex;
   flex-direction: column;
 }
+/* «К сегодняшнему дню» over the app's rehearsal of a past day (HRN-1590): the frame follows it closely. */
+.hx-home-stage__back {
+  display: flex;
+  padding: 0 var(--hx-space-5);
+}
+.hx-home-stage > .hx-home-stage__back + .hx-uislot {
+  margin-top: var(--hx-space-2);
+}
 /* A view with no page to scroll (its own frame, the day while it loads) stands under the dock. */
 .hx-home-stage > :not(:has([data-home-scroll])) {
   margin-top: calc(var(--hx-home-under, calc(var(--hx-home-top) + var(--hx-dock-rest))) + var(--hx-space-3));
