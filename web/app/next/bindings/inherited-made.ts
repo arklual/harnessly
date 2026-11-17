@@ -45,6 +45,47 @@ export const subchatOutputs = (items: readonly MadeItem[], subchat: string): Tur
         : output;
     });
 
+/** A turn of the chat as the lifting needs it: its key in the feed and when it ran (endedAt null: still running). */
+export interface ITurnSpan {
+  key: string;
+  startedAt: number;
+  endedAt: number | null;
+}
+
+/** The made thing as a card of the feed. */
+const outputOf = (item: MadeItem): TurnOutput => {
+  const output: TurnOutput = { kind: OUTPUT_OF[item.kind], op: item.op, ref: item.ref, title: item.title };
+  return item.kind === 'file' ? { ...output, name: item.ref.slice(item.ref.lastIndexOf('/') + 1) } : output;
+};
+
+/**
+ * What the chat's subchats (and theirs, and its subagents) made, by the turn of this chat it belongs to (HRN-1633):
+ * the person works in the root chat, so a thing a helper made shows in «Сделано за ход» of the turn that was running
+ * or had just ended when it was made: the first turn that ended at or after it, the running one, or — made after the
+ * last turn — the last one. Each thing once, by its latest change.
+ */
+export const liftedByTurn = (items: readonly MadeItem[], turns: readonly ITurnSpan[]): Map<string, TurnOutput[]> => {
+  const out = new Map<string, TurnOutput[]>();
+  if (turns.length === 0) return out;
+  const ordered = [...turns].sort((a, b) => a.startedAt - b.startedAt);
+  const latest = new Map<string, MadeItem>();
+  for (const item of items) {
+    if (!item.from) continue;
+    const key = `${item.kind}:${item.ref}`;
+    const seen = latest.get(key);
+    if (!seen || item.at > seen.at) latest.set(key, item);
+  }
+  for (const item of latest.values()) {
+    const turn =
+      ordered.find((t) => t.endedAt === null || t.endedAt >= item.at) ?? ordered[ordered.length - 1];
+    if (!turn) continue;
+    const list = out.get(turn.key) ?? [];
+    list.push(outputOf(item));
+    out.set(turn.key, list);
+  }
+  return out;
+};
+
 /**
  * The things the chat inherits. `on`: there is a reason to ask (the agent is done, or the chat delegated); `moved`
  * changes as the chat and its subchats move, and each change asks again a second later.

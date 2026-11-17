@@ -31,7 +31,7 @@ import { useFeedItems, withOrigin } from '@/next/bindings/feed-items';
 import { useChatHandoff } from '@/next/bindings/chat-handoff';
 import { useChatMove } from '@/next/bindings/chat-move';
 import { inheritedMrs } from '@/next/bindings/inherited-mrs';
-import { useInheritedMade } from '@/next/bindings/inherited-made';
+import { liftedByTurn, useInheritedMade } from '@/next/bindings/inherited-made';
 import MovedNote from '@/next/features/chat-move/moved-note';
 import { ChatLinks } from '@/next/features/chat/handoff';
 import { chatUrl, terminalStopText } from '@/next/bindings/shell-model';
@@ -65,7 +65,7 @@ import { AskSource, type IAskSource } from '@/next/features/asks/parse';
 import { AppViewHost, type IAppViewHost } from '@/next/features/app-views/host';
 import PostedCards from '@/next/features/app-views/posted';
 import { RewindActions, type IRewindActions } from '@/next/features/chat/rewind';
-import { DelegatedChats, SubchatsMade } from '@/next/features/chat/delegation';
+import { DelegatedChats, LiftedMade, SubchatsMade } from '@/next/features/chat/delegation';
 import { sendPeer } from '@/next/features/peers/api';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { useMachine } from '@/next/stores/machines';
@@ -363,6 +363,19 @@ const ChatView = ({
     subchatsMoved,
   );
   const inherited = useMemo(() => inheritedMrs(subchatsMade), [subchatsMade]);
+  // What the helpers made shows in this chat's own turns (HRN-1633): the person works here, not in the subchats.
+  const lifted = useMemo(
+    () =>
+      liftedByTurn(
+        subchatsMade,
+        items.flatMap((item) =>
+          item.kind === 'turn'
+            ? [{ key: item.key, startedAt: item.turn.startedAt, endedAt: item.turn.endedAt }]
+            : [],
+        ),
+      ),
+    [subchatsMade, items],
+  );
 
   // Another agent's card: its chat opens here when it is one of the person's, an answer goes back from this chat.
   const peerActions = useMemo<IPeerActions>(
@@ -404,6 +417,7 @@ const ChatView = ({
                       <RewindActions value={rewindActions}>
                         <DelegatedChats.Provider value={delegated}>
                           <SubchatsMade.Provider value={subchatsMade}>
+                          <LiftedMade.Provider value={lifted}>
                             <WorkflowRuns value={workflowRuns}>
                               <Feed
                                 items={items}
@@ -521,6 +535,7 @@ const ChatView = ({
                                 }
                               />
                             </WorkflowRuns>
+                          </LiftedMade.Provider>
                           </SubchatsMade.Provider>
                         </DelegatedChats.Provider>
                       </RewindActions>

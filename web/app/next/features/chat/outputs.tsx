@@ -12,6 +12,7 @@ import { LINK, LINK_ICON, linkOf, viewOf, type ILinkOutput } from '@/next/featur
 import { usePortUp } from '@/next/features/chat/port-up';
 import OutputRow from '@/next/features/chat/output-row';
 import Made from '@/next/features/chat/made';
+import { LiftedMade } from '@/next/features/chat/delegation';
 import { useArtifactMetas } from '@/next/features/artifacts/meta-store';
 import type { IArtifactItem } from '@/next/features/artifacts/model';
 import type { MachineId } from '@/next/protocol/v2';
@@ -292,8 +293,19 @@ export const deliveriesOf = (item: TurnItem, context: IOutputsContext): TurnOutp
 export const drawnOf = (item: TurnItem): readonly string[] =>
   item.turn.status === 'live' ? [] : (item.turn.pictures ?? []);
 
-const Outputs = ({ item }: { item: TurnItem }) => {
+/** The turn's own outputs with what the chat's helpers made during it (HRN-1633), each thing once. */
+export const withLifted = (item: TurnItem, lifted: readonly TurnOutput[] | undefined): TurnItem => {
+  if (!lifted || lifted.length === 0) return item;
+  const own = item.turn.outputs ?? [];
+  const seen = new Set(own.map((o) => `${o.kind}:${o.ref}`));
+  const more = lifted.filter((o) => !seen.has(`${o.kind}:${o.ref}`));
+  return more.length === 0 ? item : { ...item, turn: { ...item.turn, outputs: [...own, ...more] } };
+};
+
+const Outputs = ({ item: own }: { item: TurnItem }) => {
   const context = useContext(OutputsContext);
+  const lifted = useContext(LiftedMade).get(own.key);
+  const item = useMemo(() => withLifted(own, lifted), [own, lifted]);
   const outputs = item.turn.outputs ?? [];
   const files = context.shown.file ? item.turn.files.filter((f) => f.op !== 'read') : [];
   return (
