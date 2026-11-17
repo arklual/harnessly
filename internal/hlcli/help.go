@@ -33,7 +33,7 @@ SHOW THINGS TO THE PERSON
 TABS OF THIS WORKSPACE
   harnessly workspaces              list workspaces (id, name, folders)
   harnessly tab list                list the tabs of your workspace
-  harnessly tab create [-t TYPE] [-n NAME] [--prompt TEXT] [--model M] [--profile P] [--effort E] [--notify] [--test]
+  harnessly tab create [-t TYPE] [-n NAME] [--prompt TEXT|-] [--model M] [--profile P] [--effort E] [--notify] [--test]
                                     create a tab. TYPE: terminal (default), claude-code, codex-cli, agent-sessions,
                                     web-browser, diff. With --prompt, a claude-code or codex-cli agent gets that task
                                     as a chat nested under YOUR chat (like the MCP tool delegate_task): the person sees

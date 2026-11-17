@@ -210,7 +210,9 @@ func (s *Stand) writeHome(cfg StandConfig) error {
 	tmp := filepath.Join(s.Dir, "tmp")
 	env := map[string]string{"ENABLE_CLAUDEAI_MCP_SERVERS": "false", "TMPDIR": tmp, "CLAUDE_CODE_TMPDIR": tmp}
 	for k, v := range cfg.AgentEnv {
-		env[k] = v
+		// ${NAME} takes a value from the eval's own environment: a provider's key comes from the safe
+		// (harnessly secret run --env NAME=…) and is never written into the setup file.
+		env[k] = os.Expand(v, func(name string) string { return os.Getenv(name) })
 	}
 	keys := make([]string, 0, len(env))
 	for k := range env {
@@ -652,12 +654,20 @@ func (s *Stand) Exec(ctx context.Context, script string, extra []string, timeout
 }
 
 func (s *Stand) codexRollout() string {
-	files, _ := filepath.Glob(filepath.Join(s.Home, ".codex", "sessions", "*", "*", "*", "*.jsonl"))
+	return firstRollout(filepath.Join(s.Home, ".codex", "sessions"))
+}
+
+// firstRollout is the Codex session that started first under dir: the person's chat. The chats it delegated to run
+// Codex in the same home and write later, so the newest file is a helper's, not the person's (HRN-1625). A rollout's
+// name starts with the time it began (rollout-2026-11-17T20-42-05-<id>.jsonl), so the order of names is the order of
+// starts.
+func firstRollout(dir string) string {
+	files, _ := filepath.Glob(filepath.Join(dir, "*", "*", "*", "*.jsonl"))
 	sort.Strings(files)
 	if len(files) == 0 {
 		return ""
 	}
-	return files[len(files)-1]
+	return files[0]
 }
 
 func copyFile(src, dst string) error {
