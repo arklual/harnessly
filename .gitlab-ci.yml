@@ -710,8 +710,9 @@ oss-leak-check:
 agent-evals-coverage:
   extends: .hl-go
   stage: verify
-  allow_failure:
-    exit_codes: [3]
+  # Allowed to fail whatever the code: the kubernetes runner reports every failed script as exit code 1, so the 3 of a
+  # warning never reached `exit_codes: [3]` and a skill's wording fix turned main red (pipeline 23209, HRN-1596).
+  allow_failure: true
   cache: []
   needs: []
   timeout: 10m
@@ -722,8 +723,7 @@ agent-evals-coverage:
       changes: [cmd/**/*, internal/**/*, skills/**/*, evals/agent/**/*]
   script:
     - BASE="$CI_COMMIT_BEFORE_SHA"; case "$BASE" in ""|0000000000000000000000000000000000000000) BASE=HEAD~1;; esac
-    # Built, not `go run`: go run exits 1 whatever the program's code, and 3 (a warning, allow_failure above) must reach
-    # the runner as 3.
+    # Built, not `go run`: go run exits 1 whatever the program's code, and the log should say 3 (a warning).
     - go build -o /tmp/harnessly-eval ./cmd/harnessly
     - /tmp/harnessly-eval eval affected --base "$BASE" --check
 
