@@ -732,6 +732,8 @@ const (
 	Ended Outcome = "ended"
 	// Timeout: the agent still works.
 	Timeout Outcome = "timeout"
+	// Limited: the agent stands on its plan's usage limit until it resets (only a wake-up says it).
+	Limited Outcome = "limited"
 )
 
 // outcome is where the chat stands for the one waiting on it: "" while it works on what it was given at asked.
@@ -873,6 +875,12 @@ func (s *Service) Observe(rec wire.Conversation) {
 	}
 	s.deliverHeld(rec, page)
 	o := outcome(rec, page.AskedAt)
+	// A chat held on its usage limit stands still until the reset, days for a weekly one: its parent hears it once, so
+	// it can give the work to another chat instead of waiting in silence (HRN-1625).
+	if rec.Limited != nil && page.Notify {
+		at := rec.Limited.At
+		s.wake(rec, page, fmt.Sprintf("limit:%d", int64(at)), Result{Conv: rec, Outcome: Limited})
+	}
 	var held bool
 	if o == Done && rec.LastTurn != nil {
 		var proceed bool
@@ -898,24 +906,45 @@ func (s *Service) Observe(rec wire.Conversation) {
 	switch o {
 	case Done:
 		key = "turn:" + rec.LastTurn.ID
+	case NeedsPerson:
+		if rec.Limited != nil {
+			return // the queue waits for the limit's reset, which the parent was told of above
+		}
+		// A question, a permission or a paused queue: the chat stands still until someone answers, and its parent may
+		// know the answer or tell the person (HRN-1625).
+		key = "need:" + string(rec.State.K)
+		if rec.Gate != nil {
+			key += ":" + rec.Gate.ID
+		} else if rec.Queue.Paused != nil {
+			key += ":paused"
+		}
+		if rec.LastTurn != nil {
+			key += ":" + rec.LastTurn.ID
+		}
 	case Ended:
-		// A terminal stopped (by the person, or for standing idle) is no news; an agent that died or never started is,
-		// unless its last turn was already reported.
-		if rec.State.K == wire.StateStopped || rec.LastTurn != nil && page.Woken == "turn:"+rec.LastTurn.ID {
+		// A terminal stopped on purpose (by the person, or for standing idle) is no news; an agent that died, never
+		// started or stopped on its own (its terminal fell off) is, unless its last turn was already reported.
+		if rec.State.K == wire.StateStopped && rec.TerminalStop != nil || rec.LastTurn != nil && page.Woken == "turn:"+rec.LastTurn.ID {
 			return
 		}
 		key = "end:" + string(rec.State.K)
 	default:
 		return
 	}
-	parent, ok := s.Convs.Record(*rec.ParentID)
-	if !ok || !s.Book.claim(rec.ID, key, MaxWakes) {
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	r := s.result(ctx, rec, o)
 	r.GaveUp, r.Held = page.GaveUp, held
+	s.wake(rec, page, key, r)
+}
+
+// wake tells the parent of a delegated chat what r says, once for key and at most MaxWakes times. A message the parent
+// did not take gives the claim back, so the next sweep tries again instead of losing the news (HRN-1625).
+func (s *Service) wake(rec wire.Conversation, page Page, key string, r Result) {
+	parent, ok := s.Convs.Record(*rec.ParentID)
+	if !ok || !s.Book.claim(rec.ID, key, MaxWakes) {
+		return
+	}
 	text := wakeText(r)
 	if p, _ := s.Book.Get(rec.ID); p.Wakes >= MaxWakes {
 		text += fmt.Sprintf("\n\nThis chat has woken you %d times, the most it may: it will not wake you again. Use wait_conversation from now on.", MaxWakes)
@@ -924,11 +953,16 @@ func (s *Service) Observe(rec wire.Conversation) {
 	// of an hour of work reads it at its next step, not when that hour ends. A question goes there whatever was chosen:
 	// the child stands still until it is answered.
 	how := DeliverDefault
-	if r.Marker == MarkQuestion {
+	if r.Marker == MarkQuestion || r.Outcome == NeedsPerson {
 		how = deliverStep
 	}
-	if _, res := s.deliver(ctx, rec, parent.ID, text, how); res.R == wire.ResultRefused && s.Log != nil {
-		s.Log("delegation: the parent was not woken", "parent", parent.ID, "child", rec.ID, "code", string(res.Code))
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, res := s.deliver(ctx, rec, parent.ID, text, how); res.R == wire.ResultRefused {
+		s.Book.unclaim(rec.ID, key, page.Woken)
+		if s.Log != nil {
+			s.Log("delegation: the parent was not woken", "parent", parent.ID, "child", rec.ID, "code", string(res.Code))
+		}
 	}
 }
 

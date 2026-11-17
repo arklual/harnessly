@@ -28,6 +28,7 @@ type fakeConvs struct {
 	sent     map[string][]string // the texts DeliverPeer queued, by conversation
 	told     map[string][]string // the texts the platform sent a chat with Do (reminders), by conversation
 	queued   bool                // DeliverPeer answers queued: the agent is starting
+	refuse   bool                // DeliverPeer refuses every message
 	stopped  []string            // the chats whose running turn was interrupted (Escape)
 	steers   map[string][]bool   // whether each of them was steered into the running turn, by conversation
 	atOnce   map[string][]bool   // whether each of them was marked urgent (DeliverPeerAtOnce), by conversation
@@ -161,7 +162,7 @@ func (f *fakeConvs) deliver(conv, clientID, text string, steer, atOnce bool) wir
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	rec, ok := f.recs[conv]
-	if !ok || !strings.HasPrefix(clientID, "peer-") {
+	if !ok || !strings.HasPrefix(clientID, "peer-") || f.refuse {
 		return wire.Refused(wire.RefuseNotFound)
 	}
 	if f.steers == nil {
@@ -619,14 +620,69 @@ func TestAChatHeldOnItsLimitIsNotReminded(t *testing.T) {
 	if told := r.convs.told[child]; len(told) != 0 {
 		t.Fatalf("a held chat was reminded: %v", told)
 	}
-	if len(r.convs.sent["tab-root"]) != 0 {
-		t.Fatalf("a held chat woke the parent: %v", r.convs.sent["tab-root"])
+	// The parent hears of the hold once, not in silence for days (HRN-1625).
+	if woken := r.convs.sent["tab-root"]; len(woken) != 1 || !strings.Contains(woken[0], "usage limit") {
+		t.Fatalf("the parent of a held chat: %v", woken)
 	}
 	r.convs.finish(child, "Done after the reset.\n\n"+MarkDone)
 	r.svc.Observe(mustRecord(t, r.convs, child))
 	r.svc.Observe(mustRecord(t, r.convs, child))
-	if len(r.convs.sent["tab-root"]) != 1 {
+	if len(r.convs.sent["tab-root"]) != 2 {
 		t.Fatalf("wake-ups after the reset: %v", r.convs.sent["tab-root"])
+	}
+}
+
+// A chat that stands waiting for an answer (a question, a permission) wakes its parent once (HRN-1625).
+func TestAChatWaitingForAnAnswerWakesTheParent(t *testing.T) {
+	r := newTestRig(t)
+	child := r.delegated(map[string]any{"notify": true})
+	rec := r.convs.finish(child, "Which database?")
+	rec.State.K = wire.StateWaitingQuestion
+	rec.Gate = &wire.GateRef{Kind: wire.GateQuestion, ID: "g1"}
+	r.convs.add(rec)
+	r.svc.Observe(rec)
+	r.svc.Observe(rec)
+	if woken := r.convs.sent["tab-root"]; len(woken) != 1 || !strings.Contains(woken[0], "waiting for an answer") {
+		t.Fatalf("wake-ups: %v", woken)
+	}
+}
+
+// An agent that stopped by itself (its terminal fell off) is news; one stopped on purpose is not (HRN-1625).
+func TestAnAgentThatStoppedByItselfWakesTheParent(t *testing.T) {
+	for _, onPurpose := range []bool{false, true} {
+		r := newTestRig(t)
+		child := r.delegated(map[string]any{"notify": true})
+		rec := mustRecord(t, r.convs, child)
+		rec.State.K = wire.StateStopped
+		if onPurpose {
+			rec.TerminalStop = &wire.TerminalStop{By: wire.TerminalStopBy("idle")}
+		}
+		r.convs.add(rec)
+		r.svc.Observe(rec)
+		if got, want := len(r.convs.sent["tab-root"]), map[bool]int{false: 1, true: 0}[onPurpose]; got != want {
+			t.Fatalf("on purpose %v: %d wake-ups, want %d: %v", onPurpose, got, want, r.convs.sent["tab-root"])
+		}
+	}
+}
+
+// A wake-up the parent did not take is tried again at the next look, not lost (HRN-1625).
+func TestARefusedWakeUpIsTriedAgain(t *testing.T) {
+	r := newTestRig(t)
+	child := r.delegated(map[string]any{"notify": true})
+	r.convs.finish(child, "All done.\n\n"+MarkDone)
+	r.convs.mu.Lock()
+	r.convs.refuse = true
+	r.convs.mu.Unlock()
+	r.svc.Observe(mustRecord(t, r.convs, child))
+	if len(r.convs.sent["tab-root"]) != 0 {
+		t.Fatal("a refused message was counted as sent")
+	}
+	r.convs.mu.Lock()
+	r.convs.refuse = false
+	r.convs.mu.Unlock()
+	r.svc.Observe(mustRecord(t, r.convs, child))
+	if woken := r.convs.sent["tab-root"]; len(woken) != 1 || !strings.Contains(woken[0], "finished its turn") {
+		t.Fatalf("after the refusal: %v", woken)
 	}
 }
 
