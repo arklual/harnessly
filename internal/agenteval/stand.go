@@ -40,6 +40,8 @@ type StandConfig struct {
 	RealImages bool
 	// AgentEnv are variables every agent of the stand gets (a provider's base URL, a model's name).
 	AgentEnv map[string]string
+	// LogsDir is where a stand that fails to start leaves its logs before its folder goes (HRN-1636); "" keeps none.
+	LogsDir string
 	// RuntimeEnv are the runtime's settings (RUNTIME_GITLAB_HOSTS, RUNTIME_TASK_KEY_RE…): the setup under test.
 	RuntimeEnv map[string]string
 	// ClaudeConfig are keys merged into the agents' ~/.claude.json: a consent given once, as a person would
@@ -137,6 +139,10 @@ func Up(cfg StandConfig, name string, port int) (*Stand, error) {
 		return nil, infra("home: %v", err)
 	}
 	if err := s.start(cfg); err != nil {
+		if cfg.LogsDir != "" {
+			s.keepLogs(cfg.LogsDir)
+			err = fmt.Errorf("%w; its logs are kept in %s", err, cfg.LogsDir)
+		}
 		s.Down()
 		return nil, err
 	}
@@ -176,6 +182,12 @@ func (s *Stand) writeHome(cfg StandConfig) error {
 	}
 	// The agent works without anyone to grant a permission: the eval judges what it does, not whether it asks to.
 	if err := os.WriteFile(filepath.Join(s.Home, ".claude", "settings.json"), []byte(`{"permissions":{"defaultMode":"bypassPermissions"}}`+"\n"), 0o600); err != nil {
+		return err
+	}
+	// A clean Codex: the plugins of the person's ChatGPT account (openai-curated-remote: Superpowers and the like) are
+	// not the environment under test, and Superpowers alone rewrote how the agent works (HRN-1636). harnessly's own
+	// skills are skills, not plugins, and stay.
+	if err := os.WriteFile(filepath.Join(s.Home, ".codex", "config.toml"), []byte("[features]\nplugins = false\n"), 0o600); err != nil {
 		return err
 	}
 	if b, err := os.ReadFile(filepath.Join(cfg.Login, "codex-auth.json")); err == nil {
@@ -682,6 +694,19 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return os.WriteFile(dst, b, 0o600)
+}
+
+// keepLogs copies what tells why a stand failed (the runtime's log, the stand's own logs) to dir before Down removes
+// the stand's folder.
+func (s *Stand) keepLogs(dir string) {
+	if s == nil || s.Dir == "" {
+		return
+	}
+	files, _ := filepath.Glob(filepath.Join(s.Dir, "*.log"))
+	more, _ := filepath.Glob(filepath.Join(s.Data, "*.log"))
+	for _, f := range append(files, more...) {
+		_ = copyFile(f, filepath.Join(dir, filepath.Base(f)))
+	}
 }
 
 // Down stops the stand's runtime and agents and removes its folder.
