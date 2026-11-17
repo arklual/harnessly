@@ -45,7 +45,7 @@
   padding: 8px;
   border-radius: var(--hx-radius-sm);
   background: #fff;
-  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 .hx-cx-row__link {
   display: inline-flex;

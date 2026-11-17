@@ -43,7 +43,7 @@ describe('the full screen a chat was left on', () => {
 
 describe('a chat asked for as a chat', () => {
   it('forgets its screen and is taken once', () => {
-    keepScreen('tab-day', '/apps/ticksly.inbox?chat=tab-day');
+    keepScreen('tab-day', '/apps/example.inbox?chat=tab-day');
     openAsChat('tab-day');
     expect(keptScreen('tab-day')).toBeNull();
     expect(takeAsChat('tab-day')).toBe(true);
