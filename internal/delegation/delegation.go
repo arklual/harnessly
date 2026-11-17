@@ -139,6 +139,12 @@ func refuse(code, format string, a ...any) error {
 	return &Refusal{Code: code, Msg: fmt.Sprintf(format, a...)}
 }
 
+// isRefusal says err is a refusal with the code.
+func isRefusal(err error, code string) bool {
+	var r *Refusal
+	return errors.As(err, &r) && r.Code == code
+}
+
 func (s *Service) now() time.Time {
 	if s.Now != nil {
 		return s.Now()
@@ -232,6 +238,26 @@ func (s *Service) target(caller wire.Conversation, id string) (wire.Conversation
 	}
 	if !s.descends(id, caller.ID) && !s.settings().AnyChat {
 		return wire.Conversation{}, refuse("not-allowed", "chat %s was not delegated by this agent, nor is it this chat's parent or a chat delegated beside it; the person has not let agents write to other chats", id)
+	}
+	return rec, nil
+}
+
+// readable is a chat the caller may read: any chat of this machine but its own (GitHub #86, HRN-1583). Reading needs
+// no delegation: the person sees every chat of the machine in the sidebar, and the agent runs as the same user as the
+// transcripts on its disk, so a read gives the agent nothing the person has not. Writing and waiting stay with target.
+func (s *Service) readable(caller wire.Conversation, id string) (wire.Conversation, error) {
+	if id == ParentAlias {
+		if caller.ParentID == nil {
+			return wire.Conversation{}, refuse("not-allowed", "this chat was not delegated, so it has no parent")
+		}
+		id = *caller.ParentID
+	}
+	if id == caller.ID {
+		return wire.Conversation{}, refuse("not-allowed", "that is this agent's own chat")
+	}
+	rec, ok := s.Convs.Record(id)
+	if !ok {
+		return wire.Conversation{}, refuse("not-found", "no chat %s on this machine", id)
 	}
 	return rec, nil
 }
@@ -564,15 +590,19 @@ func (s *Service) Read(ctx context.Context, callerID, id, since string, limit in
 	return s.ReadPage(ctx, callerID, id, since, "", limit)
 }
 
-// ReadPage also accepts the hub's older-page cursor. Since remains the local runtime's entry cursor.
+// ReadPage also accepts the hub's older-page cursor. Since remains the local runtime's entry cursor. callerID is "" for
+// `harnessly chat read` run in a plain terminal of the machine, which is no chat's.
 func (s *Service) ReadPage(ctx context.Context, callerID, id, since, before string, limit int) (string, error) {
-	caller, err := s.caller(callerID)
-	if err != nil {
-		return "", err
+	var caller wire.Conversation
+	if callerID != "" {
+		var err error
+		if caller, err = s.caller(callerID); err != nil {
+			return "", err
+		}
 	}
-	rec, err := s.target(caller, id)
+	rec, err := s.readable(caller, id)
 	if err != nil {
-		if s.CentralRead != nil {
+		if s.CentralRead != nil && isRefusal(err, "not-found") {
 			if since != "" {
 				return "", refuse("bad-request", "since only reads a local chat; use before for a hub history page")
 			}
@@ -580,7 +610,7 @@ func (s *Service) ReadPage(ctx context.Context, callerID, id, since, before stri
 			if centralErr == nil {
 				return text, nil
 			}
-			return "", refuse("hub-unavailable", "%v", centralErr)
+			return "", refuse("hub-unavailable", "no chat %s on this machine, and the hub's history did not give it: %v", id, centralErr)
 		}
 		return "", err
 	}
@@ -589,9 +619,9 @@ func (s *Service) ReadPage(ctx context.Context, callerID, id, since, before stri
 	}
 	var snap wire.ConvSnapshot
 	if since == "" {
-		snap, err = s.Convs.Conversation(ctx, id)
+		snap, err = s.Convs.Conversation(ctx, rec.ID)
 	} else {
-		snap, err = s.Convs.ConversationAfter(ctx, id, since)
+		snap, err = s.Convs.ConversationAfter(ctx, rec.ID, since)
 	}
 	if err != nil {
 		return "", refuse("unavailable", "the chat did not answer: %v", err)

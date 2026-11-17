@@ -334,15 +334,21 @@ func queuedWhy(r wire.QueueReason) string {
 }
 
 // ConversationRef is the chat id in a reference to it: the id itself (tab-…) or the link to the chat a person drops into
-// another chat (https://<hub>/agents/c/<id>), so an agent reads that chat without the person's page session.
+// another chat, so an agent reads that chat without the person's page session. A link is the hub's stable one
+// (https://<hub>/agents/c/<id>), the chat's address in the interface — on the machine (https://<host>/c/<id>) or through
+// the hub (https://<hub>/m/<machine>/c/<id>) — or a page opened with the chat beside it (…?chat=<id>).
 func ConversationRef(ref string) (string, error) {
 	ref = strings.TrimSpace(ref)
 	if u, err := url.Parse(ref); err == nil && u.Scheme != "" && u.Host != "" {
 		p := strings.Split(strings.Trim(u.Path, "/"), "/")
-		if len(p) != 3 || p[0] != "agents" || p[1] != "c" {
-			return "", fmt.Errorf("not a hub conversation URL")
+		switch n := len(p); {
+		case n >= 2 && p[n-2] == "c":
+			ref = p[n-1]
+		case u.Query().Get("chat") != "":
+			ref = u.Query().Get("chat")
+		default:
+			return "", fmt.Errorf("not a link to a chat")
 		}
-		ref = p[2]
 	}
 	if !strings.HasPrefix(ref, "tab-") || len(ref) > 200 || strings.ContainsAny(ref, "/?# ") {
 		return "", fmt.Errorf("not a conversation id or hub conversation URL")

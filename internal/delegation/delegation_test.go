@@ -363,7 +363,7 @@ func TestDelegationLimits(t *testing.T) {
 	if text, isErr := delegate(grandchild); !isErr || !strings.Contains(text, "too-deep") {
 		t.Fatalf("third level: %s", text)
 	}
-	// The root reads its grandchild; the grandchild cannot read the root, nor a sibling's chat.
+	// The root reads its grandchild; the grandchild cannot write to the root, nor to a stranger's chat.
 	if text, isErr := r.call("tab-root", "read_conversation", map[string]any{"id": grandchild}); isErr {
 		t.Fatalf("grandchild: %s", text)
 	}
@@ -375,6 +375,29 @@ func TestDelegationLimits(t *testing.T) {
 		t.Fatalf("not a chat link: %s", text)
 	}
 	r.convs.add(wire.Conversation{ID: "tab-other", Title: "The person's own", Provider: wire.ProviderClaude})
+	// HRN-1583: reading needs no delegation — any chat of the machine reads, under the person's rights, by id, by its
+	// link, as "parent", and from a terminal that is no chat's; only the agent's own chat does not.
+	if text, isErr := r.call(child, "read_conversation", map[string]any{"id": "tab-other"}); isErr || !strings.HasPrefix(text, "tab-other «") {
+		t.Fatalf("a delegated chat reads a stranger: %s", text)
+	}
+	if text, isErr := r.call(grandchild, "read_conversation", map[string]any{"id": "https://ai.example.com/c/tab-root"}); isErr || !strings.HasPrefix(text, "tab-root «") {
+		t.Fatalf("grandchild reads the root by its link: %s", text)
+	}
+	if text, err := r.svc.ReadPage(context.Background(), "", "tab-other", "", "", 0); err != nil || !strings.HasPrefix(text, "tab-other «") {
+		t.Fatalf("a plain terminal reads: %v %s", err, text)
+	}
+	if text, isErr := r.call(grandchild, "read_conversation", map[string]any{"id": "parent"}); isErr {
+		t.Fatalf("grandchild reads its parent: %s", text)
+	}
+	if text, isErr := r.call("tab-root", "read_conversation", map[string]any{"id": "parent"}); !isErr || !strings.Contains(text, "no parent") {
+		t.Fatalf("parent of a chat the person started: %s", text)
+	}
+	if text, isErr := r.call(child, "read_conversation", map[string]any{"id": child}); !isErr || !strings.Contains(text, "own chat") {
+		t.Fatalf("reads itself: %s", text)
+	}
+	if text, isErr := r.call(child, "read_conversation", map[string]any{"id": "tab-nowhere"}); !isErr || !strings.Contains(text, "not-found") {
+		t.Fatalf("a chat that is nowhere: %s", text)
+	}
 	if text, isErr := r.call(grandchild, "send_to_conversation", map[string]any{"id": "tab-root", "text": "hi"}); !isErr || !strings.Contains(text, "not-allowed") {
 		t.Fatalf("grandchild to root: %s", text)
 	}
@@ -852,14 +875,19 @@ func TestConversationRef(t *testing.T) {
 	for ref, want := range map[string]string{
 		"tab-abc":    "tab-abc",
 		" tab-abc\n": "tab-abc",
-		"https://hub.example.com/agents/c/tab-abc":  "tab-abc",
-		"https://hub.example.com/agents/c/tab-abc/": "tab-abc",
+		"https://hub.example.com/agents/c/tab-abc":                  "tab-abc",
+		"https://hub.example.com/agents/c/tab-abc/":                 "tab-abc",
+		"https://ai.example.com/c/tab-abc":                          "tab-abc",
+		"https://hub.example.com/m/mach-1/c/tab-abc":                "tab-abc",
+		"https://hub.example.com/designly/d1?chat=tab-abc":          "tab-abc",
+		"https://hub.example.com/apps/inbox?chat=tab-abc&o=item-12": "tab-abc",
 	} {
 		if got, err := ConversationRef(ref); err != nil || got != want {
 			t.Errorf("%q: %q, %v", ref, got, err)
 		}
 	}
-	for _, ref := range []string{"", "abc", "https://hub.example.com/agents/tab-abc", "https://hub.example.com/agents/c/x", "tab-a b"} {
+	for _, ref := range []string{"", "abc", "https://hub.example.com/agents/tab-abc", "https://hub.example.com/agents/c/x", "tab-a b",
+		"https://hub.example.com/designly/d1", "https://hub.example.com/apps/x?chat=../etc", "https://hub.example.com/c/tab-a%2Fb"} {
 		if got, err := ConversationRef(ref); err == nil {
 			t.Errorf("%q accepted as %q", ref, got)
 		}
