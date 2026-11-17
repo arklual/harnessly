@@ -407,7 +407,7 @@ e2e-smoke:
   extends: .hl-job
   stage: verify
   needs: [release-linux, *hl-area-needs]
-  image: mcr.microsoft.com/playwright:v1.65.0-noble
+  image: mcr.microsoft.com/playwright:v1.65.1-noble
   timeout: 10m # the run is ~1 min; the rest is the image, apt and pnpm
   cache:
     key: web-pnpm
