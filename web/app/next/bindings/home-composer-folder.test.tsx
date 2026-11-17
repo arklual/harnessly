@@ -58,7 +58,7 @@ it('a gone folder is refused, the words stay, and the next send goes to the defa
       ? { r: 'refused', code: 'not-found' }
       : r.defaultCreate(cmd as Extract<Command, { op: 'conversation.create' }>),
   );
-  const conversations = [{ ...rt.conversations[0], cwd: '/gone', parentId: null }];
+  const conversations = [{ ...rt.conversations[0], cwd: '/gone' }];
   render(<HomeComposer machine={machine} conversations={conversations} onCreated={() => undefined} />);
   fireEvent.change(field(), { target: { value: 'сделай отчёт' } });
   fireEvent.keyDown(field(), { key: 'Enter' });
