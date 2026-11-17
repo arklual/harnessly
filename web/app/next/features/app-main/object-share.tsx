@@ -36,7 +36,7 @@ const ObjectShare = ({ kind, slug, open, onClose, fallbackLink }: IObjectSharePr
     (ready: boolean) => {
       if (ready || !open) return;
       // No access model here, or the hub did not answer: the board's or the document's own page where its service is
-      // known (a.ticksly.ru/b/<slug>), the link to the app only on a standalone runtime without one.
+      // known (<boards host>/b/<slug>), the link to the app only on a standalone runtime without one.
       onClose();
       const config = appConfig();
       const own = (meta?.kind ?? kind) === 'board' ? config.boardsUrl : config.artifactsUrl;
