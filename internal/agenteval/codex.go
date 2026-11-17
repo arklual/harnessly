@@ -165,6 +165,9 @@ func codexTool(name, args string) (string, json.RawMessage) {
 		return "Bash", b
 	case "apply_patch":
 		return "Edit", a
+	case "spawn_agent":
+		// Codex's own helper agent is what Claude's Agent tool is: scenarios that accept a subagent accept it.
+		return "Agent", a
 	}
 	if strings.HasPrefix(name, "mcp__") {
 		return apps.ToolName(name), a
