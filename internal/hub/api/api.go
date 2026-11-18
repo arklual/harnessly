@@ -457,7 +457,10 @@ func New(o Options) (*Hub, error) {
 		}
 		return nil
 	}})
-	h.Automations = automations.New(automations.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry, Gate: h.Switches})
+	h.Automations = automations.New(automations.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry, Gate: h.Switches,
+		Bell: func(ctx context.Context, userID, email, icon, key, title, text, link string) bool {
+			return h.Notices.RingAs(ctx, userID, email, icon, key, title, text, link)
+		}})
 	var historySink machines.HistorySink
 	if cfg.History {
 		h.History = history.New(history.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})
@@ -684,6 +687,9 @@ func New(o Options) (*Hub, error) {
 	}
 	if h.History != nil {
 		mux.Handle("POST "+hubproto.HistoryReadPath, httpx.Handler(h.agentHistoryRead))
+	}
+	if h.Automations != nil && h.Automations.Enabled() {
+		mux.Handle("POST "+hubproto.RoutinesPath, httpx.Handler(h.agentRoutines))
 	}
 	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
 	if appsView != nil {

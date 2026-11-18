@@ -858,6 +858,22 @@
           "name": "updated_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "routine",
+          "type": "text"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "fail_streak",
+          "type": "integer"
+        },
+        {
+          "name": "paused_reason",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -949,6 +965,14 @@
         {
           "name": "attempts",
           "type": "integer"
+        },
+        {
+          "name": "outcome",
+          "type": "text"
+        },
+        {
+          "name": "result",
+          "type": "text"
         }
       ],
       "primaryKey": [

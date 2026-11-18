@@ -542,6 +542,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(peerRoutes(d, ref.c)...)
 	f.Add(builderRoutes(d)...)
 	f.Add(memoryRoutes(d)...)
+	f.Add(routinesRoutes(d)...)
 	checker, checkOn := newUpdateChecker(cfg.Standalone())
 	self := newSelfUpdater(cfg.DataDir)
 	f.Add(updateRoutes(d, checker, checkOn, self)...)

@@ -63,6 +63,19 @@ func (s *Service) RingMention(ctx context.Context, userID, email, key, title, te
 	return s.put(ctx, userID, "at-sign", key, title, text, link)
 }
 
+// RingAs is RingMention with the icon named: a news of the hub for a person it already found (a routine's result,
+// HRN-1653), shown where the switch is on for any of their machines.
+func (s *Service) RingAs(ctx context.Context, userID, email, icon, key, title, text, link string) bool {
+	if s == nil || s.Notices == nil || s.OnFor == nil {
+		return false
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+	if userID == "" || email == "" || key == "" || !s.OnFor(ctx, email, "") {
+		return false
+	}
+	return s.put(ctx, userID, icon, key, title, text, link)
+}
+
 // put adds the notice of kind `access` to the person's hub notices; the same key never twice.
 func (s *Service) put(ctx context.Context, id, icon, key, title, text, link string) bool {
 	now := time.Now()

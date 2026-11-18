@@ -289,6 +289,8 @@ type Config struct {
 	RolloutToken           string
 	AutomationsNotifyURL   string
 	AutomationsNotifyToken string
+	// RoutinesModel (HUB_ROUTINES_MODEL, default sonnet) is the model a routine runs on when it names none (HRN-1674).
+	RoutinesModel          string
 	AutomationsGitLabURL   string
 	AutomationsGitLabToken string
 	AutomationsMRProjects  []string
@@ -918,6 +920,9 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		bad("HUB_LAUNCH_TOKEN must be 32 characters or more")
 	}
 	c.AutomationsNotifyURL, c.AutomationsNotifyToken = strings.TrimRight(get("HUB_AUTOMATIONS_NOTIFY_URL"), "/"), get("HUB_AUTOMATIONS_NOTIFY_TOKEN")
+	if c.RoutinesModel = strings.TrimSpace(get("HUB_ROUTINES_MODEL")); c.RoutinesModel == "" {
+		c.RoutinesModel = "sonnet"
+	}
 	c.AutomationsGitLabURL, c.AutomationsGitLabToken = strings.TrimRight(get("HUB_AUTOMATIONS_GITLAB_URL"), "/"), get("HUB_AUTOMATIONS_GITLAB_TOKEN")
 	for _, p := range strings.Split(get("HUB_AUTOMATIONS_MR_PROJECTS"), ",") {
 		if p = strings.TrimSpace(p); p != "" {

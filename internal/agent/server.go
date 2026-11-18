@@ -56,6 +56,10 @@ func (a *Agent) handler(w http.ResponseWriter, r *http.Request) {
 		a.envOwnRoute(w, r)
 		return
 	}
+	if a.localToken != "" && r.Method == http.MethodPost && r.URL.RequestURI() == RoutinesRoute {
+		a.routinesRoute(w, r)
+		return
+	}
 	if a.localToken != "" && r.Method == http.MethodPost && r.URL.RequestURI() == "/history/read" {
 		a.centralHistoryRoute(w, r)
 		return

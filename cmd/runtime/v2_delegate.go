@@ -24,6 +24,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/delivery"
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/fileplace"
+	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/imagegen"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/looks"
@@ -32,6 +33,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/panel"
 	"github.com/ly-solutions/harnessly/internal/proc"
 	"github.com/ly-solutions/harnessly/internal/providers"
+	"github.com/ly-solutions/harnessly/internal/routinetools"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -240,7 +242,10 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 		if rec, ok := v.rt.Record(id); ok {
 			browser.Cwd = rec.Cwd
 		}
-		return toolsets{t, hand, pics, video, design.KitTools{L: video.L}, place, browser, browse, notices, widgets, look}
+		routines := routinetools.Tools{Chat: id, Hub: func(ctx context.Context, c hubproto.RoutinesCall) (int, []byte, error) {
+			return agent.CallLocal(nil, v.d.DataDir, os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"), agent.RoutinesRoute, c, routinesTimeout)
+		}}
+		return toolsets{t, hand, pics, video, design.KitTools{L: video.L}, place, browser, browse, notices, widgets, look, routines}
 	}
 	set := previewOf(v.d)
 	set.agentTools.Store(&tools)
