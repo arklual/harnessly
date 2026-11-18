@@ -1486,7 +1486,7 @@ const Sidebar = ({
                   />
                   {!open && folderPrefs.peek && (
                     <div className="hx-nav__peek">
-                      {renderRows(peekedChats(inProject, Date.now()), ROW_VARIANT.kid)}
+                      {renderRows(peekedChats(inProject, now), ROW_VARIANT.kid)}
                     </div>
                   )}
                   <div className="hx-nav__kids" inert={!open}>
