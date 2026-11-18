@@ -262,6 +262,9 @@
   background: var(--hx-bg-hover);
   animation: hx-wg-wait 1.4s ease-in-out infinite;
 }
+.hx-wg__wait[data-tall] {
+  height: 72px;
+}
 @keyframes hx-wg-wait {
   50% {
     opacity: 0.55;

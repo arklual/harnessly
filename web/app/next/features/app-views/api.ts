@@ -60,6 +60,8 @@ export interface IViewWidget {
   refresh?: number;
   sources?: ('limits' | 'machine' | 'subagents')[];
   smart?: { prompt: string; every?: number };
+  /** The chat an agent made the widget for: it shows there, and where the person pins it (HRN-1664). */
+  chat?: string;
 }
 
 export interface IBranding {

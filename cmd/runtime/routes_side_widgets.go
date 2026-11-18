@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
@@ -144,6 +145,10 @@ func sideWidgetService(d deps) *sidewidget.Service {
 //
 // Under /api/cli/apps/, so the agent of a chat with apps reaches it too: it makes only a sandboxed view of the side
 // target with no permission (`local.widget-<name>`), nothing else of the apps.
+// sideWidgetChatOf is the chat a tmux session runs (set with the apps' routes): a widget an agent makes from a terminal
+// is for that chat (HRN-1664).
+var sideWidgetChatOf atomic.Pointer[func(session string) string]
+
 func sideWidgetCLIRoutes(d deps) []gate.Route {
 	path := "/api/cli/apps/side-widgets"
 	handle := func(w http.ResponseWriter, r *http.Request) {
@@ -166,10 +171,11 @@ func sideWidgetCLIRoutes(d deps) []gate.Route {
 			return
 		}
 		var b struct {
-			Op    string           `json:"op"`
-			Name  string           `json:"name"`
-			Spec  sidewidget.Spec  `json:"spec"`
-			Patch sidewidget.Patch `json:"patch"`
+			Op      string           `json:"op"`
+			Session string           `json:"session"`
+			Name    string           `json:"name"`
+			Spec    sidewidget.Spec  `json:"spec"`
+			Patch   sidewidget.Patch `json:"patch"`
 		}
 		raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 		if err != nil || json.Unmarshal(raw, &b) != nil {
@@ -186,15 +192,30 @@ func sideWidgetCLIRoutes(d deps) []gate.Route {
 			}
 			secretJSON(w, status, map[string]string{"error": "refused", "message": err.Error()})
 		}
+		chat := ""
+		if of := sideWidgetChatOf.Load(); of != nil && b.Session != "" {
+			chat = (*of)(b.Session)
+		}
 		switch b.Op {
 		case "create":
+			spec, err := sidewidget.Place(b.Spec, chat)
+			if err != nil {
+				refuse(err)
+				return
+			}
+			b.Spec = spec
 			if _, err := s.Create(b.Spec); err != nil {
 				refuse(err)
 				return
 			}
 			secretJSON(w, http.StatusOK, map[string]string{"message": sidewidget.Created(b.Spec.Name, b.Spec.Title)})
 		case "update":
-			if _, err := s.Update(b.Name, b.Patch); err != nil {
+			patch, err := sidewidget.PlacePatch(b.Patch, chat)
+			if err != nil {
+				refuse(err)
+				return
+			}
+			if _, err := s.Update(b.Name, patch); err != nil {
 				refuse(err)
 				return
 			}

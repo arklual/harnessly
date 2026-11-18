@@ -226,7 +226,7 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 		}
 		// The agent of a chat with apps stays in its wall: a chat it started or wrote to would run outside.
 		// The widgets under the right column (HRN-1511): a sandboxed view with no permission, so a walled agent makes them too.
-		widgets := sidewidget.Tools{S: sideWidgetService(v.d)}
+		widgets := sidewidget.Tools{S: sideWidgetService(v.d), Chat: id}
 		look := looks.Tools{Inbox: lookInbox, Caller: id}
 		if _, walled := v.d.CLI.AgentOf(r); walled {
 			return toolsets{hand, pics, place, browse, notices, widgets, look}

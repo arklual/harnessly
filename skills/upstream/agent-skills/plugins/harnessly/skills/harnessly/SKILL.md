@@ -72,6 +72,9 @@ harnessly widget remove --side limits-forecast
 - Your own page is sandboxed: `hl.context.data` is `{sources, smart}`, `hl.on('context', fn)` brings new data; no
   network, no secrets, no chats, no script in the markup (put it in `--js`).
 - It joins the person's widgets by itself on every computer; say it is there, under the right column.
+- `--scope chat` (the default) shows it in the chat you made it in only; the person pins it to other chats, or to every
+  chat, from the card's menu. `--scope global` is for what is theirs in every chat (the limits, the machine's load).
+  A widget for a job goes when the job is done: «Готово» in it, then `widget remove --side <name>` on your next turn.
 - Moving an app in the left menu («перенеси Доски в основные кнопки») is the person's: they carry it by hand in the menu
   or in Настройки → Оформление → «Меню слева».
 

@@ -325,7 +325,10 @@ const sideWidgetsPromptText = "## Widgets and the left menu\n\n" +
 	"that turn with the MCP tool `widget_create` (`mcp__harnessly__widget_create` in Claude Code) or `harnessly widget create <name> " +
 	"--title T [--sources limits,machine,subagents] [--smart \"request\"] [--every MIN]`: `sources` are the host's data it is given, " +
 	"`smart` a request a model answers over them every few minutes (5 at least), and your own `--html/--css/--js` are optional. It " +
-	"joins the person's widgets by itself on every computer; change it with `widget_update`, list with `widget_list`, remove with " +
+	"joins the person's widgets by itself on every computer, in the chat you made it in (`--scope chat`, the default: a widget for a job of this chat " +
+	"does not clutter the others; the person pins it to other chats or to all of them from its menu); make it for every chat only when they " +
+	"ask for that, or when it is theirs everywhere (`--scope global`). A widget made for a job goes when the job is done: say «Готово» in it, " +
+	"report in the chat, and `widget_remove` it on your next turn there, or leave it for the person to dismiss from its menu. Change it with `widget_update`, list with `widget_list`, remove with " +
 	"`widget_remove` (`harnessly widget update|list --side|remove --side`). The built-in ones (Лимиты, Машина, Подчаты, Выкат, Заметка, " +
 	"Часы) are not made: tell the person to add them from «+ Виджет» under the right column. " +
 	"The left menu is the person's to lay out: an app (Доски, Документы, Артефакты, one an agent made) is carried by hand from " +

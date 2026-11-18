@@ -37,6 +37,24 @@ type Spec struct {
 	Sources []string `json:"sources,omitempty"`
 	Smart   string   `json:"smart,omitempty"`
 	Every   int      `json:"every,omitempty"`
+	// Scope is "chat" (shown in the chat it was made for, and where the person pins it) or "global" (every chat);
+	// empty is chat when Chat is known. Chat is that conversation, put by the one who makes it (HRN-1664).
+	Scope string `json:"scope,omitempty"`
+	Chat  string `json:"chat,omitempty"`
+}
+
+// Scopes of a widget.
+const (
+	ScopeChat   = "chat"
+	ScopeGlobal = "global"
+)
+
+// ChatOf is the conversation a widget of this spec belongs to, "" for one of every chat.
+func (s Spec) ChatOf() string {
+	if s.Scope == ScopeGlobal {
+		return ""
+	}
+	return s.Chat
 }
 
 // SideWidgetID is the app id of the widget named name.
@@ -64,7 +82,10 @@ func Package(s Spec, now time.Time) (*apps.Manifest, map[string]string, error) {
 	if strings.TrimSpace(s.HTML) == "" && strings.TrimSpace(s.Smart) == "" && len(s.Sources) == 0 {
 		return nil, nil, fmt.Errorf("a widget shows something: give --html, --smart or --sources")
 	}
-	w := &apps.ViewWidget{Size: s.Size, Refresh: s.Refresh, Sources: s.Sources}
+	if s.Scope != "" && s.Scope != ScopeChat && s.Scope != ScopeGlobal {
+		return nil, nil, fmt.Errorf("--scope is chat or global, not %q", s.Scope)
+	}
+	w := &apps.ViewWidget{Size: s.Size, Refresh: s.Refresh, Sources: s.Sources, Chat: s.ChatOf()}
 	if strings.TrimSpace(s.Smart) != "" {
 		w.Smart = &apps.WidgetSmart{Prompt: strings.TrimSpace(s.Smart), Every: s.Every}
 	}
@@ -149,3 +170,40 @@ window.harnessly.connect().then(function (hl) {
   hl.on('context', draw);
 }, function () { root.textContent = 'open inside harnessly'; });
 `
+
+// Place puts a new widget where it belongs: the chat of the one who makes it, unless it asks for every chat (HRN-1664).
+// A caller with no chat (a terminal that is no chat's) makes a widget for every chat.
+func Place(sp Spec, chat string) (Spec, error) {
+	switch sp.Scope {
+	case "", ScopeChat:
+		sp.Scope, sp.Chat = ScopeChat, chat
+		if chat == "" {
+			sp.Scope = ScopeGlobal
+		}
+	case ScopeGlobal:
+		sp.Chat = ""
+	default:
+		return sp, fmt.Errorf("--scope is chat or global, not %q", sp.Scope)
+	}
+	return sp, nil
+}
+
+// PlacePatch is an update's change of scope with the caller's chat: «chat» means the caller's chat.
+func PlacePatch(p Patch, chat string) (Patch, error) {
+	if p.Scope == nil {
+		return p, nil
+	}
+	switch *p.Scope {
+	case ScopeChat:
+		if chat == "" {
+			return p, fmt.Errorf("no chat here: --scope chat is for a chat's own widget")
+		}
+		p.Chat = &chat
+	case ScopeGlobal:
+		empty := ""
+		p.Chat = &empty
+	default:
+		return p, fmt.Errorf("--scope is chat or global, not %q", *p.Scope)
+	}
+	return p, nil
+}
