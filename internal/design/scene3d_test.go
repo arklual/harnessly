@@ -815,7 +815,7 @@ func TestScene3DOutputsMakeOneManifestForAGenerator(t *testing.T) {
 	if st, _ := r.l.Scene3DStateOf("villa"); len(st.Outputs) != 1 {
 		t.Errorf("outputs in state: %+v", st.Outputs)
 	}
-	if f, err := r.l.Scene3DOutputFile("villa", o.Key, "beauty_0001.jpg"); err != nil || !isRealFile(f) {
+	if f, err := r.l.Scene3DOutputFile("villa", o.Key, "beauty_0001.jpg"); err != nil || !isRealFile(f) { // gitleaks:allow — an output file name, not a key
 		t.Errorf("file: %s %v", f, err)
 	}
 	for _, bad := range []string{"../meta.json", "a/b.png", "..", ""} {
