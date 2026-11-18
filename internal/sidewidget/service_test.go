@@ -274,3 +274,51 @@ func TestAWidgetBelongsToTheChatItWasMadeIn(t *testing.T) {
 		}
 	}
 }
+
+// HRN-1665: an update of the markup or the style leaves the frame's shell as it was (the page keeps the frame and hands
+// the new markup to it); a new script, or a script that connects itself, starts the frame anew.
+func TestAnUpdateOfTheMarkupKeepsTheShell(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	shellOf := func(sp Spec) string {
+		m, files, err := Package(sp, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sp.JS == "" || !strings.Contains(sp.JS, "harnessly.connect") {
+			if !strings.Contains(files["ui/index.html"], `data-rev="`+ContentOf(sp).Rev+`"`) {
+				t.Fatalf("the markup has no revision: %s", files["ui/index.html"])
+			}
+		}
+		return m.Views[0].Widget.Shell
+	}
+	a := Spec{Name: "w", Title: "w", HTML: "<b>10%</b>", CSS: "b{color:red}", JS: "draw()"}
+	b := a
+	b.HTML, b.CSS = "<b>60%</b>", "b{color:blue}"
+	if shellOf(a) == "" || shellOf(a) != shellOf(b) {
+		t.Fatalf("the shell moved with the markup: %q %q", shellOf(a), shellOf(b))
+	}
+	if ContentOf(a).Rev == ContentOf(b).Rev {
+		t.Fatal("the revision does not follow the markup")
+	}
+	c := a
+	c.JS = "draw2()"
+	if shellOf(a) == shellOf(c) {
+		t.Fatal("a new script keeps the shell")
+	}
+	own := a
+	own.JS = "window.harnessly.connect().then(draw)"
+	if shellOf(own) != "" {
+		t.Fatal("a script that connects itself cannot be patched")
+	}
+	s := &Service{Reg: &fakeReg{installed: map[string]apps.Installed{}}, Root: t.TempDir(), Host: "0.16.999", Now: func() time.Time { return now }}
+	if _, err := s.Create(a); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Content(ID("w"))
+	if err != nil || got.HTML != "<b>10%</b>" || !strings.Contains(got.CSS, "b{color:red}") || got.Rev != ContentOf(a).Rev {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := s.Content("acme.other"); err == nil {
+		t.Fatal("an app that is no widget has content")
+	}
+}

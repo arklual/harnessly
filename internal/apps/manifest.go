@@ -256,6 +256,10 @@ type ViewWidget struct {
 	// Chat is the conversation the widget was made for (HRN-1664): the page shows it in that chat, and in the ones the
 	// person pins it to, not in every chat. Empty: a widget for every chat.
 	Chat string `json:"chat,omitempty"`
+	// Shell names the part of the widget a change of its markup or style does not touch (its script): while it stays the
+	// same the page keeps the card's frame and hands the new markup to it as data (hl.context.data.content), so an update
+	// does not blink (HRN-1665). Empty: any new install starts the frame anew.
+	Shell string `json:"shell,omitempty"`
 }
 
 // WidgetChatRe is what a conversation id looks like: the runtime's tab id.
@@ -300,6 +304,9 @@ func (w *ViewWidget) check(path string, add func(field, format string, args ...a
 		if !contains(WidgetSources, s) {
 			add(fmt.Sprintf("%s.sources[%d]", path, j), "%q is not a source: %s", s, strings.Join(WidgetSources, ", "))
 		}
+	}
+	if len(w.Shell) > 64 {
+		add(path+".shell", "is up to 64 characters")
 	}
 	if w.Chat != "" && !WidgetChatRe.MatchString(w.Chat) {
 		add(path+".chat", "%q is not a conversation id", w.Chat)

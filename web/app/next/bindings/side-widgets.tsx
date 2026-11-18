@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadApps } from '@/next/features/apps/api';
 import { readCachedSide, writeCachedSide } from '@/next/features/widgets/cache';
+import { useWidgetContent, type IWidgetContent } from '@/next/features/widgets/content';
+import { appStamp } from '@/next/features/app-views/app-updates';
 import AppFrame from '@/next/features/app-views/app-frame';
 import { useInstalledApps, type IAppView, type IInstalledApp } from '@/next/features/app-views/api';
 import { SlotBoundary } from '@/next/features/app-views/ui-slot';
@@ -336,10 +338,26 @@ interface IAppWidgetProps {
   data: Record<string, unknown>;
 }
 
+/** The card's last content, drawn at once while its frame comes up: a frame with no script, nothing of the page. */
+const KeptCard = ({ content }: { content: IWidgetContent }) => (
+  <iframe
+    className="hx-wga__kept"
+    title=""
+    aria-hidden="true"
+    tabIndex={-1}
+    sandbox=""
+    srcDoc={`<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:transparent;font:13px/18px system-ui,sans-serif;color:#888}${content.css}</style><body style="padding:4px 8px 8px">${content.html}`}
+  />
+);
+
 const AppWidgetBody = ({ machine, app, view, viewPort, smart, data }: IAppWidgetProps) => {
   const [reload, setReload] = useState(0);
+  // A widget an agent made: its markup is handed to the live frame when it changed, and the last one is drawn at once.
+  const mine = app.id.startsWith('local.widget-') && !!view.widget?.shell;
+  const { kept, live } = useWidgetContent(machine, app.id, appStamp(app), mine);
   const full = useMemo(
     () => ({
+      ...(live ? { content: live } : {}),
       sources: data,
       ...(smart
         ? {
@@ -351,7 +369,7 @@ const AppWidgetBody = ({ machine, app, view, viewPort, smart, data }: IAppWidget
           }
         : {}),
     }),
-    [data, smart],
+    [data, smart, live],
   );
   return (
     <div className="hx-wga" data-size={view.widget?.size ?? 's'}>
@@ -365,6 +383,7 @@ const AppWidgetBody = ({ machine, app, view, viewPort, smart, data }: IAppWidget
           conversation={null}
           data={full}
           reloadToken={reload}
+          skeleton={kept ? <KeptCard content={kept} /> : undefined}
         />
       </SlotBoundary>
     </div>

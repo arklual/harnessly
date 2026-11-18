@@ -303,6 +303,7 @@ func (c LaunchConfig) runtimeArgs(workspaceID, verb, session string, launch *age
 	args = append(args, c.shellEnvArgs(prof.KeyEnv)...)
 	args = append(args, c.permissionArgs(launch)...)
 	args = append(args, FastArgs(launch)...)
+	args = append(args, c.memoryArgs(prof)...)
 	launchArgs, err := RuntimeLaunchArgs(launch)
 	if err != nil {
 		return Start{}, false, err

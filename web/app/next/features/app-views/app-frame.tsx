@@ -293,7 +293,10 @@ const AppFrame = ({
   // when it stops waiting, so the view then starts anew.
   const waits = app.state === APP_STATE.waiting;
   // A new version of the app (HRN-1478) starts the view anew; it reopens what it had open from `data`.
-  const key = `${machine}|${app.id}|${appStamp(app)}|${view.id}|${viewPort}|${reload}|${reloadToken}|${waits ? 'w' : ''}`;
+  // A widget whose script did not change keeps its frame through an update of its markup: the page hands the new one in
+  // as data (HRN-1665).
+  const installStamp = view.widget?.shell ? `shell:${view.widget.shell}` : appStamp(app);
+  const key = `${machine}|${app.id}|${installStamp}|${view.id}|${viewPort}|${reload}|${reloadToken}|${waits ? 'w' : ''}`;
   const state: TFrameState = health.key === key ? health.state : LOADING;
   // The frame's key, by a name the bridge's effect does not shadow.
   const frameKey = key;
@@ -465,7 +468,8 @@ const AppFrame = ({
   ]);
 
   // A new version of the app reaches the machine by itself: while the view is up, the page looks for it.
-  const stamp = appStamp(app);
+  // The install the frame stands on: a widget's update that leaves its script alone is not a new one (HRN-1665).
+  const stamp = installStamp;
   const latestApp = useRef(app);
   useEffect(() => {
     latestApp.current = app;
@@ -1215,14 +1219,20 @@ const AppFrame = ({
           aria-hidden={state.k === 'ready'}
           aria-busy={state.k !== 'ready'}
         >
-          {skeleton ?? (
-            <>
-              <Icon name={app.icon || 'layout-grid'} />
-              <span className="hx-appview__skeleton-name">{skeletonText}</span>
-              <span className="hx-appview__skeleton-bar" />
-              <span className="hx-appview__skeleton-bar" />
-            </>
-          )}
+          {skeleton ??
+            (target === 'side' ? (
+              <>
+                <span className="hx-appview__skeleton-bar" />
+                <span className="hx-appview__skeleton-bar" />
+              </>
+            ) : (
+              <>
+                <Icon name={app.icon || 'layout-grid'} />
+                <span className="hx-appview__skeleton-name">{skeletonText}</span>
+                <span className="hx-appview__skeleton-bar" />
+                <span className="hx-appview__skeleton-bar" />
+              </>
+            ))}
         </div>
       )}
       {state.k === 'failed' && !retrying && (
@@ -1232,6 +1242,7 @@ const AppFrame = ({
           failure={state.failure}
           logKey={logKey(app.id, chat)}
           conversation={conversation}
+          compact={target === 'side'}
           onRetry={() => {
             setAutoTries(0);
             setReload((n) => n + 1);

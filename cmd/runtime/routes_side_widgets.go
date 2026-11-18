@@ -115,7 +115,29 @@ func sideWidgetRoutes(d deps) []gate.Route {
 		}
 		secretJSON(w, http.StatusOK, map[string]any{"text": text, "at": now.UnixMilli()})
 	}
-	return []gate.Route{{Match: func(r *http.Request) bool { return pathIs(r, path) }, Handler: http.HandlerFunc(handle)}}
+	content := func(w http.ResponseWriter, r *http.Request) {
+		if sameorigin.Refuse(w, r) {
+			return
+		}
+		if !d.SessionOK(r) {
+			secretJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
+			return
+		}
+		if r.Method != http.MethodGet {
+			secretJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+			return
+		}
+		c, err := sideWidgetService(d).Content(r.URL.Query().Get("id"))
+		if err != nil {
+			secretJSON(w, http.StatusNotFound, map[string]string{"error": "no-widget"})
+			return
+		}
+		secretJSON(w, http.StatusOK, c)
+	}
+	return []gate.Route{
+		{Match: func(r *http.Request) bool { return pathIs(r, path) }, Handler: http.HandlerFunc(handle)},
+		{Match: func(r *http.Request) bool { return pathIs(r, platformAPI+"/side-widgets/content") }, Handler: http.HandlerFunc(content)},
+	}
 }
 
 // The widgets an agent makes (internal/sidewidget): one service per data folder, for the CLI's route and the MCP tools.

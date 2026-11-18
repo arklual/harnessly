@@ -62,6 +62,8 @@ export interface IViewWidget {
   smart?: { prompt: string; every?: number };
   /** The chat an agent made the widget for: it shows there, and where the person pins it (HRN-1664). */
   chat?: string;
+  /** What a change of the widget's markup or style leaves as it was: the frame stays and gets the markup as data. */
+  shell?: string;
 }
 
 export interface IBranding {

@@ -1,6 +1,8 @@
 package sidewidget
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -104,18 +106,24 @@ func Package(s Spec, now time.Time) (*apps.Manifest, map[string]string, error) {
 	if probs := m.Check().Errors(); len(probs) > 0 {
 		return nil, nil, probs
 	}
-	body := s.HTML
-	if strings.TrimSpace(body) == "" {
-		body = `<main id="w" class="hl-text"></main>`
-	}
+	body := widgetBody(s)
 	js := s.JS
+	patchable := true
 	if strings.TrimSpace(js) == "" {
 		js = defaultJS
 	} else if !strings.Contains(js, "harnessly.connect") {
 		// A widget's own script that never connects would leave the card on «не запустило SDK»: it connects first and
 		// its code runs after, so a script that only draws (a canvas, a clock) works as written.
-		js = "window.harnessly.connect().then(function () {\n" + js + "\n});\n"
+		js = s.JS
+	} else {
+		// A script that connects itself cannot be given the patch of its markup: a new version starts its frame anew.
+		patchable = false
 	}
+	if patchable {
+		js = "window.harnessly.connect().then(function (hl) {\n" + patchJS + "\n" + js + "\n});\n"
+		w.Shell = shortHash(js)
+	}
+	rev := ContentOf(s).Rev
 	files := map[string]string{
 		"ui/index.html": `<!doctype html>
 <html lang="ru">
@@ -127,7 +135,8 @@ func Package(s Spec, now time.Time) (*apps.Manifest, map[string]string, error) {
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="hl-body">
-` + body + `
+<div id="hl-widget" data-rev="` + rev + `">` + body + `</div>
+<style id="hl-widget-css"></style>
 <script src="/__hl/app-sdk.js"></script>
 <script src="main.js"></script>
 </body>
@@ -157,19 +166,60 @@ body { padding: 4px 8px 8px; font-size: 13px; line-height: 18px; }
 `
 
 // The script of a widget written without one: the smart answer when there is one, else the data it was given.
-const defaultJS = `var root = document.getElementById('w');
-function draw(ctx) {
+const defaultJS = `function draw(ctx) {
+  var root = document.getElementById('w');
+  if (!root) return;
   var data = (ctx && ctx.data) || {};
   var smart = data.smart;
   if (smart && smart.text) { root.textContent = smart.text; return; }
   if (smart && smart.asking) { root.textContent = '…'; return; }
   root.textContent = JSON.stringify(data.sources || {}, null, 1);
 }
-window.harnessly.connect().then(function (hl) {
-  draw(hl.context);
-  hl.on('context', draw);
-}, function () { root.textContent = 'open inside harnessly'; });
-`
+draw(hl.context);
+hl.on('context', draw);`
+
+// patchJS puts a new version of the widget's markup and style in the live frame (HRN-1665): the page hands them in
+// hl.context.data.content when the agent updated the widget, and the card changes where it stands, with no new frame.
+const patchJS = `(function () {
+  var root = document.getElementById('hl-widget'), css = document.getElementById('hl-widget-css');
+  var rev = root.getAttribute('data-rev');
+  function patch(ctx) {
+    var c = ctx && ctx.data && ctx.data.content;
+    if (!c || !c.rev || c.rev === rev) return;
+    rev = c.rev;
+    root.innerHTML = c.html;
+    css.textContent = c.css;
+  }
+  patch(hl.context);
+  hl.on('context', patch);
+})();`
+
+// Content is what the page hands a live frame to change what the card shows without starting it anew.
+type Content struct {
+	Rev  string `json:"rev"`
+	HTML string `json:"html"`
+	CSS  string `json:"css"`
+}
+
+// widgetBody is the markup of the card's body: the agent's own, or the one place the smart answer and the data go.
+func widgetBody(s Spec) string {
+	if strings.TrimSpace(s.HTML) == "" {
+		return `<main id="w" class="hl-text"></main>`
+	}
+	return s.HTML
+}
+
+// ContentOf is a widget's markup and style as the frame holds them, and their revision.
+func ContentOf(s Spec) Content {
+	c := Content{HTML: widgetBody(s), CSS: baseCSS + s.CSS}
+	c.Rev = shortHash(c.HTML + "\x00" + c.CSS)
+	return c
+}
+
+func shortHash(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:6])
+}
 
 // Place puts a new widget where it belongs: the chat of the one who makes it, unless it asks for every chat (HRN-1664).
 // A caller with no chat (a terminal that is no chat's) makes a widget for every chat.

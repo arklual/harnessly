@@ -135,6 +135,8 @@
   "next.settings.opt.codex.search": "Веб-поиск",
   "next.settings.opt.codex.history": "Сохранять историю",
   "next.settings.opt.codex.history.hint": "Чтобы продолжать прошлые сессии",
+  "next.settings.opt.codex.memories": "Память между чатами",
+  "next.settings.opt.codex.memories.hint": "Codex запоминает ваши ответы и привычки и помнит их в следующих чатах; по умолчанию включена",
   "next.settings.choice.model.unset": "По умолчанию",
   "next.settings.choice.fallbackModel.unset": "Ждать основную",
   "next.settings.choice.effort.low": "Низкая",

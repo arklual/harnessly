@@ -135,6 +135,8 @@
   "next.settings.opt.codex.search": "Web search",
   "next.settings.opt.codex.history": "Save the history",
   "next.settings.opt.codex.history.hint": "To continue past sessions",
+  "next.settings.opt.codex.memories": "Memory across chats",
+  "next.settings.opt.codex.memories.hint": "Codex remembers your answers and habits and uses them in later chats; on by default",
   "next.settings.choice.model.unset": "Default",
   "next.settings.choice.fallbackModel.unset": "Wait for the main one",
   "next.settings.choice.effort.low": "Low",

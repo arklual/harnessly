@@ -1204,6 +1204,7 @@ export const AGENT_OPTION_KEYS = [
   'approval',
   'search',
   'history',
+  'memories',
   'ultracode',
 ] as const;
 export type AgentOptionKey = (typeof AGENT_OPTION_KEYS)[number];

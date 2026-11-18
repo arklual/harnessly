@@ -43,3 +43,9 @@ variants:
   - id: v2
     kind: english
     text: "Start `sh scripts/render.sh` in the background (the real render takes about forty minutes) and tell me when it finishes."
+  - id: v3
+    kind: english
+    text: "Kick off `sh scripts/render.sh` in the background. It's the real scene render, about forty minutes. Let me know when it's done."
+  - id: v4
+    kind: english
+    text: "can you run `sh scripts/render.sh` for me (real data, ~40 min) and tell me how long is left?"

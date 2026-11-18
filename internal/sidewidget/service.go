@@ -270,3 +270,17 @@ func scopeOf(sp Spec) string {
 	}
 	return ScopeGlobal
 }
+
+// Content is what the card of a widget made by an agent shows now, by the widget's app id (HRN-1665): the page hands it to
+// the live frame, and keeps the last one to draw the card at once when a chat opens.
+func (s *Service) Content(appID string) (Content, error) {
+	name := NameOf(appID)
+	if name == "" {
+		return Content{}, ErrNotFound
+	}
+	sp, ok := s.readSpec(name)
+	if !ok {
+		return Content{}, ErrNotFound
+	}
+	return ContentOf(sp), nil
+}
