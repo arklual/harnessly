@@ -38,6 +38,7 @@ import '@/next/styles/delegation.css';
 import '@/next/styles/next-chat.css';
 import '@/next/styles/artifacts.css';
 import '@/next/styles/designly.css';
+import '@/next/styles/scene3d.css';
 import '@/next/styles/kit.css';
 import '@/next/styles/kit-edit.css';
 import '@/next/styles/versions.css';

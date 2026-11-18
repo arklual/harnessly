@@ -713,8 +713,8 @@ export interface Terminal {
   createdAt: Ms;
 }
 /** `video` is a deck folder with meta/video.json: scenes on a time line rendered to MP4. */
-export type DesignKind = 'site' | 'slides' | 'ds' | 'video';
-export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds', 'video'];
+export type DesignKind = 'site' | 'slides' | 'ds' | 'video' | 'scene3d';
+export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds', 'video', 'scene3d'];
 
 /** What a chat made, opened or changed that the tools home lists: a document, a board, a design, a tracker task, a merge
  *  request (the block of merge requests under a finished task reads it). */

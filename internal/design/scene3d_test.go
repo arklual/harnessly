@@ -1,0 +1,315 @@
+package design
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// scene3dRig is a library with one 3D scene over a fake blender-lab project, and a fake Blender that writes what the
+// scripts would: the export's model and description, a frame's JPEG. calls counts its runs by kind.
+type scene3dRig struct {
+	l      *Library
+	root   string // the fake blender-lab project
+	blend  string
+	export atomic.Int32
+	frame  atomic.Int32
+	fail   atomic.Value // a failBox: the error runs answer
+}
+
+type failBox struct{ err error }
+
+var scene3dTestMeta = Scene3DMeta{Version: 1, FPS: 24, Start: 1, End: 240, Res: [2]int{1920, 1080}, Camera: "cam1",
+	Objects: []Scene3DObject{{N: "car", T: "MESH", Tris: 1000}, {N: "wheel", T: "MESH", P: "car", Tris: 100}, {N: "cam1", T: "CAMERA"}},
+	Cameras: []Scene3DCamera{{N: "cam1", Lens: 35, Fov: 40, Near: 0.1, Far: 100}}, Markers: []Scene3DMarker{}}
+
+func newScene3DRig(t *testing.T) *scene3dRig {
+	t.Helper()
+	libRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(libRoot, "villa", ProjectDirname), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := &scene3dRig{l: testLibrary(t, libRoot), root: t.TempDir()}
+	r.blend = filepath.Join(r.root, "out", "villa.blend")
+	writeFile(t, r.blend, "BLENDER-v500 fake")
+	writeFile(t, filepath.Join(r.root, "scenes", "villa.py"), "# scene")
+	old := scene3dBlender
+	scene3dBlender = func(ctx context.Context, run blenderRun) (string, error) {
+		if b, _ := r.fail.Load().(failBox); b.err != nil {
+			return "", b.err
+		}
+		args := strings.Join(run.Args, " ")
+		after := run.Args[len(run.Args)-1]
+		switch {
+		case strings.Contains(args, "export.py"):
+			r.export.Add(1)
+			glb, meta := run.Args[len(run.Args)-4], run.Args[len(run.Args)-3]
+			raw, _ := json.Marshal(scene3dTestMeta)
+			if err := os.WriteFile(glb, []byte("glTF"), 0o600); err != nil {
+				return "", err
+			}
+			return "", os.WriteFile(meta, raw, 0o600)
+		case strings.Contains(args, ".py"):
+			r.frame.Add(1)
+			var spec struct{ Out string }
+			_ = json.Unmarshal([]byte(after), &spec)
+			return "", os.WriteFile(spec.Out, []byte{0xFF, 0xD8, 0xFF, 0xE0, 1, 2}, 0o600)
+		}
+		return "", errors.New("unexpected run: " + args)
+	}
+	t.Cleanup(func() { scene3dBlender = old })
+	if err := r.l.InitScene3D("villa", Scene3DSettings{Root: r.root, Blend: "out/villa.blend", Script: "scenes/villa.py"}); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func (r *scene3dRig) ready(t *testing.T) Scene3DState {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		st, err := r.l.Scene3DStateOf("villa")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Model.Status == Scene3DReady {
+			return st
+		}
+		if st.Model.Status == Scene3DFailed || time.Now().After(deadline) {
+			t.Fatalf("model: %+v", st.Model)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (r *scene3dRig) frameDone(t *testing.T, cam Scene3DCam, frame int) Scene3DFrame {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		f, err := r.l.Scene3DFrameStart("villa", cam, frame, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Status == Scene3DReady || f.Status == Scene3DFailed || time.Now().After(deadline) {
+			return f
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestScene3DSettingsAreChecked(t *testing.T) {
+	r := newScene3DRig(t)
+	if !r.l.IsScene3D("villa") || r.l.IsVideo("villa") || r.l.IsDeck("villa") {
+		t.Fatal("kind")
+	}
+	outside := filepath.Join(t.TempDir(), "x.blend")
+	writeFile(t, outside, "x")
+	for name, s := range map[string]Scene3DSettings{
+		"relative root": {V: 1, Root: "rel", Blend: "out/villa.blend"},
+		"escape":        {V: 1, Root: r.root, Blend: "../" + filepath.Base(filepath.Dir(outside)) + "/x.blend"},
+		"absolute":      {V: 1, Root: r.root, Blend: outside},
+		"not a blend":   {V: 1, Root: r.root, Blend: "scenes/villa.py"},
+		"no file":       {V: 1, Root: r.root, Blend: "out/none.blend"},
+		"script escape": {V: 1, Root: r.root, Blend: "out/villa.blend", Script: "../x.py"},
+		"wrong version": {V: 2, Root: r.root, Blend: "out/villa.blend"},
+	} {
+		if err := ValidateScene3DSettings(s); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	// A link inside the project that leads out of it is refused.
+	if err := os.Symlink(outside, filepath.Join(r.root, "out", "link.blend")); err == nil {
+		if err := ValidateScene3DSettings(Scene3DSettings{V: 1, Root: r.root, Blend: "out/link.blend"}); err == nil {
+			t.Error("a link out of the project accepted")
+		}
+	}
+}
+
+func TestScene3DModelIsBuiltOnceAndKeptByHash(t *testing.T) {
+	r := newScene3DRig(t)
+	st := r.ready(t)
+	if st.Model.Meta == nil || len(st.Model.Meta.Objects) != 3 || st.Model.Bytes != 4 || st.Engine == "" {
+		t.Fatalf("%+v", st)
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := r.l.Scene3DStateOf("villa"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := r.export.Load(); n != 1 {
+		t.Errorf("exported %d times", n)
+	}
+	file, hash, err := r.l.Scene3DModelFile("villa", "")
+	if err != nil || hash != st.Model.Hash || !strings.HasSuffix(file, "model.glb") {
+		t.Fatalf("%s %s %v", file, hash, err)
+	}
+	if _, _, err := r.l.Scene3DModelFile("villa", "../../etc/passwd"); err == nil {
+		t.Error("a path as a hash")
+	}
+	// The scene changed: a new hash, a new export; the old model stays for a moment.
+	writeFile(t, r.blend, "BLENDER-v500 fake, edited")
+	st2 := r.ready(t)
+	if st2.Model.Hash == hash || r.export.Load() != 2 {
+		t.Errorf("hash %s -> %s, %d exports", hash, st2.Model.Hash, r.export.Load())
+	}
+}
+
+func TestScene3DFailedBuildSaysWhyAndRetries(t *testing.T) {
+	r := newScene3DRig(t)
+	r.fail.Store(failBox{errors.New("blender exploded")})
+	var st Scene3DState
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		st, _ = r.l.Scene3DStateOf("villa")
+		if st.Model.Status == Scene3DFailed {
+			break
+		}
+	}
+	if st.Model.Status != Scene3DFailed || !strings.Contains(st.Model.Error, "blender exploded") {
+		t.Fatalf("%+v", st.Model)
+	}
+	r.fail.Store(failBox{})
+	if _, err := r.l.Scene3DRebuild("villa"); err != nil {
+		t.Fatal(err)
+	}
+	r.ready(t)
+}
+
+func TestScene3DFrameIsCachedByViewAndFrame(t *testing.T) {
+	r := newScene3DRig(t)
+	r.ready(t)
+	cam := Scene3DCam{N: "cam1"}
+	f := r.frameDone(t, cam, 10)
+	if f.Status != Scene3DReady || r.frame.Load() != 1 {
+		t.Fatalf("first: %+v", f)
+	}
+	again, err := r.l.Scene3DFrameStart("villa", cam, 10, false)
+	if err != nil || again.Key != f.Key || !again.Cached || again.Status != Scene3DReady {
+		t.Fatalf("again: %+v %v", again, err)
+	}
+	if r.frame.Load() != 1 {
+		t.Errorf("rendered %d times", r.frame.Load())
+	}
+	// A named camera needs no other numbers: they do not change the key.
+	if same, _ := r.l.Scene3DFrameStart("villa", Scene3DCam{N: "cam1", Pos: [3]float64{9, 9, 9}, Fov: 3}, 10, false); same.Key != f.Key {
+		t.Error("a named camera's numbers moved the key")
+	}
+	if other := r.frameDone(t, cam, 11); other.Key == f.Key || r.frame.Load() != 2 {
+		t.Errorf("another frame: %+v, %d renders", other, r.frame.Load())
+	}
+	free := Scene3DCam{Pos: [3]float64{4, -3, 1.0004}, Target: [3]float64{0, 0, 0.5}, Fov: 35}
+	g := r.frameDone(t, free, 1)
+	if g.Status != Scene3DReady || g.Cam == nil || g.Cam.Pos[2] != 1 {
+		t.Fatalf("free view: %+v", g)
+	}
+	file, err := r.l.Scene3DFrameFile("villa", g.Key)
+	if err != nil || !strings.HasPrefix(file, r.l.ArtifactDir("villa")) {
+		t.Fatalf("%s %v", file, err)
+	}
+	st, _ := r.l.Scene3DStateOf("villa")
+	if len(st.Frames) != 3 {
+		t.Errorf("%d frames listed", len(st.Frames))
+	}
+	for name, c := range map[string]Scene3DCam{
+		"no such camera": {N: "cam9"},
+		"fov":            {Pos: [3]float64{1, 1, 1}, Fov: 400},
+		"nan":            {Pos: [3]float64{1e9, 0, 0}, Fov: 40},
+	} {
+		if _, err := r.l.Scene3DFrameStart("villa", c, 1, false); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if _, err := r.l.Scene3DFrameStart("villa", cam, 9999, false); err == nil {
+		t.Error("a frame past the end accepted")
+	}
+	if _, err := r.l.Scene3DFrameFile("villa", "../x"); err == nil {
+		t.Error("a path as a key")
+	}
+}
+
+func TestScene3DBusyMachineFailsTheFrameInWords(t *testing.T) {
+	r := newScene3DRig(t)
+	r.ready(t)
+	r.fail.Store(failBox{errBlenderBusy})
+	f := r.frameDone(t, Scene3DCam{N: "cam1"}, 5)
+	if f.Status != Scene3DFailed || !strings.Contains(strings.ToLower(f.Error), "busy") && !strings.Contains(f.Error, "занята") {
+		t.Fatalf("%+v", f)
+	}
+	r.fail.Store(failBox{})
+	if again, _ := r.l.Scene3DFrameStart("villa", Scene3DCam{N: "cam1"}, 5, true); again.Status == Scene3DFailed {
+		t.Errorf("a retry stayed failed: %+v", again)
+	}
+	if f := r.frameDone(t, Scene3DCam{N: "cam1"}, 5); f.Status != Scene3DReady {
+		t.Errorf("after retry: %+v", f)
+	}
+}
+
+func TestScene3DPinKeepsObjectPointViewAndFrame(t *testing.T) {
+	r := newScene3DRig(t)
+	r.ready(t)
+	f := r.frameDone(t, Scene3DCam{N: "cam1"}, 7)
+	p := [3]float64{1.5, -2, 0.25}
+	jpeg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 9, 9, 9}
+	c, err := r.l.AddScene3DComment("villa", DeckCommentSpec{Text: "  Колесо слишком большое \r\n", Scene: &Scene3DAnchor{
+		Object: "wheel", P: &p, Frame: 7, Render: f.Key,
+		Cam: &Scene3DCam{N: "cam1", Pos: [3]float64{4, 4, 2}, Target: [3]float64{0, 0, 0.5}, Fov: 40}}}, jpeg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.View != DeckCommentScene3D || c.Label != "wheel" || c.Text != "Колесо слишком большое" || c.Scene == nil || !c.Scene.Shot ||
+		c.Scene.Object != "wheel" || c.Scene.Frame != 7 || c.Scene.Cam.N != "cam1" || c.Scene.Render != f.Key || !strings.HasSuffix(c.Frame, f.Key+".jpg") {
+		t.Fatalf("%+v %+v", c, c.Scene)
+	}
+	st, _ := r.l.Scene3DStateOf("villa")
+	if len(st.Comments) != 1 || st.Comments[0].ID != c.ID || st.Comments[0].Scene.P == nil || st.Comments[0].Scene.P[0] != 1.5 {
+		t.Fatalf("%+v", st.Comments)
+	}
+	if file, err := r.l.Scene3DShotFile("villa", c.ID); err != nil || !isRealFile(file) {
+		t.Fatalf("shot: %s %v", file, err)
+	}
+	if _, err := r.l.ResolveDeckComment("villa", c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := r.l.Scene3DStateOf("villa"); !st.Comments[0].Resolved {
+		t.Error("not resolved")
+	}
+	bad := map[string]*Scene3DAnchor{
+		"no anchor":      {Frame: 1},
+		"unknown object": {Object: "ghost", Frame: 1},
+		"frame range":    {Object: "car", Frame: 9999},
+		"nan point":      {Object: "car", P: &[3]float64{1e12, 0, 0}, Frame: 1},
+		"bad fov":        {Object: "car", Frame: 1, Cam: &Scene3DCam{Pos: [3]float64{1, 1, 1}, Fov: 0}},
+		"unknown camera": {Object: "car", Frame: 1, Cam: &Scene3DCam{N: "nope"}},
+		"render key":     {Object: "car", Frame: 1, Render: "../../x"},
+	}
+	for name, a := range bad {
+		if _, err := r.l.AddScene3DComment("villa", DeckCommentSpec{Text: "x", Scene: a}, nil); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if _, err := r.l.AddScene3DComment("villa", DeckCommentSpec{Text: " ", Scene: &Scene3DAnchor{Object: "car", Frame: 1}}, nil); err == nil {
+		t.Error("an empty text accepted")
+	}
+	if _, err := r.l.AddScene3DComment("villa", DeckCommentSpec{Text: "x", Scene: &Scene3DAnchor{Object: "car", Frame: 1}}, []byte("not a jpeg")); err == nil {
+		t.Error("a shot that is no JPEG accepted")
+	}
+	if _, err := r.l.AddScene3DComment("villa", DeckCommentSpec{Text: "x"}, nil); err == nil {
+		t.Error("no anchor at all accepted")
+	}
+}
+
+func TestScene3DEngineFollowsTheMachine(t *testing.T) {
+	t.Setenv("HARNESSLY_SCENE3D_ENGINE", "eevee")
+	if scene3dEngine() != "eevee" {
+		t.Error("override")
+	}
+	t.Setenv("HARNESSLY_SCENE3D_ENGINE", "")
+	if e := scene3dEngine(); e != "eevee" && e != "cycles" {
+		t.Errorf("engine %q", e)
+	}
+}

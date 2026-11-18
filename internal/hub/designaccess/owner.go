@@ -34,7 +34,7 @@ const (
 	MetaByHub     = "hub"
 )
 
-var metaKinds = map[string]bool{"site": true, "slides": true, "ds": true, "video": true, "deck": true, "kit": true, "app-doc": true, "design": true}
+var metaKinds = map[string]bool{"site": true, "slides": true, "ds": true, "video": true, "scene3d": true, "deck": true, "kit": true, "app-doc": true, "design": true}
 
 // OwnerOn says whether the hub owns the design facts for the person the machine runs for.
 func (s *Service) OwnerOn(ctx context.Context, m store.Machine) bool {

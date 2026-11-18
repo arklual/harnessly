@@ -78,6 +78,7 @@ import {
 import VersionsPanel from '@/next/features/designly/versions/versions-panel';
 import { usePresentFlag } from '@/next/ui/presence';
 import DesignlyVideo from '@/next/bindings/designly-video';
+import DesignlyScene3d from '@/next/bindings/designly-scene3d';
 import SinopiaStage from '@/next/features/app-views/sinopia/sinopia-stage';
 import { useSinopia, type IPickedBlock } from '@/next/features/app-views/sinopia/use-sinopia';
 import type { ISelectedNode } from '@/next/features/app-views/sinopia/types';
@@ -1141,6 +1142,21 @@ const DesignlySiteInner = ({
       onOpenDrawer,
       fallback: site,
     };
+    if (project.design.kind === 'scene3d')
+      return (
+        <DesignlyScene3d
+          machine={machine}
+          id={id}
+          title={project.design.title}
+          viewing={viewing}
+          mode={modeButton}
+          access={shareButton}
+          pane={host.pane}
+          maxed={maxed}
+          onToggleMax={onToggleMax}
+          onOpenDrawer={onOpenDrawer}
+        />
+      );
     if (project.design.kind === 'video') return <DesignlyVideo {...host} />;
     if (project.design.kind === 'slides')
       return <DesignlyDeck {...host} onPick={onPick} onStale={() => setAttempt((n) => n + 1)} />;

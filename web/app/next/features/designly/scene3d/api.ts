@@ -1,0 +1,96 @@
+// The 3D scene's runtime routes (`<platform>/design/scene3d/*`, cmd/runtime/routes_design_scene3d.go): every call the
+// scene's screens make, answered as read by ./wire. A refusal in the runtime's words is a thrown RuntimeError.
+import { platformPath, runtimePath } from '@/next/core/net/machine';
+import { RuntimeError, postJson, runtimeJson } from '@/next/core/net/runtime-json';
+import { t } from '@/next/i18n';
+import type { MachineId } from '@/next/protocol/v2';
+import { readFrame, readPin, readScene3dState } from '@/next/features/designly/scene3d/wire';
+import type {
+  IPinDraft,
+  IScene3dCam,
+  IScene3dFrame,
+  IScene3dPin,
+  IScene3dState,
+} from '@/next/features/designly/scene3d/types';
+
+type TPath = `/${string}`;
+
+const scene = (path: string): TPath => platformPath(`/design/scene3d${path}` as TPath);
+const q = (params: Record<string, string | number>) =>
+  Object.entries(params)
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+    .join('&');
+
+const must = <T>(v: T | null): T => {
+  if (v === null) throw new RuntimeError(t('next.failure.http'));
+  return v;
+};
+
+export const fetchScene3d = async (
+  m: MachineId,
+  artifact: string,
+  signal?: AbortSignal,
+): Promise<IScene3dState> =>
+  must(
+    readScene3dState(
+      await runtimeJson<unknown>(m, scene(`?${q({ artifact })}`), { signal, cache: 'no-store' }),
+    ),
+  );
+
+/** The model's address: by its hash it never changes, so the browser keeps it. */
+export const modelUrl = (m: MachineId, artifact: string, hash: string): string =>
+  runtimePath(scene(`/model?${q({ artifact, h: hash })}`), m);
+
+export const frameUrl = (m: MachineId, artifact: string, key: string): string =>
+  runtimePath(scene(`/frame-image?${q({ artifact, key })}`), m);
+
+export const shotUrl = (m: MachineId, artifact: string, pin: string): string =>
+  runtimePath(scene(`/shot?${q({ artifact, id: pin })}`), m);
+
+/** Builds the model again after a failure. */
+export const rebuildScene3d = (m: MachineId, artifact: string): Promise<unknown> =>
+  runtimeJson<unknown>(m, scene('/build'), postJson({ artifact }));
+
+/** Asks for the draft frame "as it will be" of a view; answers at once with its state (ready from the cache, or queued). */
+export const requestFrame = async (
+  m: MachineId,
+  artifact: string,
+  cam: { n: string } | IScene3dCam,
+  frame: number,
+  retry = false,
+): Promise<IScene3dFrame> =>
+  must(readFrame(await runtimeJson<unknown>(m, scene('/frame'), postJson({ artifact, cam, frame, retry }))));
+
+export const postPin = async (m: MachineId, artifact: string, draft: IPinDraft): Promise<IScene3dPin> =>
+  must(
+    readPin(
+      await runtimeJson<unknown>(
+        m,
+        scene('/comments'),
+        postJson({
+          artifact,
+          text: draft.text,
+          ...(draft.object ? { object: draft.object } : {}),
+          ...(draft.p ? { p: draft.p } : {}),
+          cam: draft.cam,
+          frame: draft.frame,
+          ...(draft.render ? { render: draft.render } : {}),
+          ...(draft.shot ? { shot: draft.shot } : {}),
+        }),
+        60_000,
+      ),
+    ),
+  );
+
+export const resolvePin = async (
+  m: MachineId,
+  artifact: string,
+  id: string,
+  resolved: boolean,
+): Promise<void> => {
+  await runtimeJson<unknown>(m, scene('/comments'), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ artifact, id, resolved }),
+  });
+};

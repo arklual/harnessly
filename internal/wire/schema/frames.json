@@ -584,7 +584,7 @@
         "createdAt": {"type": "integer", "minimum": 0}
       }
     },
-    "DesignKind": {"enum": ["site", "slides", "ds", "video"]},
+    "DesignKind": {"enum": ["site", "slides", "ds", "video", "scene3d"]},
     "DesignlyCreate": {
       "type": "object",
       "required": ["title", "brief", "kind", "provider", "model", "effort", "designSystem"],
