@@ -659,7 +659,8 @@ func TestScene3DDraftClipIsCachedAndGoesIntoAVideo(t *testing.T) {
 	}
 	pages, _ := r.l.ReadModel(res.Video), 0
 	board := readFile(t, filepath.Join(r.l.ProjectDir(res.Video), pageFileOf(pages.Pages[0].File)))
-	if !strings.Contains(board, "tkVideo.register") || !strings.Contains(board, res.Folder) || strings.Contains(board, "<video") {
+	if !strings.Contains(board, "tkVideo.register") || !strings.Contains(board, res.Folder) || strings.Contains(board, "<video") ||
+		!strings.Contains(board, `<script src="./support.js">`) || !strings.Contains(board, "<x-dc>") || !strings.Contains(board, "data-dc-script") {
 		t.Errorf("board: %s", board)
 	}
 	if _, err := r.l.Scene3DClipToVideo("villa", "../../x", "", nil); err == nil {

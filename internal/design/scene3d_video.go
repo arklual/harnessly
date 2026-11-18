@@ -21,12 +21,15 @@ type Scene3DVideoResult struct {
 	New    bool          `json:"new"`
 }
 
-const scene3dBoardTpl = `<main class="board" data-scene data-transition="fade" style="margin:0;width:100vw;height:100vh;container-type:size;background:#000;overflow:hidden">
-<canvas data-block="3D" width="%d" height="%d" style="display:block;width:100%%;height:100%%;object-fit:contain"></canvas>
+// scene3dBoardTpl is the scene's board: a page like every video scene (support.js, the motion kit, the board in <x-dc>), whose
+// engine draws the clip's frame for the scene's time on a canvas, from the time alone (a frame is a function of time).
+const scene3dBoardTpl = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><script src="./support.js"></script>
+<script src="/__lib/motion/gsap.min.js"></script><script src="/__lib/motion/tk.js"></script>
 <script>
 /* %s */
 (function () {
-  var N = %d, FPS = %s, BASE = %q, imgs = [], cv = document.querySelector('canvas'), g = cv.getContext('2d');
+  var N = %d, FPS = %s, BASE = %q, imgs = [], cv = null, g = null;
   function pad(n) { return ('0000' + n).slice(-4); }
   function load(i) {
     return new Promise(function (done) {
@@ -36,17 +39,31 @@ const scene3dBoardTpl = `<main class="board" data-scene data-transition="fade" s
       imgs[i] = im;
     });
   }
+  function canvas() { if (!cv) { cv = document.querySelector('canvas'); g = cv && cv.getContext('2d'); } return g; }
   tkVideo.register({
     name: 'scene3d',
     ready: function () { var p = []; for (var i = 0; i < N; i++) p.push(load(i)); return Promise.all(p); },
     seek: function (ms) {
+      if (!canvas()) return;
       var i = Math.max(0, Math.min(N - 1, Math.floor(ms / 1000 * FPS)));
       if (imgs[i] && imgs[i].naturalWidth) g.drawImage(imgs[i], 0, 0, cv.width, cv.height);
     }
   });
 })();
+</script></head>
+<body>
+<x-dc>
+<helmet><style>
+html,body{margin:0;background:#000}
+.slide{position:relative;width:100vw;height:100vh;overflow:hidden;background:#000;container-type:size}
+.slide canvas{display:block;width:100%%;height:100%%;object-fit:contain}
+</style></helmet>
+<main class="board"><section class="slide"><canvas data-block="3D" width="%d" height="%d"></canvas></section></main>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic { renderVals() { return {}; } }
 </script>
-</main>
+</body></html>
 `
 
 // Scene3DClipToVideo puts a clip into a video document as a new scene, with its origin kept beside the frames. videoID empty:
@@ -112,7 +129,7 @@ func (l *Library) Scene3DClipToVideo(id, key, videoID string, canEdit func(video
 		return Scene3DVideoResult{}, err
 	}
 	note := fmt.Sprintf("3D scene %q, camera %s, frames %d-%d step %d, %s, %s", clip.Origin.Title, cam, clip.Origin.Start, clip.Origin.End, clip.Origin.Step, clip.Origin.Kind, clip.Origin.Engine)
-	board := fmt.Sprintf(scene3dBoardTpl, clip.Origin.Width, clip.Origin.Height, htmlComment(note), clip.Frames, strconv.FormatFloat(clip.FPS, 'f', 3, 64), rel)
+	board := fmt.Sprintf(scene3dBoardTpl, htmlComment(note), clip.Frames, strconv.FormatFloat(clip.FPS, 'f', 3, 64), rel, clip.Origin.Width, clip.Origin.Height)
 	if err := os.WriteFile(filepath.Join(l.ProjectDir(videoID), pageFileOf(page.File)), []byte(board), 0o644); err != nil {
 		return Scene3DVideoResult{}, err
 	}
