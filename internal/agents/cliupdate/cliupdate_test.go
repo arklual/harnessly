@@ -126,7 +126,7 @@ func (f *fakeShell) RunLogin(_ context.Context, script string, _ ...string) (pre
 	switch {
 	case strings.Contains(script, "for d in $PATH"):
 		for cli, out := range f.list {
-			if strings.Contains(script, `f="$d/`+cli+`"`) {
+			if strings.Contains(script, `f="$1/`+cli+`"`) {
 				return preflight.LoginResult{Stdout: out}, nil
 			}
 		}

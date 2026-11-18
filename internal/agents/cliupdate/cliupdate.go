@@ -366,14 +366,26 @@ func (u *Updater) copies(ctx context.Context, name string) ([]Copy, error) {
 	return ParseCopies(out), nil
 }
 
+// listScript lists the copies on PATH, then the machine's own installs of /opt/*/bin that are not on it (the copy a
+// machine timer keeps fresh, e.g. /opt/ticksly-ai-profile/bin): a copy of the person's that shadows a newer one
+// there is pointed at that folder's stable link, and follows it from then on (HRN-1646).
 func listScript(name string) string {
 	return `IFS=:
-for d in $PATH; do
-  f="$d/` + name + `"
-  [ -x "$f" ] && [ ! -d "$f" ] || continue
+seen=0
+one() {
+  f="$1/` + name + `"
+  [ -x "$f" ] && [ ! -d "$f" ] || return 0
   r=$(readlink -f "$f" 2>/dev/null || printf '%s' "$f")
   v=$("$f" --version 2>/dev/null </dev/null | head -n 1)
   printf '%s\t%s\t%s\n' "$f" "$r" "$v"
+  seen=1
+}
+for d in $PATH; do one "$d"; done
+[ "$seen" = 1 ] || exit 0
+unset IFS
+for d in /opt/*/bin; do
+  case ":$PATH:" in *":$d:"*) continue ;; esac
+  one "$d"
 done
 exit 0`
 }
