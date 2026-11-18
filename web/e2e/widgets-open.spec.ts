@@ -187,3 +187,47 @@ test('an update of a widget changes it where it stands: the same frame, no new o
   }
   expect(kept).toBe(1);
 });
+
+test('eight widgets at once: every card shows its content, no update-depth error, no storm in the console', async () => {
+  test.setTimeout(180_000);
+  const tall = page;
+  await tall.setViewportSize({ width: 1920, height: 2600 });
+  const errors: string[] = [];
+  tall.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  tall.on('pageerror', (e) => errors.push(e.message));
+  const env: NodeJS.ProcessEnv = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('HARNESSLY_'))),
+    HOME: rt.home,
+    HARNESSLY_DATA_DIR: join(rt.home, '.harnessly'),
+    AGENT_DATA_DIR: join(rt.home, '.harnessly'),
+  };
+  for (let i = 1; i <= 8; i++) {
+    execFileSync(
+      join(rt.home, 'bin', 'harnessly'),
+      [
+        'widget',
+        'create',
+        `eight${i}`,
+        '--title',
+        `Eight ${i}`,
+        '--scope',
+        'global',
+        '--html',
+        `<p>card ${i} is up</p>`,
+      ],
+      { env, stdio: 'pipe' },
+    );
+  }
+  await tall.reload();
+  for (let i = 1; i <= 8; i++) {
+    await expect(
+      tall.frameLocator(`.hx-wg:has-text("Eight ${i}") iframe.hx-appview`).getByText(`card ${i} is up`),
+    ).toBeVisible({ timeout: 40_000 });
+  }
+  // Let a storm show itself, if there is one.
+  await tall.waitForTimeout(4_000);
+  expect(await tall.locator('.hx-appfail').count()).toBe(0);
+  expect(errors.filter((e) => /Maximum update depth|#185/.test(e))).toEqual([]);
+});

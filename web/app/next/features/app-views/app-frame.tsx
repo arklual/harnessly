@@ -332,6 +332,8 @@ const AppFrame = ({
   // under Activity, HRN-1404) runs the effect below again, and must not open a new session and load the view anew
   // while the one it shows is still its own.
   const openedFor = useRef<{ sign: string; slot: number | null } | null>(null);
+  // Whether the view needs the slot it opened in to stay its own: a widget does not (HRN-1666).
+  const slotKeepsCookie = target !== 'side';
   const openedNow = useRef(opened);
   useEffect(() => {
     openedNow.current = opened;
@@ -347,7 +349,7 @@ const AppFrame = ({
       openedNow.current?.key === key &&
       openedNow.current.src !== null &&
       was?.sign === sign &&
-      (was.slot === null || slotLeases.slotOf(lease) === was.slot)
+      (was.slot === null || !slotKeepsCookie || slotLeases.slotOf(lease) === was.slot)
     )
       return () => {
         live = false;
@@ -500,13 +502,17 @@ const AppFrame = ({
     };
   }, [view.url, view.id, waits, chat, machine, app.id, target, doc, key]);
 
-  // The slot went to a page used less recently: ask again, and get another.
+  // The slot went to a page used less recently: ask again, and get another. Not for a widget: its page and its files are
+  // loaded (a view's files go to the view server with no cookie), so a slot taken from it changes nothing, and asking again
+  // made a stack of more widgets than slots take them from each other without end (HRN-1666).
   useEffect(
     () =>
-      slotLeases.onTaken((taken) => {
-        if (taken === lease) setReload((n) => n + 1);
-      }),
-    [lease],
+      slotKeepsCookie
+        ? slotLeases.onTaken((taken) => {
+            if (taken === lease) setReload((n) => n + 1);
+          })
+        : undefined,
+    [lease, slotKeepsCookie],
   );
 
   const context = useMemo<IViewContext>(
