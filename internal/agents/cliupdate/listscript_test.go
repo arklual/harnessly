@@ -32,4 +32,3 @@ func TestTheListingSkipsOptWithoutACopyOnPath(t *testing.T) {
 		t.Fatalf("copies %+v out %q err %v", copies, out, err)
 	}
 }
-
