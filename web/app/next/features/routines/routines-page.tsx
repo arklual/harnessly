@@ -23,7 +23,6 @@ import { goTo, ROUTE } from '@/next/routes/routes';
 import { NEW_CHAT, setDraftText } from '@/next/stores/drafts';
 import { Button } from '@/next/ui/button';
 import Icon, { type TIconName } from '@/next/ui/icon';
-import '@/next/styles/routines.css';
 
 type TTab = 'history' | 'settings' | 'memory';
 

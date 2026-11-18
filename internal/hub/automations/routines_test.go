@@ -104,7 +104,6 @@ func TestRoutineValidation(t *testing.T) {
 		"bad autonomy":   {Autonomy: "god"},
 		"bad until":      {Until: "tomorrow"},
 	} {
-		rt := rt
 		r := Rule{OwnerID: "u1", Name: "x", PromptTemplate: "p"}
 		if err := s.apply(context.Background(), &r, ruleBody{Trigger: &Trigger{Schedule: &Schedule{Cron: "0 9 * * *"}}, Routine: &rt}); err == nil {
 			t.Errorf("%s: accepted", name)
