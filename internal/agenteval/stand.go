@@ -513,9 +513,38 @@ func (s *Stand) Collect(agent, tab, keep string) (Facts, error) {
 		_ = copyFile(t, keep)
 	}
 	f.Pane = ReadPaneIntents(filepath.Join(s.Data, "pane-intents.json"), tab)
+	f.Made, f.MadeError = s.made(tab)
 	f.Images = ReadImageJobs(filepath.Join(s.Data, "images"), tab)
 	f.Files = append(ReadFiles(s.Work, ""), ReadFiles(s.Library, "design:")...)
 	return f, nil
+}
+
+// made is what the runtime lists as made by the person's chat (its conversation is its tab), the way the chat's page
+// asks for it; the second answer says why it could not be read.
+func (s *Stand) made(tab string) ([]MadeFact, string) {
+	var out struct {
+		Items []struct {
+			Kind  string `json:"kind"`
+			Ref   string `json:"ref"`
+			Title string `json:"title"`
+			Op    string `json:"op"`
+			From  *struct {
+				Kind string `json:"kind"`
+			} `json:"from"`
+		} `json:"items"`
+	}
+	if err := s.api(http.MethodGet, "/api/v2/conversations/"+tab+"/made", nil, &out); err != nil {
+		return nil, err.Error()
+	}
+	facts := make([]MadeFact, 0, len(out.Items))
+	for _, it := range out.Items {
+		f := MadeFact{Kind: it.Kind, Ref: it.Ref, Title: it.Title, Op: it.Op}
+		if it.From != nil {
+			f.From = it.From.Kind
+		}
+		facts = append(facts, f)
+	}
+	return facts, ""
 }
 
 // sessionFiles are every Claude Code transcript of the stand, of any folder: the person's chat, its subagents, the
