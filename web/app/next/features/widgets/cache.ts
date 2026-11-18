@@ -29,7 +29,11 @@ export const readCachedSide = (machine: MachineId): ICachedSide | null => {
   }
 };
 
-export const writeCachedSide = (machine: MachineId, apps: readonly IInstalledApp[], viewPort: number): void => {
+export const writeCachedSide = (
+  machine: MachineId,
+  apps: readonly IInstalledApp[],
+  viewPort: number,
+): void => {
   try {
     window.localStorage.setItem(
       KEY + machine,

@@ -22,7 +22,10 @@ const apps = (n: number) =>
 // The machine answers the list after LIST_MS (it starts the view server): what the person waits for when a chat opens.
 const slowList = (n: number) =>
   runtimeJson.mockImplementation(
-    () => new Promise((resolve) => setTimeout(() => resolve({ apps: apps(n), viewPort: 7, slots: true }), LIST_MS)),
+    () =>
+      new Promise((resolve) =>
+        setTimeout(() => resolve({ apps: apps(n), viewPort: 7, slots: true }), LIST_MS),
+      ),
   );
 
 describe('the apps with a widget, kept in the browser (HRN-1664)', () => {

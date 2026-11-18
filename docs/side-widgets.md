@@ -84,7 +84,7 @@ When the person asks to be told when something long ends (a render, a build, a d
 agent starts work of more than about five minutes, the agent offers a card under the right column itself: a
 `notice_ask` choice «Сделать виджет прогресса справа?» with «Сделать виджет справа» and «Не надо». On the first it makes
 the widget (`widget_create`) and keeps it true with `widget_update`; on the second it makes nothing. The text agents
-are given is in `cmd/runtime/agent_skills.go` (`progressOfferPromptText`) and the harnessly skill.
+are given is in `cmd/runtime/agent_skills.go` (`progressOfferPromptText`).
 
 What the person answered is the agent's memory, not a store of ours: the note `side-widget-offers.md` in the memory
 folder of the project (Claude Code's memory, synced by docs/hub/memory-sync.md), one line per answer,

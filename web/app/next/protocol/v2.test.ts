@@ -533,7 +533,9 @@ describe('backend profiles', () => {
     expect(upsert.e.conv.model.profile).toBe('kimi');
   });
   it('reads the moment the machine told its apps changed (HRN-1663)', () => {
-    const status = parseServerFrame(fixture('ev.machine_status-apps')) as unknown as { e: { appsAt: number } };
+    const status = parseServerFrame(fixture('ev.machine_status-apps')) as unknown as {
+      e: { appsAt: number };
+    };
     expect(status.e.appsAt).toBe(1792656000000);
   });
   it('names the profile beside the model in a command', () => {

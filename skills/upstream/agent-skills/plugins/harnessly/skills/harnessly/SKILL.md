@@ -72,28 +72,8 @@ harnessly widget remove --side limits-forecast
 - Your own page is sandboxed: `hl.context.data` is `{sources, smart}`, `hl.on('context', fn)` brings new data; no
   network, no secrets, no chats, no script in the markup (put it in `--js`).
 - It joins the person's widgets by itself on every computer; say it is there, under the right column.
-- `--scope chat` (the default) shows it in the chat you made it in only; the person pins it to other chats, or to every
-  chat, from the card's menu. `--scope global` is for what is theirs in every chat (the limits, the machine's load).
-  A widget for a job goes when the job is done: «Готово» in it, then `widget remove --side <name>` on your next turn.
 - Moving an app in the left menu («перенеси Доски в основные кнопки») is the person's: they carry it by hand in the menu
   or in Настройки → Оформление → «Меню слева».
-
-### A progress widget for long work (offer it yourself)
-
-When the person asks to be told when something long ends («скажи, когда закончится», «сколько осталось»: a render, a
-build, a deploy, a download, a migration, any background job of many minutes), or you start work that clearly takes
-more than about five minutes, offer a progress widget; never for a job of a minute or two.
-
-1. Read your memory note `side-widget-offers.md` first. One line per answer: `date | kind | length | yes / no / asked`
-   (kind: render, build, deploy, download, migration, training, other; length: short 5-15 min, long over 15).
-2. They asked for it themselves: make it, record `asked`. `asked` or two `yes` and no `no` for this kind and length: make
-   it at once, say so in one line. The last answer is `no`: stay quiet. Otherwise: offer once.
-3. Offer with `notice_ask` (kind `choice`, `timeoutSec` 120): «Сделать виджет прогресса справа?» with the options
-   «Сделать виджет справа» and «Не надо». Yes: `widget_create render-progress --title … --html @card.html`, then
-   `widget_update render-progress --html @card.html` whenever the real progress moves (10-30 s); the last update says
-   «Готово» or what failed. No, or no answer: nothing, and not again for this job.
-4. Write the answer into the note at once (`type: feedback`, a line in MEMORY.md). It is the person's file: what they
-   correct there wins.
 
 ## The look of harnessly
 

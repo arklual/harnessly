@@ -262,7 +262,12 @@ export const withOnlyChat = (state: ISideWidgets, id: string, chat: string): ISi
   withItem(state, id, (x) => ({ ...x, chats: [chat] }));
 
 /** The widget shows in this chat too: pinned from the gallery of a chat it was not in. */
-export const withPinnedChat = (state: ISideWidgets, id: string, chat: string, place: IWidgetPlace): ISideWidgets => {
+export const withPinnedChat = (
+  state: ISideWidgets,
+  id: string,
+  chat: string,
+  place: IWidgetPlace,
+): ISideWidgets => {
   const item = state.items.find((x) => x.id === id);
   if (!item) return state;
   const chats = chatsOf(item, place);

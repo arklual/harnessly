@@ -102,13 +102,17 @@ describe('the widgets an agent makes (HRN-1511)', () => {
 
 describe('the widgets of a chat (HRN-1664)', () => {
   const made: Record<string, string> = { 'local.widget-render-progress/side': 'tab-a' };
-  const at = (chat: string | null): IWidgetPlace => ({ chat, madeFor: (app, view) => made[`${app}/${view}`] });
+  const at = (chat: string | null): IWidgetPlace => ({
+    chat,
+    madeFor: (app, view) => made[`${app}/${view}`],
+  });
   const two = () => {
     let s = withAdded(NO_WIDGETS, WIDGET_KIND.limits) ?? NO_WIDGETS;
     s = withAdded(s, WIDGET_KIND.app, { app: 'local.widget-render-progress', view: 'side' }) ?? s;
     return s;
   };
-  const ids = (s: ReturnType<typeof two>, chat: string | null) => shownWidgets(s, () => true, at(chat)).map((x) => x.id);
+  const ids = (s: ReturnType<typeof two>, chat: string | null) =>
+    shownWidgets(s, () => true, at(chat)).map((x) => x.id);
 
   it('shows a widget made for a chat in that chat only, and the global ones everywhere', () => {
     const s = two();
