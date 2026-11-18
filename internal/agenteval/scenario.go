@@ -80,6 +80,9 @@ type Setup struct {
 	RuntimeEnv map[string]string `yaml:"runtime_env" json:"runtimeEnv,omitempty"`
 	// Workspace are folders (relative to the scenario file) whose contents are copied into the workspace.
 	Workspace []string `yaml:"workspace" json:"workspace,omitempty"`
+	// Connections are catalog entries of Settings → Connections (mcpconn) connected on the stand before the chat
+	// starts: only ones that need no keys (moex, arxiv, openalex…), since a stand has no safe of the person (HRN-1687).
+	Connections []string `yaml:"connections" json:"connections,omitempty"`
 	// Run is a shell script run in the workspace, inside the stand's sandbox, after the files are in place (git init).
 	Run string `yaml:"run" json:"run,omitempty"`
 }

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/designkit"
+	"github.com/ly-solutions/harnessly/internal/mcpconn"
 	"github.com/ly-solutions/harnessly/internal/pricing"
 )
 
@@ -478,6 +479,17 @@ func prepare(s *Stand, sc *Scenario) error {
 			return infra("kit fixture %s: %v", d, err)
 		}
 	}
+	if len(sc.Setup.Connections) > 0 {
+		ms := mcpconn.New(s.Data, noSecrets{}, nil)
+		for _, id := range sc.Setup.Connections {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+			srv, _, err := ms.Add(ctx, mcpconn.AddInput{CatalogID: id})
+			cancel()
+			if err != nil || srv.State != mcpconn.StateOK {
+				return infra("connection %s: %v %s %s", id, err, srv.State, srv.Problem)
+			}
+		}
+	}
 	if len(sc.Setup.Design) > 0 {
 		// The library is read by the runtime's store; give it a moment to see the new projects.
 		time.Sleep(2 * time.Second)
@@ -569,3 +581,10 @@ func freePort(start, step int) int {
 	}
 	return start
 }
+
+// noSecrets is the safe of a stand: empty, its connections take no keys.
+type noSecrets struct{}
+
+func (noSecrets) Put(string, string) error      { return errors.New("a stand keeps no secrets") }
+func (noSecrets) Reveal(string) (string, error) { return "", mcpconn.ErrNotFound }
+func (noSecrets) Remove(string) error           { return nil }
