@@ -102,12 +102,21 @@ export const startOfDay = (now: number): number => {
 };
 
 /**
- * The chats a closed folder still shows, so the person sees where work goes on: at work or waiting for a look, and
- * active today (older ones stay behind the fold), newest first, at most PEEK_MAX.
+ * The chats a closed folder still shows, so the person sees where work goes on: the chat open now, whatever its
+ * state, and the ones at work or waiting for a look, active today (older ones stay behind the fold), newest first, at
+ * most PEEK_MAX.
  */
-export const peekedChats = (list: readonly ISidebarChat[], now: number): readonly ISidebarChat[] => {
+export const peekedChats = (
+  list: readonly ISidebarChat[],
+  now: number,
+  currentId: string | null = null,
+): readonly ISidebarChat[] => {
   const since = startOfDay(now);
-  return list
-    .filter((chat) => LIVE.has(chat.status) && Math.max(chat.lastActivityAt, chat.lastPromptAt) >= since)
-    .slice(0, PEEK_MAX);
+  const live = (chat: ISidebarChat) =>
+    LIVE.has(chat.status) && Math.max(chat.lastActivityAt, chat.lastPromptAt) >= since;
+  const shown = list.filter((chat) => chat.id !== currentId && live(chat)).slice(0, PEEK_MAX);
+  const current = currentId === null ? undefined : list.find((chat) => chat.id === currentId);
+  if (!current) return shown;
+  // The open chat keeps its place among the others; when they fill the peek, it takes the last one's.
+  return list.filter((chat) => chat === current || shown.slice(0, PEEK_MAX - 1).includes(chat));
 };

@@ -51,4 +51,19 @@ describe('peekedChats', () => {
     const list = Array.from({ length: PEEK_MAX + 3 }, (_, i) => chat(`c${i}`, CHAT_STATUS.done, NOON - HOUR));
     expect(peekedChats(list, NOON)).toHaveLength(PEEK_MAX);
   });
+  it('always shows the open chat, quiet or old, in its place', () => {
+    const list = [
+      chat('work', CHAT_STATUS.thinking, NOON - HOUR),
+      chat('open', CHAT_STATUS.none, NOON - 30 * HOUR),
+      chat('quiet', CHAT_STATUS.none, NOON - HOUR),
+    ];
+    expect(peekedChats(list, NOON, 'open').map((c) => c.id)).toEqual(['work', 'open']);
+  });
+  it('keeps the open chat within PEEK_MAX', () => {
+    const live = Array.from({ length: PEEK_MAX + 2 }, (_, i) => chat(`c${i}`, CHAT_STATUS.done, NOON - HOUR));
+    const list = [...live, chat('open', CHAT_STATUS.none, NOON - 30 * HOUR)];
+    const ids = peekedChats(list, NOON, 'open').map((c) => c.id);
+    expect(ids).toHaveLength(PEEK_MAX);
+    expect(ids).toContain('open');
+  });
 });

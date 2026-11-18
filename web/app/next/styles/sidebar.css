@@ -191,6 +191,10 @@ a.hx-brand__name {
   padding-left: calc(10px * var(--hx-kids-indent, 1));
   border-left: calc(1px * var(--hx-kids-indent, 1)) solid var(--hx-border-strong);
 }
+.hx-nav__peek .hx-nav__kid {
+  /* The folder is closed, its rows are faded out; the ones it lets through stay seen. */
+  opacity: 1;
+}
 .hx-nav__peek:empty {
   display: none;
 }
