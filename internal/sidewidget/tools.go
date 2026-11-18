@@ -28,7 +28,8 @@ const Instruction = "Widgets of the right column: on a computer the person keeps
 	"and at once on the card's button) and/or your own `html`/`css`/`js` (a sandboxed page: hl.context.data has {sources, smart}, " +
 	"hl.on('context', fn) brings new data; no network, no secrets, no chats). It appears in the person's stack by itself. Change it " +
 	"with widget_update, list with widget_list, remove with widget_remove. A built-in widget is not made: tell the person to add it " +
-	"from «+ Виджет» under the right column."
+	"from «+ Виджет» under the right column. When the person waits for something long (a render, a build, a deploy, a download), " +
+	"offer a progress widget yourself, as the workspace prompt says: read the memory note side-widget-offers.md first, ask once with notice_ask."
 
 // Tools are the widgets' MCP tools.
 type Tools struct {

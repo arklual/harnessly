@@ -456,6 +456,11 @@ func (s *Stand) Wait(ctx context.Context, tab string, timeout time.Duration) str
 
 var nonAlnum = regexp.MustCompile(`[^a-zA-Z0-9]`)
 
+// memoryDir is where Claude Code keeps the memory of the stand's workspace project.
+func (s *Stand) memoryDir() string {
+	return filepath.Join(s.Home, ".claude", "projects", nonAlnum.ReplaceAllString(s.Work, "-"), "memory")
+}
+
 // transcriptFile is the Claude Code session of the person's chat: the one that started first. A chat the agent
 // delegated to works in the same folder and often writes last, so the newest file is not the person's.
 func (s *Stand) transcriptFile() string {

@@ -302,7 +302,7 @@ export const CLIENT_FRAME_KINDS = ['hello', 'sub', 'unsub', 'ping'] as const;
 /** The optional parts of the frames this page reads, named in its socket's address (?caps=…) and in the HTTP calls
  *  that carry them: the runtime sends them only to a page that names them, so a tab left on an older build never meets
  *  a field it refuses. Not in hello: a runtime older than the page refuses a field of hello it does not know. */
-export const CLIENT_CAPS = ['delegation', 'workflows', 'profiles', 'msgstatus', 'links'] as const;
+export const CLIENT_CAPS = ['delegation', 'workflows', 'profiles', 'msgstatus', 'links', 'appssync'] as const;
 /** CLIENT_CAPS as a query: `caps=…`. */
 export const CAPS_QUERY = `caps=${CLIENT_CAPS.join(',')}`;
 export type ClientFrameKind = (typeof CLIENT_FRAME_KINDS)[number];
@@ -2001,6 +2001,8 @@ export type MachineEvent =
       agents: MachineAgent[];
       /** Absent: the health the page holds stays as it was. */
       health?: MachineHealth;
+      /** The installed apps changed at this moment: read them again (appssync cap, HRN-1663). */
+      appsAt?: Ms;
     }
   | { type: 'machine_load'; load: MachineLoad };
 export type ConvsEvent =
@@ -3452,7 +3454,7 @@ const convEventKinds = {
   feed_reset: { turns: array(turn), entries: array(entry), beforeTurnId: nullable(turnId) },
 } satisfies Record<ConvEventType, Shape>;
 const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds, undefined, {
-  machine_status: { health: machineHealth },
+  machine_status: { health: machineHealth, appsAt: ms },
 });
 const convsEvent: Decoder<ConvsEvent> = variants('type', convsEventKinds);
 const convEvent: Decoder<ConvEvent> = variants('type', convEventKinds, undefined, {

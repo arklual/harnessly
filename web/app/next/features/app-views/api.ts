@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { platformPath, runtimePath } from '@/next/core/net/machine';
 import { postJson, runtimeJson, RuntimeError } from '@/next/core/net/runtime-json';
 import type { MachineId } from '@/next/protocol/v2';
+import { onAppsChanged } from '@/next/stores/apps-changed';
 import type {
   ISelectedNode,
   ISinopia,
@@ -782,6 +783,9 @@ export const refreshInstalledApps = (m: MachineId): void => {
   rereads.set(m, (rereads.get(m) ?? 0) + 1);
   for (const f of rereadListeners) f();
 };
+
+// The machine says its apps changed (an agent made, changed or removed a widget, an app was installed): read again now.
+onAppsChanged(refreshInstalledApps);
 
 /** The apps that wait for the person's word, light: no view server is started for it (HRN-915). */
 export const loadConsentApps = async (m: MachineId): Promise<IInstalledApp[]> =>

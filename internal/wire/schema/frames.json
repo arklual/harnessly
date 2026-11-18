@@ -2406,7 +2406,8 @@
             "reach": {"$ref": "#/$defs/Reach"},
             "runtime": {"oneOf": [{"$ref": "#/$defs/MachineRuntime"}, {"type": "null"}]},
             "agents": {"type": "array", "items": {"$ref": "#/$defs/MachineAgent"}},
-            "health": {"$ref": "#/$defs/MachineHealth"}
+            "health": {"$ref": "#/$defs/MachineHealth"},
+            "appsAt": {"type": "integer", "minimum": 1}
           }
         },
         {

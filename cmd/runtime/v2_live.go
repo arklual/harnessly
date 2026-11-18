@@ -172,6 +172,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	codexLoginHub.Store(codexHub)
 	v.machine = newLiveMachine(v2Machine, version, features, d.DataDir, func() int { return v.rt.Busy() }, c.preflight, c.v2Models)
 	v.machine.offers = profileOffers(v.profiles)
+	apps.Open(d.DataDir).OnChange(v.machine.appsChanged)
 	followExtProviders(d.DataDir, extSvc, v.profiles, v.machine.republishProfiles)
 	if c.agents != nil {
 		v.machine.skip = c.agents.claude.SkipPermissions

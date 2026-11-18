@@ -439,6 +439,15 @@ func prepare(s *Stand, sc *Scenario) error {
 			return infra("%v", err)
 		}
 	}
+	for p, content := range sc.Setup.Memory {
+		dst := filepath.Join(s.memoryDir(), p)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			return infra("%v", err)
+		}
+		if err := os.WriteFile(dst, []byte(content), 0o600); err != nil {
+			return infra("%v", err)
+		}
+	}
 	for _, d := range sc.Setup.Workspace {
 		if err := copyTree(filepath.Join(sc.Dir(), filepath.FromSlash(d)), s.Work); err != nil {
 			return infra("workspace fixture %s: %v", d, err)

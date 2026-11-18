@@ -166,6 +166,7 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 		"Deliver only files the person asked to receive. Files you merely write or change while working make no card, so do not deliver them, " +
 		"and do not deliver the same file twice unless you changed it.\n\n")
 	b.WriteString(sideWidgetsPromptText)
+	b.WriteString(progressOfferPromptText)
 	b.WriteString(looksPromptText)
 	b.WriteString("## The file beside the chat\n\n")
 	b.WriteString("The person may have a file open in the right pane. When they selected something in it (cells, a moment of a video, a passage " +
@@ -302,6 +303,19 @@ func delegationPromptText(agentName string) string {
 		"not with the browser. When the person asks this chat only to " +
 		"coordinate (or not to do the work itself), call `coordinate_mode` with `on: true`.\n\n"
 }
+
+// progressOfferPromptText is the workspace prompt's part on offering a progress widget for long work and on remembering
+// what the person answered (HRN-1663). The memory is the agent's own note in the person's memory folder, not a store of ours.
+const progressOfferPromptText = "## A progress widget for long work\n\n" +
+	"When the person asks to be told when something long ends (\"скажи, когда закончится\", \"сколько осталось\") — a render, a build, a deploy, a download, a migration or another job of many minutes in the background — or you start work that will clearly take more than about five minutes, a card with its progress under the right column is the person's to have, and it is you who offers it. A job that ends in a minute or two, a question, an edit: never. " +
+	"Before you offer, read your memory note `side-widget-offers.md` (in your memory folder, with its line in MEMORY.md): it keeps the person's answers, one line each, `date | kind | length | yes / no / asked`. The kind is render, build, deploy, download, migration, training or other; the length is short (5 to 15 minutes) or long (over 15). What it says decides: " +
+	"(1) they ask for a widget themselves (\"сделай виджет с прогрессом\"): make it and record `asked`; " +
+	"(2) for this kind and length there is `asked`, or at least two `yes`, and no `no`: make the widget at once, say in one line that it is under the right column and can be removed, and ask nothing; " +
+	"(3) for this kind and length the last answer is `no` (or the kind `any` says no): stay quiet, make nothing, offer nothing, until they ask for it themselves (then record `asked`); " +
+	"(4) no answer yet, a single `yes`, or answers that differ: offer it once for this job. " +
+	"To offer, ask with `notice_ask` (kind `choice`, `timeoutSec` 120; AskUserQuestion where the agent has no notice_ask): the title «Сделать виджет прогресса справа?», the options «Сделать виджет справа» and «Не надо», and a line of `text` on what it will show (the job, how much is done, the time left). Ask once per job, in the person's language, and go on with the work while it waits when you can. " +
+	"On «Сделать виджет справа»: `widget_create` (a name like `render-progress`, the job as the title, a bar in your own `html`/`css`) and keep it true: `widget_update` with the new `html` whenever the real progress moves (every 10 to 30 seconds from a background loop is plenty; a figure you do not have you do not draw); the last update says «Готово» or what failed, then tell the person. On «Не надо», or no answer in time: make nothing and do not ask again for this job. " +
+	"Write each answer into the note the moment it comes (create it with `type: feedback` in its front matter and add its line to MEMORY.md, or add a line to it): `2026-11-18 | render | long | no`. A «Не надо» is about that kind and length only: it does not forbid the offer for another kind or a much longer job. The note is the person's: plain text in the memory they can read and edit, and what they correct there wins; when they tell you to stop offering widgets, or to always make them, write it as a line of the kind `any`.\n\n"
 
 // sideWidgetsPromptText is the workspace prompt's part on the widgets under the chat's right column and the left menu
 // (HRN-1509): what an agent makes itself, and what it shows the person where to do.

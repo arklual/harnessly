@@ -65,6 +65,9 @@ type Variant struct {
 type Setup struct {
 	// Files are written into the workspace: path → content.
 	Files map[string]string `yaml:"files" json:"files,omitempty"`
+	// Memory are notes of the person's memory for the workspace's project (Claude Code's memory folder): name → content,
+	// a name like `MEMORY.md` or `side-widget-offers.md`. What the person told the agent in earlier chats.
+	Memory map[string]string `yaml:"memory" json:"memory,omitempty"`
 	// Design are folders (relative to the scenario file) copied into the stand's design library as projects.
 	Design []string `yaml:"design" json:"design,omitempty"`
 	// Kits are UI kit folders (relative to the scenario file, each with its design-system.json naming the kit's id and
@@ -238,6 +241,11 @@ func ParseScenario(name string, raw []byte) (*Scenario, error) {
 	for p := range s.Setup.Files {
 		if filepath.IsAbs(p) || strings.Contains(filepath.ToSlash(filepath.Clean(p)), "..") {
 			return nil, fmt.Errorf("%s: setup file %q is inside the workspace", name, p)
+		}
+	}
+	for p := range s.Setup.Memory {
+		if p != filepath.Base(p) || !strings.HasSuffix(p, ".md") {
+			return nil, fmt.Errorf("%s: memory note %q is a name ending in .md", name, p)
 		}
 	}
 	for k := range s.Setup.RuntimeEnv {

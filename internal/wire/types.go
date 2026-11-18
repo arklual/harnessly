@@ -1597,6 +1597,10 @@ type MachineStatusEv struct {
 	Runtime *RuntimeInfo   `json:"runtime"`
 	Agents  []MachineAgent `json:"agents"`
 	Health  *MachineHealth `json:"health,omitempty"`
+	// AppsAt, set by the one status that tells it, is when the machine's installed apps changed (unix ms): the page
+	// reads them again (an app installed or removed, a widget an agent made, changed or removed; HRN-1663). The rest of
+	// the event is the machine as it is, so a page that does not read it (CapAppsSync) gets the same event without it.
+	AppsAt int64 `json:"appsAt,omitempty"`
 }
 
 // MachineLoadEv is the machine's load, every 2 s while a subscriber asked for it.
