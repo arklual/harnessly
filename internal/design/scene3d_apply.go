@@ -93,6 +93,10 @@ func (l *Library) scene3dFrameWait(ctx context.Context, id string, cam Scene3DCa
 			file, err := l.Scene3DFrameFile(id, f.Key)
 			return f, file, err
 		case Scene3DFailed:
+			if f.Error == scene3dBusyWords() && time.Now().Before(deadline) {
+				retry = true // the machine was busy: a job like this waits its turn, it does not fail for it
+				break
+			}
 			return f, "", errors.New(f.Error)
 		}
 		if time.Now().After(deadline) {

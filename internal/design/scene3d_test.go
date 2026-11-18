@@ -964,3 +964,23 @@ func TestScene3DGenerationSpendsOnlyWhenConfirmedAndTakesTheClipIn(t *testing.T)
 		t.Errorf("origin: %s", origin)
 	}
 }
+
+// A job that waits for its frames (a clip, scene_apply) is not failed by a busy machine: it waits its turn.
+func TestScene3DFrameWaitOutlastsABusyMachine(t *testing.T) {
+	r := newScene3DRig(t)
+	r.ready(t)
+	r.fail.Store(failBox{errBlenderBusy})
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		r.fail.Store(failBox{})
+	}()
+	f, file, err := r.l.scene3dFrameWait(context.Background(), "villa", Scene3DCam{N: "cam1"}, 4, 20*time.Second)
+	if err != nil || f.Status != Scene3DReady || !isRealFile(file) {
+		t.Fatalf("%+v %s %v", f, file, err)
+	}
+	// With no end to the busyness it gives up at its own deadline, in the machine's words.
+	r.fail.Store(failBox{errBlenderBusy})
+	if _, _, err := r.l.scene3dFrameWait(context.Background(), "villa", Scene3DCam{N: "cam1"}, 5, 1500*time.Millisecond); err == nil {
+		t.Error("a busy machine for ever ended well")
+	}
+}

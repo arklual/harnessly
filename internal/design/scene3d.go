@@ -692,7 +692,7 @@ func (l *Library) scene3dRender(blend, dir, file string, cam Scene3DCam, frame i
 	}, work)
 	if err != nil {
 		if errors.Is(err, errBlenderBusy) {
-			return where, errors.New(locale3("The machine is busy with other work; try the frame again in a minute", "Машина занята другой работой; попробуйте кадр ещё раз через минуту"))
+			return where, errors.New(scene3dBusyWords())
 		}
 		return where, fmt.Errorf("%w: %s", err, s3Tail(out, 5))
 	}
@@ -961,4 +961,10 @@ func (l *Library) Scene3DStateOf(id string) (Scene3DState, error) {
 	}
 	return Scene3DState{Rev: l.scene3dRev(id), Title: title, Settings: s, Blender: findBlender() != "", Engine: scene3dEngine(), Model: model,
 		Comments: comments, GuestResolved: guests, Frames: frames, Clips: clips, Finals: Scene3DFinals(id), Outputs: outputs, Gens: l.scene3dGens(id), Generator: scene3dGenerator != nil}, nil
+}
+
+// scene3dBusyWords is what a draft says when no slot of the machine freed up in time; a job that waits for its frames
+// (a clip, the outputs) takes it for «ask again», not for a failure.
+func scene3dBusyWords() string {
+	return locale3("The machine is busy with other work; try the frame again in a minute", "Машина занята другой работой; попробуйте кадр ещё раз через минуту")
 }
