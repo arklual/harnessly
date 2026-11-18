@@ -1,11 +1,7 @@
 // «Папки проектов» in the general settings (HRN-1649): how many chats a folder shows, whether a closed folder still shows
 // its live chats, whether the app suggests a folder for a chat. The person's own choices, kept as the settings' prefs.
 import { Group, MenuRow, SwitchRow } from '@/next/features/settings/rows';
-import {
-  FOLDER_ROWS_CHOICES,
-  setFolderPrefs,
-  useFolderPrefs,
-} from '@/next/features/sidebar/folder-prefs';
+import { FOLDER_ROWS_CHOICES, setFolderPrefs, useFolderPrefs } from '@/next/features/sidebar/folder-prefs';
 import { t } from '@/next/i18n';
 
 const FoldersGroup = () => {

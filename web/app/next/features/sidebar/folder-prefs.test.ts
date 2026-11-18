@@ -1,12 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { CHAT_STATUS, type ISidebarChat } from '@/next/features/sidebar/types';
-import { FOLDER_DEFAULTS, parseFolderPrefs, peekedChats, PEEK_MAX } from '@/next/features/sidebar/folder-prefs';
+import {
+  FOLDER_DEFAULTS,
+  parseFolderPrefs,
+  peekedChats,
+  PEEK_MAX,
+} from '@/next/features/sidebar/folder-prefs';
 
 const NOON = new Date(2026, 10, 18, 12, 0, 0).getTime();
 const HOUR = 3_600_000;
 
 const chat = (id: string, status: ISidebarChat['status'], at: number): ISidebarChat =>
-  ({ id, title: id, status, pinned: false, projectId: 'p', createdAt: at, lastPromptAt: at, lastActivityAt: at }) as ISidebarChat;
+  ({
+    id,
+    title: id,
+    status,
+    pinned: false,
+    projectId: 'p',
+    createdAt: at,
+    lastPromptAt: at,
+    lastActivityAt: at,
+  }) as ISidebarChat;
 
 describe('parseFolderPrefs', () => {
   it('falls back to the defaults', () => {
@@ -15,7 +29,11 @@ describe('parseFolderPrefs', () => {
     expect(parseFolderPrefs('{"rows":0,"peek":"x"}')).toEqual(FOLDER_DEFAULTS);
   });
   it('keeps what fits', () => {
-    expect(parseFolderPrefs('{"rows":8,"peek":false,"suggest":false}')).toEqual({ rows: 8, peek: false, suggest: false });
+    expect(parseFolderPrefs('{"rows":8,"peek":false,"suggest":false}')).toEqual({
+      rows: 8,
+      peek: false,
+      suggest: false,
+    });
   });
 });
 

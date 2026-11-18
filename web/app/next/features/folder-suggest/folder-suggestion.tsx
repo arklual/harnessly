@@ -3,7 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
-import { askFolder, keepAsked, nextAsk, readAsked, type IFolderInfo } from '@/next/features/folder-suggest/ask';
+import {
+  askFolder,
+  keepAsked,
+  nextAsk,
+  readAsked,
+  type IFolderInfo,
+} from '@/next/features/folder-suggest/ask';
 import { useFolderPrefs } from '@/next/features/sidebar/folder-prefs';
 import type { ISidebarChat, ISidebarProject } from '@/next/features/sidebar/types';
 import { entryStore, key, useFeedRows } from '@/next/stores/conversation';

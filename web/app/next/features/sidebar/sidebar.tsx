@@ -1147,7 +1147,9 @@ const Sidebar = ({
 
   // A folder's first chats, then «Дальше» for the rest; opened once, it shows them all.
   const renderFolder = (id: string, list: readonly ISidebarChat[]) => {
-    const { shown, hidden } = longFolders.has(id) ? { shown: list, hidden: 0 } : folderRows(list, currentId, folderPrefs.rows);
+    const { shown, hidden } = longFolders.has(id)
+      ? { shown: list, hidden: 0 }
+      : folderRows(list, currentId, folderPrefs.rows);
     return (
       <>
         {renderRows(shown, ROW_VARIANT.kid)}
@@ -1482,7 +1484,9 @@ const Sidebar = ({
                     onToggle={() => toggleProject(project.id, open)}
                     onNewChat={actions.onNewChatIn ? () => actions.onNewChatIn?.(project.id) : undefined}
                     onLook={() => openLookEditor({ k: 'folder', id: project.id })}
-                    onSettings={actions.onProjectSettings ? () => actions.onProjectSettings?.(project.id) : undefined}
+                    onSettings={
+                      actions.onProjectSettings ? () => actions.onProjectSettings?.(project.id) : undefined
+                    }
                   />
                   {!open && folderPrefs.peek && (
                     <div className="hx-nav__peek">

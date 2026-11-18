@@ -29,7 +29,8 @@ export const parseFolderPrefs = (raw: string | null): IFolderPrefs => {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== 'object' || value === null) return FOLDER_DEFAULTS;
     const v = value as Partial<Record<keyof IFolderPrefs, unknown>>;
-    const rows = typeof v.rows === 'number' && Number.isInteger(v.rows) && v.rows >= 1 && v.rows <= 50 ? v.rows : null;
+    const rows =
+      typeof v.rows === 'number' && Number.isInteger(v.rows) && v.rows >= 1 && v.rows <= 50 ? v.rows : null;
     return {
       rows: rows ?? FOLDER_DEFAULTS.rows,
       peek: typeof v.peek === 'boolean' ? v.peek : FOLDER_DEFAULTS.peek,
@@ -68,7 +69,8 @@ const subscribe = (listener: () => void) => {
 
 const snapshot = (): IFolderPrefs => (cached ??= read());
 
-export const useFolderPrefs = (): IFolderPrefs => useSyncExternalStore(subscribe, snapshot, () => FOLDER_DEFAULTS);
+export const useFolderPrefs = (): IFolderPrefs =>
+  useSyncExternalStore(subscribe, snapshot, () => FOLDER_DEFAULTS);
 
 export const setFolderPrefs = (patch: Partial<IFolderPrefs>): void => {
   cached = { ...snapshot(), ...patch };
