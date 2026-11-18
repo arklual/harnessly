@@ -107,7 +107,7 @@ const AppFail = ({
   if (compact)
     return (
       <div className="hx-appfail" data-compact="true" role="alert" title={failureText(failure)}>
-        <Icon name="cloud-off" />
+        <Icon name="circle-alert" size="md" />
         <Button size="sm" variant="ghost" icon="refresh-cw" onClick={onRetry}>
           {t('next.appfail.refresh')}
         </Button>
