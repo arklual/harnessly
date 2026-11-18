@@ -108,13 +108,6 @@ func (c *hf) do(ctx context.Context, method, target string, body any, extra http
 	return res.StatusCode, raw, nil
 }
 
-// ownURL says whether a status or cancel address the provider gave is one of its own: the key goes only there.
-func (c *hf) ownURL(raw string) bool {
-	u, err := url.Parse(raw)
-	b, err2 := url.Parse(c.base)
-	return err == nil && err2 == nil && u.Host == b.Host && (u.Scheme == "https" || c.allowHTTP)
-}
-
 // estimate is the provider's price of a body, in USD.
 func (c *hf) estimate(ctx context.Context, endpoint string, body map[string]any) (float64, error) {
 	status, raw, err := c.do(ctx, http.MethodPost, c.addr("/estimate/"+endpoint), body, nil, true)

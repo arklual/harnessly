@@ -59,6 +59,7 @@ import '@/next/styles/deck-media.css';
 import '@/next/styles/deck-share.css';
 import '@/next/styles/video-player.css';
 import '@/next/styles/media-player.css';
+import '@/next/styles/scene3d.css';
 import '@/next/styles/pdf-view.css';
 import '@/next/styles/image-edit.css';
 import '@/next/styles/sheet-view.css';

@@ -71,12 +71,11 @@ func (c *Client) Run(ctx context.Context, spec Spec) (Result, error) {
 		return Result{}, err
 	}
 	spec.logf("job %s: %s", job.ID, job.Reason)
-	uploaded, localDone := false, false
+	uploaded := false
 	var res Result
 	for {
 		switch {
-		case job.Local && !localDone && !job.Final():
-			localDone = true
+		case job.Local && !job.Final():
 			return c.runLocal(ctx, job, spec)
 		case !job.Local && !uploaded && spec.InDir != "" && job.Status == "queued":
 			uploaded = true
