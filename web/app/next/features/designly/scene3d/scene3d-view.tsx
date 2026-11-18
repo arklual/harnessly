@@ -3,6 +3,8 @@
 // model is ready. A pin is an object, a point on its surface, the view and the frame; a click on it takes the camera back.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { t } from '@/next/i18n';
+import { platformPath, runtimePath } from '@/next/core/net/machine';
+import { BuilderPicker } from '@/next/features/builders/builder-picker';
 import Icon from '@/next/ui/icon';
 import ModeButton from '@/next/features/designly/mode-button';
 import type { ISiteAccess, ISiteMode } from '@/next/features/designly/site-view';
@@ -57,10 +59,6 @@ export interface IScene3dViewProps {
   maxed: boolean;
   onToggleMax: (() => void) | null;
   onOpenDrawer: () => void;
-  /** Where the draft frame is drawn: a node of the builders' picker the host gives (HRN-1683); absent: the machine. */
-  renderPicker?: ReactNode;
-  /** The builder the host picked for a draft: sent with the frame request when the runtime takes it (stage 3). */
-  builder?: string;
 }
 
 const TAB = { objects: 'objects', pins: 'pins', frames: 'frames', checks: 'checks' } as const;
@@ -159,6 +157,8 @@ const Scene3dView = (props: IScene3dViewProps) => {
   const [guide, setGuide] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [shown, setShown] = useState<IScene3dFrame | null>(null);
   const [drafting, setDrafting] = useState(false);
+  const [builder, setBuilder] = useState('');
+  const pickerBase = useMemo(() => builderBase(runtimePath(platformPath('/builders'), machine)), [machine]);
   const statePins = state?.pins;
   const pins = useMemo(() => statePins ?? [], [statePins]);
 
@@ -277,7 +277,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
       setFailure(null);
       try {
         const body = cam.n ? { n: cam.n, pos: cam.pos, target: cam.target, fov: cam.fov } : cam;
-        let f = await requestFrame(machine, id, body, at, retry);
+        let f = await requestFrame(machine, id, body, at, retry, builder);
         wanted.current = { key: f.key };
         keepFrame(f);
         // The page asks again while the machine draws: the runtime answers from its job, or from the cache when done.
@@ -287,7 +287,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
         ) {
           await new Promise((r) => setTimeout(r, POLL_FRAME_MS));
           if (wanted.current?.key !== f.key) return null;
-          f = await requestFrame(machine, id, body, at);
+          f = await requestFrame(machine, id, body, at, false, builder);
           keepFrame(f);
         }
         if (f.status === FRAME_STATUS.failed) setFailure(f.error ?? t('next.scene3d.frameFailed'));
@@ -300,7 +300,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
         setDrafting(false);
       }
     },
-    [machine, id],
+    [machine, id, builder],
   );
 
   const draftHere = () => {
@@ -646,7 +646,15 @@ const Scene3dView = (props: IScene3dViewProps) => {
                 {t('next.scene3d.reset')}
               </button>
               <span className="hx-scene3d__grow" />
-              {props.renderPicker}
+              <label className="hx-scene3d__select" title={t('next.scene3d.where')}>
+                <BuilderPicker
+                  value={builder}
+                  onChange={setBuilder}
+                  caps={['blender']}
+                  base={pickerBase}
+                  disabled={drafting}
+                />
+              </label>
               <button
                 type="button"
                 className="hx-btn"
@@ -679,6 +687,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
                   cam: shown.cam?.n ?? t('next.scene3d.camFree'),
                   time: meta ? clock(timeOf(meta, shown.frame)) : String(shown.frame),
                   engine: shown.engine ?? '',
+                  where: shown.where ?? t('next.scene3d.here'),
                 })}
                 <button type="button" aria-label={t('next.scene3d.dismiss')} onClick={() => setShown(null)}>
                   <Icon name="x" size="sm" />
@@ -836,3 +845,9 @@ const sameView = (a: IScene3dCam, b: IScene3dCam): boolean => {
 };
 
 export default Scene3dView;
+
+/** The page's base of the builders' route: BuilderPicker adds /api/platform/builders itself, the runtime's own prefix may differ. */
+const builderBase = (full: string): string => {
+  const tail = '/api/platform/builders';
+  return full.endsWith(tail) ? full.slice(0, -tail.length) : '';
+};

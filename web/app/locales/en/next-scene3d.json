@@ -11,7 +11,7 @@
   "next.scene3d.checksOk": "Nothing wrong found in the scene.",
   "next.scene3d.dismiss": "Close",
   "next.scene3d.draft": "Frame as it will be",
-  "next.scene3d.draftCaption": "{cam} · {time} · {engine}",
+  "next.scene3d.draftCaption": "{cam} · {time} · {engine} · {where}",
   "next.scene3d.draftHint": "A draft of this view and moment from Blender ({engine}): one small frame at a time, kept for the next ask",
   "next.scene3d.drafting": "Drawing…",
   "next.scene3d.engine": "draft: {engine}",
@@ -20,6 +20,7 @@
   "next.scene3d.frameBusy": "Drawing…",
   "next.scene3d.frameFailed": "The frame failed",
   "next.scene3d.framesEmpty": "No frames yet. «Frame as it will be» draws one from the view on screen.",
+  "next.scene3d.here": "this machine",
   "next.scene3d.hidden": "hidden",
   "next.scene3d.loading": "Opening the scene…",
   "next.scene3d.loadingModel": "Loading the model…",
@@ -51,5 +52,6 @@
   "next.scene3d.tabObjects": "Objects",
   "next.scene3d.tabPins": "Pins",
   "next.scene3d.timeline": "Frame",
-  "next.scene3d.tools": "View"
+  "next.scene3d.tools": "View",
+  "next.scene3d.where": "Where to draw"
 }

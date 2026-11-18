@@ -158,4 +158,6 @@ type Scene3DFrame struct {
 	Engine string      `json:"engine,omitempty"`
 	Error  string      `json:"error,omitempty"`
 	Cached bool        `json:"cached,omitempty"`
+	// Where is the builder that drew it; "" is this machine.
+	Where string `json:"where,omitempty"`
 }

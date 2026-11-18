@@ -48,8 +48,8 @@ export const shotUrl = (m: MachineId, artifact: string, pin: string): string =>
   runtimePath(scene(`/shot?${q({ artifact, id: pin })}`), m);
 
 /** Builds the model again after a failure. */
-export const rebuildScene3d = (m: MachineId, artifact: string): Promise<unknown> =>
-  runtimeJson<unknown>(m, scene('/build'), postJson({ artifact }));
+export const rebuildScene3d = (m: MachineId, artifact: string, builder = ''): Promise<unknown> =>
+  runtimeJson<unknown>(m, scene('/build'), postJson({ artifact, builder }));
 
 /** Asks for the draft frame "as it will be" of a view; answers at once with its state (ready from the cache, or queued). */
 export const requestFrame = async (
@@ -58,8 +58,13 @@ export const requestFrame = async (
   cam: { n: string } | IScene3dCam,
   frame: number,
   retry = false,
+  builder = '',
 ): Promise<IScene3dFrame> =>
-  must(readFrame(await runtimeJson<unknown>(m, scene('/frame'), postJson({ artifact, cam, frame, retry }))));
+  must(
+    readFrame(
+      await runtimeJson<unknown>(m, scene('/frame'), postJson({ artifact, cam, frame, retry, builder })),
+    ),
+  );
 
 export const postPin = async (m: MachineId, artifact: string, draft: IPinDraft): Promise<IScene3dPin> =>
   must(

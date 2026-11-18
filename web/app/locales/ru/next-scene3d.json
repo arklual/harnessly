@@ -11,7 +11,7 @@
   "next.scene3d.checksOk": "В сцене ничего не найдено.",
   "next.scene3d.dismiss": "Закрыть",
   "next.scene3d.draft": "Кадр как будет",
-  "next.scene3d.draftCaption": "{cam} · {time} · {engine}",
+  "next.scene3d.draftCaption": "{cam} · {time} · {engine} · {where}",
   "next.scene3d.draftHint": "Черновик этого вида и момента из Blender ({engine}): один небольшой кадр за раз, потом берётся из кэша",
   "next.scene3d.drafting": "Рисую…",
   "next.scene3d.engine": "черновик: {engine}",
@@ -20,6 +20,7 @@
   "next.scene3d.frameBusy": "Рисуется…",
   "next.scene3d.frameFailed": "Кадр не получился",
   "next.scene3d.framesEmpty": "Кадров пока нет. «Кадр как будет» рисует его с вида на экране.",
+  "next.scene3d.here": "эта машина",
   "next.scene3d.hidden": "скрыт",
   "next.scene3d.loading": "Открываю сцену…",
   "next.scene3d.loadingModel": "Загружаю модель…",
@@ -51,5 +52,6 @@
   "next.scene3d.tabObjects": "Объекты",
   "next.scene3d.tabPins": "Пины",
   "next.scene3d.timeline": "Кадр",
-  "next.scene3d.tools": "Вид"
+  "next.scene3d.tools": "Вид",
+  "next.scene3d.where": "Где рисовать"
 }

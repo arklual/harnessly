@@ -43,11 +43,15 @@ func (a *API) Scene3D(r *http.Request) Answer {
 
 // Scene3DBuild is POST {artifact} (edit): builds the model again after a failure; {model: Scene3DModel}.
 func (a *API) Scene3DBuild(r *http.Request) Answer {
-	_, id, no := a.scene3dGuarded(r, RoleEdit, http.MethodPost)
+	body, id, no := a.scene3dGuarded(r, RoleEdit, http.MethodPost)
 	if no != nil {
 		return *no
 	}
-	m, err := a.L.Scene3DRebuild(id)
+	var in struct {
+		Builder string `json:"builder"`
+	}
+	_ = scene3dDecode(body, &in)
+	m, err := a.L.Scene3DRebuild(id, in.Builder)
 	if err != nil {
 		return a.deckFail(r, err, "build the model")
 	}
@@ -60,6 +64,8 @@ type scene3dFrameBody struct {
 	Cam   Scene3DCam `json:"cam"`
 	Frame int        `json:"frame"`
 	Retry bool       `json:"retry"`
+	// Builder is the builder the person picked (its id); "" lets the hub choose.
+	Builder string `json:"builder"`
 }
 
 func scene3dDecode(body *jsvalue.Object, into any) error {
@@ -77,7 +83,7 @@ func (a *API) Scene3DFrame(r *http.Request) Answer {
 	if err := scene3dDecode(body, &in); err != nil {
 		return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("The body is not valid", "Тело запроса неверно")), noStore())
 	}
-	f, err := a.L.Scene3DFrameStart(id, in.Cam, in.Frame, in.Retry)
+	f, err := a.L.Scene3DFrameStart(id, in.Cam, in.Frame, in.Retry, in.Builder)
 	if err != nil {
 		return a.deckFail(r, err, "draw the frame")
 	}
@@ -324,7 +330,7 @@ func (a *API) CLIScene3DFrame(r *http.Request) Answer {
 	if err := scene3dDecode(body, &in); err != nil {
 		return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("The body is not valid", "Тело запроса неверно")), h)
 	}
-	f, err := a.L.Scene3DFrameStart(project, in.Cam, in.Frame, in.Retry)
+	f, err := a.L.Scene3DFrameStart(project, in.Cam, in.Frame, in.Retry, in.Builder)
 	if err != nil {
 		return a.deckFail(r, err, "draw the frame")
 	}
@@ -335,7 +341,7 @@ func (a *API) CLIScene3DFrame(r *http.Request) Answer {
 			return JSON(r, 499, errorBody("canceled"), h)
 		case <-time.After(1500 * time.Millisecond):
 		}
-		if f, err = a.L.Scene3DFrameStart(project, in.Cam, in.Frame, false); err != nil {
+		if f, err = a.L.Scene3DFrameStart(project, in.Cam, in.Frame, false, in.Builder); err != nil {
 			return a.deckFail(r, err, "draw the frame")
 		}
 	}

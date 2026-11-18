@@ -3,6 +3,8 @@ package main
 import (
 	"net/http"
 
+	"github.com/ly-solutions/harnessly/internal/builders"
+	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/files"
 	"github.com/ly-solutions/harnessly/internal/gate"
 )
@@ -20,6 +22,8 @@ func scene3dCLIPath(p string) string { return "/api/cli/design/scene3d" + p }
 
 func designScene3DRoutes(d deps) []gate.JSONRoute {
 	a := designAPI(d)
+	// Renders go to the hub's pool of builders when there is one, else to this machine's own slots (HRN-1683).
+	design.SetScene3DBuilders(func() *builders.Client { return builderClient(d) })
 	return []gate.JSONRoute{
 		designRoute(scene3dPath(""), a.Scene3D),
 		designRoute(scene3dPath("/build"), a.Scene3DBuild),

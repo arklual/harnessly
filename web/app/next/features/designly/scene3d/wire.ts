@@ -86,6 +86,7 @@ export const readFrame = (v: unknown): IScene3dFrame | null => {
     ...(typeof r.engine === 'string' ? { engine: r.engine } : {}),
     ...(typeof r.error === 'string' && r.error ? { error: r.error } : {}),
     ...(r.cached === true ? { cached: true } : {}),
+    ...(typeof r.where === 'string' && r.where ? { where: r.where } : {}),
   };
 };
 

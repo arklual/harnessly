@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ly-solutions/harnessly/internal/builders"
 	"github.com/ly-solutions/harnessly/internal/heavy"
 	"github.com/ly-solutions/harnessly/internal/locale"
 )
@@ -133,17 +134,32 @@ func (l *Library) InitScene3D(id string, s Scene3DSettings) error {
 
 // ---- the blender runner
 
-// blenderRun is one run of headless Blender on the shared machine: the one function every render goes through, so a pool
-// of builder machines can take it over from the local slots (scene3dBlender is the seam).
+// blenderRun is one run of headless Blender on the machine's shared capacity: the one function every render of a scene goes
+// through (scene3dBlender), so a pool of builder machines (internal/builders) takes it where there is one and the machine's
+// own slots take it where there is none. The run happens in workdir: the script is written there, the params name files
+// relative to it, and the files in Outputs are there after the run.
 type blenderRun struct {
-	Args     []string
+	Title    string
+	Blend    string // the scene's .blend, absolute; a builder gets a copy in the workdir
+	Script   []byte
+	Params   []string // after "--"
+	Outputs  []string // files the run writes into the workdir
 	Timeout  time.Duration
 	SlotWait time.Duration
 	Tool     string // the name the machine's heavy log counts it under
+	// Builder is the builder the person picked, by id; "" lets the hub choose (and a machine out of a hub runs here).
+	Builder string
 }
 
-// scene3dBlender runs Blender; tests and the builders' pool replace it. It answers the tail of Blender's output.
-var scene3dBlender = localBlender
+// scene3dBlender runs Blender in workdir and answers the tail of its output and where it ran ("" here, else the builder's
+// name); tests replace it.
+var scene3dBlender = runBlender
+
+// scene3dBuilders is the client of this machine's builder pool; nil (or a nil answer): no pool, the run is local.
+var scene3dBuilders func() *builders.Client
+
+// SetScene3DBuilders is how the runtime gives the 3D scene its pool of builders (HRN-1683).
+func SetScene3DBuilders(f func() *builders.Client) { scene3dBuilders = f }
 
 var errBlenderBusy = errors.New("the machine is busy: every slot for heavy work is taken")
 
@@ -200,7 +216,63 @@ func (t *tailBuf) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func localBlender(ctx context.Context, r blenderRun) (string, error) {
+func runBlender(ctx context.Context, r blenderRun, workdir string) (string, string, error) {
+	script := filepath.Join(workdir, "scene3d.py")
+	if err := os.WriteFile(script, r.Script, 0o600); err != nil {
+		return "", "", err
+	}
+	if scene3dBuilders != nil {
+		if c := scene3dBuilders(); c != nil {
+			return runOnPool(ctx, c, r, workdir)
+		}
+	}
+	out, err := localBlender(ctx, r, workdir, r.Blend, script)
+	return out, "", err
+}
+
+// runOnPool sends the run through the builders client: the hub places it on a builder with blender, or says why it goes
+// to this machine's own slots (the client then runs it here under heavy.Hold, nice and a limit, with draft env).
+func runOnPool(ctx context.Context, c *builders.Client, r blenderRun, workdir string) (string, string, error) {
+	// A builder gets a folder to work in: the .blend (hard-linked where it can be, no copy of a big file), the script.
+	if err := linkOrCopy(r.Blend, filepath.Join(workdir, "scene.blend")); err != nil {
+		return "", "", err
+	}
+	argv := append([]string{"blender", "-b", "scene.blend", "--disable-autoexec", "-noaudio", "-P", "scene3d.py", "--"}, r.Params...)
+	var log tailBuf
+	res, err := c.Run(ctx, builders.Spec{Title: r.Title, Caps: []string{"blender"}, Builder: r.Builder, Argv: argv, InDir: workdir,
+		Outputs: r.Outputs, Dest: workdir, Timeout: r.Timeout, Log: &log})
+	where := ""
+	if res.Job.Builder != nil && !res.Job.Local {
+		where = res.Job.Builder.Name
+	}
+	if err == nil && res.ExitCode != 0 {
+		err = fmt.Errorf("Blender exited with %d", res.ExitCode)
+	}
+	return string(log.b), where, err
+}
+
+func linkOrCopy(from, to string) error {
+	_ = os.Remove(to)
+	if err := os.Link(from, to); err == nil {
+		return nil
+	}
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+func localBlender(ctx context.Context, r blenderRun, workdir, blend, script string) (string, error) {
 	bin := findBlender()
 	if bin == "" {
 		return "", errors.New("Blender is not installed on this machine")
@@ -212,8 +284,10 @@ func localBlender(ctx context.Context, r blenderRun) (string, error) {
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, r.Timeout)
 	defer cancel()
-	argv := heavy.Gentle(append([]string{bin}, r.Args...))
+	args := append([]string{"-b", blend, "--disable-autoexec", "-noaudio", "-P", script, "--"}, r.Params...)
+	argv := heavy.Gentle(append([]string{bin}, args...))
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir = workdir
 	cmd.Env = append(os.Environ(), "OMP_NUM_THREADS=2")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -296,7 +370,9 @@ var s3Reg = struct {
 	sync.Mutex
 	jobs  map[string]*s3Job // cache folder (builds) or the frame's file (frames) -> job
 	moved int64             // ms of the last change of any job: a state's rev never goes under it
-}{jobs: map[string]*s3Job{}}
+	// builder is the builder asked for a cache folder's build (set by the page's request, "" automatic).
+	builder map[string]string
+}{jobs: map[string]*s3Job{}, builder: map[string]string{}}
 
 func s3Touch() { s3Reg.moved = time.Now().UnixMilli() }
 
@@ -342,7 +418,7 @@ func (l *Library) Scene3DModelOf(id string) (Scene3DModel, error) {
 }
 
 // Scene3DRebuild forgets a failed build and starts it again.
-func (l *Library) Scene3DRebuild(id string) (Scene3DModel, error) {
+func (l *Library) Scene3DRebuild(id, builder string) (Scene3DModel, error) {
 	_, _, hash, err := l.scene3dTarget(id)
 	if err != nil {
 		return Scene3DModel{}, err
@@ -352,6 +428,7 @@ func (l *Library) Scene3DRebuild(id string) (Scene3DModel, error) {
 	if j := s3Reg.jobs[dir]; j != nil && j.status == Scene3DFailed {
 		delete(s3Reg.jobs, dir)
 	}
+	s3Reg.builder[dir] = builder
 	s3Reg.Unlock()
 	return l.Scene3DModelOf(id)
 }
@@ -389,26 +466,23 @@ func (l *Library) scene3dExport(blend, dir string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	script := filepath.Join(tmp, "export.py")
-	if err := os.WriteFile(script, scene3dExportPy, 0o600); err != nil {
-		return err
-	}
-	glb, meta := filepath.Join(tmp, "model.glb"), filepath.Join(tmp, "meta.json")
-	out, err := scene3dBlender(context.Background(), blenderRun{
-		Args: []string{"-b", blend, "--disable-autoexec", "-noaudio", "-P", script, "--", glb, meta,
-			strconv.Itoa(Scene3DTriBudget), strconv.Itoa(Scene3DTexMax)},
-		Timeout: Scene3DExportTimeout * time.Second, SlotWait: 20 * time.Minute, Tool: "blender-export",
-	})
+	out, _, err := scene3dBlender(context.Background(), blenderRun{
+		Title: "3D scene: model", Blend: blend, Script: scene3dExportPy,
+		Params:  []string{"model.glb", "meta.json", strconv.Itoa(Scene3DTriBudget), strconv.Itoa(Scene3DTexMax)},
+		Outputs: []string{"model.glb", "meta.json"}, Timeout: Scene3DExportTimeout * time.Second, SlotWait: 20 * time.Minute, Tool: "blender-export",
+		Builder: scene3dBuilderFor(dir),
+	}, tmp)
 	if err != nil {
 		return fmt.Errorf("%w: %s", err, s3Tail(out, 6))
 	}
-	if st, e := os.Stat(glb); e != nil || st.Size() == 0 {
+	if st, e := os.Stat(filepath.Join(tmp, "model.glb")); e != nil || st.Size() == 0 {
 		return fmt.Errorf("Blender wrote no model: %s", s3Tail(out, 6))
 	}
 	if readScene3DMeta(tmp) == nil {
 		return errors.New("Blender wrote no scene description")
 	}
-	_ = os.Remove(script)
+	_ = os.Remove(filepath.Join(tmp, "scene3d.py"))
+	_ = os.Remove(filepath.Join(tmp, "scene.blend"))
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return err
 	}
@@ -419,6 +493,13 @@ func (l *Library) scene3dExport(blend, dir string) error {
 		return err
 	}
 	return nil
+}
+
+// scene3dBuilderFor is the builder the person asked for this cache folder's build with; "" is automatic.
+func scene3dBuilderFor(dir string) string {
+	s3Reg.Lock()
+	defer s3Reg.Unlock()
+	return s3Reg.builder[dir]
 }
 
 func s3Tail(s string, n int) string {
@@ -518,7 +599,7 @@ var frameKeyRe = regexp.MustCompile(`^[0-9a-f]{20}$`)
 
 // Scene3DFrameStart asks for the draft frame of a view: answered from the cache at once, else queued (one at a time,
 // under a slot of the machine, nice, with a time limit). The same view asked again is the same key.
-func (l *Library) Scene3DFrameStart(id string, cam Scene3DCam, frame int, retry bool) (Scene3DFrame, error) {
+func (l *Library) Scene3DFrameStart(id string, cam Scene3DCam, frame int, retry bool, builder string) (Scene3DFrame, error) {
 	if err := l.requireScene3D(id); err != nil {
 		return Scene3DFrame{}, err
 	}
@@ -556,24 +637,24 @@ func (l *Library) Scene3DFrameStart(id string, cam Scene3DCam, frame int, retry 
 	s3Reg.jobs[file] = j
 	s3Touch()
 	info.Status = Scene3DQueued
-	go l.scene3dDraw(blend, dir, file, key, cam, frame, engine, j)
+	go l.scene3dDraw(blend, dir, file, key, cam, frame, engine, builder, j)
 	return info, nil
 }
 
-func (l *Library) scene3dDraw(blend, dir, file, key string, cam Scene3DCam, frame int, engine string, j *s3Job) {
+func (l *Library) scene3dDraw(blend, dir, file, key string, cam Scene3DCam, frame int, engine, builder string, j *s3Job) {
 	scene3dSem <- struct{}{}
 	defer func() { <-scene3dSem }()
 	s3Reg.Lock()
 	j.status = Scene3DBuilding
 	s3Touch()
 	s3Reg.Unlock()
-	err := l.scene3dRender(blend, dir, file, cam, frame, engine)
+	where, err := l.scene3dRender(blend, dir, file, cam, frame, engine, builder)
 	s3Reg.Lock()
 	if err != nil {
 		j.status, j.err = Scene3DFailed, err.Error()
 	} else {
 		delete(s3Reg.jobs, file)
-		info := Scene3DFrame{Key: key, Status: Scene3DReady, Cam: &cam, Frame: frame, Engine: engine}
+		info := Scene3DFrame{Key: key, Status: Scene3DReady, Cam: &cam, Frame: frame, Engine: engine, Where: where}
 		_ = os.WriteFile(strings.TrimSuffix(file, ".jpg")+".json", deckJSON(info), 0o600)
 		scene3dTrimFrames(filepath.Dir(file))
 	}
@@ -581,37 +662,32 @@ func (l *Library) scene3dDraw(blend, dir, file, key string, cam Scene3DCam, fram
 	s3Reg.Unlock()
 }
 
-func (l *Library) scene3dRender(blend, dir, file string, cam Scene3DCam, frame int, engine string) error {
+func (l *Library) scene3dRender(blend, dir, file string, cam Scene3DCam, frame int, engine, builder string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return err
+		return "", err
 	}
-	tmp := strings.TrimSuffix(file, ".jpg") + ".tmp.jpg"
-	defer os.Remove(tmp)
-	script, err := os.CreateTemp(filepath.Dir(file), "frame-*.py")
+	work, err := os.MkdirTemp(filepath.Dir(file), "work-")
 	if err != nil {
-		return err
+		return "", err
 	}
-	defer os.Remove(script.Name())
-	_, werr := script.Write(scene3dFramePy)
-	if cerr := script.Close(); werr != nil || cerr != nil {
-		return errors.Join(werr, cerr)
-	}
-	spec, _ := json.Marshal(map[string]any{"out": tmp, "engine": engine, "frame": frame, "w": Scene3DFrameW, "h": Scene3DFrameH,
+	defer os.RemoveAll(work)
+	spec, _ := json.Marshal(map[string]any{"out": "frame.jpg", "engine": engine, "frame": frame, "w": Scene3DFrameW, "h": Scene3DFrameH,
 		"samples": Scene3DFrameSamples, "cam": cam})
-	out, err := scene3dBlender(context.Background(), blenderRun{
-		Args:    []string{"-b", blend, "--disable-autoexec", "-noaudio", "-P", script.Name(), "--", string(spec)},
-		Timeout: Scene3DFrameTimeout * time.Second, SlotWait: Scene3DFrameSlotWait * time.Second, Tool: "blender-draft",
-	})
+	out, where, err := scene3dBlender(context.Background(), blenderRun{
+		Title: "3D scene: draft frame", Blend: blend, Script: scene3dFramePy, Params: []string{string(spec)}, Outputs: []string{"frame.jpg"},
+		Timeout: Scene3DFrameTimeout * time.Second, SlotWait: Scene3DFrameSlotWait * time.Second, Tool: "blender-draft", Builder: builder,
+	}, work)
 	if err != nil {
 		if errors.Is(err, errBlenderBusy) {
-			return errors.New(locale3("The machine is busy with other work; try the frame again in a minute", "Машина занята другой работой; попробуйте кадр ещё раз через минуту"))
+			return where, errors.New(locale3("The machine is busy with other work; try the frame again in a minute", "Машина занята другой работой; попробуйте кадр ещё раз через минуту"))
 		}
-		return fmt.Errorf("%w: %s", err, s3Tail(out, 5))
+		return where, fmt.Errorf("%w: %s", err, s3Tail(out, 5))
 	}
-	if st, e := os.Stat(tmp); e != nil || st.Size() == 0 {
-		return fmt.Errorf("Blender drew no frame: %s", s3Tail(out, 5))
+	made := filepath.Join(work, "frame.jpg")
+	if st, e := os.Stat(made); e != nil || st.Size() == 0 {
+		return where, fmt.Errorf("Blender drew no frame: %s", s3Tail(out, 5))
 	}
-	return os.Rename(tmp, file)
+	return where, os.Rename(made, file)
 }
 
 // scene3dTrimFrames drops the oldest frames when the folder is over the cap.

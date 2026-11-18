@@ -15,12 +15,13 @@ import (
 // scene3dRig is a library with one 3D scene over a fake blender-lab project, and a fake Blender that writes what the
 // scripts would: the export's model and description, a frame's JPEG. calls counts its runs by kind.
 type scene3dRig struct {
-	l      *Library
-	root   string // the fake blender-lab project
-	blend  string
-	export atomic.Int32
-	frame  atomic.Int32
-	fail   atomic.Value // a failBox: the error runs answer
+	l        *Library
+	root     string // the fake blender-lab project
+	blend    string
+	export   atomic.Int32
+	frame    atomic.Int32
+	fail     atomic.Value // a failBox: the error runs answer
+	builders atomic.Value // the builder the last run asked for
 }
 
 type failBox struct{ err error }
@@ -40,28 +41,27 @@ func newScene3DRig(t *testing.T) *scene3dRig {
 	writeFile(t, r.blend, "BLENDER-v500 fake")
 	writeFile(t, filepath.Join(r.root, "scenes", "villa.py"), "# scene")
 	old := scene3dBlender
-	scene3dBlender = func(ctx context.Context, run blenderRun) (string, error) {
+	scene3dBlender = func(ctx context.Context, run blenderRun, workdir string) (string, string, error) {
 		if b, _ := r.fail.Load().(failBox); b.err != nil {
-			return "", b.err
+			return "", "", b.err
 		}
-		args := strings.Join(run.Args, " ")
-		after := run.Args[len(run.Args)-1]
+		if run.Blend != r.blend {
+			return "", "", errors.New("the wrong scene: " + run.Blend)
+		}
+		r.builders.Store(run.Builder)
 		switch {
-		case strings.Contains(args, "export.py"):
+		case strings.Contains(strings.Join(run.Outputs, " "), "model.glb"):
 			r.export.Add(1)
-			glb, meta := run.Args[len(run.Args)-4], run.Args[len(run.Args)-3]
 			raw, _ := json.Marshal(scene3dTestMeta)
-			if err := os.WriteFile(glb, []byte("glTF"), 0o600); err != nil {
-				return "", err
+			if err := os.WriteFile(filepath.Join(workdir, "model.glb"), []byte("glTF"), 0o600); err != nil {
+				return "", "", err
 			}
-			return "", os.WriteFile(meta, raw, 0o600)
-		case strings.Contains(args, ".py"):
+			return "", "", os.WriteFile(filepath.Join(workdir, "meta.json"), raw, 0o600)
+		case strings.Contains(strings.Join(run.Outputs, " "), "frame.jpg"):
 			r.frame.Add(1)
-			var spec struct{ Out string }
-			_ = json.Unmarshal([]byte(after), &spec)
-			return "", os.WriteFile(spec.Out, []byte{0xFF, 0xD8, 0xFF, 0xE0, 1, 2}, 0o600)
+			return "", "farm-1", os.WriteFile(filepath.Join(workdir, "frame.jpg"), []byte{0xFF, 0xD8, 0xFF, 0xE0, 1, 2}, 0o600)
 		}
-		return "", errors.New("unexpected run: " + args)
+		return "", "", errors.New("unexpected run")
 	}
 	t.Cleanup(func() { scene3dBlender = old })
 	if err := r.l.InitScene3D("villa", Scene3DSettings{Root: r.root, Blend: "out/villa.blend", Script: "scenes/villa.py"}); err != nil {
@@ -92,7 +92,7 @@ func (r *scene3dRig) frameDone(t *testing.T, cam Scene3DCam, frame int) Scene3DF
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		f, err := r.l.Scene3DFrameStart("villa", cam, frame, false)
+		f, err := r.l.Scene3DFrameStart("villa", cam, frame, false, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +174,7 @@ func TestScene3DFailedBuildSaysWhyAndRetries(t *testing.T) {
 		t.Fatalf("%+v", st.Model)
 	}
 	r.fail.Store(failBox{})
-	if _, err := r.l.Scene3DRebuild("villa"); err != nil {
+	if _, err := r.l.Scene3DRebuild("villa", ""); err != nil {
 		t.Fatal(err)
 	}
 	r.ready(t)
@@ -188,7 +188,7 @@ func TestScene3DFrameIsCachedByViewAndFrame(t *testing.T) {
 	if f.Status != Scene3DReady || r.frame.Load() != 1 {
 		t.Fatalf("first: %+v", f)
 	}
-	again, err := r.l.Scene3DFrameStart("villa", cam, 10, false)
+	again, err := r.l.Scene3DFrameStart("villa", cam, 10, false, "")
 	if err != nil || again.Key != f.Key || !again.Cached || again.Status != Scene3DReady {
 		t.Fatalf("again: %+v %v", again, err)
 	}
@@ -196,7 +196,7 @@ func TestScene3DFrameIsCachedByViewAndFrame(t *testing.T) {
 		t.Errorf("rendered %d times", r.frame.Load())
 	}
 	// A named camera needs no other numbers: they do not change the key.
-	if same, _ := r.l.Scene3DFrameStart("villa", Scene3DCam{N: "cam1", Pos: [3]float64{9, 9, 9}, Fov: 3}, 10, false); same.Key != f.Key {
+	if same, _ := r.l.Scene3DFrameStart("villa", Scene3DCam{N: "cam1", Pos: [3]float64{9, 9, 9}, Fov: 3}, 10, false, ""); same.Key != f.Key {
 		t.Error("a named camera's numbers moved the key")
 	}
 	if other := r.frameDone(t, cam, 11); other.Key == f.Key || r.frame.Load() != 2 {
@@ -220,11 +220,11 @@ func TestScene3DFrameIsCachedByViewAndFrame(t *testing.T) {
 		"fov":            {Pos: [3]float64{1, 1, 1}, Fov: 400},
 		"nan":            {Pos: [3]float64{1e9, 0, 0}, Fov: 40},
 	} {
-		if _, err := r.l.Scene3DFrameStart("villa", c, 1, false); err == nil {
+		if _, err := r.l.Scene3DFrameStart("villa", c, 1, false, ""); err == nil {
 			t.Errorf("%s accepted", name)
 		}
 	}
-	if _, err := r.l.Scene3DFrameStart("villa", cam, 9999, false); err == nil {
+	if _, err := r.l.Scene3DFrameStart("villa", cam, 9999, false, ""); err == nil {
 		t.Error("a frame past the end accepted")
 	}
 	if _, err := r.l.Scene3DFrameFile("villa", "../x"); err == nil {
@@ -241,7 +241,7 @@ func TestScene3DBusyMachineFailsTheFrameInWords(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 	r.fail.Store(failBox{})
-	if again, _ := r.l.Scene3DFrameStart("villa", Scene3DCam{N: "cam1"}, 5, true); again.Status == Scene3DFailed {
+	if again, _ := r.l.Scene3DFrameStart("villa", Scene3DCam{N: "cam1"}, 5, true, ""); again.Status == Scene3DFailed {
 		t.Errorf("a retry stayed failed: %+v", again)
 	}
 	if f := r.frameDone(t, Scene3DCam{N: "cam1"}, 5); f.Status != Scene3DReady {
@@ -311,5 +311,56 @@ func TestScene3DEngineFollowsTheMachine(t *testing.T) {
 	t.Setenv("HARNESSLY_SCENE3D_ENGINE", "")
 	if e := scene3dEngine(); e != "eevee" && e != "cycles" {
 		t.Errorf("engine %q", e)
+	}
+}
+
+func TestScene3DFrameKeepsTheBuilderAndWhereItRan(t *testing.T) {
+	r := newScene3DRig(t)
+	r.ready(t)
+	deadline := time.Now().Add(5 * time.Second)
+	var f Scene3DFrame
+	for time.Now().Before(deadline) {
+		var err error
+		if f, err = r.l.Scene3DFrameStart("villa", Scene3DCam{N: "cam1"}, 3, false, "builder-7"); err != nil {
+			t.Fatal(err)
+		}
+		if f.Status == Scene3DReady {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got, _ := r.builders.Load().(string); got != "builder-7" {
+		t.Errorf("the run was asked for builder %q", got)
+	}
+	st, _ := r.l.Scene3DStateOf("villa")
+	if len(st.Frames) != 1 || st.Frames[0].Where != "farm-1" {
+		t.Errorf("frames: %+v", st.Frames)
+	}
+}
+
+// A machine's own Blender runs in the workdir with the files named relative to it, and a missing one is said in words.
+func TestScene3DLocalBlenderRunsInTheWorkdir(t *testing.T) {
+	t.Setenv("HARNESSLY_HEAVY_DIR", t.TempDir())
+	bin := filepath.Join(t.TempDir(), "blender")
+	// A fake Blender: writes each file named after "--" into the current folder and prints what it was given.
+	writeFile(t, bin, "#!/bin/sh\nwhile [ \"$1\" != \"--\" ]; do shift; done; shift\nfor f in \"$@\"; do echo x > \"$f\"; done\necho \"args: $*\"\n")
+	if err := os.Chmod(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HARNESSLY_BLENDER", bin)
+	work := t.TempDir()
+	blend := filepath.Join(t.TempDir(), "s.blend")
+	writeFile(t, blend, "x")
+	out, where, err := runBlender(context.Background(), blenderRun{Blend: blend, Script: []byte("#"), Params: []string{"made.txt"}, Outputs: []string{"made.txt"},
+		Timeout: 20 * time.Second, SlotWait: 5 * time.Second, Tool: "blender-test"}, work)
+	if err != nil || where != "" || !strings.Contains(out, "args: made.txt") {
+		t.Fatalf("%q %q %v", out, where, err)
+	}
+	if !isRealFile(filepath.Join(work, "made.txt")) || !isRealFile(filepath.Join(work, "scene3d.py")) {
+		t.Error("the run's files are not in the workdir")
+	}
+	t.Setenv("HARNESSLY_BLENDER", filepath.Join(t.TempDir(), "none"))
+	if _, _, err := runBlender(context.Background(), blenderRun{Blend: blend, Script: []byte("#"), Timeout: time.Second, SlotWait: time.Second, Tool: "blender-test"}, work); err == nil {
+		t.Error("a missing Blender ran")
 	}
 }

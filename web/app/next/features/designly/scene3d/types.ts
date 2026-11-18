@@ -109,6 +109,8 @@ export interface IScene3dFrame {
   engine?: string;
   error?: string;
   cached?: boolean;
+  /** The builder that drew it; absent: this machine. */
+  where?: string;
 }
 
 export interface IScene3dState {
