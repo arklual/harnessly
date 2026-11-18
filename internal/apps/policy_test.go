@@ -131,7 +131,7 @@ func TestSnapshotKeepsTheAppsOn(t *testing.T) {
 		{Call{Tool: "Bash", Input: map[string]any{"command": "harnessly $'\\x61'pp off a.b"}}, DecideDeny},
 		{Call{Tool: "Bash", Input: map[string]any{"command": "h=/usr/bin/harnessly; $h app off a.b"}}, DecideDeny},
 		{Call{Tool: "Bash", Input: map[string]any{"command": "cd /work/harnessly && grep -rn '$x' internal | head"}}, DecideNone},
-		{Call{Tool: "Bash", Input: map[string]any{"command": "ticksly-artifact publish --file a.html --slug zadachi-v-harnessly-k3x9 --title \"Задачи в harnessly: $(date)\""}}, DecideNone},
+		{Call{Tool: "Bash", Input: map[string]any{"command": "artifacts publish --file a.html --slug zadachi-v-harnessly-k3x9 --title \"Задачи в harnessly: $(date)\""}}, DecideNone},
 		{Call{Tool: "Bash", Input: map[string]any{"command": "harnessly design new \"Регулярные задачи\" && echo $HOME"}}, DecideNone},
 		{Call{Tool: "Bash", Input: map[string]any{"command": `curl -d '{"name":"Ядро harnessly"}' -H "Authorization: Bearer $(cat t)" https://x`}}, DecideNone},
 	} {
