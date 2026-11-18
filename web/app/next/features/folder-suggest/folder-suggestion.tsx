@@ -42,6 +42,7 @@ const FolderSuggestion = ({ chat, machine, projects, chats, onMove }: IFolderSug
   const rows = useFeedRows(conv);
   const [offer, setOffer] = useState<{ chat: string; project: ISidebarProject } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const asking = useRef<string | null>(null);
 
   const chatId = chat?.id ?? null;
@@ -83,36 +84,64 @@ const FolderSuggestion = ({ chat, machine, projects, chats, onMove }: IFolderSug
 
   if (!offer || offer.chat !== chatId || chat === null || chat.projectId !== null) return null;
   const { project } = offer;
+  const move = (projectId: string) => {
+    setBusy(true);
+    void onMove(chat.id, projectId).finally(() => {
+      setBusy(false);
+      setOpen(false);
+      setOffer(null);
+    });
+  };
   return (
-    <div className="hx-foldersug" role="status">
-      <Icon name="folder-input" size="sm" />
-      <span className="hx-foldersug__txt">{t('next.folderSuggest.ask', { project: project.name })}</span>
-      <button
-        type="button"
-        className="hx-foldersug__yes"
-        disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          void onMove(chat.id, project.id).finally(() => {
-            setBusy(false);
+    <div className="hx-foldersug" role="status" data-open={open || undefined}>
+      <div className="hx-foldersug__row">
+        <button
+          type="button"
+          className="hx-foldersug__head"
+          aria-expanded={open}
+          aria-label={open ? t('next.folderSuggest.fold') : t('next.folderSuggest.unfold')}
+          onClick={() => setOpen((now) => !now)}
+        >
+          <Icon name="folder-input" size="sm" />
+          <span className="hx-foldersug__txt">{t('next.folderSuggest.ask', { project: project.name })}</span>
+          <Icon name="chevron-down" size="sm" className="hx-foldersug__chev" />
+        </button>
+        <button type="button" className="hx-foldersug__yes" disabled={busy} onClick={() => move(project.id)}>
+          {t('next.folderSuggest.yes')}
+        </button>
+        <button
+          type="button"
+          className="hx-foldersug__no"
+          aria-label={t('next.folderSuggest.no')}
+          title={t('next.folderSuggest.no')}
+          onClick={() => {
+            keepAsked(chat.id, { at: Number.MAX_SAFE_INTEGER, no: true });
             setOffer(null);
-          });
-        }}
-      >
-        {t('next.folderSuggest.yes')}
-      </button>
-      <button
-        type="button"
-        className="hx-foldersug__no"
-        aria-label={t('next.folderSuggest.no')}
-        title={t('next.folderSuggest.no')}
-        onClick={() => {
-          keepAsked(chat.id, { at: Number.MAX_SAFE_INTEGER, no: true });
-          setOffer(null);
-        }}
-      >
-        <Icon name="x" size="sm" />
-      </button>
+          }}
+        >
+          <Icon name="x" size="sm" />
+        </button>
+      </div>
+      {open && (
+        <div className="hx-foldersug__more">
+          <p className="hx-foldersug__why">{t('next.folderSuggest.why')}</p>
+          <div className="hx-foldersug__pick" role="group" aria-label={t('next.folderSuggest.other')}>
+            {(projects ?? []).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="hx-foldersug__chip"
+                data-suggested={item.id === project.id || undefined}
+                disabled={busy}
+                onClick={() => move(item.id)}
+              >
+                <Icon name="folder" size="sm" />
+                {item.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

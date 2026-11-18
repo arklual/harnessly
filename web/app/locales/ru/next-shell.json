@@ -1756,5 +1756,9 @@
   "next.header.layers": "Слои",
   "next.folderSuggest.ask": "Переместить этот чат в папку «{project}»?",
   "next.folderSuggest.yes": "Переместить",
-  "next.folderSuggest.no": "Не надо"
+  "next.folderSuggest.no": "Не надо",
+  "next.folderSuggest.unfold": "Раскрыть уведомление",
+  "next.folderSuggest.fold": "Свернуть уведомление",
+  "next.folderSuggest.why": "Выбрано по запросам чата и чатам, что уже лежат в ваших папках. Если не та — выберите другую:",
+  "next.folderSuggest.other": "Папки"
 }

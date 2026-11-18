@@ -1692,5 +1692,9 @@
   "next.header.layers": "Layers",
   "next.folderSuggest.ask": "Move this chat to “{project}”?",
   "next.folderSuggest.yes": "Move",
-  "next.folderSuggest.no": "Not now"
+  "next.folderSuggest.no": "Not now",
+  "next.folderSuggest.unfold": "Show the whole notice",
+  "next.folderSuggest.fold": "Fold the notice",
+  "next.folderSuggest.why": "Picked by the chat's prompts and the chats already in your folders. Choose another folder if it is not the one:",
+  "next.folderSuggest.other": "Folders"
 }

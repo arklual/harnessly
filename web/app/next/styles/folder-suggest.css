@@ -1,8 +1,8 @@
 /* «Переместить в папку?» under the chat's header (HRN-1649): one quiet line with two choices. */
 .hx-foldersug {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   position: relative;
   z-index: 15;
   margin: 6px 16px 0;
@@ -48,5 +48,74 @@
   cursor: pointer;
 }
 .hx-foldersug__no:hover {
+  background: var(--hx-bg-hover);
+}
+
+.hx-foldersug__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* The text and the arrow are one button: a press unfolds the notice to read it whole and pick another folder. */
+.hx-foldersug__head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hx-foldersug__chev {
+  flex: none;
+  color: var(--hx-fg-3);
+  transition: transform 300ms var(--hx-ease-out);
+}
+.hx-foldersug[data-open] .hx-foldersug__chev {
+  transform: rotate(180deg);
+}
+.hx-foldersug[data-open] .hx-foldersug__txt {
+  display: block;
+  overflow: visible;
+}
+.hx-foldersug__more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.hx-foldersug__why {
+  margin: 0;
+  color: var(--hx-fg-3);
+}
+.hx-foldersug__pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hx-foldersug__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  cursor: pointer;
+}
+.hx-foldersug__chip[data-suggested] {
+  border-color: var(--hx-primary);
+}
+.hx-foldersug__chip:hover {
   background: var(--hx-bg-hover);
 }
