@@ -8,6 +8,11 @@ vi.mock('@/platform/config', () => ({
     artifactsUrl: 'https://a.example.org',
     boardsUrl: 'https://a.example.org',
     readerUrl: null,
+    standDomain: null,
+    trackerHosts: [],
+    gitlabHosts: [],
+    paneHosts: [],
+    defaultPins: [],
   }),
 }));
 
