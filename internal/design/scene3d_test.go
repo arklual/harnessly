@@ -40,6 +40,8 @@ func newScene3DRig(t *testing.T) *scene3dRig {
 		t.Fatal(err)
 	}
 	r := &scene3dRig{l: testLibrary(t, libRoot), root: t.TempDir()}
+	// The rig's Blender is the fake below: the check for a Blender of the machine must not depend on the CI having one.
+	t.Setenv("HARNESSLY_BLENDER", "/fake/blender")
 	r.blend = filepath.Join(r.root, "out", "villa.blend")
 	writeFile(t, r.blend, "BLENDER-v500 fake")
 	writeFile(t, filepath.Join(r.root, "scenes", "villa.py"), "# scene")
