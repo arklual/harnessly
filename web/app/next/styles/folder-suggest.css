@@ -1,0 +1,49 @@
+/* «Переместить в папку?» under the chat's header (HRN-1649): one quiet line with two choices. */
+.hx-foldersug {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 16px 0;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: 12px;
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+}
+.hx-foldersug__txt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-foldersug__yes {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--hx-fg-1);
+  color: var(--hx-bg-base, #000);
+  font: inherit;
+  cursor: pointer;
+}
+.hx-foldersug__yes:disabled {
+  opacity: 0.6;
+}
+.hx-foldersug__no {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+}
+.hx-foldersug__no:hover {
+  background: var(--hx-bg-hover);
+}

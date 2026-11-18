@@ -1753,5 +1753,8 @@
   "next.chat.nextPull": "Следующий чат: {title}",
   "next.header.switchChat": "Переключить чат",
   "next.header.machine": "Машина",
-  "next.header.layers": "Слои"
+  "next.header.layers": "Слои",
+  "next.folderSuggest.ask": "Переместить этот чат в папку «{project}»?",
+  "next.folderSuggest.yes": "Переместить",
+  "next.folderSuggest.no": "Не надо"
 }

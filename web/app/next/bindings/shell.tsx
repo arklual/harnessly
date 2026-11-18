@@ -57,6 +57,7 @@ import { useReadWhileVisible } from '@/next/bindings/read-while-visible';
 import { connectionStore } from '@/next/stores/connection';
 import { useAll } from '@/next/core/store';
 import { hub } from '@/next/core/realtime/hub';
+import FolderSuggestion from '@/next/features/folder-suggest/folder-suggestion';
 import ChatHeader, { type IChatHeaderProps } from '@/next/features/header/chat-header';
 import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
 import { settled } from '@/next/bindings/outcome';
@@ -1825,6 +1826,15 @@ const Shell = ({ owner }: IShellProps) => {
             chats={{ list: shownChats, onOpen: openChat }}
           />
         )}
+      {route.kind === ROUTE.chat && (
+        <FolderSuggestion
+          chat={chat}
+          machine={record?.machineId ?? null}
+          projects={model.projects}
+          chats={shownChats}
+          onMove={(id, projectId) => model.actions.onMove?.(id, projectId) ?? Promise.resolve()}
+        />
+      )}
       {/* The chat read to its end and pulled further: the next active chat, as in Telegram (HRN-1491). */}
       <NextChatPull
         enabled={phone && route.kind === ROUTE.chat}
