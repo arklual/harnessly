@@ -48,6 +48,9 @@ type Scene3DOrigin struct {
 	Width     int        `json:"width"`
 	Height    int        `json:"height"`
 	CreatedAt string     `json:"createdAt"`
+	// Outputs is the set of outputs a generated clip came from; Generator is what the generator wrote of it (its origin file).
+	Outputs   string          `json:"outputs,omitempty"`
+	Generator json.RawMessage `json:"generator,omitempty"`
 }
 
 // Scene3DClip is a clip as the page lists it.

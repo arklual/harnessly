@@ -139,7 +139,7 @@ export interface IScene3dOrigin {
   start: number;
   end: number;
   step: number;
-  kind: 'draft' | 'final';
+  kind: 'draft' | 'final' | 'generated';
   engine?: string;
   where?: string;
   width: number;
@@ -191,6 +191,40 @@ export interface IScene3dVideoResult {
   new: boolean;
 }
 
+export interface IScene3dKeyframe {
+  frame: number;
+  seconds: number;
+  beauty?: string;
+  clay?: string;
+  depth?: string;
+  normals?: string;
+}
+
+export interface IScene3dOutputs {
+  key: string;
+  status: 'queued' | 'building' | 'ready' | 'failed';
+  error?: string;
+  manifest?: {
+    camera: IScene3dCam;
+    keyframes: IScene3dKeyframe[];
+    masks: { object: string; frame: number; file: string }[];
+    passes: string[];
+    where?: string;
+  };
+}
+
+export interface IScene3dGeneration {
+  id: string;
+  outputs: string;
+  model: string;
+  prompt: string;
+  state: string;
+  estimateUsd: number;
+  error?: string;
+  clip?: string;
+  startedAt: string;
+}
+
 export interface IScene3dState {
   rev: number;
   title: string;
@@ -203,6 +237,9 @@ export interface IScene3dState {
   frames: IScene3dFrame[];
   clips: IScene3dClip[];
   finals: IScene3dFinal[];
+  outputs: IScene3dOutputs[];
+  generations: IScene3dGeneration[];
+  generator: boolean;
 }
 
 /** What the viewer shows the object as. */

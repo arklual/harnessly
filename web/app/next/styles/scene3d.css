@@ -642,3 +642,85 @@ li[data-resolved='true'] .hx-scene3d__pinno {
 .hx-scene3d__final[data-status='failed'] {
   color: var(--hx-p-red-500);
 }
+.hx-scene3d__outputs {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hx-scene3d__outset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hx-scene3d__outpics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.hx-scene3d__outpics figure {
+  margin: 0;
+}
+.hx-scene3d__outpics img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--hx-bg-window);
+}
+.hx-scene3d__outpics figcaption {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-scene3d__plan textarea {
+  resize: vertical;
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-bg-window);
+  color: inherit;
+  font: inherit;
+  padding: 8px;
+}
+.hx-scene3d__outputs {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hx-scene3d__outset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hx-scene3d__outpics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.hx-scene3d__outpics figure {
+  margin: 0;
+}
+.hx-scene3d__outpics img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--hx-bg-window);
+}
+.hx-scene3d__outpics figcaption {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-scene3d__plan textarea {
+  resize: vertical;
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-bg-window);
+  color: inherit;
+  font: inherit;
+  padding: 8px;
+}

@@ -17,6 +17,8 @@ import type {
   IScene3dClip,
   IScene3dFinal,
   IScene3dFinalPlan,
+  IScene3dGeneration,
+  IScene3dOutputs,
   IScene3dVideoResult,
   IScene3dFrame,
   IScene3dPin,
@@ -175,3 +177,46 @@ export const clipToVideo = (
   video = '',
 ): Promise<IScene3dVideoResult> =>
   runtimeJson<IScene3dVideoResult>(m, scene('/to-video'), postJson({ artifact, clip, video }), 60_000);
+
+export const outputUrl = (m: MachineId, artifact: string, key: string, name: string): string =>
+  runtimePath(scene(`/output-file?${q({ artifact, key, name })}`), m);
+
+/** The outputs of a camera at some frames for a generator (frames empty: the first, the middle, the last). */
+export const requestOutputs = (
+  m: MachineId,
+  artifact: string,
+  cam: { n: string } | IScene3dCam,
+  frames: number[] = [],
+  masks: string[] = [],
+  retry = false,
+): Promise<IScene3dOutputs> =>
+  runtimeJson<IScene3dOutputs>(m, scene('/outputs'), postJson({ artifact, cam, frames, masks, retry }));
+
+export interface IGenParams {
+  outputs: string;
+  model: string;
+  prompt: string;
+  seconds: number;
+  source: 'beauty' | 'clay';
+}
+
+/** The generator's price of a generation; nothing is started. */
+export const estimateGeneration = (
+  m: MachineId,
+  artifact: string,
+  p: IGenParams,
+): Promise<{ usd: number; note: string }> =>
+  runtimeJson<{ usd: number; note: string }>(
+    m,
+    scene('/generate'),
+    postJson({ artifact, action: 'estimate', ...p }),
+    60_000,
+  );
+
+/** Starts a generation: spends money, so only from the button of a price the person saw. */
+export const startGeneration = (m: MachineId, artifact: string, p: IGenParams): Promise<IScene3dGeneration> =>
+  runtimeJson<IScene3dGeneration>(
+    m,
+    scene('/generate'),
+    postJson({ artifact, action: 'start', confirm: true, ...p }),
+  );

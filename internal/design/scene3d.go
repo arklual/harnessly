@@ -413,9 +413,7 @@ func (l *Library) Scene3DModelOf(id string) (Scene3DModel, error) {
 	if j != nil {
 		return Scene3DModel{Status: j.status, Hash: hash, Error: j.err}, nil
 	}
-	if findBlender() == "" && os.Getenv("HARNESSLY_BLENDER") == "" {
-		return Scene3DModel{Status: Scene3DFailed, Hash: hash, Error: locale3("Blender is not installed on this machine", "На машине нет Blender")}, nil
-	}
+	// No look for Blender here: it may be on a builder of the pool, not on this machine. The runner says so when it is nowhere.
 	l.scene3dBuild(id, blend, hash, dir)
 	return Scene3DModel{Status: Scene3DBuilding, Hash: hash}, nil
 }
@@ -953,14 +951,14 @@ func (l *Library) Scene3DStateOf(id string) (Scene3DState, error) {
 		return Scene3DState{}, err
 	}
 	comments, guests := l.ReadDeckComments(id)
-	frames, clips := []Scene3DFrame{}, []Scene3DClip{}
+	frames, clips, outputs := []Scene3DFrame{}, []Scene3DClip{}, []Scene3DOutputs{}
 	if model.Hash != "" {
-		frames, clips = l.scene3dFrames(id, model.Hash), l.scene3dClips(id, model.Hash)
+		frames, clips, outputs = l.scene3dFrames(id, model.Hash), l.scene3dClips(id, model.Hash), l.scene3dOutputsList(id, model.Hash)
 	}
 	title := id
 	if a := l.ReadArtifact(id); a != nil && a.Title != "" {
 		title = a.Title
 	}
 	return Scene3DState{Rev: l.scene3dRev(id), Title: title, Settings: s, Blender: findBlender() != "", Engine: scene3dEngine(), Model: model,
-		Comments: comments, GuestResolved: guests, Frames: frames, Clips: clips, Finals: Scene3DFinals(id)}, nil
+		Comments: comments, GuestResolved: guests, Frames: frames, Clips: clips, Finals: Scene3DFinals(id), Outputs: outputs, Gens: l.scene3dGens(id), Generator: scene3dGenerator != nil}, nil
 }

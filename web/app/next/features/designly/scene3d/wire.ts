@@ -7,6 +7,8 @@ import {
   type IScene3dCam,
   type IScene3dClip,
   type IScene3dFinal,
+  type IScene3dGeneration,
+  type IScene3dOutputs,
   type IScene3dFrame,
   type IScene3dMeta,
   type IScene3dPin,
@@ -107,7 +109,7 @@ export const readClip = (v: unknown): IScene3dClip | null => {
       start: num(o.start),
       end: num(o.end),
       step: num(o.step, 1),
-      kind: o.kind === 'final' ? 'final' : 'draft',
+      kind: o.kind === 'final' ? 'final' : o.kind === 'generated' ? 'generated' : 'draft',
       ...(typeof o.engine === 'string' ? { engine: o.engine } : {}),
       ...(typeof o.where === 'string' && o.where ? { where: o.where } : {}),
       width: num(o.width),
@@ -246,6 +248,13 @@ export const readScene3dState = (v: unknown): IScene3dState | null => {
     guestResolved: arr(r.guestResolved).map((x) => str(x)),
     frames: arr(r.frames).flatMap((f) => readFrame(f) ?? []),
     clips: arr(r.clips).flatMap((c) => readClip(c) ?? []),
+    outputs: arr(r.outputs).flatMap((o) =>
+      rec(o) && typeof rec(o)?.key === 'string' ? [o as IScene3dOutputs] : [],
+    ),
+    generations: arr(r.generations).flatMap((g) =>
+      rec(g) && typeof rec(g)?.id === 'string' ? [g as IScene3dGeneration] : [],
+    ),
+    generator: r.generator === true,
     finals: arr(r.finals).flatMap((f) =>
       rec(f) && typeof rec(f)?.id === 'string' ? [f as IScene3dFinal] : [],
     ),

@@ -598,6 +598,10 @@ const Scene3dView = (props: IScene3dViewProps) => {
           id={id}
           meta={meta}
           clips={state?.clips ?? []}
+          outputs={state?.outputs ?? []}
+          generations={state?.generations ?? []}
+          generator={state?.generator === true}
+          selected={selected}
           finals={state?.finals ?? []}
           view={() => viewer.current?.getView() ?? null}
           canEdit={props.canPin}
@@ -658,7 +662,11 @@ const Scene3dView = (props: IScene3dViewProps) => {
   const tabs: { id: TTab; label: string; n?: number }[] = [
     { id: TAB.objects, label: t('next.scene3d.tabObjects') },
     { id: TAB.pins, label: t('next.scene3d.tabPins'), n: pins.filter((p) => !p.resolved).length },
-    { id: TAB.frames, label: t('next.scene3d.tabFrames'), n: frames.length + (state?.clips.length ?? 0) },
+    {
+      id: TAB.frames,
+      label: t('next.scene3d.tabFrames'),
+      n: frames.length + (state?.clips.length ?? 0) + (state?.outputs.length ?? 0),
+    },
     { id: TAB.checks, label: t('next.scene3d.tabChecks'), n: checks.length },
   ];
 

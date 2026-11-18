@@ -43,9 +43,9 @@ export const durationOf = (meta: IScene3dMeta): number => Math.max(0, timeOf(met
 
 /** «0:07.5» for the timeline. */
 export const clock = (seconds: number): string => {
-  const s = Math.max(0, seconds);
-  const m = Math.floor(s / 60);
-  const rest = s - m * 60;
+  const tenths = Math.round(Math.max(0, seconds) * 10);
+  const m = Math.floor(tenths / 600);
+  const rest = (tenths % 600) / 10;
   return `${m}:${rest < 10 ? '0' : ''}${rest.toFixed(1)}`;
 };
 

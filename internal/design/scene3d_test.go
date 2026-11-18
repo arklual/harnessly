@@ -11,8 +11,10 @@ import (
 	"image/jpeg"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -31,13 +33,14 @@ type scene3dRig struct {
 	fail     atomic.Value // a failBox: the error runs answer
 	builders atomic.Value // the builder the last run asked for
 	packed   atomic.Int32
+	outputs  atomic.Int32
 }
 
 type failBox struct{ err error }
 
 var scene3dTestMeta = Scene3DMeta{Version: 1, FPS: 24, Start: 1, End: 240, Res: [2]int{1920, 1080}, Camera: "cam1",
 	Objects: []Scene3DObject{{N: "car", T: "MESH", Tris: 1000}, {N: "wheel", T: "MESH", P: "car", Tris: 100}, {N: "cam1", T: "CAMERA"}},
-	Cameras: []Scene3DCamera{{N: "cam1", Lens: 35, Fov: 40, Near: 0.1, Far: 100}}, Markers: []Scene3DMarker{}}
+	Cameras: []Scene3DCamera{{N: "cam1", Lens: 35, Fov: 40, Near: 0.1, Far: 100, Track: [][]float64{{1, 0, -5, 1, 0, 0, 1, 40}, {240, 10, -5, 1, 10, 0, 1, 40}}}}, Markers: []Scene3DMarker{}}
 
 func newScene3DRig(t *testing.T) *scene3dRig {
 	t.Helper()
@@ -71,6 +74,38 @@ func newScene3DRig(t *testing.T) *scene3dRig {
 		case strings.Contains(strings.Join(run.Outputs, " "), "frame.jpg"):
 			r.frame.Add(1)
 			return "", "farm-1", os.WriteFile(filepath.Join(workdir, "frame.jpg"), tinyJPEG(), 0o600)
+		case strings.Contains(strings.Join(run.Outputs, " "), "frames.json"):
+			r.outputs.Add(1)
+			var sp struct {
+				Frames []int
+				Passes []string
+				Masks  []string
+			}
+			_ = json.Unmarshal([]byte(run.Params[0]), &sp)
+			if err := os.MkdirAll(filepath.Join(workdir, "out"), 0o700); err != nil {
+				return "", "", err
+			}
+			put := func(name string) string {
+				_ = os.WriteFile(filepath.Join(workdir, "out", name), tinyJPEG(), 0o600)
+				return name
+			}
+			var rows []map[string]any
+			for _, f := range sp.Frames {
+				row := map[string]any{"frame": f}
+				for _, p := range sp.Passes {
+					ext := "png"
+					if p == "beauty" || p == "clay" {
+						ext = "jpg"
+					}
+					row[p] = put(fmt.Sprintf("%s_%04d.%s", p, f, ext))
+				}
+				rows = append(rows, row)
+				for _, m := range sp.Masks {
+					rows = append(rows, map[string]any{"frame": f, "object": m, "mask": put(fmt.Sprintf("mask_%s_%04d.png", m, f))})
+				}
+			}
+			raw, _ := json.Marshal(rows)
+			return "", "farm-2", os.WriteFile(filepath.Join(workdir, "out", "frames.json"), raw, 0o600)
 		case strings.Contains(strings.Join(run.Outputs, " "), "pack.blend"):
 			r.packed.Add(1)
 			return "", "", os.WriteFile(filepath.Join(workdir, "pack.blend"), []byte("packed"), 0o600)
@@ -479,7 +514,7 @@ func TestSceneToolsServeOnlyTheirProject(t *testing.T) {
 		n, _ := tool.(*jsvalue.Object).Get("name")
 		names[n.(string)] = true
 	}
-	for _, n := range []string{"scene_document", "scene_selection", "scene_comments", "scene_apply", "scene_view", "scene_render", "scene_clip", "scene_to_video"} {
+	for _, n := range []string{"scene_document", "scene_selection", "scene_comments", "scene_apply", "scene_view", "scene_render", "scene_clip", "scene_outputs", "scene_to_video"} {
 		if !names[n] || !tools.Has(n) {
 			t.Errorf("no tool %s", n)
 		}
@@ -720,5 +755,212 @@ func TestScene3DFinalRenderStartsOnlyFromAConfirmedPlan(t *testing.T) {
 	r.ready(t)
 	if _, err := r.l.StartScene3DFinal("villa", p2.ID, true); err == nil || rented.Load() != 1 {
 		t.Errorf("a stale plan started: %v (rented %d)", err, rented.Load())
+	}
+}
+
+func TestScene3DOutputsMakeOneManifestForAGenerator(t *testing.T) {
+	r := newScene3DRig(t)
+	r.ready(t)
+	sp := Scene3DOutputsSpec{Cam: Scene3DCam{N: "cam1"}, Frames: []int{240, 1, 120}, Masks: []string{"wheel"}}
+	var o Scene3DOutputs
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		var err error
+		if o, err = r.l.StartScene3DOutputs("villa", sp, false); err != nil {
+			t.Fatal(err)
+		}
+		if o.Status == Scene3DReady || o.Status == Scene3DFailed {
+			break
+		}
+	}
+	if o.Status != Scene3DReady || o.Manifest == nil {
+		t.Fatalf("%+v", o)
+	}
+	m := o.Manifest
+	if m.V != 1 || m.Scene.Project != "villa" || m.Camera.N != "cam1" || len(m.Keyframes) != 3 || m.Keyframes[0].Frame != 1 || m.Keyframes[2].Frame != 240 ||
+		len(m.Masks) != 3 || m.Masks[0].Object != "wheel" || m.Where != "farm-2" || m.DepthFar != Scene3DOutputsFar || m.CameraPath != Scene3DCameraPathFile {
+		t.Fatalf("manifest %+v", m)
+	}
+	k := m.Keyframes[1]
+	if k.Beauty != "beauty_0120.jpg" || k.Clay != "clay_0120.jpg" || k.Depth != "depth_0120.png" || k.Normals != "normals_0120.png" || k.Seconds < 4.9 || k.Seconds > 5.0 {
+		t.Errorf("keyframe %+v", k)
+	}
+	dir, _, err := r.l.Scene3DOutputsFolder("villa", o.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{Scene3DManifestFile, Scene3DCameraPathFile, "beauty_0001.jpg", "depth_0240.png", "mask_wheel_0120.png"} {
+		if !isRealFile(filepath.Join(dir, f)) {
+			t.Errorf("no %s in the outputs", f)
+		}
+	}
+	var path Scene3DCameraPath
+	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, Scene3DCameraPathFile))), &path); err != nil || len(path.Samples) != 2 || path.Samples[1].Frame != 240 || path.Camera != "cam1" {
+		t.Errorf("camera path %+v %v", path, err)
+	}
+	if left, _ := os.ReadDir(dir); func() bool {
+		for _, e := range left {
+			if e.Name() == "out" || e.Name() == "scene3d.py" || e.Name() == "scene.blend" {
+				return true
+			}
+		}
+		return false
+	}() {
+		t.Error("the working files stayed in the outputs")
+	}
+	// Again: from the cache.
+	if again, _ := r.l.StartScene3DOutputs("villa", sp, false); again.Status != Scene3DReady || r.outputs.Load() != 1 {
+		t.Errorf("again %+v, %d runs", again, r.outputs.Load())
+	}
+	if st, _ := r.l.Scene3DStateOf("villa"); len(st.Outputs) != 1 {
+		t.Errorf("outputs in state: %+v", st.Outputs)
+	}
+	if f, err := r.l.Scene3DOutputFile("villa", o.Key, "beauty_0001.jpg"); err != nil || !isRealFile(f) {
+		t.Errorf("file: %s %v", f, err)
+	}
+	for _, bad := range []string{"../meta.json", "a/b.png", "..", ""} {
+		if _, err := r.l.Scene3DOutputFile("villa", o.Key, bad); err == nil {
+			t.Errorf("file %q served", bad)
+		}
+	}
+	for name, s := range map[string]Scene3DOutputsSpec{
+		"frame past the end": {Cam: Scene3DCam{N: "cam1"}, Frames: []int{999}},
+		"five key frames":    {Cam: Scene3DCam{N: "cam1"}, Frames: []int{1, 2, 3, 4, 5}},
+		"unknown pass":       {Cam: Scene3DCam{N: "cam1"}, Frames: []int{1}, Passes: []string{"magic"}},
+		"mask of a camera":   {Cam: Scene3DCam{N: "cam1"}, Frames: []int{1}, Masks: []string{"cam1"}},
+		"mask of nothing":    {Cam: Scene3DCam{N: "cam1"}, Frames: []int{1}, Masks: []string{"ghost"}},
+		"no such camera":     {Cam: Scene3DCam{N: "cam9"}, Frames: []int{1}},
+	} {
+		if _, err := r.l.StartScene3DOutputs("villa", s, false); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+type fakeGen struct {
+	mu       sync.Mutex
+	started  []Scene3DGenRequest
+	estimate float64
+	video    string // an MP4 to put in CopyTo when the job is done
+	done     bool
+}
+
+func (g *fakeGen) Estimate(ctx context.Context, r Scene3DGenRequest) (float64, string, error) {
+	return g.estimate, "fake price", nil
+}
+
+func (g *fakeGen) Start(r Scene3DGenRequest) (Scene3DGenJob, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.started = append(g.started, r)
+	return Scene3DGenJob{ID: "gen-1", State: "running", EstimateUSD: g.estimate}, nil
+}
+
+func (g *fakeGen) Get(id string) (Scene3DGenJob, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.started) == 0 {
+		return Scene3DGenJob{}, false
+	}
+	if !g.done {
+		return Scene3DGenJob{ID: id, State: "running"}, true
+	}
+	r := g.started[0]
+	copied := filepath.Join(r.CopyTo, "clip-1.mp4")
+	origin := copied + ".origin.json"
+	_ = os.MkdirAll(r.CopyTo, 0o700)
+	data, _ := os.ReadFile(g.video)
+	_ = os.WriteFile(copied, data, 0o600)
+	_ = os.WriteFile(origin, []byte(`{"provider":"higgsfield","model":"kling","costUsd":1.2,"requestId":"r-1"}`), 0o600)
+	return Scene3DGenJob{ID: id, State: "done", EstimateUSD: g.estimate, Videos: []Scene3DGenVideo{{Path: copied, Copy: copied, OriginFile: origin}}}, true
+}
+
+func TestScene3DGenerationSpendsOnlyWhenConfirmedAndTakesTheClipIn(t *testing.T) {
+	needFFmpeg(t)
+	r := newScene3DRig(t)
+	r.ready(t)
+	var o Scene3DOutputs
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		o, _ = r.l.StartScene3DOutputs("villa", Scene3DOutputsSpec{Cam: Scene3DCam{N: "cam1"}, Frames: []int{1, 120, 240}}, false)
+		if o.Status == Scene3DReady {
+			break
+		}
+	}
+	if o.Status != Scene3DReady {
+		t.Fatalf("%+v", o)
+	}
+	params := Scene3DGenParams{Outputs: o.Key, Model: "kling", Prompt: "The car drives past", Seconds: 5}
+	// No generator: said in words.
+	if _, _, err := r.l.Scene3DGenEstimate(context.Background(), "villa", params); err == nil {
+		t.Error("an estimate with no generator")
+	}
+	video := filepath.Join(t.TempDir(), "gen.mp4")
+	if out, err := exec.Command(DeckFFmpeg(), "-y", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=12:duration=1", "-pix_fmt", "yuv420p", video).CombinedOutput(); err != nil {
+		t.Skipf("no way to make a test video: %v %s", err, out)
+	}
+	g := &fakeGen{estimate: 1.2, video: video}
+	SetScene3DGenerator(g)
+	t.Cleanup(func() {
+		s3Wg.Wait()
+		SetScene3DGenerator(nil)
+	})
+	usd, note, err := r.l.Scene3DGenEstimate(context.Background(), "villa", params)
+	if err != nil || usd != 1.2 || note == "" || len(g.started) != 0 {
+		t.Fatalf("%v %q %v (%d started)", usd, note, err, len(g.started))
+	}
+	if _, err := r.l.StartScene3DGen("villa", params, false); err == nil || len(g.started) != 0 {
+		t.Fatalf("started without the person's yes: %v", err)
+	}
+	if _, err := r.l.StartScene3DGen("villa", Scene3DGenParams{Outputs: o.Key, Model: "kling"}, true); err == nil {
+		t.Error("started with no prompt")
+	}
+	if _, err := r.l.StartScene3DGen("villa", Scene3DGenParams{Outputs: "ffffffffffffffffffff", Model: "kling", Prompt: "x"}, true); err == nil {
+		t.Error("started on outputs there are none of")
+	}
+	gen, err := r.l.StartScene3DGen("villa", params, true)
+	if err != nil || gen.ID != "gen-1" || len(g.started) != 1 {
+		t.Fatalf("%+v %v", gen, err)
+	}
+	req := g.started[0]
+	dir, _, _ := r.l.Scene3DOutputsFolder("villa", o.Key)
+	if len(req.Frames) != 2 || !strings.HasSuffix(req.Frames[0], "beauty_0001.jpg") || !strings.HasSuffix(req.Frames[1], "beauty_0240.jpg") || req.Owner != "design:villa" ||
+		req.CopyTo != filepath.Join(dir, "generated") || req.Seconds != 5 || req.Origin["scene"] != "villa" || req.Origin["outputs"] != o.Key {
+		t.Fatalf("request %+v", req)
+	}
+	if !req.SaveOK(filepath.Join(req.CopyTo, "x.mp4")) || req.SaveOK(filepath.Join(dir, "..", "x.mp4")) || req.SaveOK("/etc/passwd") ||
+		!req.FrameOK(req.Frames[0]) || req.FrameOK(filepath.Join(r.root, "out", "villa.blend")) {
+		t.Error("the generator's file limits are wrong")
+	}
+	// While it runs the state says so; once done the clip is taken in, with the generator's own origin kept.
+	if st, _ := r.l.Scene3DStateOf("villa"); len(st.Gens) != 1 || st.Gens[0].State != "running" || !st.Generator {
+		t.Fatalf("running: %+v", st.Gens)
+	}
+	g.mu.Lock()
+	g.done = true
+	g.mu.Unlock()
+	var clipKey string
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		st, _ := r.l.Scene3DStateOf("villa")
+		if len(st.Gens) == 1 && st.Gens[0].Clip != "" {
+			clipKey = st.Gens[0].Clip
+			break
+		}
+	}
+	if clipKey == "" {
+		t.Fatal("the generated clip was not taken in")
+	}
+	cdir, clip, err := r.l.Scene3DClipDir("villa", clipKey)
+	if err != nil || clip.Origin.Kind != "generated" || clip.Frames < 10 || !strings.Contains(string(clip.Origin.Generator), `"higgsfield"`) || clip.Origin.Outputs != o.Key ||
+		!isRealFile(filepath.Join(cdir, "clip.mp4")) || !isRealFile(filepath.Join(cdir, "f0001.jpg")) {
+		t.Fatalf("%+v %v", clip, err)
+	}
+	// And it goes into a video like any clip, the generator's origin with it.
+	res, err := r.l.Scene3DClipToVideo("villa", clipKey, "", nil)
+	if err != nil || !r.l.IsVideo(res.Video) {
+		t.Fatalf("%+v %v", res, err)
+	}
+	subs, _ := os.ReadDir(filepath.Join(r.l.ProjectDir(res.Video), "clips"))
+	origin := readFile(t, filepath.Join(r.l.ProjectDir(res.Video), "clips", subs[0].Name(), "origin.json"))
+	if len(subs) != 1 || !strings.Contains(origin, "generated") || !strings.Contains(origin, "higgsfield") {
+		t.Errorf("origin: %s", origin)
 	}
 }

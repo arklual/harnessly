@@ -87,6 +87,10 @@ func (t SceneTools) Tools() []any {
 		videoTool("scene_clip", "Draw a draft animation of a camera over frames start..end (every step-th, at most 24 frames, small, one frame at a time on a shared machine). Answers the clip; call again with the same arguments to read its progress. A ready clip has a key for scene_to_video.",
 			jsvalue.NewObject("cam", cam, "pos", vec("Free view: the eye, Blender's axes."), "target", vec("Free view: the point looked at."), "fov", videoNum("Free view: vertical field of view in degrees."),
 				"start", videoNum("First frame; default the scene's first."), "end", videoNum("Last frame; default the scene's last."), "step", videoNum("Every step-th frame; default chosen to fit."))),
+		videoTool("scene_outputs", "Make the outputs of a camera for a generator: key frames (at most 4) as beauty draft, clay, depth and normals pictures, masks of chosen meshes, the camera's path, and one manifest.json naming them (docs/scene3d-outputs.md). Small drafts, one job at a time on a shared machine. Answers the set; call again with the same arguments to read its progress. You cannot send them to a generator: the person does, with the price shown.",
+			jsvalue.NewObject("cam", cam, "pos", vec("Free view: the eye, Blender's axes."), "target", vec("Free view: the point looked at."), "fov", videoNum("Free view: vertical field of view in degrees."),
+				"frames", jsvalue.NewObject("type", "array", "items", jsvalue.NewObject("type", "number"), "description", "Key frames; default the first, the middle and the last."),
+				"masks", jsvalue.NewObject("type", "array", "items", jsvalue.NewObject("type", "string"), "description", "Names of meshes to make masks of."))),
 		videoTool("scene_to_video", "Put a ready clip into a video document as a new scene, with where it came from (scene, camera, frames, engine). Leave video out for a new video document. A final render on a GPU is never started by you: the person does it with its button, after a price.",
 			jsvalue.NewObject("clip", videoStr("The clip's key (from scene_clip)."), "video", videoStr("A video project's id; leave out for a new one.")), "clip"),
 	}
@@ -97,7 +101,7 @@ func (t SceneTools) Has(name string) bool {
 		return false
 	}
 	switch name {
-	case "scene_document", "scene_selection", "scene_comments", "scene_apply", "scene_view", "scene_render", "scene_clip", "scene_to_video":
+	case "scene_document", "scene_selection", "scene_comments", "scene_apply", "scene_view", "scene_render", "scene_clip", "scene_outputs", "scene_to_video":
 		return true
 	}
 	return false
@@ -119,6 +123,8 @@ func (t SceneTools) Call(ctx context.Context, name string, args *jsvalue.Object)
 		return t.render(ctx, args)
 	case "scene_clip":
 		return t.clip(args)
+	case "scene_outputs":
+		return t.outputs(args)
 	case "scene_to_video":
 		res, err := t.L.Scene3DClipToVideo(t.Project, argStr(args, "clip"), argStr(args, "video"), nil)
 		if err != nil {
@@ -349,4 +355,35 @@ func (t SceneTools) clip(args *jsvalue.Object) *jsvalue.Object {
 		return mcpserver.TextResult(err.Error(), true)
 	}
 	return videoJSONResult(c)
+}
+
+func (t SceneTools) outputs(args *jsvalue.Object) *jsvalue.Object {
+	cam, msg := sceneCamArg(args)
+	if msg != "" {
+		return mcpserver.TextResult(msg, true)
+	}
+	sp := Scene3DOutputsSpec{Cam: cam}
+	if v, ok := args.Get("frames"); ok {
+		if list, ok := v.([]any); ok {
+			for _, x := range list {
+				if f, ok := x.(float64); ok {
+					sp.Frames = append(sp.Frames, int(f))
+				}
+			}
+		}
+	}
+	if v, ok := args.Get("masks"); ok {
+		if list, ok := v.([]any); ok {
+			for _, x := range list {
+				if s, ok := x.(string); ok && s != "" {
+					sp.Masks = append(sp.Masks, s)
+				}
+			}
+		}
+	}
+	o, err := t.L.StartScene3DOutputs(t.Project, sp, false)
+	if err != nil {
+		return mcpserver.TextResult(err.Error(), true)
+	}
+	return videoJSONResult(o)
 }

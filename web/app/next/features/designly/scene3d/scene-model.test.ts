@@ -60,6 +60,9 @@ describe('timeline', () => {
     expect(frameOf(meta, 999)).toBe(241);
     expect(clock(7.5)).toBe('0:07.5');
     expect(clock(75.25)).toBe('1:15.3');
+    expect(clock(9.96)).toBe('0:10.0');
+    expect(clock(59.97)).toBe('1:00.0');
+    expect(clock(-3)).toBe('0:00.0');
   });
 });
 

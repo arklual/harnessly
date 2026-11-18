@@ -464,3 +464,80 @@ func (a *API) Scene3DClipFile(w http.ResponseWriter, r *http.Request) {
 	}
 	a.sceneBodyFile(w, r, filepath.Join(dir, "clip.mp4"), "video/mp4", "private, max-age=31536000, immutable")
 }
+
+// Scene3DOutputsRoute is POST {artifact, cam, frames?, passes?, masks?, retry?} (comment): makes the outputs of a camera at a few
+// frames for a generator (docs/scene3d-outputs.md); answers the Scene3DOutputs, ready from the cache or going.
+func (a *API) Scene3DOutputsRoute(r *http.Request) Answer {
+	body, id, no := a.scene3dGuarded(r, RoleComment, http.MethodPost)
+	if no != nil {
+		return *no
+	}
+	var in struct {
+		Scene3DOutputsSpec
+		Retry bool `json:"retry"`
+	}
+	if err := scene3dDecode(body, &in); err != nil {
+		return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("The body is not valid", "Тело запроса неверно")), noStore())
+	}
+	o, err := a.L.StartScene3DOutputs(id, in.Scene3DOutputsSpec, in.Retry)
+	if err != nil {
+		return a.deckFail(r, err, "make the outputs")
+	}
+	return JSON(r, http.StatusOK, o, noStore())
+}
+
+// Scene3DGenerate is POST {artifact, action: "estimate"|"start", outputs, model, prompt, seconds, source, confirm?} (edit): the
+// generator's price of the generation, or its start by a person who confirmed the price. Money is spent only by "start".
+func (a *API) Scene3DGenerate(r *http.Request) Answer {
+	body, id, no := a.scene3dGuarded(r, RoleEdit, http.MethodPost)
+	if no != nil {
+		return *no
+	}
+	var in struct {
+		Scene3DGenParams
+		Action  string `json:"action"`
+		Confirm bool   `json:"confirm"`
+	}
+	if err := scene3dDecode(body, &in); err != nil {
+		return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("The body is not valid", "Тело запроса неверно")), noStore())
+	}
+	switch in.Action {
+	case "estimate":
+		usd, note, err := a.L.Scene3DGenEstimate(r.Context(), id, in.Scene3DGenParams)
+		if err != nil {
+			return a.deckFail(r, err, "price the generation")
+		}
+		return JSON(r, http.StatusOK, struct {
+			USD  float64 `json:"usd"`
+			Note string  `json:"note"`
+		}{usd, note}, noStore())
+	case "start":
+		g, err := a.L.StartScene3DGen(id, in.Scene3DGenParams, in.Confirm)
+		if err != nil {
+			return a.deckFail(r, err, "start the generation")
+		}
+		return JSON(r, http.StatusOK, g, noStore())
+	}
+	return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("action is estimate or start", "action — estimate или start")), noStore())
+}
+
+// Scene3DOutputFileRoute is GET ?artifact&key&name (view, body route): a file of a set of outputs (a picture, the manifest).
+func (a *API) Scene3DOutputFileRoute(w http.ResponseWriter, r *http.Request) {
+	id, ok := a.sceneBodyGuard(w, r)
+	if !ok {
+		return
+	}
+	file, err := a.L.Scene3DOutputFile(id, QueryString(r, "key"), QueryString(r, "name"))
+	if err != nil {
+		writeAnswer(w, a.deckFail(r, err, "read the file"))
+		return
+	}
+	ctype := "image/png"
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".jpg":
+		ctype = "image/jpeg"
+	case ".json":
+		ctype = "application/json"
+	}
+	a.sceneBodyFile(w, r, file, ctype, "private, max-age=31536000, immutable")
+}
