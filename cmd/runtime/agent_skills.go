@@ -155,6 +155,13 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 		"The pictures appear in the chat as they are drawn, so do not deliver them or paste their paths; hand a file over with `deliver_file` " +
 		"only when the person asks for one (a PNG to download, a PDF for print), after the picture is in the chat. " +
 		"To change a picture, call `generate_images` with it as `source`.\n\n")
+	b.WriteString("## Video\n\n")
+	b.WriteString("When the person asks for a video clip made from pictures or from a text (\"сделай видео из кадра\", \"оживи картинку\", " +
+		"\"animate this frame\"), call the MCP tool `generate_video` (`mcp__harnessly__generate_video` in Claude Code): frames are the pictures it starts " +
+		"from, the model is kling, seedance or ltx. It spends the person's Higgsfield balance: call it only when they asked for a clip " +
+		"(or the task you work on says to), mind the price it answers with (a job over `max_usd` is refused: tell the person the price and ask, " +
+		"never raise the cap yourself), and when it says there is no key, follow its words (the key is asked through the safe, never in the chat). " +
+		"The clip appears in the chat as it is made; its origin is written beside it (`<clip>.origin.json`).\n\n")
 	b.WriteString("## Handing files over\n\n")
 	b.WriteString("When the person asks you to download, send or give them a file (\"скачай\", \"скинь\", \"put it in a zip\", \"give me the docx\"), " +
 		"make it and hand it over with the `deliver_file` tool (or `harnessly deliver <path>`); never answer with the path in text. " +

@@ -302,7 +302,7 @@ func (r *Runner) resolve(feature string) (Choice, bool) {
 	}
 	var first *Choice
 	for _, v := range views {
-		if !v.HasKey || len(v.Models) == 0 || v.Models[0].ID == "" {
+		if v.API == extproviders.APIHiggsfield || !v.HasKey || len(v.Models) == 0 || v.Models[0].ID == "" {
 			continue
 		}
 		c := Choice{Provider: v.ID, Model: v.Models[0].ID}
@@ -326,7 +326,7 @@ var quickModel = regexp.MustCompile(`(?i)(haiku|flash|mini|lite|nano|air|small|t
 func quickChoice(views []extproviders.View) (Choice, bool) {
 	var first *Choice
 	for _, v := range views {
-		if !v.HasKey {
+		if !v.HasKey || v.API == extproviders.APIHiggsfield {
 			continue
 		}
 		k := slices.IndexFunc(v.Models, func(m extproviders.Model) bool { return m.ID != "" && quickModel.MatchString(m.ID) })
