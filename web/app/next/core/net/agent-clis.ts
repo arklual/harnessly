@@ -8,7 +8,11 @@ import type { MachineId } from '@/next/protocol/v2';
 const TIMEOUT_MS = 10_000;
 
 export function pokeAgentCLIs(machine: MachineId): void {
-  void sendBody('POST', runtimePath(platformPath('/agents/refresh'), machine), {}, () => null, TIMEOUT_MS).catch(
-    () => undefined,
-  );
+  void sendBody(
+    'POST',
+    runtimePath(platformPath('/agents/refresh'), machine),
+    {},
+    () => null,
+    TIMEOUT_MS,
+  ).catch(() => undefined);
 }
