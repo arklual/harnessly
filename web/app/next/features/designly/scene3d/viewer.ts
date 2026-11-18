@@ -142,6 +142,9 @@ export class SceneViewer {
       // The scene's own cameras are drawn from their sampled paths (the glTF's camera nodes know no constraints).
       if ((o as PerspectiveCamera).isCamera) o.visible = false;
     });
+    // What the render hides (cutters, helpers) is not shown: a node of such an object is off.
+    for (const o of this.meta.objects)
+      if (o.hidden) this.nodes.get(o.n)?.traverse((n) => (n.visible = false));
     this.setMode(this.mode);
     this.mixer = new AnimationMixer(gltf.scene);
     this.clipSeconds = 0;
@@ -167,12 +170,20 @@ export class SceneViewer {
     const keep = new Box3();
     for (const b of boxes) if (b.getSize(new Vector3()).length() <= Math.max(median * 25, 1)) keep.union(b);
     if (keep.isEmpty()) keep.set(new Vector3(-3, 0, -3), new Vector3(3, 2, 3));
-    const center = keep.getCenter(new Vector3());
+    let center = keep.getCenter(new Vector3());
     const radius = Math.max(keep.getSize(new Vector3()).length() / 2, 0.5);
+    let dist = radius * 2.1;
+    // A scene with cameras is about what they look at: start there, a few metres off, not at the whole of a long road.
+    const first = this.meta.cameras.find((c) => c.n === (this.meta.camera || '')) ?? this.meta.cameras[0];
+    if (first) {
+      const p = poseAt(first, this.meta.start);
+      const look = new Vector3().fromArray(blenderToThree(p.target));
+      const eye = new Vector3().fromArray(blenderToThree(p.pos));
+      center = look;
+      dist = Math.min(Math.max(eye.distanceTo(look) * 1.6, 5), dist);
+    }
     this.controls.target.copy(center);
-    this.orbitCam.position
-      .copy(center)
-      .add(new Vector3(0.9, 0.55, 1.1).normalize().multiplyScalar(radius * 2.1));
+    this.orbitCam.position.copy(center).add(new Vector3(0.9, 0.55, 1.1).normalize().multiplyScalar(dist));
     this.orbitCam.far = Math.max(2000, radius * 400);
     this.orbitCam.near = Math.max(0.02, radius / 500);
     this.orbitCam.updateProjectionMatrix();

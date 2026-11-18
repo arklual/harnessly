@@ -45,6 +45,7 @@ import {
   type TViewMode,
 } from '@/next/features/designly/scene3d/types';
 import type { SceneViewer } from '@/next/features/designly/scene3d/viewer';
+import Clips from '@/next/features/designly/scene3d/scene3d-clips';
 import { putScene3dPin, resolveScene3dPin, setScene3d } from '@/next/stores/scene3d';
 
 export interface IScene3dViewProps {
@@ -142,6 +143,9 @@ const Scene3dView = (props: IScene3dViewProps) => {
   const { machine, id, state } = props;
   const meta = state?.model.status === MODEL_STATUS.ready ? (state.model.meta ?? null) : null;
   const hash = state?.model.hash ?? '';
+  // The viewer lives as long as the model's hash does: a poll that brings the same model again is not a new model.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- by the hash on purpose
+  const stableMeta = useMemo(() => meta, [hash]);
   const host = useRef<HTMLDivElement | null>(null);
   const viewer = useRef<SceneViewer | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -170,6 +174,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
 
   // ---- the viewer lives while a model is on screen
   useEffect(() => {
+    const meta = stableMeta;
     if (!meta || !hash || !host.current) return;
     let live = true;
     const abort = new AbortController();
@@ -220,7 +225,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
       viewer.current = null;
       setLoaded(false);
     };
-  }, [machine, id, hash, meta]);
+  }, [machine, id, hash, stableMeta]);
 
   useEffect(() => {
     viewer.current?.setPins(pins, activePin);
@@ -587,6 +592,18 @@ const Scene3dView = (props: IScene3dViewProps) => {
 
   const framesTab = (
     <div className="hx-scene3d__scroll">
+      {meta && (
+        <Clips
+          machine={machine}
+          id={id}
+          meta={meta}
+          clips={state?.clips ?? []}
+          finals={state?.finals ?? []}
+          view={() => viewer.current?.getView() ?? null}
+          canEdit={props.canPin}
+          onError={setFailure}
+        />
+      )}
       {frames.length === 0 && <p className="hx-scene3d__empty">{t('next.scene3d.framesEmpty')}</p>}
       <ul className="hx-scene3d__frames">
         {frames.map((f) => (
@@ -641,7 +658,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
   const tabs: { id: TTab; label: string; n?: number }[] = [
     { id: TAB.objects, label: t('next.scene3d.tabObjects') },
     { id: TAB.pins, label: t('next.scene3d.tabPins'), n: pins.filter((p) => !p.resolved).length },
-    { id: TAB.frames, label: t('next.scene3d.tabFrames'), n: frames.length },
+    { id: TAB.frames, label: t('next.scene3d.tabFrames'), n: frames.length + (state?.clips.length ?? 0) },
     { id: TAB.checks, label: t('next.scene3d.tabChecks'), n: checks.length },
   ];
 

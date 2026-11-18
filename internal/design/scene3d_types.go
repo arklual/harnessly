@@ -30,7 +30,7 @@ const (
 	Scene3DTexMax        = 1024
 	Scene3DCacheMax      = 1 << 30 // bytes of drafts kept per scene before the oldest are dropped
 	scene3dMaxJobs       = 1       // drafts rendered at once by this runtime
-	scene3dExportVersion = 1       // moves with scene3d_export.py: a new exporter makes new models
+	scene3dExportVersion = 2       // moves with scene3d_export.py: a new exporter makes new models
 	scene3dMaxShot       = 400 << 10
 )
 
@@ -118,15 +118,17 @@ type Scene3DModel struct {
 // Scene3DState is the answer of GET /design/scene3d. Rev moves when anything the page shows moves; the page polls it
 // every 3 s while visible.
 type Scene3DState struct {
-	Rev           int64           `json:"rev"`
-	Title         string          `json:"title"`
-	Settings      Scene3DSettings `json:"settings"`
-	Blender       bool            `json:"blender"`
-	Engine        string          `json:"engine"` // what draft frames are rendered with: eevee or cycles
-	Model         Scene3DModel    `json:"model"`
-	Comments      []DeckComment   `json:"comments"`
-	GuestResolved []string        `json:"guestResolved"`
-	Frames        []Scene3DFrame  `json:"frames"`
+	Rev           int64             `json:"rev"`
+	Title         string            `json:"title"`
+	Settings      Scene3DSettings   `json:"settings"`
+	Blender       bool              `json:"blender"`
+	Engine        string            `json:"engine"` // what draft frames are rendered with: eevee or cycles
+	Model         Scene3DModel      `json:"model"`
+	Comments      []DeckComment     `json:"comments"`
+	GuestResolved []string          `json:"guestResolved"`
+	Frames        []Scene3DFrame    `json:"frames"`
+	Clips         []Scene3DClip     `json:"clips"`
+	Finals        []Scene3DFinalJob `json:"finals"`
 }
 
 // Scene3DCam is a view of the scene: a named camera of the scene (N, then the rest is the camera as it was at the frame),

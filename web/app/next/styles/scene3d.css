@@ -532,3 +532,113 @@ li[data-resolved='true'] .hx-scene3d__pinno {
   color: var(--hx-fg-2);
   font-size: var(--hx-text-xs);
 }
+.hx-scene3d__clipbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+}
+.hx-scene3d__clipList {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hx-scene3d__clipList video {
+  width: 100%;
+  border-radius: 6px;
+  aspect-ratio: 16 / 9;
+  background: var(--hx-bg-window);
+}
+.hx-scene3d__plan {
+  margin: 4px;
+  padding: 10px;
+  border-radius: var(--hx-radius-md);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hx-scene3d__plan h3,
+.hx-scene3d__plan p {
+  margin: 0;
+}
+.hx-scene3d__price {
+  font-weight: var(--hx-weight-semibold);
+}
+.hx-scene3d__warn {
+  color: var(--hx-p-amber-500);
+}
+.hx-scene3d__agree {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.hx-scene3d__final {
+  margin: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--hx-bg-hover);
+  font-size: var(--hx-text-xs);
+}
+.hx-scene3d__final[data-status='failed'] {
+  color: var(--hx-p-red-500);
+}
+.hx-scene3d__clipbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+}
+.hx-scene3d__clipList {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hx-scene3d__clipList video {
+  width: 100%;
+  border-radius: 6px;
+  aspect-ratio: 16 / 9;
+  background: var(--hx-bg-window);
+}
+.hx-scene3d__plan {
+  margin: 4px;
+  padding: 10px;
+  border-radius: var(--hx-radius-md);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hx-scene3d__plan h3,
+.hx-scene3d__plan p {
+  margin: 0;
+}
+.hx-scene3d__price {
+  font-weight: var(--hx-weight-semibold);
+}
+.hx-scene3d__warn {
+  color: var(--hx-p-amber-500);
+}
+.hx-scene3d__agree {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.hx-scene3d__final {
+  margin: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--hx-bg-hover);
+  font-size: var(--hx-text-xs);
+}
+.hx-scene3d__final[data-status='failed'] {
+  color: var(--hx-p-red-500);
+}

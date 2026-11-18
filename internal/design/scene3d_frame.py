@@ -3,6 +3,7 @@
 # The .blend is never saved.
 import json
 import math
+import os
 import sys
 
 import bpy
@@ -15,7 +16,8 @@ r.resolution_x, r.resolution_y, r.resolution_percentage = spec["w"], spec["h"], 
 r.use_motion_blur = False
 r.image_settings.file_format = "JPEG"
 r.image_settings.quality = 85
-r.filepath = spec["out"]
+# the name is relative to the folder the run started in: Blender does not resolve a bare name the way a shell does
+r.filepath = os.path.abspath(spec["out"])
 r.film_transparent = False
 
 if spec["engine"] == "eevee":

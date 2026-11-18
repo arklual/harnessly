@@ -5,6 +5,8 @@ import {
   MODEL_STATUS,
   type IScene3dAnchor,
   type IScene3dCam,
+  type IScene3dClip,
+  type IScene3dFinal,
   type IScene3dFrame,
   type IScene3dMeta,
   type IScene3dPin,
@@ -80,6 +82,40 @@ export const readViewCmds = (v: unknown): IScene3dViewCmd[] =>
       },
     ];
   });
+
+export const readClip = (v: unknown): IScene3dClip | null => {
+  const r = rec(v);
+  const o = rec(r?.origin);
+  if (!r || !o || typeof r.key !== 'string') return null;
+  const cam = readCam(o.cam);
+  return {
+    key: r.key,
+    status: (['queued', 'building', 'ready', 'failed'].includes(str(r.status))
+      ? r.status
+      : 'failed') as IScene3dClip['status'],
+    done: num(r.done),
+    total: num(r.total),
+    ...(typeof r.frames === 'number' ? { frames: r.frames } : {}),
+    ...(typeof r.fps === 'number' ? { fps: r.fps } : {}),
+    ...(typeof r.seconds === 'number' ? { seconds: r.seconds } : {}),
+    ...(typeof r.error === 'string' && r.error ? { error: r.error } : {}),
+    origin: {
+      project: str(o.project),
+      title: str(o.title),
+      hash: str(o.hash),
+      cam: cam ?? { pos: [0, 0, 0], target: [0, 0, 0], fov: 0 },
+      start: num(o.start),
+      end: num(o.end),
+      step: num(o.step, 1),
+      kind: o.kind === 'final' ? 'final' : 'draft',
+      ...(typeof o.engine === 'string' ? { engine: o.engine } : {}),
+      ...(typeof o.where === 'string' && o.where ? { where: o.where } : {}),
+      width: num(o.width),
+      height: num(o.height),
+      createdAt: str(o.createdAt),
+    },
+  };
+};
 
 export const readPin = (v: unknown): IScene3dPin | null => {
   const r = rec(v);
@@ -209,5 +245,9 @@ export const readScene3dState = (v: unknown): IScene3dState | null => {
     pins: arr(r.comments).flatMap((c) => readPin(c) ?? []),
     guestResolved: arr(r.guestResolved).map((x) => str(x)),
     frames: arr(r.frames).flatMap((f) => readFrame(f) ?? []),
+    clips: arr(r.clips).flatMap((c) => readClip(c) ?? []),
+    finals: arr(r.finals).flatMap((f) =>
+      rec(f) && typeof rec(f)?.id === 'string' ? [f as IScene3dFinal] : [],
+    ),
   };
 };

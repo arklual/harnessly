@@ -4,12 +4,14 @@
 # cameras, timeline markers and the scene's faults. The .blend is never saved.
 import json
 import math
+import os
 import sys
 
 import bpy
 from mathutils import Vector
 
 out_glb, out_meta, tri_budget, tex_max = sys.argv[sys.argv.index("--") + 1:][:4]
+out_glb, out_meta = os.path.abspath(out_glb), os.path.abspath(out_meta)
 tri_budget, tex_max = int(tri_budget), int(tex_max)
 sc = bpy.context.scene
 objs = list(sc.objects)
@@ -199,7 +201,7 @@ want = dict(
     filepath=out_glb, export_format="GLB", export_apply=True, export_cameras=True, export_lights=False,
     export_animations=True, export_frame_range=True, export_force_sampling=False, export_image_format="JPEG",
     export_jpeg_quality=72, export_yup=True, export_texcoords=True, export_normals=True, export_materials="EXPORT",
-    export_draco_mesh_compression_enable=False, use_visible=False,
+    export_draco_mesh_compression_enable=False, use_visible=True, use_renderable=True,
 )
 known = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
 res = bpy.ops.export_scene.gltf(**{k: v for k, v in want.items() if k in known})

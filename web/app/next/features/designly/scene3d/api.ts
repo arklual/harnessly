@@ -4,10 +4,20 @@ import { platformPath, runtimePath } from '@/next/core/net/machine';
 import { RuntimeError, postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
-import { readFrame, readPin, readScene3dState, readViewCmds } from '@/next/features/designly/scene3d/wire';
+import {
+  readClip,
+  readFrame,
+  readPin,
+  readScene3dState,
+  readViewCmds,
+} from '@/next/features/designly/scene3d/wire';
 import type {
   IPinDraft,
   IScene3dCam,
+  IScene3dClip,
+  IScene3dFinal,
+  IScene3dFinalPlan,
+  IScene3dVideoResult,
   IScene3dFrame,
   IScene3dPin,
   IScene3dState,
@@ -114,3 +124,54 @@ export const reportView = async (
   readViewCmds(
     await runtimeJson<unknown>(m, scene('/view'), { ...postJson({ artifact, ...report }), signal }),
   );
+
+export const clipUrl = (m: MachineId, artifact: string, key: string): string =>
+  runtimePath(scene(`/clip-file?${q({ artifact, key })}`), m);
+
+/** A draft animation of a camera over frames start..end, every step-th (0: the runtime picks); answers at once. */
+export const requestClip = async (
+  m: MachineId,
+  artifact: string,
+  cam: { n: string } | IScene3dCam,
+  start: number,
+  end: number,
+  step = 0,
+  retry = false,
+): Promise<IScene3dClip> =>
+  must(
+    readClip(
+      await runtimeJson<unknown>(m, scene('/clip'), postJson({ artifact, cam, start, end, step, retry })),
+    ),
+  );
+
+/** The plan of a final render on a rented GPU: its estimate and the cloud script's dry run. Nothing is rented. */
+export const planFinal = (
+  m: MachineId,
+  artifact: string,
+  cam: { n: string } | IScene3dCam,
+  start: number,
+  end: number,
+): Promise<IScene3dFinalPlan> =>
+  runtimeJson<IScene3dFinalPlan>(
+    m,
+    scene('/final'),
+    postJson({ artifact, action: 'plan', cam, start, end }),
+    90_000,
+  );
+
+/** Starts the render of a plan the person confirmed: the only way a GPU is rented. */
+export const startFinal = (m: MachineId, artifact: string, plan: string): Promise<IScene3dFinal> =>
+  runtimeJson<IScene3dFinal>(
+    m,
+    scene('/final'),
+    postJson({ artifact, action: 'start', plan, confirm: true }),
+  );
+
+/** The clip as a new scene of a video document (a new document when `video` is empty). */
+export const clipToVideo = (
+  m: MachineId,
+  artifact: string,
+  clip: string,
+  video = '',
+): Promise<IScene3dVideoResult> =>
+  runtimeJson<IScene3dVideoResult>(m, scene('/to-video'), postJson({ artifact, clip, video }), 60_000);

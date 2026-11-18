@@ -30,6 +30,9 @@ func designScene3DRoutes(d deps) []gate.JSONRoute {
 		designRoute(scene3dPath("/frame"), a.Scene3DFrame),
 		designRoute(scene3dPath("/comments"), a.Scene3DComments),
 		designRoute(scene3dPath("/view"), a.Scene3DView),
+		designRoute(scene3dPath("/clip"), a.Scene3DClip),
+		designRoute(scene3dPath("/final"), a.Scene3DFinal),
+		designRoute(scene3dPath("/to-video"), a.Scene3DToVideo),
 		designRoute(scene3dCLIPath(""), a.CLIScene3D),
 		designRoute(scene3dCLIPath("/add"), a.CLIScene3DAdd),
 		designRoute(scene3dCLIPath("/frame"), a.CLIScene3DFrame),
@@ -46,5 +49,6 @@ func designScene3DBodyRoutes(d deps) []gate.BodyRoute {
 		{Slice: "design", Match: at("/frame-image"), Serve: a.Scene3DFrameImage},
 		{Slice: "design", Match: at("/shot"), Serve: a.Scene3DShot},
 		{Slice: "design", Match: at("/fix"), Serve: a.Scene3DFixImage},
+		{Slice: "design", Match: at("/clip-file"), Serve: a.Scene3DClipFile},
 	}
 }

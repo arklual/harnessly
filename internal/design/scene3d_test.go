@@ -1,10 +1,15 @@
 package design
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	stdimage "image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,6 +30,7 @@ type scene3dRig struct {
 	frame    atomic.Int32
 	fail     atomic.Value // a failBox: the error runs answer
 	builders atomic.Value // the builder the last run asked for
+	packed   atomic.Int32
 }
 
 type failBox struct{ err error }
@@ -64,7 +70,10 @@ func newScene3DRig(t *testing.T) *scene3dRig {
 			return "", "", os.WriteFile(filepath.Join(workdir, "meta.json"), raw, 0o600)
 		case strings.Contains(strings.Join(run.Outputs, " "), "frame.jpg"):
 			r.frame.Add(1)
-			return "", "farm-1", os.WriteFile(filepath.Join(workdir, "frame.jpg"), []byte{0xFF, 0xD8, 0xFF, 0xE0, 1, 2}, 0o600)
+			return "", "farm-1", os.WriteFile(filepath.Join(workdir, "frame.jpg"), tinyJPEG(), 0o600)
+		case strings.Contains(strings.Join(run.Outputs, " "), "pack.blend"):
+			r.packed.Add(1)
+			return "", "", os.WriteFile(filepath.Join(workdir, "pack.blend"), []byte("packed"), 0o600)
 		}
 		return "", "", errors.New("unexpected run")
 	}
@@ -470,7 +479,7 @@ func TestSceneToolsServeOnlyTheirProject(t *testing.T) {
 		n, _ := tool.(*jsvalue.Object).Get("name")
 		names[n.(string)] = true
 	}
-	for _, n := range []string{"scene_document", "scene_selection", "scene_comments", "scene_apply", "scene_view", "scene_render"} {
+	for _, n := range []string{"scene_document", "scene_selection", "scene_comments", "scene_apply", "scene_view", "scene_render", "scene_clip", "scene_to_video"} {
 		if !names[n] || !tools.Has(n) {
 			t.Errorf("no tool %s", n)
 		}
@@ -514,5 +523,202 @@ func TestSceneToolsServeOnlyTheirProject(t *testing.T) {
 	}
 	if bad := text(tools.Call(context.Background(), "scene_render", jsvalue.NewObject("pos", []any{1.0, 2.0}))); !strings.Contains(bad, "give cam") {
 		t.Errorf("bad render: %s", bad)
+	}
+}
+
+func tinyImage() *stdimage.RGBA {
+	img := stdimage.NewRGBA(stdimage.Rect(0, 0, 64, 36))
+	for x := 0; x < 64; x++ {
+		for y := 0; y < 36; y++ {
+			img.Set(x, y, color.RGBA{uint8(x * 4), uint8(y * 7), 90, 255})
+		}
+	}
+	return img
+}
+
+func tinyJPEG() []byte {
+	var b bytes.Buffer
+	_ = jpeg.Encode(&b, tinyImage(), nil)
+	return b.Bytes()
+}
+
+func needFFmpeg(t *testing.T) {
+	t.Helper()
+	if DeckFFmpeg() == "" {
+		t.Skip("no ffmpeg on this machine")
+	}
+}
+
+func (r *scene3dRig) clipDone(t *testing.T, sp Scene3DClipSpec) Scene3DClip {
+	t.Helper()
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		c, err := r.l.StartScene3DClip("villa", sp, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Status == Scene3DReady || c.Status == Scene3DFailed || time.Now().After(deadline) {
+			return c
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+}
+
+func TestScene3DDraftClipIsCachedAndGoesIntoAVideo(t *testing.T) {
+	needFFmpeg(t)
+	r := newScene3DRig(t)
+	r.ready(t)
+	sp := Scene3DClipSpec{Cam: Scene3DCam{N: "cam1"}, Start: 1, End: 49, Step: 12}
+	c := r.clipDone(t, sp)
+	if c.Status != Scene3DReady || c.Frames != 5 || c.Origin.Kind != "draft" || c.Origin.Step != 12 || c.Origin.Cam.N != "cam1" || c.Origin.Where != "farm-1" {
+		t.Fatalf("%+v", c)
+	}
+	if got := r.frame.Load(); got != 5 {
+		t.Errorf("%d frames drawn", got)
+	}
+	dir, got, err := r.l.Scene3DClipDir("villa", c.Key)
+	if err != nil || !isRealFile(filepath.Join(dir, "clip.mp4")) || !isRealFile(filepath.Join(dir, "f0005.jpg")) || got.Key != c.Key {
+		t.Fatalf("%s %+v %v", dir, got, err)
+	}
+	// Again: from the cache, nothing drawn.
+	if again, _ := r.l.StartScene3DClip("villa", sp, false); again.Status != Scene3DReady || r.frame.Load() != 5 {
+		t.Errorf("again %+v, %d frames", again, r.frame.Load())
+	}
+	st, _ := r.l.Scene3DStateOf("villa")
+	if len(st.Clips) != 1 || st.Clips[0].Key != c.Key {
+		t.Errorf("clips in state: %+v", st.Clips)
+	}
+	// The step is chosen when none is given; too many frames for a draft are refused.
+	if auto, err := r.l.StartScene3DClip("villa", Scene3DClipSpec{Cam: Scene3DCam{N: "cam1"}, Start: 1, End: 240}, false); err != nil || auto.Total > Scene3DClipMaxFrames || auto.Origin.Step < 2 {
+		t.Errorf("auto step: %+v %v", auto, err)
+	}
+	if _, err := r.l.StartScene3DClip("villa", Scene3DClipSpec{Cam: Scene3DCam{N: "cam1"}, Start: 1, End: 240, Step: 1}, false); err == nil {
+		t.Error("240 draft frames accepted")
+	}
+	if _, err := r.l.StartScene3DClip("villa", Scene3DClipSpec{Cam: Scene3DCam{N: "cam9"}, Start: 1, End: 9, Step: 4}, false); err == nil {
+		t.Error("a camera the scene lacks accepted")
+	}
+	// Into a new video document: the frames, the MP4 and where they came from, and a scene that plays them.
+	res, err := r.l.Scene3DClipToVideo("villa", c.Key, "", nil)
+	if err != nil || !res.New || !r.l.IsVideo(res.Video) {
+		t.Fatalf("%+v %v", res, err)
+	}
+	vdir := filepath.Join(r.l.ProjectDir(res.Video), "clips")
+	subs, _ := os.ReadDir(vdir)
+	if len(subs) != 1 {
+		t.Fatalf("clips folder: %v", subs)
+	}
+	folder := filepath.Join(vdir, subs[0].Name())
+	for _, f := range []string{"clip.mp4", "f0001.jpg", "f0005.jpg", "origin.json"} {
+		if !isRealFile(filepath.Join(folder, f)) {
+			t.Errorf("no %s in the video's clip folder", f)
+		}
+	}
+	origin := readFile(t, filepath.Join(folder, "origin.json"))
+	if !strings.Contains(origin, `"cam1"`) || !strings.Contains(origin, `"draft"`) || !strings.Contains(origin, `"frames": 5`) {
+		t.Errorf("origin: %s", origin)
+	}
+	vs, err := r.l.VideoStateOf(res.Video)
+	if err != nil || len(vs.Scenes) != 1 || vs.Scenes[0].Dur < VideoSceneDurMin {
+		t.Fatalf("video scenes: %+v %v", vs.Scenes, err)
+	}
+	pages, _ := r.l.ReadModel(res.Video), 0
+	board := readFile(t, filepath.Join(r.l.ProjectDir(res.Video), pageFileOf(pages.Pages[0].File)))
+	if !strings.Contains(board, "tkVideo.register") || !strings.Contains(board, res.Folder) || strings.Contains(board, "<video") {
+		t.Errorf("board: %s", board)
+	}
+	if _, err := r.l.Scene3DClipToVideo("villa", "../../x", "", nil); err == nil {
+		t.Error("a path as a clip key")
+	}
+	if _, err := r.l.Scene3DClipToVideo("villa", c.Key, res.Video, func(string) bool { return false }); err == nil {
+		t.Error("a video the person may not change taken")
+	}
+}
+
+func TestScene3DFinalRenderStartsOnlyFromAConfirmedPlan(t *testing.T) {
+	needFFmpeg(t)
+	r := newScene3DRig(t)
+	r.ready(t)
+	var rented atomic.Int32
+	oldPlan, oldRender := scene3dCloudPlan, scene3dCloudRender
+	scene3dCloudPlan = func(ctx context.Context, root string, frames int) (string, error) {
+		return fmt.Sprintf("dry run for %d frames at %s", frames, root), nil
+	}
+	scene3dCloudRender = func(ctx context.Context, root, pack string, start, end int, dest string) (string, error) {
+		rented.Add(1)
+		if !isRealFile(pack) {
+			return "", errors.New("no packed scene")
+		}
+		if err := os.MkdirAll(dest, 0o700); err != nil {
+			return "", err
+		}
+		for i := start; i <= min(end, start+3); i++ {
+			var b bytes.Buffer
+			_ = png.Encode(&b, tinyImage())
+			if err := os.WriteFile(filepath.Join(dest, fmt.Sprintf("f%04d.png", i)), b.Bytes(), 0o600); err != nil {
+				return "", err
+			}
+		}
+		return "LEFT: nothing", nil
+	}
+	t.Cleanup(func() {
+		s3Wg.Wait()
+		scene3dCloudPlan, scene3dCloudRender = oldPlan, oldRender
+	})
+
+	plan, err := r.l.Scene3DPlanFinal(context.Background(), "villa", Scene3DClipSpec{Cam: Scene3DCam{N: "cam1"}, Start: 1, End: 4})
+	if err != nil || plan.Frames != 4 || plan.EstimateRub <= 0 || !strings.Contains(plan.Dry, "dry run for 4 frames") || plan.ID == "" {
+		t.Fatalf("%+v %v", plan, err)
+	}
+	// 4 frames: 0.4 h of setup and 4 × 8 s, at 290 ₽ an hour.
+	hours := 0.4 + 4*8.0/3600
+	if want := float64(int(hours*290 + 0.5)); plan.EstimateRub != want {
+		t.Errorf("estimate %v, want %v", plan.EstimateRub, want)
+	}
+	if rented.Load() != 0 {
+		t.Fatal("a plan rented a GPU")
+	}
+	if _, err := r.l.StartScene3DFinal("villa", plan.ID, false); err == nil || rented.Load() != 0 {
+		t.Fatalf("a render started without the person's yes: %v", err)
+	}
+	// An unconfirmed start did not use up the plan; a wrong plan and another scene's plan are refused.
+	if _, err := r.l.StartScene3DFinal("villa", "deadbeef", true); err == nil {
+		t.Error("an unknown plan accepted")
+	}
+	if _, err := r.l.Scene3DPlanFinal(context.Background(), "villa", Scene3DClipSpec{Cam: Scene3DCam{N: "cam1"}, Start: 1, End: 999}); err == nil {
+		t.Error("frames past the scene's end planned")
+	}
+	job, err := r.l.StartScene3DFinal("villa", plan.ID, true)
+	if err != nil || job.Status != "building" {
+		t.Fatalf("%+v %v", job, err)
+	}
+	var done Scene3DFinalJob
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(30 * time.Millisecond) {
+		for _, j := range Scene3DFinals("villa") {
+			if j.ID == job.ID {
+				done = j
+			}
+		}
+		if done.Status != "" && done.Status != "building" {
+			break
+		}
+	}
+	if done.Status != "ready" || done.Clip == "" || rented.Load() != 1 || r.packed.Load() != 1 {
+		t.Fatalf("%+v (rented %d, packed %d)", done, rented.Load(), r.packed.Load())
+	}
+	_, clip, err := r.l.Scene3DClipDir("villa", done.Clip)
+	if err != nil || clip.Origin.Kind != "final" || clip.Origin.Where == "" || clip.Origin.Cam.N != "cam1" || clip.Origin.Start != 1 || clip.Origin.End != 4 {
+		t.Fatalf("%+v %v", clip, err)
+	}
+	// A plan is confirmed once.
+	if _, err := r.l.StartScene3DFinal("villa", plan.ID, true); err == nil || rented.Load() != 1 {
+		t.Errorf("a plan used twice: %v (rented %d)", err, rented.Load())
+	}
+	// A scene that changed after the plan needs a new plan.
+	p2, _ := r.l.Scene3DPlanFinal(context.Background(), "villa", Scene3DClipSpec{Cam: Scene3DCam{N: "cam1"}, Start: 1, End: 4})
+	writeFile(t, r.blend, "BLENDER-v500 fake, edited after the plan")
+	r.ready(t)
+	if _, err := r.l.StartScene3DFinal("villa", p2.ID, true); err == nil || rented.Load() != 1 {
+		t.Errorf("a stale plan started: %v (rented %d)", err, rented.Load())
 	}
 }

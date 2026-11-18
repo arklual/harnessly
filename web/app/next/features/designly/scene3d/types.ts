@@ -131,6 +131,66 @@ export interface IScene3dFrame {
   where?: string;
 }
 
+export interface IScene3dOrigin {
+  project: string;
+  title: string;
+  hash: string;
+  cam: IScene3dCam;
+  start: number;
+  end: number;
+  step: number;
+  kind: 'draft' | 'final';
+  engine?: string;
+  where?: string;
+  width: number;
+  height: number;
+  createdAt: string;
+}
+
+export interface IScene3dClip {
+  key: string;
+  status: 'queued' | 'building' | 'ready' | 'failed';
+  done: number;
+  total: number;
+  frames?: number;
+  fps?: number;
+  seconds?: number;
+  error?: string;
+  origin: IScene3dOrigin;
+}
+
+export interface IScene3dFinalPlan {
+  id: string;
+  spec: { cam: IScene3dCam; start: number; end: number; step: number };
+  frames: number;
+  seconds: number;
+  hours: number;
+  estimateRub: number;
+  dry: string;
+  warnings: string[];
+  expires: string;
+  hash: string;
+}
+
+export interface IScene3dFinal {
+  id: string;
+  status: 'building' | 'ready' | 'failed';
+  phase: string;
+  error?: string;
+  clip?: string;
+  cloud?: string;
+  started: string;
+  Plan: IScene3dFinalPlan;
+}
+
+export interface IScene3dVideoResult {
+  video: string;
+  scene: string;
+  page: string;
+  folder: string;
+  new: boolean;
+}
+
 export interface IScene3dState {
   rev: number;
   title: string;
@@ -141,6 +201,8 @@ export interface IScene3dState {
   pins: IScene3dPin[];
   guestResolved: string[];
   frames: IScene3dFrame[];
+  clips: IScene3dClip[];
+  finals: IScene3dFinal[];
 }
 
 /** What the viewer shows the object as. */

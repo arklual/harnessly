@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -369,4 +370,97 @@ func (a *API) Scene3DFixImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.sceneBodyFile(w, r, file, "image/jpeg", "private, max-age=31536000, immutable")
+}
+
+// Scene3DClip is POST {artifact, cam, start, end, step?, retry?} (comment): asks for a draft animation of a camera over
+// frames start..end taking every step-th (drawn small, one frame at a time); answers the Scene3DClip, ready from the cache or
+// going.
+func (a *API) Scene3DClip(r *http.Request) Answer {
+	body, id, no := a.scene3dGuarded(r, RoleComment, http.MethodPost)
+	if no != nil {
+		return *no
+	}
+	var in struct {
+		Scene3DClipSpec
+		Retry bool `json:"retry"`
+	}
+	if err := scene3dDecode(body, &in); err != nil {
+		return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("The body is not valid", "Тело запроса неверно")), noStore())
+	}
+	c, err := a.L.StartScene3DClip(id, in.Scene3DClipSpec, in.Retry)
+	if err != nil {
+		return a.deckFail(r, err, "draw the clip")
+	}
+	return JSON(r, http.StatusOK, c, noStore())
+}
+
+// Scene3DFinal is POST {artifact, action: "plan", cam, start, end} | {artifact, action: "start", plan, confirm: true} (edit):
+// the plan of a final render on a rented GPU with its estimate (nothing rented), or the render of a plan the person confirmed.
+func (a *API) Scene3DFinal(r *http.Request) Answer {
+	body, id, no := a.scene3dGuarded(r, RoleEdit, http.MethodPost)
+	if no != nil {
+		return *no
+	}
+	var in struct {
+		Scene3DClipSpec
+		Action  string `json:"action"`
+		Plan    string `json:"plan"`
+		Confirm bool   `json:"confirm"`
+	}
+	if err := scene3dDecode(body, &in); err != nil {
+		return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("The body is not valid", "Тело запроса неверно")), noStore())
+	}
+	switch in.Action {
+	case "plan":
+		p, err := a.L.Scene3DPlanFinal(r.Context(), id, in.Scene3DClipSpec)
+		if err != nil {
+			return a.deckFail(r, err, "plan the render")
+		}
+		return JSON(r, http.StatusOK, p, noStore())
+	case "start":
+		j, err := a.L.StartScene3DFinal(id, in.Plan, in.Confirm)
+		if err != nil {
+			return a.deckFail(r, err, "start the render")
+		}
+		return JSON(r, http.StatusOK, j, noStore())
+	}
+	return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("action is plan or start", "action — plan или start")), noStore())
+}
+
+// Scene3DToVideo is POST {artifact, clip, video?} (edit): the clip as a new scene of a video document (a new document when
+// video is empty); {video, scene, page, folder, origin, new}.
+func (a *API) Scene3DToVideo(r *http.Request) Answer {
+	body, id, no := a.scene3dGuarded(r, RoleEdit, http.MethodPost)
+	if no != nil {
+		return *no
+	}
+	clip, _ := strField(body, "clip")
+	video, _ := strField(body, "video")
+	if video != "" {
+		if !IsLibraryID(video) {
+			return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("Unknown video", "Неизвестное видео")), noStore())
+		}
+		if gated := a.gate(r, video, RoleEdit); gated != nil {
+			return *gated
+		}
+	}
+	res, err := a.L.Scene3DClipToVideo(id, clip, video, nil)
+	if err != nil {
+		return a.deckFail(r, err, "put the clip into the video")
+	}
+	return JSON(r, http.StatusOK, res, noStore())
+}
+
+// Scene3DClipFile is GET ?artifact&key (view, body route): a ready clip's MP4.
+func (a *API) Scene3DClipFile(w http.ResponseWriter, r *http.Request) {
+	id, ok := a.sceneBodyGuard(w, r)
+	if !ok {
+		return
+	}
+	dir, _, err := a.L.Scene3DClipDir(id, QueryString(r, "key"))
+	if err != nil {
+		writeAnswer(w, a.deckFail(r, err, "read the clip"))
+		return
+	}
+	a.sceneBodyFile(w, r, filepath.Join(dir, "clip.mp4"), "video/mp4", "private, max-age=31536000, immutable")
 }

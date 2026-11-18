@@ -84,6 +84,11 @@ func (t SceneTools) Tools() []any {
 		videoTool("scene_render", "Draw a small draft of a view of the scene, as the render would (640x360, few samples; one at a time on a shared machine, cached). Answers the file: open it with Read. The same view and frame are taken from the cache.",
 			jsvalue.NewObject("cam", cam, "pos", vec("Free view: the eye, Blender's axes."), "target", vec("Free view: the point looked at."), "fov", videoNum("Free view: vertical field of view in degrees."),
 				"frame", videoNum("The frame of the animation; default the first."), "wait", videoNum("Seconds to wait for the frame; default 120."))),
+		videoTool("scene_clip", "Draw a draft animation of a camera over frames start..end (every step-th, at most 24 frames, small, one frame at a time on a shared machine). Answers the clip; call again with the same arguments to read its progress. A ready clip has a key for scene_to_video.",
+			jsvalue.NewObject("cam", cam, "pos", vec("Free view: the eye, Blender's axes."), "target", vec("Free view: the point looked at."), "fov", videoNum("Free view: vertical field of view in degrees."),
+				"start", videoNum("First frame; default the scene's first."), "end", videoNum("Last frame; default the scene's last."), "step", videoNum("Every step-th frame; default chosen to fit."))),
+		videoTool("scene_to_video", "Put a ready clip into a video document as a new scene, with where it came from (scene, camera, frames, engine). Leave video out for a new video document. A final render on a GPU is never started by you: the person does it with its button, after a price.",
+			jsvalue.NewObject("clip", videoStr("The clip's key (from scene_clip)."), "video", videoStr("A video project's id; leave out for a new one.")), "clip"),
 	}
 }
 
@@ -92,7 +97,7 @@ func (t SceneTools) Has(name string) bool {
 		return false
 	}
 	switch name {
-	case "scene_document", "scene_selection", "scene_comments", "scene_apply", "scene_view", "scene_render":
+	case "scene_document", "scene_selection", "scene_comments", "scene_apply", "scene_view", "scene_render", "scene_clip", "scene_to_video":
 		return true
 	}
 	return false
@@ -112,6 +117,14 @@ func (t SceneTools) Call(ctx context.Context, name string, args *jsvalue.Object)
 		return t.view(args)
 	case "scene_render":
 		return t.render(ctx, args)
+	case "scene_clip":
+		return t.clip(args)
+	case "scene_to_video":
+		res, err := t.L.Scene3DClipToVideo(t.Project, argStr(args, "clip"), argStr(args, "video"), nil)
+		if err != nil {
+			return mcpserver.TextResult(err.Error(), true)
+		}
+		return videoJSONResult(res)
 	}
 	return mcpserver.TextResult("unknown tool", true)
 }
@@ -311,4 +324,29 @@ func (l *Library) scene3dMeta(id string) *Scene3DMeta {
 		return nil
 	}
 	return readScene3DMeta(l.scene3dCache(id, hash))
+}
+
+func (t SceneTools) clip(args *jsvalue.Object) *jsvalue.Object {
+	cam, msg := sceneCamArg(args)
+	if msg != "" {
+		return mcpserver.TextResult(msg, true)
+	}
+	sp := Scene3DClipSpec{Cam: cam}
+	if m := t.L.scene3dMeta(t.Project); m != nil {
+		sp.Start, sp.End = m.Start, m.End
+	}
+	if f, ok := argNum(args, "start"); ok {
+		sp.Start = int(f)
+	}
+	if f, ok := argNum(args, "end"); ok {
+		sp.End = int(f)
+	}
+	if f, ok := argNum(args, "step"); ok {
+		sp.Step = int(f)
+	}
+	c, err := t.L.StartScene3DClip(t.Project, sp, false)
+	if err != nil {
+		return mcpserver.TextResult(err.Error(), true)
+	}
+	return videoJSONResult(c)
 }

@@ -630,6 +630,12 @@ func (l *Library) Scene3DFrameStart(id string, cam Scene3DCam, frame int, retry 
 	info := Scene3DFrame{Key: key, Cam: &cam, Frame: frame, Engine: engine}
 	if isRealFile(file) {
 		info.Status, info.Cached = Scene3DReady, true
+		if raw, err := readFileLimited(strings.TrimSuffix(file, ".jpg")+".json", 16*1024); err == nil {
+			var side Scene3DFrame
+			if json.Unmarshal(raw, &side) == nil {
+				info.Where = side.Where
+			}
+		}
 		return info, nil
 	}
 	s3Reg.Lock()
@@ -947,14 +953,14 @@ func (l *Library) Scene3DStateOf(id string) (Scene3DState, error) {
 		return Scene3DState{}, err
 	}
 	comments, guests := l.ReadDeckComments(id)
-	frames := []Scene3DFrame{}
+	frames, clips := []Scene3DFrame{}, []Scene3DClip{}
 	if model.Hash != "" {
-		frames = l.scene3dFrames(id, model.Hash)
+		frames, clips = l.scene3dFrames(id, model.Hash), l.scene3dClips(id, model.Hash)
 	}
 	title := id
 	if a := l.ReadArtifact(id); a != nil && a.Title != "" {
 		title = a.Title
 	}
 	return Scene3DState{Rev: l.scene3dRev(id), Title: title, Settings: s, Blender: findBlender() != "", Engine: scene3dEngine(), Model: model,
-		Comments: comments, GuestResolved: guests, Frames: frames}, nil
+		Comments: comments, GuestResolved: guests, Frames: frames, Clips: clips, Finals: Scene3DFinals(id)}, nil
 }
