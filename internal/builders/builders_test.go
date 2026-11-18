@@ -166,3 +166,22 @@ func TestLocalRunKeepsTheCommandsExitCode(t *testing.T) {
 		t.Fatalf("%v %+v %v", err, res, f.finished)
 	}
 }
+
+// An agent that is in no hub (or a hub with no pool) answers 503 or 404: the run goes on here, it does not fail.
+func TestRunWithoutAPoolRunsHere(t *testing.T) {
+	t.Setenv("HARNESSLY_HEAVY_DIR", t.TempDir())
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusNotFound} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"error":"this machine is not connected to a hub"}`))
+		}))
+		c := &Client{Base: srv.URL, Token: "t", Header: "x", HTTP: srv.Client()}
+		in := t.TempDir()
+		var log bytes.Buffer
+		res, err := c.Run(context.Background(), Spec{Argv: []string{"sh", "-c", "echo ok > r.txt"}, InDir: in, Outputs: []string{"r.txt"}, Log: &log})
+		srv.Close()
+		if err != nil || len(res.Files) != 1 || !strings.Contains(log.String(), "no pool of builders") {
+			t.Fatalf("%d: %v %v\n%s", status, err, res.Files, log.String())
+		}
+	}
+}

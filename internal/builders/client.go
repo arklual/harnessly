@@ -183,8 +183,34 @@ func (c *Client) json(ctx context.Context, method, path string, q url.Values, in
 	return json.Unmarshal(data, out)
 }
 
+// StatusError is an answer of the agent or the hub that was not 200.
+type StatusError struct {
+	Status int
+	Text   string
+}
+
+func (e *StatusError) Error() string { return e.Text }
+
+// NoPool says err means there is no pool to ask: the agent is in no hub (503), or the hub has no builders (404), or the
+// agent is not there. The job then runs here.
+func NoPool(err error) bool {
+	var se *StatusError
+	if errors.As(err, &se) {
+		return se.Status == http.StatusServiceUnavailable || se.Status == http.StatusNotFound
+	}
+	return errors.Is(err, ErrNoAgent) || isConnRefused(err)
+}
+
+func isConnRefused(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "connection refused")
+}
+
 // apiError reads the hub's or the agent's error body into words.
 func apiError(status int, data []byte) error {
+	return &StatusError{Status: status, Text: apiText(status, data)}
+}
+
+func apiText(status int, data []byte) string {
 	var e struct {
 		Error   string `json:"error"`
 		Message string `json:"message"`
@@ -197,11 +223,11 @@ func apiError(status int, data []byte) error {
 	}
 	switch {
 	case e.Error != "" && msg != "":
-		return fmt.Errorf("%s: %s", e.Error, msg)
+		return fmt.Sprintf("%s: %s", e.Error, msg)
 	case e.Error != "":
-		return errors.New(e.Error)
+		return e.Error
 	}
-	return fmt.Errorf("HTTP %d", status)
+	return fmt.Sprintf("HTTP %d", status)
 }
 
 // Builders lists the pool.

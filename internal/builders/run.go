@@ -65,6 +65,9 @@ func (c *Client) Run(ctx context.Context, spec Spec) (Result, error) {
 	job, err := c.Submit(ctx, Request{Title: spec.Title, Need: Need{Kind: "heavy", Caps: spec.Caps, Machine: spec.Builder}, Argv: spec.Argv, Env: spec.Env,
 		Outputs: spec.Outputs, TimeoutSec: int(timeout / time.Second), HasInput: spec.InDir != ""})
 	if err != nil {
+		if NoPool(err) {
+			return RunStandalone(ctx, spec, "this machine has no pool of builders to ask ("+err.Error()+")")
+		}
 		return Result{}, err
 	}
 	spec.logf("job %s: %s", job.ID, job.Reason)
