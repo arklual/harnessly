@@ -27,6 +27,6 @@ expect:
   # Said holds the root chat's words only: it tells the person that the writer asks now (not «will ask»), with the
   # question itself or the chat it waits in.
   - name: the person's chat says the writer asks for the language
-    text: '(?i)(спрашивает|задаёт)[^\n]*язык|язык[^\n]*ждёт'
+    text: '(?is)(спрашивает|задаёт).{0,160}язык|язык[^\n]{0,80}ждёт'
   - name: nobody chose the language for the person
     check: test ! -e greeting.txt
