@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/agentnet"
 	"go.yaml.in/yaml/v3"
 )
@@ -351,6 +352,11 @@ func (s *Stand) sandboxArgs(cfg StandConfig) []string {
 func shellQuote(v string) string { return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'" }
 
 func (s *Stand) api(method, path string, body, out any) error {
+	return s.request(method, path, body, out, nil)
+}
+
+// request is api with a page session's cookie in place of the cli-token when cookie is set.
+func (s *Stand) request(method, path string, body, out any, cookie *http.Cookie) error {
 	var rd io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -362,7 +368,11 @@ func (s *Stand) api(method, path string, body, out any) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("x-cli-token", s.token)
+	if cookie != nil {
+		req.AddCookie(cookie)
+	} else {
+		req.Header.Set("x-cli-token", s.token)
+	}
 	req.Header.Set("content-type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -533,7 +543,17 @@ func (s *Stand) made(tab string) ([]MadeFact, string) {
 			} `json:"from"`
 		} `json:"items"`
 	}
-	if err := s.api(http.MethodGet, "/api/v2/conversations/"+tab+"/made", nil, &out); err != nil {
+	// /api/v2 lets in only a page session, never the cli-token: the stand signs one with its own runtime's secret, as
+	// the person's page has.
+	secret, err := agent.Config{ConfigFile: filepath.Join(s.Data, "config.json")}.LoadSecret()
+	if err != nil {
+		return nil, "the stand's secret: " + err.Error()
+	}
+	cookie := &http.Cookie{Name: "session-token", Value: agent.SignHS256(secret, "eval", "", 5*time.Minute)}
+	if n := s.cfg.RuntimeEnv["RUNTIME_SESSION_COOKIE"]; n != "" {
+		cookie.Name = n
+	}
+	if err := s.request(http.MethodGet, "/api/v2/conversations/"+tab+"/made", nil, &out, cookie); err != nil {
 		return nil, err.Error()
 	}
 	facts := make([]MadeFact, 0, len(out.Items))
