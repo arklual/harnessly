@@ -716,6 +716,10 @@
   "next.turnMade.epic": "Epic",
   "next.turnMade.epicDone": "{done} of {n} done",
   "next.turnMade.new": "new · agent",
+  "next.turnMade.fromSubchat": "from subchat “{title}”",
+  "next.turnMade.fromSubchatUntitled": "from a subchat",
+  "next.turnMade.fromSubagent": "from subagent “{title}”",
+  "next.turnMade.fromSubagentUntitled": "from a subagent",
   "next.turnMade.more": "{n} more",
   "next.turnMade.shots": "Screenshots · {n}",
   "next.turnMade.design": "Sinopia design"

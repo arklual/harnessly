@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react';
 import { loadMade } from '@/next/commands/pages';
 import type { TurnOutput } from '@/next/features/chat/types';
-import type { ConvId, MachineId, MadeItem, MadeKind, OutputKind } from '@/next/protocol/v2';
+import type { ILiftedOutput } from '@/next/features/chat/delegation';
+import type { ConvId, MachineId, MadeFrom, MadeItem, MadeKind, OutputKind } from '@/next/protocol/v2';
 import { hasFeature } from '@/next/stores/machines';
 
 const NONE: readonly MadeItem[] = [];
@@ -52,9 +53,15 @@ export interface ITurnSpan {
   endedAt: number | null;
 }
 
-/** The made thing as a card of the feed. */
-const outputOf = (item: MadeItem): TurnOutput => {
-  const output: TurnOutput = { kind: OUTPUT_OF[item.kind], op: item.op, ref: item.ref, title: item.title };
+/** The made thing as a card of the feed, with who made it for the mark «из подчата …». */
+const outputOf = (item: MadeItem & { from: MadeFrom }): ILiftedOutput => {
+  const output: ILiftedOutput = {
+    kind: OUTPUT_OF[item.kind],
+    op: item.op,
+    ref: item.ref,
+    title: item.title,
+    via: item.from,
+  };
   return item.kind === 'file' ? { ...output, name: item.ref.slice(item.ref.lastIndexOf('/') + 1) } : output;
 };
 
@@ -67,16 +74,16 @@ const outputOf = (item: MadeItem): TurnOutput => {
 export const liftedByTurn = (
   items: readonly MadeItem[],
   turns: readonly ITurnSpan[],
-): Map<string, TurnOutput[]> => {
-  const out = new Map<string, TurnOutput[]>();
+): Map<string, ILiftedOutput[]> => {
+  const out = new Map<string, ILiftedOutput[]>();
   if (turns.length === 0) return out;
   const ordered = [...turns].sort((a, b) => a.startedAt - b.startedAt);
-  const latest = new Map<string, MadeItem>();
+  const latest = new Map<string, MadeItem & { from: MadeFrom }>();
   for (const item of items) {
     if (!item.from) continue;
     const key = `${item.kind}:${item.ref}`;
     const seen = latest.get(key);
-    if (!seen || item.at > seen.at) latest.set(key, item);
+    if (!seen || item.at > seen.at) latest.set(key, { ...item, from: item.from });
   }
   for (const item of latest.values()) {
     const turn =

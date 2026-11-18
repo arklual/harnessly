@@ -1,7 +1,7 @@
 // The chats our agent delegated to other agents (the runtime's delegate_task, internal/delegation): each stands as a
 // card under the turn that started it, with the chat's live state, and opens on a click.
 import { createContext } from 'react';
-import type { Conversation, MadeItem, TurnOutput } from '@/next/protocol/v2';
+import type { Conversation, MadeFrom, MadeItem, TurnOutput } from '@/next/protocol/v2';
 
 /** The chats this chat delegated, oldest first; empty for a chat that delegated none. */
 export const DelegatedChats = createContext<readonly Conversation[]>([]);
@@ -9,7 +9,16 @@ export const DelegatedChats = createContext<readonly Conversation[]>([]);
 /** What the delegated chats made, each thing marked with the subchat it came through (HRN-1450). */
 export const SubchatsMade = createContext<readonly MadeItem[]>([]);
 /** What the chat's helpers made, by the key of the chat's turn it shows in (bindings/inherited-made.ts liftedByTurn). */
-export const LiftedMade = createContext<ReadonlyMap<string, readonly TurnOutput[]>>(new Map());
+export const LiftedMade = createContext<ReadonlyMap<string, readonly ILiftedOutput[]>>(new Map());
+
+/** A thing a helper made, lifted into a turn of the chat: who made it, for the row's mark «из подчата …» (HRN-1633). */
+export interface ILiftedOutput extends TurnOutput {
+  via: MadeFrom;
+}
+
+/** Who made a card of «Сделано за ход» when it is no work of the turn itself; null for the turn's own. */
+export const viaOf = (output: TurnOutput): MadeFrom | null =>
+  'via' in output ? ((output as ILiftedOutput).via ?? null) : null;
 
 /** The delegated chats a turn started: created while it ran (a live turn runs on). */
 export const startedIn = (

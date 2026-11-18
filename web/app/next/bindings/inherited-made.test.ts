@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { liftedByTurn, subchatOutputs } from '@/next/bindings/inherited-made';
 import type { MadeItem } from '@/next/protocol/v2';
+import { viaOf } from '@/next/features/chat/delegation';
+import { viaText } from '@/next/features/chat/made';
+import { pinLocale } from '@/next/i18n';
 
 const item = (over: Partial<MadeItem>): MadeItem => ({
   kind: 'design',
@@ -79,5 +82,25 @@ describe('what helpers made, in the root chat’s own turns (HRN-1633)', () => {
     );
     expect(map.get('t2')?.map((o) => o.ref)).toEqual(['https://docs/a']);
     expect(map.get('t1')).toBeUndefined();
+  });
+});
+
+describe('the mark of who made a lifted thing (HRN-1633)', () => {
+  it('a lifted card keeps the subchat it came through; the turn’s own card has none', () => {
+    pinLocale('ru');
+    const kid = { kind: 'subchat', id: 'tab-kid', title: 'Ресерч коннекторов' } as const;
+    const helper = { kind: 'subagent', id: 'a-1', title: '' } as const;
+    const map = liftedByTurn(
+      [
+        item({ kind: 'doc', ref: 'https://docs/a', at: 150, from: kid }),
+        item({ kind: 'mr', ref: 'https://git/mr/1', at: 160, from: helper }),
+      ],
+      [{ key: 't1', startedAt: 100, endedAt: null }],
+    );
+    const [doc, mr] = map.get('t1') ?? [];
+    expect(viaOf(doc!)).toEqual(kid);
+    expect(viaText(doc!)).toBe('из подчата «Ресерч коннекторов»');
+    expect(viaText(mr!)).toBe('от сабагента');
+    expect(viaText({ kind: 'artifact', op: 'created', ref: 'https://docs/own', title: 'Own' })).toBeNull();
   });
 });

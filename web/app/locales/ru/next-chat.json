@@ -750,6 +750,10 @@
   "next.turnMade.epic": "Эпик",
   "next.turnMade.epicDone": "{done} из {n} готово",
   "next.turnMade.new": "новая · агент",
+  "next.turnMade.fromSubchat": "из подчата «{title}»",
+  "next.turnMade.fromSubchatUntitled": "из подчата",
+  "next.turnMade.fromSubagent": "от сабагента «{title}»",
+  "next.turnMade.fromSubagentUntitled": "от сабагента",
   "next.turnMade.more": "ещё {n}",
   "next.turnMade.shots": "Скриншоты · {n}",
   "next.turnMade.design": "Макет Sinopia"
