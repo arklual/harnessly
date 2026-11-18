@@ -70,7 +70,7 @@ func TestRefreshVendorModelsKeepsAndApplies(t *testing.T) {
 	var auth string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
-		w.Write([]byte(`{"data":[{"id":"grok-4.9"}]}`))
+		_, _ = w.Write([]byte(`{"data":[{"id":"grok-4.9"}]}`))
 	}))
 	defer srv.Close()
 	old := vendorModelsURL

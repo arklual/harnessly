@@ -9,8 +9,8 @@ import (
 func TestClaudeOfferedModelsFollowTheAccount(t *testing.T) {
 	home := t.TempDir()
 	claudeDir := filepath.Join(home, ".claude")
-	os.MkdirAll(claudeDir, 0o755)
-	os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{"numStartups":3,"additionalModelOptionsCache":[`+
+	_ = os.MkdirAll(claudeDir, 0o755)
+	_ = os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{"numStartups":3,"additionalModelOptionsCache":[`+
 		`{"value":"claude-fable-5-2[1m]","label":"Fable","description":"Fable 5.2 · Most capable for your hardest tasks"},`+
 		`{"value":"opus","label":"Opus","description":"dup of an alias"},`+
 		`{"value":"bad model id!","label":"x"},`+

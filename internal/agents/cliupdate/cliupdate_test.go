@@ -85,7 +85,7 @@ func TestRelinkReplacesOnlyLinks(t *testing.T) {
 		t.Fatalf("link → %q", got)
 	}
 	prog := filepath.Join(dir, "claude")
-	os.WriteFile(prog, []byte("#!/bin/sh\n"), 0o755)
+	_ = os.WriteFile(prog, []byte("#!/bin/sh\n"), 0o755)
 	if err := relink(prog, "/new"); err == nil {
 		t.Fatal("a program was replaced")
 	}
@@ -97,7 +97,7 @@ func TestRelinkReplacesOnlyLinks(t *testing.T) {
 func TestPruneKeepsTheNewestAndTheRunning(t *testing.T) {
 	root := t.TempDir()
 	for _, v := range []string{"0.160.0", "0.165.0", "0.168.0", "0.169.0", "0.170.0", "junk"} {
-		os.MkdirAll(filepath.Join(root, v), 0o755)
+		_ = os.MkdirAll(filepath.Join(root, v), 0o755)
 	}
 	prune(root, "0.170.0", filepath.Join(root, "0.160.0", "node_modules", ".bin", "codex"))
 	var left []string
@@ -146,12 +146,12 @@ func (f *fakeShell) RunLogin(_ context.Context, script string, _ ...string) (pre
 func TestRunPointsAShadowingLinkAtTheNewerCopy(t *testing.T) {
 	home := t.TempDir()
 	bin := filepath.Join(home, ".local", "bin")
-	os.MkdirAll(bin, 0o755)
+	_ = os.MkdirAll(bin, 0o755)
 	old := filepath.Join(home, ".local", "lib", "node_modules", "@openai", "codex", "bin", "codex.js")
-	os.MkdirAll(filepath.Dir(old), 0o755)
-	os.WriteFile(old, []byte("//"), 0o755)
+	_ = os.MkdirAll(filepath.Dir(old), 0o755)
+	_ = os.WriteFile(old, []byte("//"), 0o755)
 	link := filepath.Join(bin, "codex")
-	os.Symlink(old, link)
+	_ = os.Symlink(old, link)
 	sys := t.TempDir()
 	sysBin := filepath.Join(sys, "codex")
 	sh := &fakeShell{
@@ -177,12 +177,12 @@ func TestRunPointsAShadowingLinkAtTheNewerCopy(t *testing.T) {
 func TestRunInstallsBesideAndSwitchesTheLink(t *testing.T) {
 	home := t.TempDir()
 	bin := filepath.Join(home, ".local", "bin")
-	os.MkdirAll(bin, 0o755)
+	_ = os.MkdirAll(bin, 0o755)
 	cur := filepath.Join(Dir(home), "codex", "0.169.1", "node_modules", ".bin", "codex")
-	os.MkdirAll(filepath.Dir(cur), 0o755)
-	os.WriteFile(cur, []byte("//"), 0o755)
+	_ = os.MkdirAll(filepath.Dir(cur), 0o755)
+	_ = os.WriteFile(cur, []byte("//"), 0o755)
 	link := filepath.Join(bin, "codex")
-	os.Symlink(cur, link)
+	_ = os.Symlink(cur, link)
 	sh := &fakeShell{
 		list:    map[string]string{"codex": link + "\t" + cur + "\tcodex-cli 0.169.1\n"},
 		latest:  map[string]string{"codex": "0.170.0"},
@@ -234,11 +234,11 @@ func TestRunLeavesTheAdminsCopy(t *testing.T) {
 func TestInstallRefusesAWrongVersion(t *testing.T) {
 	home := t.TempDir()
 	bin := filepath.Join(home, ".local", "bin")
-	os.MkdirAll(bin, 0o755)
+	_ = os.MkdirAll(bin, 0o755)
 	cur := filepath.Join(home, "codex.js")
-	os.WriteFile(cur, []byte("//"), 0o755)
+	_ = os.WriteFile(cur, []byte("//"), 0o755)
 	link := filepath.Join(bin, "codex")
-	os.Symlink(cur, link)
+	_ = os.Symlink(cur, link)
 	sh := &fakeShell{
 		list:    map[string]string{"codex": link + "\t" + cur + "\tcodex-cli 0.169.1\n"},
 		latest:  map[string]string{"codex": "0.170.0"},

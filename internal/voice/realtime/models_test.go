@@ -47,7 +47,7 @@ func TestKeyRouteModelsFromTheAPI(t *testing.T) {
 			return
 		}
 		auth = r.Header.Get("Authorization")
-		w.Write([]byte(`{"data":[{"id":"gpt-realtime-3"},{"id":"gpt-realtime-2.1"}]}`))
+		_, _ = w.Write([]byte(`{"data":[{"id":"gpt-realtime-3"},{"id":"gpt-realtime-2.1"}]}`))
 	}))
 	defer srv.Close()
 	s := New(Config{Dir: t.TempDir(), Key: func() (string, bool) { return "sk-test", true },
