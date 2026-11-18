@@ -15,8 +15,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/ly-solutions/harnessly/internal/heavy"
 )
 
 // The final render of a scene on a rented GPU (HRN-1681). It costs money, so nothing here starts without the person: a plan is
@@ -297,8 +295,6 @@ func (l *Library) scene3dFinalClip(ctx context.Context, id, hash string, sp Scen
 	}
 	run := func(args ...string) error {
 		argv := scene3dNice(append([]string{bin, "-y", "-hide_banner", "-loglevel", "error"}, args...))
-		release, _ := heavy.Hold("ffmpeg", 20*time.Minute)
-		defer release()
 		o, err := exec.CommandContext(ctx, argv[0], argv[1:]...).CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("ffmpeg: %w: %s", err, s3Tail(string(o), 4))

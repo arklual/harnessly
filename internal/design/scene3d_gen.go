@@ -11,8 +11,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/ly-solutions/harnessly/internal/heavy"
 )
 
 // «Send to a generator» (HRN-1682): the key frames of a set of outputs go to a video generator (a provider the machine has, such
@@ -277,8 +275,6 @@ func (l *Library) scene3dTakeGenerated(id, gid string, v Scene3DGenVideo) {
 	defer os.RemoveAll(tmp)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	release, _ := heavy.Hold("ffmpeg", 20*time.Minute)
-	defer release()
 	const playFPS = 12
 	argv := scene3dNice([]string{bin, "-y", "-hide_banner", "-loglevel", "error", "-i", src, "-vf", fmt.Sprintf("fps=%d,scale='min(960,iw)':-2", playFPS), "-frames:v", "150", "-q:v", "4", filepath.Join(tmp, "f%04d.jpg")})
 	if o, err := exec.CommandContext(ctx, argv[0], argv[1:]...).CombinedOutput(); err != nil {
