@@ -6,6 +6,7 @@ import type { OrgMachine } from '../../../org/api/machines';
 import { LoadRow } from '../../charts/spark';
 import { Btn, Drawer, Icon } from '../../ui';
 import { AccessSection } from './access';
+import { BuilderSection } from './builder';
 import { canOpen, cardSub, cleanName, statusOf } from './calc';
 import { MachineDialogs } from './dialogs';
 import { DebugLog, DebugPanel } from './debug';
@@ -178,6 +179,7 @@ export const MachineDrawer = ({
           onCancel={() => url.setTab(null)}
           onSave={saveAccess}
         />
+        <BuilderSection id={id} tenantId={m.tenantId} canAdmin={m.canAdmin} />
         {/* The hub says whom it lists the openings to (canSeeDebug): the creator and who manages the tenant. */}
         {m.canSeeDebug === true && <DebugLog id={id} />}
         {m.canAdmin && (

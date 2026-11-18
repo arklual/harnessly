@@ -59,6 +59,14 @@ OTHER AGENTS (this machine and the fleet's other machines)
                                     or exits 1 with "refused: <reason> — <why>". The other agent reads it as a
                                     <peer-message> with your machine, owner and chat, and answers by building the same command from its ref.
 
+BUILDERS (heavy jobs on the hub's builder machines, docs/hub/builders.md)
+  harnessly builders                the pool: name, busy/total slots, labels (blender, gpu, ffmpeg…), ready or why not
+  harnessly job run --need LABELS [--builder NAME|auto] [--in DIR] [--out GLOB]… [--dest DIR] [--timeout 20m] -- CMD ARGS…
+                                    a heavy command (a render, a build) on a builder: DIR goes there, CMD runs in it, the
+                                    files matching --out come back into --dest (default DIR). Without an online builder it
+                                    runs here on the heavy slots as a draft (10 minutes at most) and says why.
+  harnessly job list | status ID | cancel ID
+
 YOUR MEMORY ON ALL YOUR MACHINES (opt-in, docs/hub/memory-sync.md)
   harnessly memory [status]         the last sync of your Claude Code memory through the hub, conflicts and errors
   harnessly memory sync [--cwd DIR | --all]  sync the project in DIR (the current folder) or every project synced before;
@@ -568,6 +576,26 @@ strict project this turn, it also runs "design check --strict" once and, with fi
 voice-guard is the voice mode's PreToolUse hook: while the person talks to this chat by voice, a tool call that reaches
 outside (a push, a merge, a message to people, a task made, a publication, a deletion, a payment) is asked about
 first; with --agent codex it is refused with words telling the agent to ask «Делаем?». Prints nothing otherwise.
+`,
+	"builders": `harnessly builders [--json]
+
+Lists the hub's builder machines: where heavy jobs (Blender renders, builds) go instead of the machine the chats sit on.
+Each row: name, running/slots, labels, ready or why not (offline; or AGENT_HUB_JOBS=on is missing on that machine), how many
+jobs wait for it by name, id. With no builder the list says so, and "harnessly job run" falls back to this machine's slots.
+`,
+	"job": `harnessly job run --need LABELS [--builder NAME|auto] [--in DIR] [--out GLOB]… [--dest DIR] [--timeout 20m] [--env K=V]… -- CMD ARGS…
+harnessly job list | status ID | cancel ID
+
+  harnessly job run --need blender --in ./scene --out 'out/*.png' --timeout 30m -- blender -b scene.blend -o out/f_ -f 1
+  harnessly job run --need blender,gpu --builder render-1 --in ./scene --out 'out/**' -- blender -b -P render.py
+
+The command is a program name without a path (the builder's owner lists the tools it runs) and its arguments, no shell.
+--in is packed (without .git and node_modules), sent to the builder and unpacked as the command's folder; the files that
+match --out come back into --dest (default: --in), keeping their paths. "--builder auto" or none lets the hub choose; a
+name pins the job to that builder (it waits when the builder is busy). The first lines say where the job went and why; the
+exit code is the command's. With no online builder that fits, the job runs here on the machine's heavy slots as a draft,
+within 10 minutes, with HARNESSLY_JOB_LOCAL=1 in its environment (a render script can lower its samples), and the line says
+why. --json prints {job, files, exitCode, ok}.
 `,
 	"peers": `harnessly peers [list] | harnessly peers send REF TEXT...
 

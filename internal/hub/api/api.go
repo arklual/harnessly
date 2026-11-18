@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"github.com/ly-solutions/harnessly/internal/apptoken"
 	"github.com/ly-solutions/harnessly/internal/filestore"
@@ -39,6 +40,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/hubsafe"
 	"github.com/ly-solutions/harnessly/internal/hub/ingest"
+	"github.com/ly-solutions/harnessly/internal/hub/jobs"
 	"github.com/ly-solutions/harnessly/internal/hub/leader"
 	"github.com/ly-solutions/harnessly/internal/hub/limits"
 	"github.com/ly-solutions/harnessly/internal/hub/link"
@@ -173,7 +175,9 @@ type Hub struct {
 	SSH      *sshinstall.Service
 	Dialer   *link.Dialer
 	Registry *link.Registry
-	Events   *events.Broker
+	// Jobs is the pool of builders and the queue of heavy jobs (HRN-1683); nil with HUB_BUILDERS=off.
+	Jobs   *jobs.Service
+	Events *events.Broker
 	// OrgEvents is the bus of the organizations' live stream (GET /api/orgs/{org}/events).
 	OrgEvents *events.MemoryBus
 	// Fleet is the bus of the workspace page's live channel (GET /api/v2/machines/events).
@@ -489,6 +493,9 @@ func New(o Options) (*Hub, error) {
 		Provider: prov, Features: machineFeatures, Publisher: o.Publisher, Design: h.Design, Projects: &projreg.Service{DB: db, Log: log, Now: o.Now}, Docs: h.Docs, Proposals: h.Env, TbotJoin: h.TbotJoin, Automations: h.Automations,
 		History: historySink, Switches: h.Switches, Notice: noticeOf(o.Mailer),
 	})
+	if cfg.Builders {
+		h.Jobs = jobs.New(jobs.Deps{DB: db, Link: registryLink{h.Registry}, Offers: h.Machines.Offers, Dir: filepath.Join(cfg.DataDir, "jobs"), Log: log, Now: o.Now})
+	}
 	h.Analytics.UseMachines(h.Machines)
 	h.Analytics.UseEvents(h.OrgEvents)
 	if h.lead != nil {
@@ -618,6 +625,9 @@ func New(o Options) (*Hub, error) {
 	h.Analytics.Mount(mux)
 	h.Env.Mount(mux)
 	h.Machines.Mount(mux)
+	if h.Jobs != nil {
+		(&jobs.Routes{S: h.Jobs, Guard: tenant.Guard{Auth: h.Auth, Spaces: h.Spaces, Machines: h.Machines}, Admit: h.Dialer.AdmitJobs}).Mount(mux, h.Spaces.Sub())
+	}
 	h.TbotJoin.Mount(mux)
 	h.Docs.Mount(mux)
 	h.Efficiency.Mount(mux)
@@ -947,6 +957,9 @@ func (h *Hub) Run(ctx context.Context) {
 	if h.Machines != nil {
 		evalLink.Offers = h.Machines.Offers
 	}
+	if h.Jobs != nil {
+		safego.Go("jobs", func() { h.lead.Lead(ctx, "jobs", h.Jobs.Run) })
+	}
 	evalSched := eval.New(eval.Deps{DB: h.db, Gate: h.Switches, Link: evalLink, Log: h.log})
 	safego.Go("eval", func() { h.lead.Lead(ctx, "eval", evalSched.Run) })
 	if p := mrsource.New(h.cfg.MRSourceURL, h.cfg.MRSourceGroups, h.cfg.MRSourceToken, h.db.S(), h.log); p != nil {
@@ -1123,3 +1136,12 @@ var (
 	_ proxy.Anchor     = noticehub.Chain{}
 	_ proxy.KeyedFiles = noticehub.Chain{}
 )
+
+// registryLink lets the jobs service reach the machines over the hub's links.
+type registryLink struct{ r *link.Registry }
+
+func (l registryLink) Online(machineID string) bool { return l.r.Get(machineID) != nil }
+
+func (l registryLink) Do(ctx context.Context, machineID, op string, params any, timeout time.Duration) (json.RawMessage, error) {
+	return l.r.Do(ctx, machineID, op, params, timeout)
+}

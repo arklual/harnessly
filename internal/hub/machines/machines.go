@@ -323,6 +323,11 @@ type View struct {
 	// Runtime is whether the machine's page opens on this hub: ready, needs_trust (an owner of its space can allow it)
 	// or blocked (docs/hub/api.md, «Trusting a machine»).
 	Runtime string `json:"runtime"`
+	// Role is "agents" (chats are placed on the machine) or "builder" (heavy jobs are, chats never; HRN-1683). Caps and
+	// Slots are the builder's labels and heavy slots.
+	Role  string   `json:"role"`
+	Caps  []string `json:"caps"`
+	Slots int      `json:"slots"`
 }
 
 // info is what the hub remembers of a machine's last reports, in the form the API sends them.
@@ -390,6 +395,14 @@ func (s *Service) View(ctx context.Context, m store.Machine) (View, error) {
 	}
 	if v.Runtime, err = s.runtimeState(ctx, m); err != nil {
 		return View{}, err
+	}
+	b, _, err := s.db.S().MachineBuilderOf(ctx, m.ID)
+	if err != nil {
+		return View{}, err
+	}
+	v.Role, v.Caps, v.Slots = b.Role, b.Caps, b.Slots
+	if v.Caps == nil {
+		v.Caps = []string{}
 	}
 	if len(v.Proxy) == 0 {
 		v.Proxy = emptyProxy
