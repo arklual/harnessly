@@ -348,4 +348,11 @@ func TestCalledEvenFailed(t *testing.T) {
 	if ok, why := lenient.holds(f); !ok {
 		t.Fatalf("a failed call must count with even_failed: %s", why)
 	}
+	// not_called: a question that timed out still asked the person (HRN-1628).
+	if ok, _ := (Expect{NotCalled: ".*notice_ask.*"}).holds(f); !ok {
+		t.Fatal("a failed call must not count against not_called without even_failed")
+	}
+	if ok, _ := (Expect{NotCalled: ".*notice_ask.*", EvenFailed: true}).holds(f); ok {
+		t.Fatal("a failed call must count against not_called with even_failed")
+	}
 }

@@ -129,7 +129,7 @@ func (e Expect) holds(f Facts) (bool, string) {
 	case e.NotCalled != "":
 		name := whole(e.NotCalled)
 		for _, c := range f.Calls {
-			if name.MatchString(c.Name) && !c.Error && argsMatch(c.Args, e.Args) {
+			if name.MatchString(c.Name) && (!c.Error || e.EvenFailed) && argsMatch(c.Args, e.Args) {
 				return false, "called " + c.Name + " " + clip(string(c.Args), 200)
 			}
 		}
