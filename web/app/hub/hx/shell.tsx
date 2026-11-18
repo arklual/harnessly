@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useTheme } from '@kit';
 
-import { navigate } from '../lib/router';
+import { navigate, useLocation } from '../lib/router';
 import { useSession } from '../lib/session';
 import { useSignOut } from '../screens/home';
 import { useOrg } from '../org/context';
@@ -175,15 +175,79 @@ const SwitcherPop = ({ closing, onPick }: { closing: '1' | undefined; onPick: ()
   );
 };
 
+/**
+ * The parts of a screen the sidebar opens straight away, under its item (HRN-1686): the groups of «Аналитика» and the
+ * main numbers of «Эффективность». They come with the lively hub (`ui.hx.live`).
+ */
+interface NavSub {
+  id: string;
+  label: string;
+  /** The query the part is opened with; the rest of the address (the period) stays. */
+  query?: Record<string, string | null>;
+  /** The block of the screen to scroll to. */
+  anchor?: string;
+}
+
+const SUBS: Partial<Record<string, readonly NavSub[]>> = {
+  machines: [
+    { id: 'chats', label: 'Для чатов', anchor: 'machines' },
+    { id: 'builders', label: 'Билдеры', anchor: 'builders' },
+  ],
+  analytics: [
+    { id: 'result', label: 'Результат', anchor: 'result' },
+    { id: 'agent', label: 'Как работает агент', anchor: 'agent' },
+    { id: 'env', label: 'Окружение', anchor: 'env' },
+    { id: 'changes', label: 'Изменения и их эффект', anchor: 'changes' },
+  ],
+  efficiency: [
+    { id: 'price', label: 'Цена MR', query: { t: null, k: null } },
+    { id: 'mrs', label: 'Смёржено MR', query: { t: 'mrs', k: null } },
+    { id: 'waste', label: 'Потери', query: { t: 'waste', k: null } },
+    { id: 'limit', label: 'Лимит недели', query: { t: 'limit', k: null } },
+  ],
+};
+
+const scrollToPart = (anchor: string) => {
+  // The screen may still be loading its chunk: try for a moment, then give up quietly.
+  let tries = 0;
+  const step = () => {
+    const el = document.querySelector(`[data-hx-part="${anchor}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (++tries < 30) window.setTimeout(step, 100);
+  };
+  step();
+};
+
 const Nav = ({ onPick }: { onPick: () => void }) => {
   const { shell, base, section, scope } = useOrg();
+  const { search } = useLocation();
   const team = shell.teams.find((t) => t.id === shell.viewer.teamId);
   const ui = useHostUI();
   const hasViews = (ui?.views.length ?? 0) > 0;
+  const live = liveOn(shell.features);
+  // An item the person folded or unfolded by hand; otherwise the item of the open screen is unfolded.
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
   const groups = useMemo(
     () => navOf(shell.viewer.role, team?.name ?? null, shell.features ?? [], scope.kind, hasViews),
     [shell.viewer.role, team?.name, shell.features, scope.kind, hasViews],
   );
+  const q = new URLSearchParams(search);
+  const openSub = (sec: string, sub: NavSub) => {
+    onPick();
+    const next = sec === section ? new URLSearchParams(search) : new URLSearchParams();
+    for (const [k, v] of Object.entries(sub.query ?? {})) {
+      if (v === null) next.delete(k);
+      else next.set(k, v);
+    }
+    const qs = next.toString();
+    navigate(`${base}/${sec}${qs ? `?${qs}` : ''}`);
+    if (sub.anchor) scrollToPart(sub.anchor);
+  };
+  const subOn = (sec: string, sub: NavSub): boolean =>
+    sec === section && !!sub.query && Object.entries(sub.query).every(([k, v]) => q.get(k) === v);
   return (
     <nav className="hx-nav hb-hubnav" aria-label="Разделы хаба">
       {groups.map((g) => (
@@ -192,8 +256,17 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
             // The page of one team is a part of «Команды» for the admin, whose menu has no item of its own for it.
             const on = it.section === section || (it.section === 'teams' && section === 'team');
             const off = !it.section;
+            const subs =
+              live && it.section && !(it.section === 'machines' && shell.viewer.role === 'member')
+                ? SUBS[it.section]
+                : undefined;
+            const open = subs ? (folded[it.id] ?? on) : false;
             return (
-              <div className="hx-nav__group" key={it.id}>
+              <div
+                className="hx-nav__group"
+                key={it.id}
+                aria-expanded={subs ? (open ? 'true' : 'false') : undefined}
+              >
                 <button
                   type="button"
                   className="hx-nav__item"
@@ -202,6 +275,7 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
                   title={off ? 'Скоро' : undefined}
                   onClick={() => {
                     if (!it.section) return;
+                    if (subs) setFolded((f) => ({ ...f, [it.id]: true }));
                     onPick();
                     navigate(`${base}/${it.section}`);
                   }}
@@ -211,6 +285,31 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
                   </span>
                   <span className="hx-nav__label">{it.label}</span>
                 </button>
+                {subs && (
+                  <button
+                    type="button"
+                    className="hx-nav__fold"
+                    aria-label={open ? `Свернуть «${it.label}»` : `Развернуть «${it.label}»`}
+                    onClick={() => setFolded((f) => ({ ...f, [it.id]: !open }))}
+                  >
+                    <Icon i="chevron-right" size="sm" />
+                  </button>
+                )}
+                {subs && open && it.section && (
+                  <div className="hx-nav__subs">
+                    {subs.map((sub) => (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        className="hx-nav__sub"
+                        aria-current={subOn(it.section as string, sub) ? 'page' : 'false'}
+                        onClick={() => openSub(it.section as string, sub)}
+                      >
+                        {sub.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}

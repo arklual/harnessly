@@ -1,6 +1,8 @@
 // The «Машины» screen of the board «Хаб». Its own chunk: it loads when the person opens the section.
 import { useState } from 'react';
 
+import { liveOn } from '../flag';
+import { BuilderPool } from './machines/builder';
 import { useOrg } from '../../org/context';
 import { AddMachineSheet } from '../../org/screens/machines/add';
 import { orgErrorText } from '../../org/api/errors';
@@ -91,7 +93,9 @@ const Screen = () => {
         />
       )}
       <TbotJoins />
+      <span className="hx-part-mark" data-hx-part="machines" aria-hidden="true" />
       <OpenCtx.Provider value={ws}>{content()}</OpenCtx.Provider>
+      {!member && liveOn(shell.features) && <BuilderPool tenants={org ? shell.tenants : [scope.tenant]} />}
       {canAdd && (
         <AddMachineSheet
           open={adding}

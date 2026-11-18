@@ -8,6 +8,7 @@ import { orgErrorText } from '../../org/api/errors';
 import { useOrg } from '../../org/context';
 import { navigate, useLocation } from '../../lib/router';
 import { Btn } from '../ui';
+import { liveOn } from '../flag';
 import { Titles } from '../shell';
 import { Attention, Changes, PeersCard, WasteCard } from './analytics/cards';
 import { totalsText } from './analytics/calc';
@@ -106,6 +107,9 @@ const EFFICIENCY_KPIS: readonly KpiId[] = [
 
 const Body = ({ frame }: { frame: AnalyticsFrame }) => {
   const { api, shell, base } = useOrg();
+  const live = liveOn(shell.features);
+  // The change pinned on the big chart; the list of changes pins it too (HRN-1686).
+  const [pinned, setPinned] = useState<string | null>(null);
   const staff = shell.viewer.role !== 'member';
   const store = useMemo(() => createStore(api), [api]);
   const [picked, setPicked] = useState<Picked>(() => fromUrl(frame, staff));
@@ -193,6 +197,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                   onMode={onMode}
                   shownKpi={shownKpi}
                   teamOrder={teamOrder}
+                  {...(live ? { marker: pinned, onMarker: setPinned } : {})}
                 />
               )}
               {kpi && (shell.features ?? []).includes('ui.hx.live') && (
@@ -209,7 +214,23 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                   </Btn>
                 </div>
               )}
-              <Changes changes={d.changes} />
+              <Changes
+                changes={d.changes}
+                {...(live
+                  ? {
+                      selected: pinned,
+                      onPick: (id: string) => {
+                        // The chart shows only the changes of its days: one out of them stays a row to read.
+                        const next = pinned === id ? null : id;
+                        setPinned(next);
+                        if (next)
+                          document
+                            .querySelector('[data-hx-part="chart"]')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      },
+                    }
+                  : {})}
+              />
               {staff && <Attention signals={d.signals} base={base} />}
               {staff && d.waste && <WasteCard waste={d.waste} />}
               {staff && d.peers && <PeersCard peers={d.peers} teamOrder={teamOrder} />}

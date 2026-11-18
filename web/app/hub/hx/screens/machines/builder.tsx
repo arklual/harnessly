@@ -192,3 +192,75 @@ export const BuilderSection = ({
     </div>
   );
 };
+
+/**
+ * «Билдеры» of the machines screen (HRN-1686): the pool of builders of every tenant in view with their load, refreshed
+ * while the screen is open. Empty: how a machine becomes one.
+ */
+export const BuilderPool = ({ tenants }: { tenants: readonly { id: string; name: string }[] }) => {
+  const [pool, setPool] = useState<(Builder & { tenant: string })[] | null>(null);
+  const key = tenants.map((t) => t.id).join(',');
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      Promise.all(
+        tenants.map((t) =>
+          http
+            .get<{ builders: Builder[] }>(`/api/spaces/${encodeURIComponent(t.id)}/builders`)
+            .then((p) => p.builders.map((b) => ({ ...b, tenant: t.name })))
+            .catch(() => [] as (Builder & { tenant: string })[]),
+        ),
+      ).then((all) => live && setPool(all.flat()));
+    void read();
+    const t = setInterval(() => void read(), 15_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  if (pool === null) return null;
+  const many = tenants.length > 1;
+  return (
+    <section className="t-card hx-bp" data-hx-part="builders" aria-label="Билдеры">
+      <header className="hx-bp__h">
+        <b>Билдеры</b>
+        <span>Машины для тяжёлых задач: рендеры, сборки. Чаты людей сюда не попадают</span>
+      </header>
+      {pool.length === 0 ? (
+        <p className="hx-bp__empty">
+          Билдеров пока нет. Откройте машину и в «Роль машины» выберите «Билдер»: хаб будет отдавать ей
+          тяжёлые задачи по меткам и слотам.
+        </p>
+      ) : (
+        <ul className="hx-bp__list">
+          {pool.map((b) => {
+            const pct = b.slots > 0 ? Math.min(100, Math.round((b.running / b.slots) * 100)) : 0;
+            const st = !b.online ? 'off' : !b.ready ? 'warn' : b.waiting > 0 ? 'busy' : 'ok';
+            return (
+              <li key={`${b.tenant}:${b.id}`} className="hx-bp__row" data-st={st}>
+                <span className="hx-bp__dot" aria-hidden="true" />
+                <span className="hx-bp__name">
+                  <b>{b.name}</b>
+                  <small>
+                    {many ? `${b.tenant} · ` : ''}
+                    {!b.online ? 'не в сети' : b.ready ? 'готов' : (b.note ?? 'не готов')}
+                  </small>
+                </span>
+                <span className="hx-bp__caps">
+                  {b.caps.length ? b.caps.map((c) => <i key={c}>{c}</i>) : <small>без меток</small>}
+                </span>
+                <span className="hx-bp__load" title={`Занято слотов: ${load(b)}`}>
+                  <span className="hx-bp__bar">
+                    <i style={{ width: `${pct}%` }} />
+                  </span>
+                  <small>{load(b)}</small>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+};
