@@ -3,7 +3,7 @@
 // tables), its comments bound to the chat the pane is of. The reader stays for what only it does: a version, a thread,
 // a document of another service (an alias `x-…`); and where the app is not here (not installed, turned off).
 // The same document has more addresses than the reader's: the portal's `https://<artifacts>/a/<slug>` (a chip, a card of
-// what a turn made, «Документы» of the right column, `ticksly open`) is the same slug, so it opens in the same app tab;
+// what a turn made, «Документы» of the right column, the agent's `open`) is the same slug, so it opens in the same app tab;
 // before HRN-1647 it fell through to the old documents tab of the pane and one document stood in two views.
 import type { IInstalledApp } from '@/next/features/app-views/api';
 import { boardPlaceOf, type IBoardPlace } from '@/next/features/pane/board-link';
