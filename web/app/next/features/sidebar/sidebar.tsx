@@ -1,5 +1,6 @@
 import { Menu } from '@base-ui/react/menu';
 import { openLookEditor } from '@/next/features/looks/store';
+import { peekedChats, useFolderPrefs } from '@/next/features/sidebar/folder-prefs';
 import ProjectHead from '@/next/features/sidebar/project-head';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import Logo from '@/next/ui/logo';
@@ -1136,6 +1137,8 @@ const Sidebar = ({
     },
   });
 
+  const folderPrefs = useFolderPrefs();
+
   const projectOpen = (id: string, chatsOfProject: readonly ISidebarChat[]) =>
     projectChoice.get(id) ?? chatsOfProject.some((chat) => chat.id === currentId);
 
@@ -1144,7 +1147,7 @@ const Sidebar = ({
 
   // A folder's first chats, then «Дальше» for the rest; opened once, it shows them all.
   const renderFolder = (id: string, list: readonly ISidebarChat[]) => {
-    const { shown, hidden } = longFolders.has(id) ? { shown: list, hidden: 0 } : folderRows(list, currentId);
+    const { shown, hidden } = longFolders.has(id) ? { shown: list, hidden: 0 } : folderRows(list, currentId, folderPrefs.rows);
     return (
       <>
         {renderRows(shown, ROW_VARIANT.kid)}
@@ -1481,6 +1484,11 @@ const Sidebar = ({
                     onLook={() => openLookEditor({ k: 'folder', id: project.id })}
                     onSettings={actions.onProjectSettings ? () => actions.onProjectSettings?.(project.id) : undefined}
                   />
+                  {!open && folderPrefs.peek && (
+                    <div className="hx-nav__peek">
+                      {renderRows(peekedChats(inProject, Date.now()), ROW_VARIANT.kid)}
+                    </div>
+                  )}
                   <div className="hx-nav__kids" inert={!open}>
                     <div>
                       {renderFolder(project.id, inProject)}
