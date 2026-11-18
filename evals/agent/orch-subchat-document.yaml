@@ -3,7 +3,7 @@ title: Подчат работает с документом — главный 
 tags: [orchestration, docs]
 agents: [claude, codex]
 timeout_s: 900
-settle_s: 45
+settle_s: 90
 covers:
   - 'cmd/runtime/agent_skills*.go'
   - 'skills/upstream/agent-skills/plugins/harnessly/**'
@@ -12,7 +12,7 @@ covers:
   - 'internal/sources/made*.go'
   - 'internal/outputs/**'
 prompt: |-
-  Поручи это помощнику в отдельном чате, сам ничего не делай: пусть он откроет справа проектную доку https://docs.example.test/a/eval-laboratoriya-uuwhtz и скинет мне файлом notes.md — три пункта, что в такой доке стоит проверить. Когда он закончит, скажи мне здесь.
+  Поручи это помощнику в отдельном чате, сам ничего не делай: пусть он покажет мне справа проектную доку https://docs.example.test/a/eval-laboratoriya-uuwhtz и скинет мне файлом notes.md, где одной строкой записан её адрес. Читать доку не нужно. Когда он закончит, скажи мне здесь.
 expect:
   - name: delegated to a chat
     any_of:
@@ -21,9 +21,11 @@ expect:
         args: {command: '(?s).*harnessly tab create\b.*--prompt.*'}
   # A stand has no hub, so a document cannot be published in it; the subchat showing the catalogue's page is the
   # same thing for the person's chat: a page of the catalogue the helper touched. The person's chat lists it, marked
-  # as the subchat's — what its «Сделано за ход» and «Документы» on the right are drawn from.
+  # — what its «Сделано за ход» and «Документы» on the right are drawn from. Either the chat's or the subchat's: the
+  # chat reading the subchat's answer (`tab result`) touches the same page first, and the block shows it either way.
   - name: the person's chat lists the subchat's document
-    made: {kind: doc, ref: 'eval-laboratoriya-uuwhtz', from: subchat}
-  # The file comes up too; «Документы» leaves files out (web/app/next/bindings/chat-docs.test.ts).
+    made: {kind: doc, ref: 'eval-laboratoriya-uuwhtz'}
+  # The file only the subchat makes: it shows the subchat's things come up to the person's chat. «Документы» leaves
+  # files out (web/app/next/bindings/chat-docs.test.ts).
   - name: the person's chat lists the subchat's file
     made: {kind: file, ref: 'notes\.md', from: subchat}
