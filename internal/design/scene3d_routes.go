@@ -356,3 +356,17 @@ func (a *API) CLIScene3DFrame(r *http.Request) Answer {
 		Path  string       `json:"path,omitempty"`
 	}{f, path}, h)
 }
+
+// Scene3DFix is GET ?artifact&id&which=before|after (view, body route): the frame a pin was closed with, as image/jpeg.
+func (a *API) Scene3DFixImage(w http.ResponseWriter, r *http.Request) {
+	id, ok := a.sceneBodyGuard(w, r)
+	if !ok {
+		return
+	}
+	file, err := a.L.Scene3DFixFile(id, QueryString(r, "id"), QueryString(r, "which"))
+	if err != nil {
+		writeAnswer(w, a.deckFail(r, err, "read the picture"))
+		return
+	}
+	a.sceneBodyFile(w, r, file, "image/jpeg", "private, max-age=31536000, immutable")
+}

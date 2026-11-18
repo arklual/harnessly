@@ -11,10 +11,12 @@ import type { ISiteAccess, ISiteMode } from '@/next/features/designly/site-view'
 import type { MachineId } from '@/next/protocol/v2';
 import {
   fetchScene3d,
+  fixUrl,
   frameUrl,
   modelUrl,
   postPin,
   rebuildScene3d,
+  reportView,
   requestFrame,
   resolvePin,
   shotUrl,
@@ -38,6 +40,7 @@ import {
   type IScene3dFrame,
   type IScene3dPin,
   type IScene3dState,
+  type IScene3dViewCmd,
   type TVec3,
   type TViewMode,
 } from '@/next/features/designly/scene3d/types';
@@ -223,6 +226,53 @@ const Scene3dView = (props: IScene3dViewProps) => {
     viewer.current?.setPins(pins, activePin);
   }, [pins, activePin, loaded]);
 
+  // ---- what the agent sees of the viewer and asks of it (HRN-1680): one short poll
+  const here = useRef({ selected, activePin, playing, frame });
+  const act = useRef<(c: IScene3dViewCmd) => void>(() => undefined);
+  useEffect(() => {
+    here.current = { selected, activePin, playing, frame };
+  });
+  useEffect(() => {
+    if (!loaded) return;
+    let live = true;
+    let acked = 0;
+    const abort = new AbortController();
+    const tick = async () => {
+      const v = viewer.current;
+      if (!v || document.visibilityState !== 'visible') return;
+      const cur = here.current;
+      try {
+        const cmds = await reportView(
+          machine,
+          id,
+          {
+            object: cur.selected,
+            pin: cur.activePin,
+            cam: v.getView(),
+            frame: v.currentFrame(),
+            playing: cur.playing,
+            acked,
+          },
+          abort.signal,
+        );
+        for (const c of cmds) {
+          if (!live || c.seq <= acked) continue;
+          acked = c.seq;
+          act.current(c);
+        }
+      } catch {
+        // the poll is a convenience: a failure is the next tick's retry
+      }
+    };
+    void tick();
+    const timer = setInterval(() => void tick(), 2500);
+    return () => {
+      live = false;
+      abort.abort();
+      clearInterval(timer);
+    };
+  }, [machine, id, loaded]);
+
   const lastError = (e: unknown) => setFailure(e instanceof Error ? e.message : String(e));
 
   // ---- the camera, the modes, the time
@@ -358,6 +408,25 @@ const Scene3dView = (props: IScene3dViewProps) => {
     setGuide(v.guide());
   };
 
+  useEffect(() => {
+    act.current = (c) => {
+      const v = viewer.current;
+      if (!v) return;
+      const pin = c.pin ? pins.find((p) => p.id === c.pin) : undefined;
+      if (pin) {
+        goToPin(pin);
+        return;
+      }
+      if (c.cam) {
+        v.goTo(c.cam, c.frame);
+        setCamera(c.cam.n && meta?.cameras.some((x) => x.n === c.cam?.n) ? c.cam.n : FREE);
+        setGuide(v.guide());
+      } else if (c.frame !== undefined) seek(c.frame);
+      if (c.frame !== undefined) setFrame(c.frame);
+      if (c.object) pickObject(c.object);
+    };
+  });
+
   const toggleResolved = async (pin: IScene3dPin) => {
     resolveScene3dPin(id, pin.id, !pin.resolved);
     try {
@@ -469,7 +538,27 @@ const Scene3dView = (props: IScene3dViewProps) => {
                   {pin.scene.shot && (
                     <img src={shotUrl(machine, id, pin.id)} alt={t('next.scene3d.shotAlt')} loading="lazy" />
                   )}
-                  {frameOfPin(pin) && (
+                  {pin.scene.fix?.before && (
+                    <figure>
+                      <img
+                        src={fixUrl(machine, id, pin.id, 'before')}
+                        alt={t('next.scene3d.before')}
+                        loading="lazy"
+                      />
+                      <figcaption>{t('next.scene3d.before')}</figcaption>
+                    </figure>
+                  )}
+                  {pin.scene.fix?.after && (
+                    <figure>
+                      <img
+                        src={fixUrl(machine, id, pin.id, 'after')}
+                        alt={t('next.scene3d.after')}
+                        loading="lazy"
+                      />
+                      <figcaption>{t('next.scene3d.after')}</figcaption>
+                    </figure>
+                  )}
+                  {!pin.scene.fix && frameOfPin(pin) && (
                     <img
                       src={frameOfPin(pin) ?? undefined}
                       alt={t('next.scene3d.renderAlt')}

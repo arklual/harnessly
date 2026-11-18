@@ -4,13 +4,14 @@ import { platformPath, runtimePath } from '@/next/core/net/machine';
 import { RuntimeError, postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
-import { readFrame, readPin, readScene3dState } from '@/next/features/designly/scene3d/wire';
+import { readFrame, readPin, readScene3dState, readViewCmds } from '@/next/features/designly/scene3d/wire';
 import type {
   IPinDraft,
   IScene3dCam,
   IScene3dFrame,
   IScene3dPin,
   IScene3dState,
+  IScene3dViewCmd,
 } from '@/next/features/designly/scene3d/types';
 
 type TPath = `/${string}`;
@@ -99,3 +100,17 @@ export const resolvePin = async (
     body: JSON.stringify({ artifact, id, resolved }),
   });
 };
+
+export const fixUrl = (m: MachineId, artifact: string, pin: string, which: 'before' | 'after'): string =>
+  runtimePath(scene(`/fix?${q({ artifact, id: pin, which })}`), m);
+
+/** What the page shows and the person picked, in one short poll; answers what the agent asked the viewer to do. */
+export const reportView = async (
+  m: MachineId,
+  artifact: string,
+  report: { object: string; pin: string; cam: IScene3dCam; frame: number; playing: boolean; acked: number },
+  signal?: AbortSignal,
+): Promise<readonly IScene3dViewCmd[]> =>
+  readViewCmds(
+    await runtimeJson<unknown>(m, scene('/view'), { ...postJson({ artifact, ...report }), signal }),
+  );

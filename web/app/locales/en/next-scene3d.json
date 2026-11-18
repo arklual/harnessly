@@ -1,5 +1,7 @@
 {
+  "next.scene3d.after": "After",
   "next.scene3d.back": "Back",
+  "next.scene3d.before": "Before",
   "next.scene3d.building": "Preparing the model: Blender exports the scene for the browser. The first time takes a minute or two.",
   "next.scene3d.camFree": "Free view",
   "next.scene3d.camera": "Camera",

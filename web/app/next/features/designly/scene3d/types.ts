@@ -79,6 +79,24 @@ export interface IScene3dAnchor {
   frame: number;
   shot?: boolean;
   render?: string;
+  /** How an agent closed the pin: the frames of its view before and after the change. */
+  fix?: IScene3dFix;
+}
+
+export interface IScene3dFix {
+  before?: string;
+  after?: string;
+  note?: string;
+  at: string;
+}
+
+/** What the agent asks the viewer to do. */
+export interface IScene3dViewCmd {
+  seq: number;
+  cam?: IScene3dCam;
+  frame?: number;
+  object?: string;
+  pin?: string;
 }
 
 export interface IScene3dPin {

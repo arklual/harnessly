@@ -378,6 +378,9 @@ func s3Touch() { s3Reg.moved = time.Now().UnixMilli() }
 
 var scene3dSem = make(chan struct{}, scene3dMaxJobs)
 
+// s3Wg counts the background jobs, so a test can wait for them before it puts its fakes back.
+var s3Wg sync.WaitGroup
+
 // ---- the model
 
 func readScene3DMeta(dir string) *Scene3DMeta {
@@ -446,7 +449,9 @@ func (l *Library) scene3dBuild(id, blend, hash, dir string) {
 	s3Reg.jobs[dir] = j
 	s3Touch()
 	s3Reg.Unlock()
+	s3Wg.Add(1)
 	go func() {
+		defer s3Wg.Done()
 		err := l.scene3dExport(blend, dir)
 		s3Reg.Lock()
 		if err != nil {
@@ -637,7 +642,11 @@ func (l *Library) Scene3DFrameStart(id string, cam Scene3DCam, frame int, retry 
 	s3Reg.jobs[file] = j
 	s3Touch()
 	info.Status = Scene3DQueued
-	go l.scene3dDraw(blend, dir, file, key, cam, frame, engine, builder, j)
+	s3Wg.Add(1)
+	go func() {
+		defer s3Wg.Done()
+		l.scene3dDraw(blend, dir, file, key, cam, frame, engine, builder, j)
+	}()
 	return info, nil
 }
 

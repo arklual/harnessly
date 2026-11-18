@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/jsvalue"
 )
 
 // scene3dRig is a library with one 3D scene over a fake blender-lab project, and a fake Blender that writes what the
@@ -63,7 +66,10 @@ func newScene3DRig(t *testing.T) *scene3dRig {
 		}
 		return "", "", errors.New("unexpected run")
 	}
-	t.Cleanup(func() { scene3dBlender = old })
+	t.Cleanup(func() {
+		s3Wg.Wait()
+		scene3dBlender = old
+	})
 	if err := r.l.InitScene3D("villa", Scene3DSettings{Root: r.root, Blend: "out/villa.blend", Script: "scenes/villa.py"}); err != nil {
 		t.Fatal(err)
 	}
@@ -362,5 +368,149 @@ func TestScene3DLocalBlenderRunsInTheWorkdir(t *testing.T) {
 	t.Setenv("HARNESSLY_BLENDER", filepath.Join(t.TempDir(), "none"))
 	if _, _, err := runBlender(context.Background(), blenderRun{Blend: blend, Script: []byte("#"), Timeout: time.Second, SlotWait: time.Second, Tool: "blender-test"}, work); err == nil {
 		t.Error("a missing Blender ran")
+	}
+}
+
+func (r *scene3dRig) pin(t *testing.T, text string) DeckComment {
+	t.Helper()
+	p := [3]float64{1, 2, 3}
+	c, err := r.l.AddScene3DComment("villa", DeckCommentSpec{Text: text, Scene: &Scene3DAnchor{Object: "car", P: &p, Frame: 5,
+		Cam: &Scene3DCam{Pos: [3]float64{4, 4, 2}, Target: [3]float64{0, 0, 1}, Fov: 40}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestScene3DApplyDrawsBeforeAndAfterAndTheFixClosesThePin(t *testing.T) {
+	r := newScene3DRig(t)
+	t.Setenv("HARNESSLY_BLENDER", "/fake/blender")
+	r.ready(t)
+	pin := r.pin(t, "Сделай машину ярче")
+	done := r.pin(t, "Уже решено")
+	if _, err := r.l.ResolveDeckComment("villa", done.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	var built atomic.Int32
+	old := scene3dScript
+	scene3dScript = func(ctx context.Context, root, script string) (string, error) {
+		built.Add(1)
+		if !strings.HasSuffix(script, "scenes/villa.py") || root != r.root {
+			return "", errors.New("wrong script " + script)
+		}
+		return "built", os.WriteFile(r.blend, []byte("BLENDER-v500 changed by the script"), 0o600)
+	}
+	t.Cleanup(func() {
+		s3Wg.Wait()
+		scene3dScript = old
+	})
+
+	job, err := r.l.StartScene3DApply("villa", nil)
+	if err != nil || len(job.Pins) != 1 || job.Pins[0].ID != pin.ID {
+		t.Fatalf("%+v %v", job, err)
+	}
+	var got Scene3DApplyJob
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		got, _ = Scene3DApplyOf(job.ID)
+		if got.Status != "building" {
+			break
+		}
+	}
+	if got.Status != "ready" || !got.Changed || built.Load() != 1 {
+		t.Fatalf("%+v (%d builds)", got, built.Load())
+	}
+	p := got.Pins[0]
+	if p.BeforeKey == "" || p.AfterKey == "" || p.BeforeKey == p.AfterKey || !isRealFile(p.Before) || !isRealFile(p.After) || p.Error != "" {
+		t.Fatalf("pin %+v", p)
+	}
+	if _, err := r.l.Scene3DResolve("villa", pin.ID, Scene3DFix{}); err == nil {
+		t.Error("a pin closed with nothing said")
+	}
+	if _, err := r.l.Scene3DResolve("villa", pin.ID, Scene3DFix{After: "../../x"}); err == nil {
+		t.Error("a path as a frame key")
+	}
+	c, err := r.l.Scene3DResolve("villa", pin.ID, Scene3DFix{Before: p.BeforeKey, After: p.AfterKey, Note: "Краска ярче"})
+	if err != nil || !c.Resolved || c.Scene.Fix == nil || c.Scene.Fix.After != p.AfterKey || c.Scene.Fix.Note != "Краска ярче" {
+		t.Fatalf("%+v %v", c, err)
+	}
+	for _, which := range []string{"before", "after"} {
+		if f, err := r.l.Scene3DFixFile("villa", pin.ID, which); err != nil || !isRealFile(f) {
+			t.Errorf("%s: %s %v", which, f, err)
+		}
+	}
+	if _, err := r.l.Scene3DFixFile("villa", pin.ID, "sideways"); err == nil {
+		t.Error("an unknown picture")
+	}
+	// A scene without a script cannot be applied.
+	if err := r.l.InitScene3D("villa", Scene3DSettings{Root: r.root, Blend: "out/villa.blend"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.l.StartScene3DApply("villa", nil); err == nil {
+		t.Error("applied with no script")
+	}
+}
+
+func TestSceneToolsServeOnlyTheirProject(t *testing.T) {
+	r := newScene3DRig(t)
+	r.ready(t)
+	if (SceneTools{L: r.l}).Has("scene_document") || len((SceneTools{L: r.l}).Tools()) != 0 {
+		t.Fatal("tools without a project")
+	}
+	tools := SceneTools{L: r.l, Project: "villa"}
+	if got := r.l.SceneProjectOf(filepath.Join(r.l.Root(), "villa", "project")); got != "villa" {
+		t.Errorf("project of a folder: %q", got)
+	}
+	if got := r.l.SceneProjectOf(t.TempDir()); got != "" {
+		t.Errorf("a stranger's folder: %q", got)
+	}
+	names := map[string]bool{}
+	for _, tool := range tools.Tools() {
+		n, _ := tool.(*jsvalue.Object).Get("name")
+		names[n.(string)] = true
+	}
+	for _, n := range []string{"scene_document", "scene_selection", "scene_comments", "scene_apply", "scene_view", "scene_render"} {
+		if !names[n] || !tools.Has(n) {
+			t.Errorf("no tool %s", n)
+		}
+	}
+	text := func(o *jsvalue.Object) string {
+		c, _ := o.Get("content")
+		first, _ := c.([]any)[0].(*jsvalue.Object).Get("text")
+		return fmt.Sprint(first)
+	}
+	if doc := text(tools.Call(context.Background(), "scene_document", jsvalue.NewObject())); !strings.Contains(doc, "cam1") || !strings.Contains(doc, "wheel") {
+		t.Errorf("document: %s", doc)
+	}
+	pin := r.pin(t, "Колесо больше")
+	if list := text(tools.Call(context.Background(), "scene_comments", jsvalue.NewObject("open", true))); !strings.Contains(list, pin.ID) {
+		t.Errorf("comments: %s", list)
+	}
+	// The viewer is not open: the agent is told so; once it reports, a command waits for it and is taken once.
+	if msg := text(tools.Call(context.Background(), "scene_view", jsvalue.NewObject("object", "car"))); !strings.Contains(msg, "not have the scene open") {
+		t.Errorf("view closed: %s", msg)
+	}
+	scene3dViewReport("villa", Scene3DViewReport{Object: "wheel", Frame: 7}, time.Now())
+	if seen := text(tools.Call(context.Background(), "scene_selection", jsvalue.NewObject())); !strings.Contains(seen, "wheel") || !strings.Contains(seen, `true`) {
+		t.Errorf("selection: %s", seen)
+	}
+	if msg := text(tools.Call(context.Background(), "scene_view", jsvalue.NewObject("pin", pin.ID))); !strings.Contains(msg, "Done") {
+		t.Errorf("view open: %s", msg)
+	}
+	cmds := scene3dViewReport("villa", Scene3DViewReport{}, time.Now())
+	if len(cmds) != 1 || cmds[0].Pin != pin.ID {
+		t.Fatalf("cmds %+v", cmds)
+	}
+	if again := scene3dViewReport("villa", Scene3DViewReport{Acked: cmds[0].Seq}, time.Now()); len(again) != 0 {
+		t.Errorf("a command taken came again: %+v", again)
+	}
+	if msg := text(tools.Call(context.Background(), "scene_view", jsvalue.NewObject())); !strings.Contains(msg, "give a camera") {
+		t.Errorf("empty view: %s", msg)
+	}
+	img := text(tools.Call(context.Background(), "scene_render", jsvalue.NewObject("cam", "cam1", "frame", float64(3))))
+	if !strings.Contains(img, ".jpg") {
+		t.Errorf("render: %s", img)
+	}
+	if bad := text(tools.Call(context.Background(), "scene_render", jsvalue.NewObject("pos", []any{1.0, 2.0}))); !strings.Contains(bad, "give cam") {
+		t.Errorf("bad render: %s", bad)
 	}
 }

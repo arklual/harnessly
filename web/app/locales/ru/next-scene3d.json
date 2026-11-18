@@ -1,5 +1,7 @@
 {
+  "next.scene3d.after": "После",
   "next.scene3d.back": "Назад",
+  "next.scene3d.before": "До",
   "next.scene3d.building": "Готовлю модель: Blender выгружает сцену для браузера. В первый раз это минута-две.",
   "next.scene3d.camFree": "Свободный вид",
   "next.scene3d.camera": "Камера",

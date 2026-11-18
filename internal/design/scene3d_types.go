@@ -1,5 +1,7 @@
 package design
 
+import "time"
+
 // A 3D scene is a project folder with one more file: meta/scene3d.json (HRN-1679). The document is a blender-lab project
 // (scenes/*.py, kit/, assets/, out/*.blend): no format of its own. The settings only say where the project is and which
 // .blend is the scene. What the page shows is made from it on the machine and cached under .media/scene3d/<hash>/: the
@@ -147,6 +149,8 @@ type Scene3DAnchor struct {
 	// frame "as it will be" taken from this view, when there was one.
 	Shot   bool   `json:"shot,omitempty"`
 	Render string `json:"render,omitempty"`
+	// Fix is how an agent closed the pin: the frame of the pin's view before and after the scene was changed.
+	Fix *Scene3DFix `json:"fix,omitempty"`
 }
 
 // Scene3DFrame is one draft render: the key it is cached under, its state and the engine that drew it.
@@ -160,4 +164,33 @@ type Scene3DFrame struct {
 	Cached bool        `json:"cached,omitempty"`
 	// Where is the builder that drew it; "" is this machine.
 	Where string `json:"where,omitempty"`
+}
+
+// Scene3DFix is what closes a pin by a change of the scene: the draft frame of the pin's view (keys of frames, drawn from the
+// scene before and after the change) and a word of what was changed.
+type Scene3DFix struct {
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
+	Note   string `json:"note,omitempty"`
+	At     string `json:"at"`
+}
+
+// Scene3DViewCmd is something the agent asks the person's viewer to do (a view of the scene, a frame, a pin).
+type Scene3DViewCmd struct {
+	Seq    int64       `json:"seq"`
+	Cam    *Scene3DCam `json:"cam,omitempty"`
+	Frame  *int        `json:"frame,omitempty"`
+	Object string      `json:"object,omitempty"`
+	Pin    string      `json:"pin,omitempty"`
+	at     time.Time
+}
+
+// Scene3DViewReport is what the page says of itself: what it shows, what the person picked.
+type Scene3DViewReport struct {
+	Object  string      `json:"object"`
+	Pin     string      `json:"pin"`
+	Cam     *Scene3DCam `json:"cam,omitempty"`
+	Frame   int         `json:"frame"`
+	Playing bool        `json:"playing"`
+	Acked   int64       `json:"acked"`
 }

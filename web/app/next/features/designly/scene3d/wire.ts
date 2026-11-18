@@ -9,6 +9,7 @@ import {
   type IScene3dMeta,
   type IScene3dPin,
   type IScene3dState,
+  type IScene3dViewCmd,
   type TFrameStatus,
   type TModelStatus,
   type TVec3,
@@ -44,6 +45,15 @@ const readAnchor = (v: unknown): IScene3dAnchor | null => {
   if (!r) return null;
   const p = vec(r.p);
   const cam = readCam(r.cam);
+  const f = rec(r.fix);
+  const fix = f
+    ? {
+        ...(typeof f.before === 'string' && f.before ? { before: f.before } : {}),
+        ...(typeof f.after === 'string' && f.after ? { after: f.after } : {}),
+        ...(typeof f.note === 'string' && f.note ? { note: f.note } : {}),
+        at: str(f.at),
+      }
+    : null;
   return {
     ...(typeof r.object === 'string' && r.object ? { object: r.object } : {}),
     ...(p ? { p } : {}),
@@ -51,8 +61,25 @@ const readAnchor = (v: unknown): IScene3dAnchor | null => {
     frame: num(r.frame),
     ...(r.shot === true ? { shot: true } : {}),
     ...(typeof r.render === 'string' && r.render ? { render: r.render } : {}),
+    ...(fix ? { fix } : {}),
   };
 };
+
+export const readViewCmds = (v: unknown): IScene3dViewCmd[] =>
+  arr(rec(v)?.cmds).flatMap((c) => {
+    const r = rec(c);
+    if (!r || typeof r.seq !== 'number') return [];
+    const cam = readCam(r.cam);
+    return [
+      {
+        seq: r.seq,
+        ...(cam ? { cam } : {}),
+        ...(typeof r.frame === 'number' ? { frame: r.frame } : {}),
+        ...(typeof r.object === 'string' && r.object ? { object: r.object } : {}),
+        ...(typeof r.pin === 'string' && r.pin ? { pin: r.pin } : {}),
+      },
+    ];
+  });
 
 export const readPin = (v: unknown): IScene3dPin | null => {
   const r = rec(v);
