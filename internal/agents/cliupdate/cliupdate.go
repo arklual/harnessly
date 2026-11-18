@@ -367,7 +367,7 @@ func (u *Updater) copies(ctx context.Context, name string) ([]Copy, error) {
 }
 
 // listScript lists the copies on PATH, then the machine's own installs of /opt/*/bin that are not on it (the copy a
-// machine timer keeps fresh, e.g. /opt/ticksly-ai-profile/bin): a copy of the person's that shadows a newer one
+// machine timer keeps fresh): a copy of the person's that shadows a newer one
 // there is pointed at that folder's stable link, and follows it from then on (HRN-1646).
 func listScript(name string) string {
 	return `IFS=:
