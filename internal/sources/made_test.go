@@ -187,3 +187,18 @@ func TestMadeKeepsFilesStandsAndPushedCommits(t *testing.T) {
 		t.Errorf("a refused push made a commit:\n%s", got)
 	}
 }
+
+// A file written by a heredoc and handed over on the command's last line is made: the whole command counts, not the
+// first line the feed shows (HRN-1631).
+func TestMadeSeesADeliveryAfterAHeredoc(t *testing.T) {
+	file := delivery.Link(delivery.Info{Path: "/w/notes.md", Name: "notes.md", Mime: "text/markdown", Size: 9, SHA256: "cd"})
+	cmd := "cat > notes.md <<'EOF'\n# notes\nEOF\nharnessly deliver notes.md"
+	rt, path := madeRoute(t, madePair(t, 1, "Bash", map[string]any{"command": cmd}, "Delivered notes.md\n"+file, false))
+	res, found, failed := rt.Read(path, "")
+	if !found || failed {
+		t.Fatalf("found=%v failed=%v", found, failed)
+	}
+	if got := madeLines(res); !strings.Contains(got, `file created "notes.md" /w/notes.md`) {
+		t.Errorf("the delivery after a heredoc is not made:\n%s", got)
+	}
+}
