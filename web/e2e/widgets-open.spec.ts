@@ -66,9 +66,7 @@ test('the right column shows its widgets at once from what the browser kept', as
 
   // The CLI of the test's own runtime: nothing of the machine the test runs on (its HARNESSLY_* point at its runtime).
   const env: NodeJS.ProcessEnv = {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(([k]) => !k.startsWith('HARNESSLY_') && !k.startsWith('PURPLEMUX')),
-    ),
+    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('HARNESSLY_'))),
     HOME: rt.home,
     HARNESSLY_DATA_DIR: join(rt.home, '.harnessly'),
     AGENT_DATA_DIR: join(rt.home, '.harnessly'),
@@ -142,9 +140,7 @@ test('the right column shows its widgets at once from what the browser kept', as
 test('an update of a widget changes it where it stands: the same frame, no new one', async () => {
   const hl = join(rt.home, 'bin', 'harnessly');
   const env: NodeJS.ProcessEnv = {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(([k]) => !k.startsWith('HARNESSLY_') && !k.startsWith('PURPLEMUX')),
-    ),
+    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('HARNESSLY_'))),
     HOME: rt.home,
     HARNESSLY_DATA_DIR: join(rt.home, '.harnessly'),
     AGENT_DATA_DIR: join(rt.home, '.harnessly'),
