@@ -186,6 +186,15 @@ func mcpEnabledOf(dataDir string) func() []mcpconn.Server {
 	return svc.Enabled
 }
 
+// mcpConnectedOf is the line of the person's connections for an agent's prompt, read at every launch.
+func mcpConnectedOf(dataDir string) func() string {
+	if strings.TrimSpace(dataDir) == "" {
+		return func() string { return "" }
+	}
+	svc := mcpconn.New(dataDir, nil, nil)
+	return func() string { return mcpconn.ConnectedLine(svc) }
+}
+
 // appConnections is apps.ConnectionSource over the person's connections of this machine: a launch reads the file at
 // every call, so a sign-in made while the runtime runs counts at the next launch.
 type appConnections struct{ ms *mcpconn.Service }

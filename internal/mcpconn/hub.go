@@ -439,6 +439,10 @@ func (h *Hub) connectedLine() string {
 // "steam" or "figma" finds the hub even before the person connected them.
 const catalogLine = "It also names services that are not connected yet but can be (≈300): Google (Drive, Calendar, Docs, Sheets, Slides, Search Console, Analytics, YouTube, Maps), Microsoft (Outlook, OneDrive, Word, Excel, PowerPoint, Teams, Azure), Yandex (Mail, Calendar, Disk, Music, Metrica, Webmaster, Direct, Wordstat, Tracker, Cloud), iCloud, Slack, Telegram, Mattermost, Discord, VK, Instagram, X, LinkedIn, Reddit, TikTok, Figma, Canva, Miro, Notion, Obsidian, Dropbox, S3, Nextcloud, Selectel, Hetzner, AWS, Steam, Higgsfield, ElevenLabs, Hugging Face, T-Invest, Tochka, T-Bank, Moscow Exchange, Binance, Bybit, OKX, CoinGecko, Stripe, amoCRM, Bitrix24, DataForSEO, Ahrefs, Semrush, arXiv, PubMed, OpenAlex, Semantic Scholar, Zotero, Wikipedia, Exa, Tavily, Perplexity, Brave."
 
+// ConnectedLine is the turned-on connections in one line for an agent's prompt ("" when none): the names and slugs
+// only, so an agent knows what it may reach through the hub without a single tool schema in its context.
+func ConnectedLine(s *Service) string { return (&Hub{S: s}).connectedLine() }
+
 // tools is the hub's tools, the first two described with what is connected now.
 func (h *Hub) tools() []map[string]any {
 	now := h.connectedLine()

@@ -61,7 +61,10 @@ need is not connected (search_tools names the ones that can be), ask the person 
 // withSafe gives an agent that starts the workspace prompt with the safe's block after it (how to ask for a secret and
 // use it without it passing through the conversation) and the connections' block: the text goes into a file of dir
 // named by its hash.
-func withSafe(on bool, dir string, prompt func(string) string) func(string) string {
+//
+// connected, when not nil, is the line of what the person has connected now (mcpconn.ConnectedLine), read at every
+// launch: the agent learns which services the hub reaches without their tools in its context (HRN-1687).
+func withSafe(on bool, dir string, prompt func(string) string, connected ...func() string) func(string) string {
 	if !on {
 		return prompt
 	}
@@ -74,7 +77,13 @@ func withSafe(on bool, dir string, prompt func(string) string) func(string) stri
 		if text != "" {
 			text += "\n\n"
 		}
-		text += secrets.PromptBlock() + "\n\n" + connectionsPromptBlock + "\n\n" + settingsPromptBlock
+		text += secrets.PromptBlock() + "\n\n" + connectionsPromptBlock
+		for _, now := range connected {
+			if line := now(); line != "" {
+				text += "\n\nThe hub reaches these services of the person right now; look there before a web search for anything they cover. " + line
+			}
+		}
+		text += "\n\n" + settingsPromptBlock
 		sum := sha256.Sum256([]byte(text))
 		target := filepath.Join(dir, "safe-"+hex.EncodeToString(sum[:])[:16]+".md")
 		if have, err := os.ReadFile(target); err == nil && string(have) == text {

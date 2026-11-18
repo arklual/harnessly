@@ -559,3 +559,21 @@ func TestMCPAgentConfigs(t *testing.T) {
 		t.Fatal("no port, no servers")
 	}
 }
+
+// The prompt names what the hub reaches now, read at every launch (HRN-1687).
+func TestSafePromptNamesConnections(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "p.md")
+	_ = os.WriteFile(base, []byte("workspace"), 0o600)
+	line := ""
+	build := withSafe(true, dir, func(string) string { return base }, func() string { return line })
+	raw, _ := os.ReadFile(build("ws"))
+	if strings.Contains(string(raw), "reaches these services") {
+		t.Fatal("named connections when there are none")
+	}
+	line = "Connected now: arXiv [arxiv]."
+	raw, _ = os.ReadFile(build("ws"))
+	if !strings.Contains(string(raw), "Connected now: arXiv [arxiv].") || !strings.Contains(string(raw), "harnessly-hub") {
+		t.Fatalf("%s", raw)
+	}
+}
