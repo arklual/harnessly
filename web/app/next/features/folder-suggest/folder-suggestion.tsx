@@ -8,7 +8,6 @@ import { useFolderPrefs } from '@/next/features/sidebar/folder-prefs';
 import type { ISidebarChat, ISidebarProject } from '@/next/features/sidebar/types';
 import { entryStore, key, useFeedRows } from '@/next/stores/conversation';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
-import '@/next/styles/folder-suggest.css';
 
 const TITLES = 5;
 
