@@ -1117,8 +1117,34 @@ func profileKeyGone(store *providers.Store, conv wire.Conversation) error {
 	return errProfileKeyGone
 }
 
-// folderGone: the folder is not there, or is no folder (GitHub #108).
-func folderGone(dir string) bool {
-	st, err := os.Stat(dir)
-	return err != nil || !st.IsDir()
+// folderAnswerWithin is how long a new chat waits for its folder to answer. A project on a network disk (NFS) that hangs
+// keeps stat in the kernel for as long as the disk is away; the chat then waited out the command's whole budget and the
+// page showed «Запускаем агента…» for ten seconds a try (HRN-1651).
+const folderAnswerWithin = 3 * time.Second
+
+// folderGone: not-found when the folder is not there or is no folder (GitHub #108), timeout when it does not answer.
+func folderGone(dir string) wire.RefuseCode {
+	return folderCheck(dir, folderAnswerWithin, os.Stat)
+}
+
+func folderCheck(dir string, within time.Duration, stat func(string) (os.FileInfo, error)) wire.RefuseCode {
+	got := make(chan wire.RefuseCode, 1)
+	// The stat stuck on a hung disk is left behind: it ends when the disk answers, and nobody waits for it.
+	go func() {
+		st, err := stat(dir)
+		if err != nil || !st.IsDir() {
+			got <- wire.RefuseNotFound
+			return
+		}
+		got <- ""
+	}()
+	timer := time.NewTimer(within)
+	defer timer.Stop()
+	select {
+	case code := <-got:
+		return code
+	case <-timer.C:
+		v2Log{}.Warn("folder does not answer: a new chat is refused", "dir", dir, "within", within.String())
+		return wire.RefuseTimeout
+	}
 }
