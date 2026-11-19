@@ -1073,6 +1073,16 @@ func (l *v2Launcher) Resume(conv wire.Conversation) error {
 			return err
 		}
 	}
+	// A Codex chat changes its model and effort by a resume (convo restartCodex): the record says what it runs on now.
+	if m := conv.Model; conv.Provider == wire.ProviderCodex && m != nil && m.ID != "" {
+		effort := ""
+		if m.Effort != nil {
+			effort = string(*m.Effort)
+		}
+		if err := c.store.SetTabLaunchModel(conv.Session, m.ID, effort); err != nil {
+			return err
+		}
+	}
 	switch got := c.resumeForQueue(tab); got {
 	case prompts.ResumeResumed, prompts.ResumeRunning:
 		return nil
