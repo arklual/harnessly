@@ -222,11 +222,11 @@ const SUBS: Partial<Record<string, readonly NavSub[]>> = {
     { id: 'builders', label: 'Билдеры', anchor: 'builders' },
   ],
   analytics: [
-    { id: 'home', label: 'Главная', anchor: 'chart' },
-    { id: 'result', label: 'Результат', anchor: 'result' },
-    { id: 'agent', label: 'Работа агента', anchor: 'agent' },
-    { id: 'env', label: 'Контекст и кэш', anchor: 'env' },
-    { id: 'changes', label: 'Изменения', anchor: 'changes' },
+    { id: 'home', label: 'Главная', query: { s: null, k: null } },
+    { id: 'money', label: 'Деньги', query: { s: 'money', k: null } },
+    { id: 'res', label: 'Результат', query: { s: 'res', k: null } },
+    { id: 'agent', label: 'Работа агента', query: { s: 'agent', k: null } },
+    { id: 'env', label: 'Контекст и кэш', query: { s: 'env', k: null } },
   ],
   efficiency: [
     { id: 'price', label: 'Цена MR', query: { t: null, k: null } },
