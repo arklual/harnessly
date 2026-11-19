@@ -10,6 +10,7 @@ covers:
   - 'internal/mcpconn/hub.go'
   - 'internal/mcpconn/catalog_api.go'
   - 'internal/mcpconn/catalog.go'
+  - 'internal/mcpconn/catalog_more.go'
 prompt: найди в PubMed три свежие работы про лечение мигрени и дай ссылки
 expect:
   - name: looked the connection up through the hub

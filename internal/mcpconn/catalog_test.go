@@ -223,7 +223,31 @@ func TestCatalogGuides(t *testing.T) {
 			}
 		}
 	}
-	if len(catalogGuides) < 25 {
-		t.Errorf("only %d guides", len(catalogGuides))
+	// Every entry has a page (HRN-1706): written by hand, in both languages, with steps and official links.
+	for _, e := range catalog {
+		g, ok := catalogGuides[e.ID]
+		if !ok {
+			t.Errorf("%s: the entry has no page: add it to a service_pages_*.go file", e.ID)
+			continue
+		}
+		if len(g.Steps) < 2 {
+			t.Errorf("%s: the page needs the steps to connect (at least two)", e.ID)
+		}
+		if len(g.Links) < 2 {
+			t.Errorf("%s: the page needs at least two official links", e.ID)
+		}
+		if !slices.ContainsFunc(g.Links, func(l Link) bool { return l.Kind == LinkDocs || l.Kind == LinkHome }) {
+			t.Errorf("%s: the page links neither to the docs nor to the product", e.ID)
+		}
+		if !hasCyrillic(g.AboutRu) || slices.ContainsFunc(g.CanRu, func(s string) bool { return !hasCyrillic(s) }) ||
+			slices.ContainsFunc(g.StepsRu, func(s string) bool { return !hasCyrillic(s) }) {
+			t.Errorf("%s: the Russian text is not Russian", e.ID)
+		}
+		if hasCyrillic(g.About) || slices.ContainsFunc(slices.Concat(g.Can, g.Steps), hasCyrillic) {
+			t.Errorf("%s: the English text holds Russian", e.ID)
+		}
+		if len(g.About) < 60 || len(g.AboutRu) < 60 {
+			t.Errorf("%s: the description is too short to say anything", e.ID)
+		}
 	}
 }

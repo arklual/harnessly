@@ -409,6 +409,16 @@ var coreGuides = map[string]guide{
 			"Создаст страницу или строку базы из ваших заметок",
 			"Обновит свойства и текст готовой страницы",
 		},
+		Steps: []string{
+			"Press \"Sign in with Notion\": its page opens in a new window.",
+			"Sign in to Notion and choose the workspace: the agent sees only what you can open there.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Notion»: откроется страница сервиса в новом окне.",
+			"Войдите в Notion и выберите рабочее пространство: агент увидит только то, что доступно вам.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
+		},
 		Links: []Link{
 			link(LinkDocs, "https://developers.notion.com/docs/mcp"),
 			link(LinkHome, "https://www.notion.com/"),
@@ -465,6 +475,16 @@ var coreGuides = map[string]guide{
 			"Посмотрит пайплайны и логи упавшей задачи",
 			"Заведёт задачу или оставит комментарий в merge request",
 		},
+		Steps: []string{
+			"Press \"Sign in with GitLab\": its page opens in a new window.",
+			"Sign in to GitLab and allow access: the agent works with your rights in your projects.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через GitLab»: откроется страница сервиса в новом окне.",
+			"Войдите в GitLab и разрешите доступ: агент работает с вашими правами в ваших проектах.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
+		},
 		Links: []Link{
 			link(LinkDocs, "https://docs.gitlab.com/user/gitlab_duo/model_context_protocol/mcp_server/"),
 			link(LinkHome, "https://gitlab.com/"),
@@ -485,6 +505,16 @@ var coreGuides = map[string]guide{
 			"Заведёт задачу и сменит ей статус или исполнителя",
 			"Прочитает и напишет страницы Confluence",
 			"Подведёт итог спринта или эпика по его задачам",
+		},
+		Steps: []string{
+			"Press \"Sign in with Atlassian\": its page opens in a new window.",
+			"Sign in to Atlassian, choose the site and the products (Jira, Confluence) the agent may reach, and allow access.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Atlassian»: откроется страница сервиса в новом окне.",
+			"Войдите в Atlassian, выберите сайт и продукты (Jira, Confluence), к которым агенту можно обращаться, и разрешите доступ.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
 		},
 		Links: []Link{
 			link(LinkDocs, "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/"),
@@ -507,6 +537,16 @@ var coreGuides = map[string]guide{
 			"Поменяет статус, приоритет и исполнителя",
 			"Прочитает проекты и циклы и скажет, как идёт работа",
 		},
+		Steps: []string{
+			"Press \"Sign in with Linear\": its page opens in a new window.",
+			"Sign in to Linear, choose the workspace and allow access.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Linear»: откроется страница сервиса в новом окне.",
+			"Войдите в Linear, выберите рабочее пространство и разрешите доступ.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
+		},
 		Links: []Link{
 			link(LinkDocs, "https://linear.app/docs/mcp"),
 			link(LinkHome, "https://linear.app/"),
@@ -527,6 +567,16 @@ var coreGuides = map[string]guide{
 			"Добавит задачу со сроком, приоритетом и меткой",
 			"Перенесёт, переименует и завершит задачи",
 			"Разобьёт большую задачу на подзадачи",
+		},
+		Steps: []string{
+			"Press \"Sign in with Todoist\": its page opens in a new window.",
+			"Sign in to Todoist and allow access to your tasks and projects.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Todoist»: откроется страница сервиса в новом окне.",
+			"Войдите в Todoist и разрешите доступ к задачам и проектам.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
 		},
 		Links: []Link{
 			link(LinkDocs, "https://github.com/Doist/todoist-ai"),
@@ -549,6 +599,16 @@ var coreGuides = map[string]guide{
 			"Добавит записи из списка или файла, который вы дадите",
 			"Обновит поля существующих записей",
 		},
+		Steps: []string{
+			"Press \"Sign in with Airtable\": its page opens in a new window.",
+			"Sign in to Airtable and choose the bases the agent may read and edit.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Airtable»: откроется страница сервиса в новом окне.",
+			"Войдите в Airtable и выберите базы, которые агент может читать и править.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
+		},
 		Links: []Link{
 			link(LinkDocs, "https://airtable.com/developers/agents/mcp/getting-started"),
 			link(LinkHome, "https://airtable.com/"),
@@ -569,6 +629,16 @@ var coreGuides = map[string]guide{
 			"Прочитает стектрейс, теги и хлебные крошки события",
 			"Скажет, какой релиз принёс ошибку",
 			"Покажет проекты и команды организации",
+		},
+		Steps: []string{
+			"Press \"Sign in with Sentry\": its page opens in a new window.",
+			"Sign in to Sentry, choose the organization and allow access.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Sentry»: откроется страница сервиса в новом окне.",
+			"Войдите в Sentry, выберите организацию и разрешите доступ.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
 		},
 		Links: []Link{
 			link(LinkDocs, "https://docs.sentry.io/product/sentry-mcp/"),
@@ -591,6 +661,16 @@ var coreGuides = map[string]guide{
 			"Создаст продукт, цену или ссылку на оплату",
 			"Ответит на вопрос по API Stripe из документации",
 		},
+		Steps: []string{
+			"Press \"Sign in with Stripe\": its page opens in a new window.",
+			"Sign in to Stripe and choose the account: try a sandbox first, since the agent can create real objects.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Stripe»: откроется страница сервиса в новом окне.",
+			"Войдите в Stripe и выберите аккаунт: сначала попробуйте песочницу, ведь агент может создавать настоящие объекты.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
+		},
 		Links: []Link{
 			link(LinkDocs, "https://docs.stripe.com/mcp"),
 			link(LinkHome, "https://stripe.com/"),
@@ -611,6 +691,16 @@ var coreGuides = map[string]guide{
 			"Прочитает лог сборки упавшего деплоя",
 			"Прочитает логи работающего деплоя",
 			"Найдёт ответ в документации Vercel",
+		},
+		Steps: []string{
+			"Press \"Sign in with Vercel\": its page opens in a new window.",
+			"Sign in to Vercel, choose the team and allow access.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Vercel»: откроется страница сервиса в новом окне.",
+			"Войдите в Vercel, выберите команду и разрешите доступ.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
 		},
 		Links: []Link{
 			link(LinkDocs, "https://vercel.com/docs/mcp/vercel-mcp"),
@@ -633,6 +723,16 @@ var coreGuides = map[string]guide{
 			"Создаст таблицу или миграцию",
 			"Прочитает логи и выложит edge-функцию",
 		},
+		Steps: []string{
+			"Press \"Sign in with Supabase\": its page opens in a new window.",
+			"Sign in to Supabase, choose the organization and allow access.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Supabase»: откроется страница сервиса в новом окне.",
+			"Войдите в Supabase, выберите организацию и разрешите доступ.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
+		},
 		Links: []Link{
 			link(LinkDocs, "https://supabase.com/docs/guides/getting-started/mcp"),
 			link(LinkHome, "https://supabase.com/"),
@@ -653,6 +753,16 @@ var coreGuides = map[string]guide{
 			"Посмотрит Workers и их настройки",
 			"Прочитает состояние хранилищ R2, KV и D1",
 			"Найдёт ответ в документации Cloudflare",
+		},
+		Steps: []string{
+			"Press \"Sign in with Cloudflare\": its page opens in a new window.",
+			"Sign in to Cloudflare, choose the accounts the agent may use and allow access.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Cloudflare»: откроется страница сервиса в новом окне.",
+			"Войдите в Cloudflare, выберите аккаунты, которыми агенту можно пользоваться, и разрешите доступ.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
 		},
 		Links: []Link{
 			link(LinkDocs, "https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/"),
@@ -675,6 +785,14 @@ var coreGuides = map[string]guide{
 			"Ответит «как сделать X в версии Y» по документации",
 			"Уложит ответ в размер, удобный для контекста агента",
 		},
+		Steps: []string{
+			"Press Connect: the server is public and needs no sign-in or key.",
+			"Ask the agent for the docs of a library by name, for example \"React Query\"; it finds the right version itself.",
+		},
+		StepsRu: []string{
+			"Нажмите «Подключить»: сервер общедоступный, входить и вводить ключ не нужно.",
+			"Попросите у агента документацию библиотеки по названию, например «React Query»: нужную версию он найдёт сам.",
+		},
 		Links: []Link{
 			link(LinkDocs, "https://github.com/upstash/context7"),
 			link(LinkToken, "https://context7.com/dashboard"),
@@ -695,6 +813,16 @@ var coreGuides = map[string]guide{
 			"Прочитает карточку и файлы модели",
 			"Найдёт датасеты и покажет их структуру",
 			"Найдёт Space и покажет, как он устроен",
+		},
+		Steps: []string{
+			"Press \"Sign in with Hugging Face\": its page opens in a new window.",
+			"Sign in to Hugging Face and allow access to the models, datasets and Spaces you can see.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Hugging Face»: откроется страница сервиса в новом окне.",
+			"Войдите в Hugging Face и разрешите доступ к моделям, датасетам и Spaces, которые вам видны.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
 		},
 		Links: []Link{
 			link(LinkDocs, "https://huggingface.co/docs/hub/agents-mcp"),
@@ -718,6 +846,16 @@ var coreGuides = map[string]guide{
 			"Покажет флаги и эксперименты и их состояние",
 			"Найдёт ошибки, на которые чаще всего попадают пользователи",
 		},
+		Steps: []string{
+			"Press \"Sign in with PostHog\": its page opens in a new window.",
+			"Sign in to PostHog and allow access to your project's data.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через PostHog»: откроется страница сервиса в новом окне.",
+			"Войдите в PostHog и разрешите доступ к данным вашего проекта.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
+		},
 		Links: []Link{
 			link(LinkDocs, "https://posthog.com/docs/model-context-protocol"),
 			link(LinkHome, "https://posthog.com/"),
@@ -738,6 +876,16 @@ var coreGuides = map[string]guide{
 			"Покажет типы событий и их ссылки на запись",
 			"Проверит свободные слоты типа события",
 			"Отменит встречу с указанием причины",
+		},
+		Steps: []string{
+			"Press \"Sign in with Calendly\": its page opens in a new window.",
+			"Sign in to Calendly and allow access to your scheduling data.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Calendly»: откроется страница сервиса в новом окне.",
+			"Войдите в Calendly и разрешите доступ к данным о расписании.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
 		},
 		Links: []Link{
 			link(LinkDocs, "https://developer.calendly.com/calendly-mcp-server"),
@@ -790,6 +938,16 @@ var coreGuides = map[string]guide{
 			"Прочитает заметку",
 			"Создаст заметку в нужном блокноте",
 			"Покажет ваши блокноты",
+		},
+		Steps: []string{
+			"Press \"Sign in with Evernote\": its page opens in a new window.",
+			"Sign in to Evernote and allow access to your notes.",
+			"The window closes by itself and the server shows its tools here.",
+		},
+		StepsRu: []string{
+			"Нажмите «Войти через Evernote»: откроется страница сервиса в новом окне.",
+			"Войдите в Evernote и разрешите доступ к вашим заметкам.",
+			"Окно закроется само, а здесь появятся инструменты сервера.",
 		},
 		Links: []Link{
 			link(LinkHome, "https://evernote.com/"),
@@ -872,6 +1030,16 @@ var coreGuides = map[string]guide{
 			"Покажет голоса, доступные в вашем аккаунте",
 			"Сохранит звук в файл",
 			"Проверит, сколько тарифа осталось",
+		},
+		Steps: []string{
+			"Open the API keys page of ElevenLabs and create a key (a restricted one is enough for speech).",
+			"Copy the key and paste it in the field below.",
+			"Press Connect. The first start downloads the server and takes a minute.",
+		},
+		StepsRu: []string{
+			"Откройте страницу API-ключей ElevenLabs и создайте ключ (для речи хватит ограниченного).",
+			"Скопируйте ключ и вставьте его в поле ниже.",
+			"Нажмите «Подключить». Первый запуск скачивает сервер и занимает минуту.",
 		},
 		Links: []Link{
 			link(LinkDocs, "https://elevenlabs.io/docs"),

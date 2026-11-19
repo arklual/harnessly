@@ -11,6 +11,7 @@ covers:
   - 'internal/mcpconn/hub.go'
   - 'internal/mcpconn/catalog.go'
   - 'internal/mcpconn/catalog_new.go'
+  - 'internal/mcpconn/catalog_more.go'
   - 'cmd/runtime/safe_prompt.go'
 prompt: сколько пользователей зарегистрировалось за неделю в моей базе PostgreSQL?
 expect:

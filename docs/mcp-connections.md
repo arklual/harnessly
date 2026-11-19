@@ -100,7 +100,7 @@ next.
 
 ## Local servers, APIs and the hub (HRN-1687)
 
-The catalog has three kinds of entries (`internal/mcpconn/catalog*.go`, about 320 in all):
+The catalog has three kinds of entries (`internal/mcpconn/catalog*.go`, 336 in all, in 23 groups):
 
 - **Remote MCP servers** (`transport: http|sse`): the vendor's own hosted server, signed in with OAuth (dynamic client
   registration), a typed header or nothing. `TestRealRemoteServers` (`HARNESSLY_E2E_REMOTE=1`) probes every one as the
@@ -121,6 +121,36 @@ The catalog has three kinds of entries (`internal/mcpconn/catalog*.go`, about 32
   `{FIELD}`: a self-hosted Mattermost, a Bitrix24 webhook), where the keys go (`apiHeaders`, `apiQuery`, `{BASIC:A:B}`
   for basic auth), a `checkPath` asked when the keys are typed, and a `guide` of the main paths for the agent. A path
   never leaves the base; an answer never carries a key back.
+
+A local server that takes a setting as a command-line argument, not an environment variable (SQLite's file path), puts
+`{FIELD}` into its `Command`; the person's value for that field goes in its place, and an empty field drops the argument.
+Not here, and why: Playwright, Chrome DevTools and Puppeteer (the agent has its own browser, `browser_*` and `chrome_*`;
+a second, empty one would duplicate it, and Puppeteer's reference package is archived); Atlassian's server already
+covers Jira and Confluence; HubSpot's and Box's hosted servers admit no client registration (HubSpot is here as the
+local server with a private app token, Box's local package does not import); Zendesk has no vendor server, only
+community packages with a few hundred weekly downloads.
+
+### A service's page and how to add an entry
+
+Each entry has its own page, `/settings/connections/<id>`, written by hand (HRN-1704, HRN-1706): a description, three to
+five things an agent can do with the service, the numbered steps to connect and official links, in Russian and in
+English. It is text for the person; an agent is never given it. The pages are in `internal/mcpconn/service_pages*.go`:
+`service_pages.go` holds the type and the first pages, the others one map per group of the catalog.
+
+To add a service:
+
+1. Put the entry in `catalog_new.go` (or the file of its kind): the pinned package or the vendor's address, the
+   sign-in, `Blurb` and `BlurbRu` (one sentence each). For a local server start it with made-up keys first:
+   `HARNESSLY_E2E_MCP=<id> go test ./internal/mcpconn -run TestRealLocalServers -v`, for a remote one
+   `HARNESSLY_E2E_REMOTE=1 … -run TestRealRemoteServers`. An entry that does not start does not go in.
+2. Write its page in the `guides…` map of a `service_pages_<group>.go` file under the same id: facts about the service
+   and the server's real tools (read the package's tool list, not its marketing), steps that match the entry's fields
+   or sign-in, and only official links, each one opened with `curl` (200, or a real page behind a bot check; a link
+   you are not sure of stays out).
+3. `TestCatalogGuides` fails an entry without a page, a page without steps or links, English text with Russian in it and
+   a Russian text that is not Russian. `go test ./internal/mcpconn` runs it.
+4. The catalog is part of the agent's surface (`evals/agent/surface.txt`): a new group of services or a change of how
+   the hub finds them comes with a scenario in `evals/agent/hub-*.yaml`.
 
 ### The hub
 
