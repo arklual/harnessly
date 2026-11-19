@@ -167,3 +167,47 @@ func TestOpenCardHoldsTheWait(t *testing.T) {
 		t.Fatalf("state %s, permissions %+v", r.state().K, ps)
 	}
 }
+
+// safeguardsPaused is the dialog as a real Claude Code drew it (2026-11-19): «Session paused», no footer, and the
+// retry spinner of the stopped request still under the menu.
+const safeguardsPaused = `
+● Opus 5.5's safeguards stopped the response above · continuing once
+  with that noted
+
+────────────────────────────────────────────────────────────────────────────────
+  Session paused
+
+  Opus 5.5's safeguards flagged this session. You may be seeing this for the
+  first time: Opus 5.5 is more capable and has stronger safeguards as a
+  result, which can sometimes flag non-cybersecurity work. We're improving
+  these safeguards to reduce the amount of incorrectly flagged messages. Edit
+  and retry, or continue with Opus 4.8. Send feedback with /feedback or learn
+  more: https://support.claude.com/en/articles/8106465
+
+  Details: ` + "`" + `[cyber]` + "`" + `
+
+  ❯ 1. Switch to Opus 4.8
+    2. Edit prompt and retry with Opus 5.5
+
+✻ Waiting for API response · will retry in 0s · check your network
+`
+
+func TestRealSafeguardsScreenWaitsOnOneCard(t *testing.T) {
+	r := newRig(t)
+	r.user("draft the post")
+	r.busy()
+	r.open()
+	r.settle(wire.StateWorking)
+	r.pane.screen = safeguardsPaused
+	for range 8 {
+		r.tick(time.Second)
+	}
+	p := r.waitsOnOneCard(t)
+	if len(p.Options) != 2 || p.Options[0].Label != "Switch to Opus 4.8" || p.Options[1].Label != "Edit prompt and retry with Opus 5.5" {
+		t.Fatalf("card: %+v", p)
+	}
+	for range 30 {
+		r.tick(time.Second)
+	}
+	r.waitsOnOneCard(t)
+}
