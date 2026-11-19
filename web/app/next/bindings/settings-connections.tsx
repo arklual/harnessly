@@ -34,6 +34,8 @@ import {
 import ConnectorsSection from '@/next/features/connectors/connectors-section';
 import {
   addMcp,
+  addOwnService,
+  describeOwnService,
   checkMcp,
   enableMcp,
   loadMcp,
@@ -170,8 +172,15 @@ const McpPart = ({ machine, item }: { machine: MachineId; item: string | null })
         change((all) => withServer(all, got.value.server));
         return got.value;
       }}
+      onAddOwn={async (input, values) => {
+        const got = mcpOutcome(await addOwnService(machine, input, values));
+        if ('error' in got) return { error: got.error };
+        change((all) => withServer(all, got.value.server));
+        return got.value;
+      }}
       onSignIn={signIn}
       onRefresh={refresh}
+      onDescribe={(id, description) => replaced(describeOwnService(machine, id, description))}
       onHeader={(id, header) => replaced(setMcpHeader(machine, id, header))}
       onEnv={(id, env) => replaced(setMcpEnv(machine, id, env))}
       onCheck={(id) => replaced(checkMcp(machine, id))}

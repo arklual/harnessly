@@ -34,12 +34,13 @@ func AppKindOf(srv Server) string {
 	return AppKindMCP
 }
 
-// CatalogKind is the group of catalog entry id (mail, tasks, …); "" for an id the catalog does not know.
+// CatalogKind is the group of catalog entry id (mail, tasks, …), or of the person's own service of that id (the one the
+// service read last); "" for an id nobody knows.
 func CatalogKind(id string) string {
 	if e, ok := catalogEntry(id); ok {
 		return string(e.Kind)
 	}
-	return ""
+	return customKindOf(id)
 }
 
 // KnownKind says whether k is one of the catalog's groups.

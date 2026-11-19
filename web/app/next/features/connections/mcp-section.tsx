@@ -10,6 +10,7 @@ import {
   type IMcpAdded,
   type IMcpAuthStart,
   type IMcpList,
+  type IOwnServiceInput,
 } from '@/next/features/connections/mcp-api';
 import { ConnectForm, type TConnectMcp, type TProbeResult } from '@/next/features/connections/mcp-catalog';
 import {
@@ -19,14 +20,10 @@ import {
   openCatalog,
   takesToken,
 } from '@/next/features/connections/mcp-model';
+import OwnServiceBlock from '@/next/features/connections/own-service';
 import { useMcpSignIn } from '@/next/features/connections/mcp-signin';
 import type { IMcpActions, ITokenAsk } from '@/next/features/connections/service-manage';
-import {
-  CatalogGroups,
-  CatalogSearch,
-  CustomServer,
-  ServerRow,
-} from '@/next/features/connections/service-list';
+import { CatalogGroups, CatalogSearch, ServerRow } from '@/next/features/connections/service-list';
 import { findService } from '@/next/features/connections/service-model';
 import ServicePage from '@/next/features/connections/service-page';
 import { Group } from '@/next/features/settings/rows';
@@ -52,6 +49,8 @@ export interface IMcpSectionProps extends IMcpActions {
   onOpen?: (item: string | null) => void;
   onProbe: (url: string) => Promise<TProbeResult>;
   onAdd: (input: IMcpAddInput) => Promise<TAddResult>;
+  /** Makes an API or a local server of the person's own from the form (the keys typed go to the safe). */
+  onAddOwn?: (input: IOwnServiceInput, values: Readonly<Record<string, string>>) => Promise<TAddResult>;
   onSignIn: (id: string) => Promise<TSignInStart>;
   /** Reads the list again; its answer replaces the page's. */
   onRefresh: () => Promise<void>;
@@ -100,6 +99,7 @@ const McpSection = ({
   onOpen = noop,
   onProbe,
   onAdd,
+  onAddOwn,
   onSignIn,
   onRefresh,
   ...actions
@@ -188,11 +188,16 @@ const McpSection = ({
         <section className="hx-cn-block">
           <h3 className="hx-cn-block__title">{t('next.connections.svc.add')}</h3>
           {open.length > 0 && <CatalogSearch query={query} onQuery={setQuery} />}
-          <CustomServer>
-            <ConnectForm onProbe={onProbe} onConnect={connect} />
-          </CustomServer>
           <CatalogGroups catalog={open} query={query} onOpen={onOpen} />
         </section>
+        <OwnServiceBlock
+          onAdd={
+            onAddOwn ??
+            (async () => ({ error: t('next.connections.mcp.reason.other', { code: 'unavailable' }) }))
+          }
+          onOpen={onOpen}
+          mcpForm={<ConnectForm onProbe={onProbe} onConnect={connect} />}
+        />
         <p className="hx-set__foot hx-mcp__foot">{t('next.connections.mcp.foot')}</p>
       </div>
     </div>

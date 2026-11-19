@@ -26,13 +26,27 @@ In `harnessly/app.json`, the right and the list:
 }
 ```
 
-- `id` is a catalog entry of Settings → Connections; `category` is its group (`mail`, `calendar`, `tasks`, `docs`, `code`,
+- `id` is a catalog entry of Settings → Connections, or a service of the person's own (`custom-<slug>`, the id on its page and in
+  `hl.connections.list()`: the company's internal API, a self-made MCP server, anything not in the catalog; see below);
+  `category` is its group (`mail`, `calendar`, `tasks`, `docs`, `code`,
   `chat`, `files`, …) and stands for every connection of the person in it.
 - `access` is `read` (the default) or `all`. `all` needs the right `connections.act` as well, and is for an app that
   creates or sends something.
 - `reason` is the line the person reads on the card that asks for their agreement. Write what the app does with it.
 
 The install screen lists the rights in the person's words. The connections themselves are agreed to one by one, below.
+
+### The person's own services
+
+A service that is in no catalog gets an id of its own, `custom-<slug>` (`custom-acme-orders`), the moment the person adds
+it: by an agent ("connect our orders API, here is the spec"), by the form in **Settings → Connections → Your own service**,
+or by pasting an MCP address. The id is stable (the slug is made once, from the name; a rename does not change it), so an
+app can name it: `{ "id": "custom-acme-orders", "access": "read", "reason": "Shows today's orders" }`. Such a service reads
+exactly like a catalog one: the same `list()` statuses, `api()` for an API, `tools()` and `call()` for an MCP server, the
+same agreement of the person for each app, the same reads and the same yes for a change. Its group is the one the person
+(or the agent) chose, so `{ "category": "crm" }` finds it too. The person may not have connected it yet when the app is
+installed: the app is "waiting for sign-in" until the id exists. An app cannot make a service of its own: only the person
+and their agent do, and the keys never leave the machine's safe.
 
 ## 2. Ask, then read
 
@@ -105,7 +119,6 @@ A working app: [`apps/tracker-side`](../apps/tracker-side).
 
 - A card made by `harnessly widget create` (the agent's own widget) has no manifest, so it cannot name a connection: make an
   app with a `side` view, as [`apps/tracker-side`](../apps/tracker-side) does.
-- A connection the person made by a pasted URL (no catalog id) cannot be named in a manifest.
 - A tool of a server that carries no `readOnlyHint` is a change, even if it only reads: use `access: all`, or an API
   connection for the read.
 - Subscriptions (a push when a mail arrives): ask again on `hl.on('connections')`, on `visibility`, or on a timer.

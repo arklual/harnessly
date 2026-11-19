@@ -33,6 +33,7 @@ import {
   type IService,
 } from '@/next/features/connections/service-model';
 import { hostOf } from '@/next/features/connections/model';
+import OwnDescribe from '@/next/features/connections/own-describe';
 import { FormError, SetButton } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
@@ -254,7 +255,7 @@ const ServicePage = ({ service, actions, signin, onConnect, ask, onBack }: IServ
         {t('next.connections.svc.back')}
       </button>
       <header className="hx-svc__head">
-        <McpGlyph id={catalogId} name={name} size="lg" />
+        <McpGlyph id={catalogId} name={name} letter={server?.custom?.letter ?? ''} size="lg" />
         <div className="hx-svc__titles">
           <h2 className="hx-svc__name">{name}</h2>
           {line !== '' && <p className="hx-svc__line">{line}</p>}
@@ -276,6 +277,10 @@ const ServicePage = ({ service, actions, signin, onConnect, ask, onBack }: IServ
           signin={signin}
           onGone={onBack}
         />
+      )}
+
+      {server !== null && server.custom !== null && actions.onDescribe !== undefined && (
+        <OwnDescribe key={`${server.id}-${server.name}`} server={server} onSave={actions.onDescribe} />
       )}
 
       {can.length > 0 && (

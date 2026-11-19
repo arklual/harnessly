@@ -3,7 +3,12 @@
 // need a word from the person (a token, keys, a name, a «sure?») open a panel under them. A refused action says why
 // right there.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { DEFAULT_HEADER, type IMcpHeader, type IMcpServer } from '@/next/features/connections/mcp-api';
+import {
+  DEFAULT_HEADER,
+  type IMcpHeader,
+  type IMcpServer,
+  type IOwnDescription,
+} from '@/next/features/connections/mcp-api';
 import {
   EnvFields,
   HeaderFields,
@@ -51,6 +56,8 @@ export interface IMcpActions {
   onHeader: (id: string, header: IMcpHeader) => TDone;
   /** New keys of a local server or an API; a key left out stays as it is. */
   onEnv: (id: string, env: Readonly<Record<string, string>>) => TDone;
+  /** The hand-written description of a service of one's own (HRN-1707). */
+  onDescribe?: (id: string, description: IOwnDescription) => TDone;
 }
 
 /** A server just kept that asked for a token: its card opens the token form at once. */

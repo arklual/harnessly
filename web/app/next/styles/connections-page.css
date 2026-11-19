@@ -743,3 +743,62 @@ html[data-theme='dark'] .hx-conn-glyph[data-tone='dark'] {
     animation: none;
   }
 }
+
+/* «Свой сервис» (HRN-1707): the agent's way first, the manual forms folded under it. */
+.hx-own__lead {
+  margin: 0 0 12px;
+  max-width: 62ch;
+  color: var(--hx-fg-muted, inherit);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hx-own__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.hx-own__form {
+  display: grid;
+  gap: 12px;
+}
+.hx-own__kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.hx-own__kind {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--hx-line, rgb(128 128 128 / 0.3));
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.hx-own__kind[aria-pressed='true'] {
+  border-color: var(--hx-accent, currentColor);
+  background: color-mix(in srgb, var(--hx-accent, currentColor) 12%, transparent);
+}
+.hx-own__yes {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.hx-own__edit {
+  margin: 4px 0 8px;
+}
+.hx-own__editor {
+  display: grid;
+  gap: 12px;
+}
+.hx-own__text {
+  min-height: 84px;
+  resize: vertical;
+  font-family: inherit;
+}

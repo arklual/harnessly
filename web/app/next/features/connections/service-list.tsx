@@ -24,7 +24,7 @@ export const ServerRow = ({ server, onOpen }: IServerRowProps) => {
       data-off={!server.enabled || undefined}
       onClick={() => onOpen(itemOf(server))}
     >
-      <McpGlyph id={server.catalogId} name={server.name} />
+      <McpGlyph id={server.catalogId} name={server.name} letter={server.custom?.letter ?? ''} />
       <span className="hx-cn-row__text">
         <span className="hx-cn-row__name">{server.name}</span>
         <span className="hx-cn-row__sub">
@@ -146,7 +146,7 @@ export const CatalogGroups = ({ catalog, query, onOpen }: ICatalogGroupsProps) =
 };
 
 /** The address of a server that is in no catalog: folded like a group, the form (ConnectForm) opens in it. */
-export const CustomServer = ({ children }: { children: ReactNode }) => {
+export const CustomServer = ({ children, title }: { children: ReactNode; title?: string }) => {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -160,7 +160,7 @@ export const CustomServer = ({ children }: { children: ReactNode }) => {
           onClick={() => setOpen(!open)}
         >
           <Icon name="plus" size="sm" className="hx-cn-group__plus" />
-          <span className="hx-cn-group__name">{t('next.connections.svc.own')}</span>
+          <span className="hx-cn-group__name">{title ?? t('next.connections.svc.own')}</span>
           <Icon name="chevron-down" size="sm" className="hx-cn-group__chev" />
         </button>
       </h3>

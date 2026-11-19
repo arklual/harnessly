@@ -30,6 +30,39 @@ export interface IService {
 export const itemOf = (server: IMcpServer): string =>
   server.catalogId === '' ? server.id : server.catalogId;
 
+/**
+ * The page's entry of a service of the person's own: made of the record the machine keeps (its description, its keys,
+ * where it signs in), so the page of one reads like a catalog service's.
+ */
+export const ownEntry = (server: IMcpServer): IMcpCatalogEntry | null => {
+  const own = server.custom;
+  if (own === null) return null;
+  return {
+    id: server.catalogId,
+    name: server.name,
+    kind: own.category,
+    url: server.url,
+    transport: server.transport,
+    auth: server.auth,
+    headerName: server.headerName,
+    tokenPrefix: '',
+    tokenUrl: '',
+    docsUrl: '',
+    blurb: own.about,
+    blurbRu: own.aboutRu,
+    env: server.env,
+    runtime: '',
+    guide: server.guide,
+    about: own.about,
+    aboutRu: own.aboutRu,
+    can: own.can,
+    canRu: own.canRu,
+    steps: own.steps,
+    stepsRu: own.stepsRu,
+    links: own.links,
+  };
+};
+
 /** The service an address names; null when it names neither a server nor a catalog entry. */
 export const findService = (
   item: string,
@@ -38,8 +71,11 @@ export const findService = (
 ): IService | null => {
   const byId = servers.find((server) => server.id === item) ?? null;
   const entryId = byId === null ? item : byId.catalogId;
-  const entry = entryId === '' ? null : (catalog.find((one) => one.id === entryId) ?? null);
   const server = byId ?? servers.find((one) => one.catalogId === item) ?? null;
+  const entry =
+    entryId === ''
+      ? null
+      : (catalog.find((one) => one.id === entryId) ?? (server === null ? null : ownEntry(server)));
   if (entry === null && server === null) return null;
   return { entry, server };
 };

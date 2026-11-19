@@ -146,7 +146,7 @@ func statusOf(s mcpconn.Server, access string) string {
 
 func (c *appConns) infoOf(pkg *apps.Package, app string, s mcpconn.Server) appConnInfo {
 	access := c.reg.EffectiveConnectionAccess(app, s.CatalogID)
-	out := appConnInfo{ID: s.CatalogID, Slug: s.Slug, Name: s.Name, Kind: mcpconn.AppKindOf(s), Category: mcpconn.CatalogKind(s.CatalogID),
+	out := appConnInfo{ID: s.CatalogID, Slug: s.Slug, Name: s.Name, Kind: mcpconn.AppKindOf(s), Category: mcpconn.KindOf(s),
 		Status: statusOf(s, access), Declared: pkg.DeclaredAccess(s.CatalogID), Access: access, Reason: pkg.ConnectionReason(s.CatalogID)}
 	if out.Kind == mcpconn.AppKindAPI && out.Status == connReady {
 		out.Guide = s.Guide
@@ -173,7 +173,7 @@ func (c *appConns) list(app string) ([]appConnInfo, error) {
 			if s.Owner != "" || s.CatalogID == "" {
 				continue
 			}
-			if n.ID != "" && s.CatalogID == n.ID || n.Category != "" && mcpconn.CatalogKind(s.CatalogID) == n.Category {
+			if n.ID != "" && s.CatalogID == n.ID || n.Category != "" && mcpconn.KindOf(s) == n.Category {
 				matched = true
 				if !seen[s.ID] {
 					seen[s.ID] = true

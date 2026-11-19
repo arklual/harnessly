@@ -51,6 +51,8 @@ interface IMcpGlyphProps {
   /** The catalog id; empty for a server of the person's own. */
   id: string;
   name: string;
+  /** The character of a service of one's own's mark; the name's first letter when empty. */
+  letter?: string;
   size?: 'sm' | 'md' | 'lg';
 }
 
@@ -83,7 +85,7 @@ const moreMark = (id: string) => {
  * from brand-marks-more.ts), the Yandex services' «Я» on Yandex red, and for the rest the name's first letter on a colour
  * the name gives, so a list of them is not a column of grey tiles.
  */
-export const McpGlyph = ({ id, name, size = 'md' }: IMcpGlyphProps) => {
+export const McpGlyph = ({ id, name, letter = '', size = 'md' }: IMcpGlyphProps) => {
   const brand = mcpBrand(id);
   if (brand !== null)
     return (
@@ -123,7 +125,7 @@ export const McpGlyph = ({ id, name, size = 'md' }: IMcpGlyphProps) => {
       style={{ '--hx-conn-c': `hsl(${nameHue(id === '' ? name : id)} 48% 42%)` } as CSSProperties}
       aria-hidden="true"
     >
-      {name.trim().slice(0, 1).toLocaleUpperCase()}
+      {(letter === '' ? name.trim().slice(0, 1) : letter).toLocaleUpperCase()}
     </span>
   );
 };

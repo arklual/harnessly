@@ -68,8 +68,8 @@ func (m *Manifest) checkConnections(add func(path, format string, a ...any)) {
 			add(path, "names an id or a category, not both")
 		case n.ID == "" && n.Category == "":
 			add(path, "names a catalog id (`id`) or a group (`category`)")
-		case n.ID != "" && !mcpconn.KnownCatalogID(n.ID):
-			add(path+".id", "%q is not in the catalog of connections", n.ID)
+		case n.ID != "" && !mcpconn.KnownConnectionID(n.ID):
+			add(path+".id", "%q is not in the catalog of connections or a service of your own (custom-<slug>)", n.ID)
 		case n.Category != "" && !mcpconn.KnownKind(n.Category):
 			add(path+".category", "%q is not a group of the catalog (mail, calendar, tasks, docs, code, …)", n.Category)
 		}

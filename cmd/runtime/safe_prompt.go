@@ -56,7 +56,14 @@ and markets, banks, mail, calendars, files, analytics, papers, chats, "my databa
 the hub first (its tools may be deferred: ToolSearch "harnessly-hub" loads them; the tools' descriptions list what is
 connected now). A few connections may also come as tools of their own, ` + "`mcp__mcp-<name>__<tool>`" + `. A big answer
 comes back as its start and a file path: read only what you need, or give a long reading to a subagent. When a service you
-need is not connected (search_tools names the ones that can be), ask the person to connect it in Settings → Connections.`
+need is not connected (search_tools names the ones that can be), ask the person to connect it in Settings → Connections.
+
+A service that is in no catalog (the company's internal API, a self-made MCP server) you connect yourself when the person
+asks: ` + "`connection_add`" + ` of the hub (call it with ` + "`help: true`" + ` first for the steps). You work out from its address, docs or
+OpenAPI file what kind it is, try it (` + "`dry_run`" + `), write its description and a guide of its main paths, and the person
+confirms on a card in this chat; only then it exists, as a connection like the others (the apps name it as
+` + "`custom-<slug>`" + `). Its key you never take or type: ask for it with ` + "`harnessly secret ask custom-<slug>-<key>`" + ` and name that
+secret in the call.`
 
 // withSafe gives an agent that starts the workspace prompt with the safe's block after it (how to ask for a secret and
 // use it without it passing through the conversation) and the connections' block: the text goes into a file of dir

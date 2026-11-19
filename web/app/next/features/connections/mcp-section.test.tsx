@@ -151,7 +151,7 @@ const card = (name: string) => screen.getByRole('button', { name: new RegExp(`^$
 
 /** The address of a server of one's own is folded like a group; opening it gives the field. */
 const ownField = () => {
-  fireEvent.click(screen.getByRole('button', { name: /^A server of your own/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Add by hand/ }));
   return screen.getByLabelText('MCP server address');
 };
 
