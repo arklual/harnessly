@@ -153,6 +153,8 @@ const Scene3dView = (props: IScene3dViewProps) => {
   const [frame, setFrame] = useState(1);
   const [playing, setPlaying] = useState(false);
   const [camera, setCamera] = useState(FREE);
+  /** The object the orbit follows while it moves (its Blender name), '' for none. */
+  const [following, setFollowing] = useState('');
   const [mode, setMode] = useState<TViewMode>(VIEW_MODE.material);
   const [tab, setTab] = useState<TTab>(TAB.objects);
   const [selected, setSelected] = useState('');
@@ -754,10 +756,34 @@ const Scene3dView = (props: IScene3dViewProps) => {
                 className="hx-btn"
                 data-variant="ghost"
                 data-size="sm"
-                onClick={() => (viewer.current?.resetView(), pickCamera(FREE))}
+                onClick={() => (
+                  viewer.current?.follow(''),
+                  setFollowing(''),
+                  viewer.current?.resetView(),
+                  pickCamera(FREE)
+                )}
               >
                 <Icon name="locate" size="sm" />
                 {t('next.scene3d.reset')}
+              </button>
+              <button
+                type="button"
+                className="hx-btn"
+                data-variant="ghost"
+                data-size="sm"
+                aria-pressed={following !== ''}
+                disabled={camera !== FREE || (following === '' && selected === '')}
+                title={t('next.scene3d.followHint')}
+                onClick={() => {
+                  const next = following === '' ? selected : '';
+                  viewer.current?.follow(next);
+                  setFollowing(next);
+                }}
+              >
+                <Icon name="eye" size="sm" />
+                {following === ''
+                  ? t('next.scene3d.follow')
+                  : t('next.scene3d.followOn', { object: following })}
               </button>
               <span className="hx-scene3d__grow" />
               <label className="hx-scene3d__select" title={t('next.scene3d.where')}>

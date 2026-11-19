@@ -5,6 +5,8 @@
 import {
   AmbientLight,
   Box3,
+  Euler,
+  Quaternion,
   BufferGeometry,
   CanvasTexture,
   Color,
@@ -33,6 +35,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
+  bakeSpan,
   blenderToThree,
   canvasFov,
   poseAt,
@@ -91,6 +94,10 @@ export class SceneViewer {
   private mode: TViewMode = VIEW_MODE.material;
   private camName = '';
   private frame: number;
+  /** Where the animation is, in frames, between whole ones while playing. */
+  private pos: number;
+  private followNode: Object3D | null = null;
+  private followAt: Vector3 | null = null;
   private playing = false;
   private raf = 0;
   private last = 0;
@@ -106,6 +113,7 @@ export class SceneViewer {
     this.meta = meta;
     this.ev = events;
     this.frame = meta.start;
+    this.pos = meta.start;
     this.renderer = new WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.domElement.className = 'hx-scene3d__canvas';
@@ -250,7 +258,7 @@ export class SceneViewer {
     if (this.camName) {
       const cam = this.meta.cameras.find((c) => c.n === this.camName);
       if (cam) {
-        const p = poseAt(cam, this.frame);
+        const p = poseAt(cam, this.pos);
         return {
           n: cam.n,
           pos: roundVec(p.pos),
@@ -287,7 +295,7 @@ export class SceneViewer {
     if (this.camName) {
       const cam = this.meta.cameras.find((c) => c.n === this.camName);
       if (cam) {
-        const p = poseAt(cam, this.frame);
+        const p = poseAt(cam, this.pos);
         this.orbitScene.position.fromArray(blenderToThree(p.pos));
         this.orbitScene.up.set(0, 1, 0);
         this.orbitScene.lookAt(new Vector3().fromArray(blenderToThree(p.target)));
@@ -312,10 +320,48 @@ export class SceneViewer {
 
   /** Puts the model at a frame of the animation. */
   seek(frame: number): void {
-    this.frame = Math.min(this.meta.end, Math.max(this.meta.start, Math.round(frame)));
-    this.mixer?.setTime(Math.min(timeOf(this.meta, this.frame), this.clipSeconds || Infinity));
+    this.pos = Math.min(this.meta.end, Math.max(this.meta.start, Math.round(frame)));
+    this.applyTime();
+  }
+
+  /** The model at `this.pos`: the glTF's actions by the mixer, what the export baked (drivers, constraints) over them. */
+  private applyTime(): void {
+    this.frame = Math.floor(this.pos);
+    this.mixer?.setTime(Math.min(timeOf(this.meta, this.pos), this.clipSeconds || Infinity));
+    this.applyBake(this.pos);
     this.refreshSelection();
     this.draw();
+  }
+
+  /** Sets the nodes the actions do not move: wheels turned by drivers, objects held by constraints. Blender's axes become
+   *  glTF's as the exporter does it for every node: a location (x, z, -y), a scale (x, z, y), a quaternion (w, x, z, -y). */
+  private applyBake(frame: number): void {
+    const bake = this.meta.bake;
+    if (!bake) return;
+    for (const [name, track] of Object.entries(bake)) {
+      const node = this.nodes.get(name);
+      const rows = track.rows;
+      if (!node || rows.length === 0) continue;
+      const span = bakeSpan(rows, frame);
+      if (!span) continue;
+      const { a, b, k } = span;
+      const mix = (n: number) => (a[n] ?? 0) + ((b[n] ?? 0) - (a[n] ?? 0)) * k;
+      const q = new Quaternion();
+      let sx: number, sy: number, sz: number;
+      if (track.m === 'e') {
+        // Blender's XYZ euler turns about x first: three.js names that order ZYX
+        q.setFromEuler(new Euler(mix(4), mix(5), mix(6), 'ZYX'));
+        [sx, sy, sz] = [mix(7), mix(8), mix(9)];
+      } else {
+        const qa = new Quaternion(a[5], a[6], a[7], a[4]);
+        const qb = new Quaternion(b[5], b[6], b[7], b[4]);
+        q.copy(qa).slerp(qb, k);
+        [sx, sy, sz] = [mix(8), mix(9), mix(10)];
+      }
+      node.position.set(mix(1), mix(3), -mix(2));
+      node.quaternion.set(q.x, q.z, -q.y, q.w);
+      node.scale.set(sx, sz, sy);
+    }
   }
 
   currentFrame(): number {
@@ -324,13 +370,13 @@ export class SceneViewer {
 
   play(): void {
     if (this.playing) return;
-    if (this.frame >= this.meta.end) this.seek(this.meta.start);
+    if (this.pos >= this.meta.end) this.seek(this.meta.start);
     this.playing = true;
     this.last = performance.now();
     this.ev.onPlaying(true);
     const tick = (now: number) => {
       if (!this.playing || this.disposed) return;
-      const next = this.frame + ((now - this.last) / 1000) * (this.meta.fps || 24);
+      const next = this.pos + ((now - this.last) / 1000) * (this.meta.fps || 24);
       this.last = now;
       if (next >= this.meta.end) {
         this.seek(this.meta.end);
@@ -338,7 +384,8 @@ export class SceneViewer {
         this.ev.onFrame(this.frame);
         return;
       }
-      this.seekFloat(next);
+      this.pos = next;
+      this.applyTime();
       if (now - this.emitted > 66) {
         this.emitted = now;
         this.ev.onFrame(this.frame);
@@ -346,14 +393,6 @@ export class SceneViewer {
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
-  }
-
-  /** Between frames while playing: the model at the exact time, the frame number rounded down. */
-  private seekFloat(frame: number): void {
-    this.frame = Math.floor(frame);
-    this.mixer?.setTime(Math.min(timeOf(this.meta, frame), this.clipSeconds || Infinity));
-    this.refreshSelection();
-    this.draw();
   }
 
   pause(): void {
@@ -482,7 +521,36 @@ export class SceneViewer {
     });
   }
 
+  /** The orbit keeps an object in the middle while it moves: «follow» takes the object (its Blender name), '' lets it go. */
+  follow(name: string): void {
+    const node = name ? this.nodes.get(name) : undefined;
+    this.followNode = node ?? null;
+    this.followAt = null;
+    if (node) this.keepFollowed(true);
+    this.draw();
+  }
+
+  following(): string {
+    return this.followNode ? blenderName(this.followNode) : '';
+  }
+
+  /** Moves the orbit (eye and target) by what the followed object moved since the last look; at the start it is put in the middle. */
+  private keepFollowed(start = false): void {
+    const node = this.followNode;
+    if (!node || this.camName !== '') return;
+    node.updateWorldMatrix(true, true);
+    const box = new Box3().setFromObject(node);
+    if (box.isEmpty()) return;
+    const now = box.getCenter(new Vector3());
+    const from = start || !this.followAt ? this.controls.target.clone() : this.followAt;
+    const delta = now.clone().sub(from);
+    this.orbitCam.position.add(delta);
+    this.controls.target.add(delta);
+    this.followAt = now;
+  }
+
   private render(): void {
+    this.keepFollowed();
     if (this.camName === '') this.controls.update();
     this.renderer.render(this.scene, this.active());
   }

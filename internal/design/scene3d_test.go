@@ -40,6 +40,7 @@ type failBox struct{ err error }
 
 var scene3dTestMeta = Scene3DMeta{Version: 1, FPS: 24, Start: 1, End: 240, Res: [2]int{1920, 1080}, Camera: "cam1",
 	Objects: []Scene3DObject{{N: "car", T: "MESH", Tris: 1000}, {N: "wheel", T: "MESH", P: "car", Tris: 100}, {N: "cam1", T: "CAMERA"}},
+	Bake:    map[string]Scene3DBake{"wheel": {M: "e", Rows: [][]float64{{1, 0, 0, 0, 0, 0, 0, 1, 1, 1}, {240, 0, 0, 0, 60, 0, 0, 1, 1, 1}}}},
 	Cameras: []Scene3DCamera{{N: "cam1", Lens: 35, Fov: 40, Near: 0.1, Far: 100, Track: [][]float64{{1, 0, -5, 1, 0, 0, 1, 40}, {240, 10, -5, 1, 10, 0, 1, 40}}}}, Markers: []Scene3DMarker{}}
 
 func newScene3DRig(t *testing.T) *scene3dRig {
@@ -186,7 +187,7 @@ func TestScene3DSettingsAreChecked(t *testing.T) {
 func TestScene3DModelIsBuiltOnceAndKeptByHash(t *testing.T) {
 	r := newScene3DRig(t)
 	st := r.ready(t)
-	if st.Model.Meta == nil || len(st.Model.Meta.Objects) != 3 || st.Model.Bytes != 4 || st.Engine == "" {
+	if st.Model.Meta == nil || len(st.Model.Meta.Objects) != 3 || st.Model.Bytes != 4 || st.Engine == "" || len(st.Model.Meta.Bake["wheel"].Rows) != 2 {
 		t.Fatalf("%+v", st)
 	}
 	for i := 0; i < 3; i++ {
