@@ -68,6 +68,14 @@ for img in bpy.data.images:
         except Exception:
             pass
 
+# an image whose file is gone has no size and the exporter refuses it: nothing is shown in its place, the rest goes through
+gone = set(missing)
+for mat in bpy.data.materials:
+    if mat.use_nodes and mat.node_tree:
+        for n in mat.node_tree.nodes:
+            if n.type == "TEX_IMAGE" and n.image and n.image.name in gone:
+                n.image = None
+
 # --- the scene's faults
 unapplied = [o.name for o in objs if o.type == "MESH" and any(abs(s - 1.0) > 1e-3 for s in o.scale)
              and not o.parent]
@@ -229,5 +237,11 @@ want = dict(
     export_draco_mesh_compression_enable=False, use_visible=True, use_renderable=True,
 )
 known = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
-res = bpy.ops.export_scene.gltf(**{k: v for k, v in want.items() if k in known})
+args = {k: v for k, v in want.items() if k in known}
+try:
+    res = bpy.ops.export_scene.gltf(**args)
+except Exception as e:  # a texture the exporter cannot take must not cost the whole model: once more with no materials
+    print("HL_EXPORT_RETRY", e)
+    args["export_materials"] = "NONE"
+    res = bpy.ops.export_scene.gltf(**args)
 print("HL_EXPORT", res)
