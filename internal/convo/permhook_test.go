@@ -280,3 +280,20 @@ func TestCodexAtItsPromptClosesTheScreenCard(t *testing.T) {
 		t.Fatalf("still waiting")
 	}
 }
+
+// HRN-1697: a dialog no hook announced stands in a Claude turn. The scrollback keeps the person's earlier prompt behind
+// a ❯, which read as the input line, so the chat said «working» and asked nothing; the dialog gets its card.
+func TestClaudeUnannouncedDialogGetsACard(t *testing.T) {
+	r := working(t)
+	r.pane.screen = tui(t, "claude-2.1.310-switch-model-confirm.ansi.txt")
+	for range 8 {
+		r.tick(time.Second)
+	}
+	ps := r.snap().Permissions
+	if len(ps) != 1 || ps[0].Kind != wire.PermDialog || len(ps[0].Options) != 2 {
+		t.Fatalf("cards: %+v", ps)
+	}
+	if st := r.state(); st.K != wire.StateWaitingPermission || st.PermissionID != ps[0].ID {
+		t.Fatalf("state: %+v", st)
+	}
+}
