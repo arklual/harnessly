@@ -86,6 +86,8 @@ const Screen = () => {
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
   const [sheet, setSheet] = useState<SheetMode | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // «Добавить подписку или ключ» on «Модели и подписки» lands here with `?add=provider`: open that form once.
+  const [wantAdd, setWantAdd] = useState(() => new URLSearchParams(window.location.search).get('add'));
   const [intro, setIntro] = useState(readIntro);
   const introAnim = useClosing(intro, 300);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
@@ -147,6 +149,13 @@ const Screen = () => {
     setSheetOpen(false);
     timers.current.push(window.setTimeout(() => setSheet(null), 220));
   };
+  if (wantAdd !== null) {
+    setWantAdd(null);
+    if (wantAdd === 'provider' && canEdit) {
+      setSheet({ mode: 'add', step: 'kind', kind: 'provider' });
+      setSheetOpen(true);
+    }
+  }
   const orgAdmin = layers.some((l) => l.layer === 'org' && !l.locked);
   const ctx: SheetCtx = {
     role,

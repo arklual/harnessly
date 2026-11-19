@@ -68,12 +68,13 @@ export const hxSectionsOf = (role: Role, features: readonly string[], extViews =
   // The organization's own settings are its admin's only.
   const settings: Section[] = role === 'admin' ? ['settings'] : [];
   return role === 'member'
-    ? ['overview', 'analytics', 'machines', 'map', ...tools, ...env]
+    ? ['overview', 'analytics', 'machines', 'map', 'profile', ...tools, ...env]
     : [
         'overview',
         'analytics',
         'machines',
         'map',
+        'profile',
         'teams',
         'team',
         'accounts',

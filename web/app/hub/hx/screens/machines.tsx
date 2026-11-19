@@ -8,7 +8,7 @@ import { AddMachineSheet } from '../../org/screens/machines/add';
 import { orgErrorText } from '../../org/api/errors';
 import { Btn } from '../ui';
 import { Titles } from '../shell';
-import { tenantLead } from './machines/calc';
+import { orgLead, tenantLead } from './machines/calc';
 import { MachineDrawer } from './machines/drawer';
 import { OpenCtx, useOpenMachine } from './machines/open';
 import { MemberSkeleton, MemberView } from './machines/member-view';
@@ -43,11 +43,11 @@ const Screen = () => {
   const member = role === 'member';
   const data = list.data;
   const all = data ? data.groups.flatMap((g) => g.machines) : [];
-  const title = org ? 'Машины организации' : 'Машины';
+  const title = 'Машины';
   const lead = member
     ? MEMBER_LEAD
     : org
-      ? `${shell.org.name} · по тенантам, сначала те, где что-то не так`
+      ? orgLead(shell.org.name, data?.summary.total ?? all.length, all)
       : tenantLead(scope.tenant.name, all);
   const addable = org ? shell.tenants : [scope.tenant];
   const canAdd = role === 'admin';
@@ -56,7 +56,7 @@ const Screen = () => {
   const end = canAdd ? (
     <div className="hb-tools">
       <Btn variant="outline" size="sm" icon="plus" onClick={() => setAdding(true)}>
-        Добавить машину
+        Подключить машину
       </Btn>
     </div>
   ) : null;

@@ -434,7 +434,7 @@ const Workspace = ({ onPick }: { onPick: () => void }) => {
 };
 
 const User = ({ onPick }: { onPick: () => void }) => {
-  const { shell } = useOrg();
+  const { shell, base } = useOrg();
   const { resolved, setMode } = useTheme();
   const { viewer } = shell;
   const signOut = useSignOut();
@@ -492,10 +492,10 @@ const User = ({ onPick }: { onPick: () => void }) => {
             onClick={() => {
               pop.close();
               onPick();
-              navigate('/settings');
+              navigate(`${base}/profile`);
             }}
           >
-            <Icon i="users" />
+            <Icon i="user" />
             Профиль и вход
           </button>
           <button type="button" className="hb-pop__item" role="menuitem" onClick={flip}>
