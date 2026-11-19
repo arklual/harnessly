@@ -771,6 +771,9 @@ type TurnOutput struct {
 	Mime   string `json:"mime,omitempty"`
 	Size   int64  `json:"size,omitempty"`
 	SHA256 string `json:"sha256,omitempty"`
+	// A design (kind design): the boards of it the turn wrote, by their file in the project, the last written last.
+	// The card opens the design on them, not on its first page (HRN-1691).
+	Pages []string `json:"pages,omitempty"`
 }
 
 // TurnSummary is a turn as the sidebar row and the notifications need it.

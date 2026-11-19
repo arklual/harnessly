@@ -165,6 +165,8 @@ export interface TurnOutput {
   mime?: string;
   size?: number;
   sha256?: string;
+  /** A design: the boards of it the turn wrote (their files in the project), the last written last (HRN-1691). */
+  pages?: string[];
 }
 export const ENTRY_KINDS = [
   'user',
