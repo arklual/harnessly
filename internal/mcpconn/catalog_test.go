@@ -169,3 +169,54 @@ func hasCyrillic(s string) bool {
 	}
 	return false
 }
+
+// A service's own page (catalog_guides.go) is written by hand: each guide belongs to an entry, says what an agent can
+// do in three to five phrases in both languages, and links only to official https pages, no address twice.
+func TestCatalogGuides(t *testing.T) {
+	kinds := []string{LinkDocs, LinkSetup, LinkToken, LinkPricing, LinkHome}
+	for id, g := range catalogGuides {
+		e, ok := catalogEntry(id)
+		if !ok {
+			t.Errorf("%s: a guide for an entry the catalog does not have", id)
+			continue
+		}
+		if g.About == "" || g.AboutRu == "" {
+			t.Errorf("%s: the description is in both languages", id)
+		}
+		if len(g.Can) < 3 || len(g.Can) > 5 || len(g.Can) != len(g.CanRu) {
+			t.Errorf("%s: three to five things the agent can do, in both languages (%d/%d)", id, len(g.Can), len(g.CanRu))
+		}
+		if len(g.Steps) != len(g.StepsRu) {
+			t.Errorf("%s: the steps are in both languages (%d/%d)", id, len(g.Steps), len(g.StepsRu))
+		}
+		if len(e.Can) != len(g.Can) {
+			t.Errorf("%s: the guide did not reach the entry", id)
+		}
+		seen := map[string]bool{}
+		for _, l := range g.Links {
+			u, err := url.Parse(l.URL)
+			if err != nil || u.Scheme != "https" || u.Host == "" {
+				t.Errorf("%s: link %q is not an https address", id, l.URL)
+			}
+			if !slices.Contains(kinds, l.Kind) {
+				t.Errorf("%s: link kind %q", id, l.Kind)
+			}
+			if seen[l.URL] {
+				t.Errorf("%s: link %q twice", id, l.URL)
+			}
+			seen[l.URL] = true
+		}
+		// A token form that the page links to is the entry's own.
+		if e.TokenURL != "" && !seen[e.TokenURL] {
+			t.Logf("%s: the token link of the entry is not among the guide's links", id)
+		}
+		for _, line := range slices.Concat(g.Can, g.CanRu, g.Steps, g.StepsRu) {
+			if strings.TrimSpace(line) == "" || strings.Contains(line, "  ") {
+				t.Errorf("%s: a blank or doubled-space line %q", id, line)
+			}
+		}
+	}
+	if len(catalogGuides) < 25 {
+		t.Errorf("only %d guides", len(catalogGuides))
+	}
+}
