@@ -327,6 +327,12 @@ func New(o Options) (*Hub, error) {
 		h.appTokens.signer.SetClock(o.Now)
 	}
 	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Events: h.OrgEvents, PeopleChanged: h.Fleet.TouchUser,
+		MemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
+		MachineGone: func(m store.Machine) {
+			if h.Machines != nil {
+				h.Machines.Revoked(m)
+			}
+		},
 		EnvChanged: func() {
 			if h.EnvPush != nil {
 				h.EnvPush.Kick()
