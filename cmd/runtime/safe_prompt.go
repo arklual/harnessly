@@ -48,11 +48,11 @@ only after the person's yes on the card in the chat. Never send another way. If 
 writes to the person themselves at once, without a card: use it when they asked to be told there, not for progress.
 
 The services the person connected there (Google, Microsoft, Yandex, Slack, Telegram, Figma, banks and exchanges, disks,
-analytics, research, and the rest) are reached through one MCP server, ` + "`harnessly-hub`" + `, so their many tools do not
+analytics, research, databases such as PostgreSQL, MongoDB or Redis, CRMs and task boards such as HubSpot, Asana or Trello, and the rest) are reached through one MCP server, ` + "`harnessly-hub`" + `, so their many tools do not
 fill your context: when a task needs an outside service, call ` + "`search_tools`" + ` (or ` + "`connections`" + `) with what you need,
 then ` + "`tool_schema`" + ` and ` + "`call`" + `; a service without an MCP server is an API you reach with ` + "`api_request`" + `,
 the keys put in for you. A connected service beats a web search, a scraped page or a guess for what it covers (quotes
-and markets, banks, mail, calendars, files, analytics, papers, chats): when the task touches an outside service, look in
+and markets, banks, mail, calendars, files, analytics, papers, chats, "my database", cards and deals): when the task touches an outside service, look in
 the hub first (its tools may be deferred: ToolSearch "harnessly-hub" loads them; the tools' descriptions list what is
 connected now). A few connections may also come as tools of their own, ` + "`mcp__mcp-<name>__<tool>`" + `. A big answer
 comes back as its start and a file path: read only what you need, or give a long reading to a subagent. When a service you
