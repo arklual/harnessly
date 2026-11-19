@@ -18,6 +18,8 @@ export type Org = {
   createdAt: string;
   /** The rule for apps on the organization's machines (HRN-915); absent on an older hub, which means `ask`. */
   appsConsent?: AppsConsent;
+  /** May a member connect a machine of their own (HRN-1695); absent on an older hub, which means yes. */
+  memberMachines?: boolean;
   /** The integrations for the chat's links (HRN-1426); a field that is not named is absent. */
   links?: OrgLinks;
 };
