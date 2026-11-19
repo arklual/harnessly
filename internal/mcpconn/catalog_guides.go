@@ -36,9 +36,9 @@ func googleGuide(about, aboutRu string, can, canRu []string, apiName, apiLibrary
 	return guide{
 		About: about, AboutRu: aboutRu, Can: can, CanRu: canRu,
 		Steps: []string{
-			"In Google Cloud Console pick or create a project and switch on " + apiName + " (the Enable button on its library page).",
+			"In Google Cloud Console pick or create a project and switch on the " + apiName + " (the Enable button on its library page).",
 			"On the OAuth consent screen add your own Google account as a test user, then under Credentials create an OAuth client ID and copy its Client ID and Client secret.",
-			"Open the OAuth Playground, in its settings (the gear) tick \"Use your own OAuth credentials\" and paste the pair, pick the scope of " + apiName + ", sign in and exchange the code for tokens: copy the Refresh token.",
+			"Open the OAuth Playground, in its settings (the gear) tick \"Use your own OAuth credentials\" and paste the pair, pick the scope of the " + apiName + ", sign in and exchange the code for tokens: copy the Refresh token.",
 			"Paste the three values below and press Connect. The first start downloads the server and takes a minute or two.",
 		},
 		StepsRu: []string{
@@ -184,35 +184,35 @@ var catalogGuides = map[string]guide{
 		"Google Drive хранит ваши файлы и папки. Подключённый, агент найдёт файл, прочитает его и положит новый на место. Вход идёт от вашего имени через OAuth-клиент вашего проекта Google, посредников нет.",
 		[]string{"Search files and folders by name or content", "Read a document, a table or a PDF", "Upload a file or create a folder", "Share a file and say who can open it"},
 		[]string{"Найдёт файлы и папки по имени или содержимому", "Прочитает документ, таблицу или PDF", "Загрузит файл или создаст папку", "Откроет доступ к файлу и скажет, кто его видит"},
-		"the Google Drive API", "https://console.cloud.google.com/apis/library/drive.googleapis.com",
+		"Google Drive API", "https://console.cloud.google.com/apis/library/drive.googleapis.com",
 		"https://developers.google.com/drive/api/guides/about-sdk"),
 	"google-docs": googleGuide(
 		"Google Docs is where text lives. Connected, the agent reads a document, writes a new one and edits the one you point to. It signs in as you through an OAuth client of your own Google project.",
 		"Google Docs — это тексты. Подключённый, агент прочитает документ, напишет новый и поправит тот, на который вы укажете. Вход идёт от вашего имени через OAuth-клиент вашего проекта Google.",
 		[]string{"Read a document with its headings and tables", "Write a new document from a brief", "Insert, replace and format text in an existing one", "Find a place in a long text and change just it"},
 		[]string{"Прочитает документ с заголовками и таблицами", "Напишет новый документ по описанию", "Вставит, заменит и оформит текст в готовом", "Найдёт место в длинном тексте и поправит только его"},
-		"the Google Docs API", "https://console.cloud.google.com/apis/library/docs.googleapis.com",
+		"Google Docs API", "https://console.cloud.google.com/apis/library/docs.googleapis.com",
 		"https://developers.google.com/docs/api/how-tos/overview"),
 	"google-calendar": googleGuide(
 		"Google Calendar holds your meetings and free time. Connected, the agent reads the schedule, finds a slot and puts a meeting in. It signs in as you through an OAuth client of your own Google project.",
 		"Google Календарь хранит встречи и свободное время. Подключённый, агент посмотрит расписание, найдёт окно и поставит встречу. Вход идёт от вашего имени через OAuth-клиент вашего проекта Google.",
 		[]string{"Show what is on today, tomorrow or next week", "Find a free slot for a meeting", "Create, move and cancel events with guests", "Add a Meet link and a reminder"},
 		[]string{"Покажет, что запланировано на сегодня, завтра или неделю", "Найдёт свободное окно для встречи", "Создаст, перенесёт и отменит событие с гостями", "Добавит ссылку на Meet и напоминание"},
-		"the Google Calendar API", "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com",
+		"Google Calendar API", "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com",
 		"https://developers.google.com/calendar/api/guides/overview"),
 	"google-sheets-oauth": googleGuide(
 		"Google Sheets is for tables and small databases. Connected, the agent reads ranges, fills cells and builds a table from your data. It signs in as you through an OAuth client of your own Google project.",
 		"Google Таблицы — для таблиц и небольших баз. Подключённый, агент прочитает диапазон, заполнит ячейки и соберёт таблицу из ваших данных. Вход идёт от вашего имени через OAuth-клиент вашего проекта Google.",
 		[]string{"Read a range or a whole sheet", "Write and update cells, rows and formulas", "Create a spreadsheet from data you give", "Add a sheet and tidy up the columns"},
 		[]string{"Прочитает диапазон или весь лист", "Запишет и обновит ячейки, строки и формулы", "Создаст таблицу из ваших данных", "Добавит лист и наведёт порядок в столбцах"},
-		"the Google Sheets API", "https://console.cloud.google.com/apis/library/sheets.googleapis.com",
+		"Google Sheets API", "https://console.cloud.google.com/apis/library/sheets.googleapis.com",
 		"https://developers.google.com/sheets/api/guides/concepts"),
 	"google-slides": googleGuide(
 		"Google Slides is for presentations. Connected, the agent reads a deck and builds or edits slides. It signs in as you through an OAuth client of your own Google project.",
 		"Google Презентации — для слайдов. Подключённый, агент прочитает презентацию, соберёт или поправит слайды. Вход идёт от вашего имени через OAuth-клиент вашего проекта Google.",
 		[]string{"Read the slides of a deck with their texts", "Create a presentation from an outline", "Add, reorder and delete slides", "Replace texts and images on a slide"},
 		[]string{"Прочитает слайды презентации вместе с текстами", "Создаст презентацию по плану", "Добавит, переставит и удалит слайды", "Заменит тексты и картинки на слайде"},
-		"the Google Slides API", "https://console.cloud.google.com/apis/library/slides.googleapis.com",
+		"Google Slides API", "https://console.cloud.google.com/apis/library/slides.googleapis.com",
 		"https://developers.google.com/slides/api/guides/overview"),
 	"google-analytics": {
 		About:   "Google Analytics 4 counts visits to your site and app. This is Google's own server: the agent builds reports, compares periods and looks at the live audience. It reads through a service account that you give access to your property.",

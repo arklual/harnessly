@@ -138,6 +138,30 @@ export interface IMcpCatalogEntry {
   runtime: string;
   /** A line on where to get the keys, when the entry has one. */
   guide: string;
+  /** The service's own page (internal/mcpconn/catalog_guides.go): a longer description, what an agent can do, the
+   * steps to connect and official links. Each is empty when the catalog has nothing for the service. */
+  about: string;
+  aboutRu: string;
+  can: readonly string[];
+  canRu: readonly string[];
+  steps: readonly string[];
+  stepsRu: readonly string[];
+  links: readonly IMcpLink[];
+}
+
+export const MCP_LINK = {
+  docs: 'docs',
+  setup: 'setup',
+  token: 'token',
+  pricing: 'pricing',
+  home: 'home',
+} as const;
+export type TMcpLink = (typeof MCP_LINK)[keyof typeof MCP_LINK];
+
+/** One official page about a service. */
+export interface IMcpLink {
+  kind: TMcpLink;
+  url: string;
 }
 
 export interface IMcpProbe {
@@ -216,6 +240,16 @@ export const readMcpServer = (v: unknown): IMcpServer => {
   };
 };
 
+const strings = (v: unknown, what: string): readonly string[] =>
+  v === undefined || v === null ? [] : list(v, what, (item) => str(item, what));
+
+const readLink = (v: unknown): IMcpLink => {
+  const o = obj(v, 'mcp link');
+  const kindOf = Object.values(MCP_LINK).find((item) => item === o.kind);
+  if (kindOf === undefined) throw new Error('connections: mcp link kind');
+  return { kind: kindOf, url: str(o.url, 'link.url') };
+};
+
 export const readMcpCatalogEntry = (v: unknown): IMcpCatalogEntry => {
   const o = obj(v, 'mcp catalog entry');
   return {
@@ -235,6 +269,13 @@ export const readMcpCatalogEntry = (v: unknown): IMcpCatalogEntry => {
     env: readEnv(o.env),
     runtime: optStr(o.runtime, 'runtime'),
     guide: optStr(o.guide, 'guide'),
+    about: optStr(o.about, 'about'),
+    aboutRu: optStr(o.aboutRu, 'aboutRu'),
+    can: strings(o.can, 'can'),
+    canRu: strings(o.canRu, 'canRu'),
+    steps: strings(o.steps, 'steps'),
+    stepsRu: strings(o.stepsRu, 'stepsRu'),
+    links: o.links === undefined || o.links === null ? [] : list(o.links, 'links', readLink),
   };
 };
 
