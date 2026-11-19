@@ -138,7 +138,7 @@ export interface IMcpCatalogEntry {
   runtime: string;
   /** A line on where to get the keys, when the entry has one. */
   guide: string;
-  /** The service's own page (internal/mcpconn/catalog_guides.go): a longer description, what an agent can do, the
+  /** The service's own page (internal/mcpconn/service_pages.go): a longer description, what an agent can do, the
    * steps to connect and official links. Each is empty when the catalog has nothing for the service. */
   about: string;
   aboutRu: string;

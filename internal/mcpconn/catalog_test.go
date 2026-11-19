@@ -170,7 +170,7 @@ func hasCyrillic(s string) bool {
 	return false
 }
 
-// A service's own page (catalog_guides.go) is written by hand: each guide belongs to an entry, says what an agent can
+// A service's own page (service_pages.go) is written by hand: each guide belongs to an entry, says what an agent can
 // do in three to five phrases in both languages, and links only to official https pages, no address twice.
 func TestCatalogGuides(t *testing.T) {
 	kinds := []string{LinkDocs, LinkSetup, LinkToken, LinkPricing, LinkHome}

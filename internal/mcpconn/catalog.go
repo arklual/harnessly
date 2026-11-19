@@ -91,7 +91,7 @@ type CatalogEntry struct {
 	FixedEnv map[string]string `json:"fixedEnv,omitempty"`
 	// Runtime is the program the machine needs for a local server: "npx" or "uvx".
 	Runtime string `json:"runtime,omitempty"`
-	// The service's own page (HRN-1704), written by hand for the common ones in catalog_guides.go: a longer description,
+	// The service's own page (HRN-1704), written by hand for the common ones in service_pages.go: a longer description,
 	// what an agent can do with it, the steps to connect and links worth keeping. All optional: the page shows what is
 	// there and the one-line Blurb otherwise.
 	About   string `json:"about,omitempty"`
