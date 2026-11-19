@@ -465,6 +465,7 @@ const AppFrame = ({
     lease,
     app.id,
     target,
+    slotKeepsCookie,
     chat,
     doc,
   ]);
