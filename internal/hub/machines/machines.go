@@ -55,6 +55,9 @@ type Deps struct {
 	Design DesignSink
 	// Projects keeps the machines' registry of projects (HRN-1422); nil: the hub takes none.
 	Projects ProjectsSink
+	// NoticeSlot keeps the open questions of the machines' smart notice (HRN-1421, internal/hub/noticehub); nil: the
+	// hub takes none.
+	NoticeSlot NoticeSlotSink
 	// Docs answers the machines' doc.publish and doc.acl (internal/hub/docs); nil: nobody answers.
 	Docs DocsSink
 	// Proposals answers the machines' env.propose and env.own; nil: nobody answers.
@@ -122,6 +125,11 @@ type DesignSink interface {
 	Event(m store.Machine, e hubproto.DesignEvent)
 }
 
+// NoticeSlotSink keeps the open questions of a machine's smart notice; raw is the `noticeslot` event.
+type NoticeSlotSink interface {
+	Slot(ctx context.Context, m store.Machine, raw json.RawMessage)
+}
+
 // ProjectsSink keeps the registry of a machine's projects (internal/hub/projreg).
 type ProjectsSink interface {
 	Event(m store.Machine, e hubproto.ProjectsEvent)
@@ -157,6 +165,7 @@ type Service struct {
 	env       EnvSink
 	design    DesignSink
 	projects  ProjectsSink
+	slot      NoticeSlotSink
 	docs      DocsSink
 	proposals EnvProposals
 	tbotJoin  TbotJoinSink
@@ -185,7 +194,7 @@ type Service struct {
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, events: d.Spaces.Events(), tickets: d.Tickets, lim: d.Limiter, log: d.Log, now: d.Now, revoked: d.OnRevoked, usage: d.Usage, budget: d.Budget, env: d.Env, design: d.Design, projects: d.Projects, docs: d.Docs, proposals: d.Proposals, tbotJoin: d.TbotJoin, automations: d.Automations, history: d.History, prov: d.Provider, pub: d.Publisher, gate: d.Features, notice: d.Notice}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, events: d.Spaces.Events(), tickets: d.Tickets, lim: d.Limiter, log: d.Log, now: d.Now, revoked: d.OnRevoked, usage: d.Usage, budget: d.Budget, env: d.Env, design: d.Design, projects: d.Projects, slot: d.NoticeSlot, docs: d.Docs, proposals: d.Proposals, tbotJoin: d.TbotJoin, automations: d.Automations, history: d.History, prov: d.Provider, pub: d.Publisher, gate: d.Features, notice: d.Notice}
 	s.res.init()
 	if s.now == nil {
 		s.now = time.Now

@@ -493,7 +493,7 @@ func New(o Options) (*Hub, error) {
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink, Budget: budgetSink, Env: envSink,
-		Provider: prov, Features: machineFeatures, Publisher: o.Publisher, Design: h.Design, Projects: &projreg.Service{DB: db, Log: log, Now: o.Now}, Docs: h.Docs, Proposals: h.Env, TbotJoin: h.TbotJoin, Automations: h.Automations,
+		Provider: prov, Features: machineFeatures, Publisher: o.Publisher, Design: h.Design, Projects: &projreg.Service{DB: db, Log: log, Now: o.Now}, NoticeSlot: hubNoticeSlot{h}, Docs: h.Docs, Proposals: h.Env, TbotJoin: h.TbotJoin, Automations: h.Automations,
 		History: historySink, Switches: h.Switches, Notice: noticeOf(o.Mailer),
 	})
 	if cfg.Builders {
@@ -518,6 +518,12 @@ func New(o Options) (*Hub, error) {
 	h.Notices.UserID = func(ctx context.Context, email string) (string, bool) {
 		u, err := db.S().UserByEmail(ctx, email)
 		return u.ID, err == nil && u.DisabledAt == nil && u.ID != ""
+	}
+	if h.relay != nil {
+		// A notice read on a device whose stream is on one replica goes from the person's devices on the others.
+		var deliver func(string, json.RawMessage)
+		send := h.relay.Notices(func(person string, data json.RawMessage) { deliver(person, data) })
+		deliver = h.Notices.Relay(send)
 	}
 	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: noticehub.Chain{h.Notices, h.Design}, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet, Switches: h.Switches, SlotKey: slotKey, Rollout: h.Rollout.ServeState})
 	// A person whose sessions were all ended at once holds nothing open: neither the live streams of their spaces nor
@@ -1150,4 +1156,13 @@ func (l registryLink) Online(machineID string) bool { return l.r.Get(machineID) 
 
 func (l registryLink) Do(ctx context.Context, machineID, op string, params any, timeout time.Duration) (json.RawMessage, error) {
 	return l.r.Do(ctx, machineID, op, params, timeout)
+}
+
+// hubNoticeSlot hands the machines' smart notice to the hub's notices, made after the machines (HRN-1421).
+type hubNoticeSlot struct{ h *Hub }
+
+func (n hubNoticeSlot) Slot(ctx context.Context, m store.Machine, raw json.RawMessage) {
+	if n.h.Notices != nil {
+		n.h.Notices.Slot(ctx, m, raw)
+	}
 }

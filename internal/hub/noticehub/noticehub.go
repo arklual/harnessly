@@ -30,6 +30,8 @@ type Service struct {
 	OnFor func(ctx context.Context, email, machineID string) bool
 	// UserID finds the hub user of an email; not found is "" and false.
 	UserID func(ctx context.Context, email string) (string, bool)
+
+	slot slotState
 }
 
 // Ring puts a news of the hub into the bell of the person with this email (HRN-1462): kind `access`, no chat, a link to
@@ -100,8 +102,14 @@ func New(db notices.DB, on func(r *http.Request, email, machineID string) bool) 
 // ServeMachine answers the notifications routes of a machine the person may open.
 func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) bool {
 	p := strings.TrimPrefix(r.URL.EscapedPath(), "/m/"+m.ID)
+	if s.Notices == nil {
+		return false
+	}
+	if s.serveSlotStream(w, r, p, u, m) {
+		return true
+	}
 	mt := path.FindStringSubmatch(p)
-	if mt == nil || s.Notices == nil {
+	if mt == nil {
 		return false
 	}
 	if s.On == nil || !s.On(r, strings.ToLower(strings.TrimSpace(u.Email)), m.ID) {

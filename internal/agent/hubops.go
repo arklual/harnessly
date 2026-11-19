@@ -200,10 +200,14 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 		events, _ := field[[]string](req, "events")
 		l.subscribe(events)
 		work, projects := slices.Contains(events, hubproto.EventChatWork), slices.Contains(events, hubproto.EventProjects)
-		if work || projects {
+		slot := slices.Contains(events, hubproto.EventNoticeSlot)
+		if work || projects || slot {
 			return empty(), func() {
 				if work {
 					h.sendWork(l)
+				}
+				if slot {
+					h.sendSlot(l)
 				}
 				if projects {
 					h.sendProjectsFull(l)

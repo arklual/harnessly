@@ -251,6 +251,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.Uploads = uploads
 	v.work = newChatWork(v)
 	v.srv.Work = v.work.Reg
+	// The smart notice's open questions go to the hub too (HRN-1421).
+	v.srv.Slot = newSlotFeed(noticeSlot)
 	if terminals != nil {
 		// What the page saves goes into the journal of the settings' changes.
 		v.srv.RuntimeSettings = journaledRuntimeSettings{inner: runtimeSettings, dataDir: d.DataDir}
