@@ -103,6 +103,8 @@ A working app: [`apps/tracker-side`](../apps/tracker-side).
 
 ## What does not exist
 
+- A card made by `harnessly widget create` (the agent's own widget) has no manifest, so it cannot name a connection: make an
+  app with a `side` view, as [`apps/tracker-side`](../apps/tracker-side) does.
 - A connection the person made by a pasted URL (no catalog id) cannot be named in a manifest.
 - A tool of a server that carries no `readOnlyHint` is a change, even if it only reads: use `access: all`, or an API
   connection for the read.
