@@ -235,6 +235,15 @@ func TestFeedForTheDay(t *testing.T) {
 	r := addRoutine(t, s, "digest", Routine{Words: "по будням в 9:00"})
 	run, token := started(t, s, r, "schedule:1")
 	report(t, s, run, token, Report{Outcome: "ok", Summary: "Три дела ждут", Artifacts: []Artifact{{Kind: "doc", Title: "Дайджест", URL: "https://docs.example.com/a/x"}}})
+	// A trigger's run is in the day too (HRN-1353: what the hub did for the person and what waits for their ok).
+	watch, ok, err := s.addRule(context.Background(), Rule{OwnerID: "u1", Name: "alerter quiet", Trigger: Trigger{Source: SourceWait,
+		Wait: &Wait{Start: Match{Source: "heartbeat"}, After: "15m"}}, PromptTemplate: "x", Model: "sonnet", Enabled: true})
+	if err != nil || !ok {
+		t.Fatalf("addRule: %v %v", ok, err)
+	}
+	if q, err := s.queueRun(context.Background(), watch, "wait:1", json.RawMessage(`{}`)); err != nil || !q.Queued {
+		t.Fatalf("queue: %+v %v", q, err)
+	}
 	mux := http.NewServeMux()
 	s.Mount(mux)
 	ask := func(token string) *httptest.ResponseRecorder {
@@ -259,7 +268,15 @@ func TestFeedForTheDay(t *testing.T) {
 	if len(out.Routines) != 1 || out.Routines[0].Words != "по будням в 9:00" || out.Routines[0].Next == "" {
 		t.Fatalf("routines: %+v", out.Routines)
 	}
-	if len(out.Runs) != 1 || out.Runs[0].Summary != "Три дела ждут" || len(out.Runs[0].Artifacts) != 1 || !strings.Contains(out.Runs[0].URL, "/routines/") {
+	kinds := map[string]FeedRun{}
+	for _, r := range out.Runs {
+		kinds[r.Kind] = r
+	}
+	rt, tr := kinds[FeedRoutineRun], kinds[FeedTriggerRun]
+	if len(out.Runs) != 2 || rt.Name != "digest" || rt.Summary != "Три дела ждут" || len(rt.Artifacts) != 1 || !strings.Contains(rt.URL, "/routines/") {
 		t.Fatalf("runs: %+v", out.Runs)
+	}
+	if tr.Name != "alerter quiet" || tr.Source != SourceWait || tr.Status != StatusQueued || tr.URL != "" {
+		t.Fatalf("trigger run: %+v", tr)
 	}
 }

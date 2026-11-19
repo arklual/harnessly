@@ -87,8 +87,11 @@ Under `<DesignPlatformAPI>/automations`, besides the rules' own:
   status and outcome) and `stats`; and `defaultModel`.
 - `POST /rules/{id}/run` — a run now, outside the schedule (409 `paused` when the routine is off, 429 at the cap).
 - `GET /routines/feed?person=<email>&since=<RFC3339>` with `Authorization: Bearer <HUB_LAUNCH_TOKEN>` — for the
-  service that builds the person's day (the home screen's brief): their routines (next start, paused) and runs since
-  `since` (36 hours by default) with outcome, summary, error, artifacts and the routine page's address.
+  service that builds the person's day (the home screen's brief, the inbox's «Сделал за тебя»): their routines (next
+  start, paused) and the runs of all their rules since `since` (36 hours by default), newest first, at most 100. A run
+  has `kind`: `routine` (outcome, summary, error, artifacts, the routine page's address in `url`) or `trigger` (a rule
+  of an event, a schedule or a wait: `source`, `status`, summary, `mrUrl`; `awaiting_approval` waits for the person's
+  ok).
 
 From a machine: `POST /agent/routines`, signed with the machine's key under `harnessly-agent-routines-v1`, body
 `{op: list|get|create|update|run|delete|runs, id, body, limit}`; the routines are those of the machine's owner, named

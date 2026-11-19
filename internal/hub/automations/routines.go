@@ -805,19 +805,30 @@ func (s *Service) queueManual(ctx context.Context, rule Rule, by string) (QueueO
 	return out, nil
 }
 
-// FeedRun is a routine run for a service that builds the person's day (the inbox's brief, HRN-1653).
+// FeedRun is a run of the person's rule for a service that builds the person's day (the inbox's brief, HRN-1653,
+// HRN-1353): a routine's run (kind "routine": done with an outcome, its page in URL) or a trigger's (kind "trigger": an
+// event, a schedule or a wait queued it; awaiting_approval waits for the person's ok, MRURL is what the ok merges).
 type FeedRun struct {
 	RunID     string     `json:"runId"`
 	RuleID    string     `json:"ruleId"`
 	Name      string     `json:"name"`
+	Kind      string     `json:"kind"`
+	Source    string     `json:"source,omitempty"`
 	Status    string     `json:"status"`
 	Outcome   string     `json:"outcome,omitempty"`
 	Summary   string     `json:"summary,omitempty"`
 	Error     string     `json:"error,omitempty"`
 	Artifacts []Artifact `json:"artifacts,omitempty"`
+	MRURL     string     `json:"mrUrl,omitempty"`
 	At        string     `json:"at"`
-	URL       string     `json:"url"`
+	URL       string     `json:"url,omitempty"`
 }
+
+// Kinds of a FeedRun.
+const (
+	FeedRoutineRun = "routine"
+	FeedTriggerRun = "trigger"
+)
 
 // FeedRoutine is a routine of the person for the day: what is next and whether it is paused.
 type FeedRoutine struct {
@@ -861,26 +872,39 @@ func (s *Service) feed(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	routines := []FeedRoutine{}
-	names := map[string]string{}
 	for _, v := range views {
-		names[v.ID] = v.Name
 		fr := FeedRoutine{ID: v.ID, Name: v.Name, Words: v.Routine.Words, Paused: v.PausedReason, On: v.Enabled, URL: base + "/routines/" + v.ID}
 		if len(v.Next) > 0 {
 			fr.Next = v.Next[0]
 		}
 		routines = append(routines, fr)
 	}
-	rows, err := s.db.Query(r.Context(), `SELECT `+prefixCols("r.", runCols)+` FROM automation_runs r JOIN automation_rules ar ON ar.id = r.rule_id
-		WHERE ar.owner_id = ? AND ar.routine IS NOT NULL AND r.created_at >= ? ORDER BY r.created_at DESC LIMIT 100`, owner, store.Ms(since))
+	runs, err := s.feedRuns(r.Context(), owner, since, base)
 	if err != nil {
 		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"routines": routines, "runs": runs})
+	return nil
+}
+
+// feedRuns are the runs of the person's rules since a moment, newest first: the routines' and the triggers'.
+func (s *Service) feedRuns(ctx context.Context, owner string, since time.Time, base string) ([]FeedRun, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+prefixCols("r.", runCols)+`, ar.name, ar.routine IS NOT NULL, ar.trigger FROM automation_runs r
+		JOIN automation_rules ar ON ar.id = r.rule_id
+		WHERE ar.owner_id = ? AND r.created_at >= ? ORDER BY r.created_at DESC LIMIT 100`, owner, store.Ms(since))
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 	runs := []FeedRun{}
 	for rows.Next() {
-		run, err := scanRun(rows)
+		var (
+			name, trg string
+			routine   bool
+		)
+		run, err := scanRun(alsoScan{rows, []any{&name, &routine, &trg}})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		var res RoutineResult
 		_ = json.Unmarshal(run.Result, &res)
@@ -888,13 +912,23 @@ func (s *Service) feed(w http.ResponseWriter, r *http.Request) error {
 		if run.FinishedAt != "" {
 			at = run.FinishedAt
 		}
-		runs = append(runs, FeedRun{RunID: run.ID, RuleID: run.RuleID, Name: names[run.RuleID], Status: run.Status, Outcome: run.Outcome,
-			Summary: firstNonEmpty(res.Summary, run.Summary), Error: firstNonEmpty(res.Error, run.Error), Artifacts: res.Artifacts, At: at,
-			URL: base + "/routines/" + run.RuleID + "?run=" + run.ID})
+		fr := FeedRun{RunID: run.ID, RuleID: run.RuleID, Name: name, Kind: FeedRoutineRun, Status: run.Status, Outcome: run.Outcome,
+			Summary: firstNonEmpty(res.Summary, run.Summary), Error: firstNonEmpty(res.Error, run.Error), Artifacts: res.Artifacts,
+			MRURL: run.MRURL, At: at, URL: base + "/routines/" + run.RuleID + "?run=" + run.ID}
+		if !routine {
+			var t Trigger
+			_ = json.Unmarshal([]byte(trg), &t)
+			fr.Kind, fr.Source, fr.URL = FeedTriggerRun, t.Source, run.MRURL
+		}
+		runs = append(runs, fr)
 	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"routines": routines, "runs": runs})
-	return nil
+	return runs, rows.Err()
 }
+
+// alsoScan reads the columns a query has after a run's.
+type alsoScan struct {
+	rows  rowScanner
+	extra []any
+}
+
+func (a alsoScan) Scan(dest ...any) error { return a.rows.Scan(append(dest, a.extra...)...) }
