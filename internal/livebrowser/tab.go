@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 	"sync"
 	"time"
 )
@@ -678,10 +679,19 @@ func (t *Tab) StartScreencast() error {
 		_ = t.call("Page.stopScreencast", nil, nil)
 	}
 	t.Touched()
-	return t.call("Page.startScreencast", map[string]any{
+	params := map[string]any{
 		"format": "jpeg", "quality": jpegQuality,
 		"maxWidth": int(float64(w) * s), "maxHeight": int(float64(h) * s), "everyNthFrame": 1,
-	}, nil)
+	}
+	err := t.call("Page.startScreencast", params, nil)
+	var ce *cdpError
+	if errors.As(err, &ce) && strings.Contains(ce.Message, "already active") {
+		// Right after a navigation the browser may still hold the old cast that the stop above did not reach: stop it
+		// and start once more.
+		_ = t.call("Page.stopScreencast", nil, nil)
+		err = t.call("Page.startScreencast", params, nil)
+	}
+	return err
 }
 
 // StopScreencast ends the pictures while nobody looks.
