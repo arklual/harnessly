@@ -85,14 +85,14 @@ func TestCustomAPIEndToEnd(t *testing.T) {
 		t.Fatalf("plan without a key: %v %q", err, plan.Checked)
 	}
 	// A wrong key is refused before anything is made.
-	sec.Put("custom-acme-orders-api-key", "wrong")
+	_ = sec.Put("custom-acme-orders-api-key", "wrong")
 	if _, err := s.PlanCustom(c, apiInput(api.URL), nil); !errors.Is(err, ErrDenied) {
 		t.Fatalf("wrong key: %v", err)
 	}
 	if list, _ := s.List(); len(list) != 0 {
 		t.Fatalf("a refused plan kept %d servers", len(list))
 	}
-	sec.Put("custom-acme-orders-api-key", key)
+	_ = sec.Put("custom-acme-orders-api-key", key)
 	srv, _, err := s.SaveCustom(c, apiInput(api.URL), nil)
 	if err != nil || srv.State != StateOK || srv.CatalogID != "custom-acme-orders" || srv.Slug != "acme-orders" {
 		t.Fatalf("save: %v %+v", err, srv)
@@ -159,7 +159,7 @@ func TestCustomMCPWithHeaderKey(t *testing.T) {
 	s, sec := newService(t)
 	s.http.Client = mcp.Client()
 	c := context.Background()
-	sec.Put("custom-team-tools-token", key)
+	_ = sec.Put("custom-team-tools-token", key)
 	in := CustomInput{Kind: CustomMCP, Name: "Team tools", URL: mcp.URL + "/mcp", HeaderName: "X-Team-Key",
 		Keys:       []CustomKey{{Name: "TOKEN", Safe: "custom-team-tools-token"}},
 		CustomMeta: CustomMeta{Category: KindDocs, About: "Our invoices server.", Can: []string{"look up an invoice"}}}
@@ -181,7 +181,7 @@ func TestCustomMCPWithHeaderKey(t *testing.T) {
 		t.Fatalf("app tools: %v %+v", err, tools)
 	}
 	// A wrong key in the safe is refused and nothing changes.
-	sec.Put("custom-team-tools-token", "nope")
+	_ = sec.Put("custom-team-tools-token", "nope")
 	if _, err := s.PlanCustom(c, in, nil); !errors.Is(err, ErrDenied) {
 		t.Fatalf("wrong key: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestHubConnectionAdd(t *testing.T) {
 	api := internalAPI(t, key)
 	s, sec := newService(t)
 	s.http.Client = api.Client()
-	sec.Put("custom-acme-orders-api-key", key)
+	_ = sec.Put("custom-acme-orders-api-key", key)
 	ctx := context.Background()
 	var asked ConfirmRequest
 	answer := "done"
@@ -318,11 +318,11 @@ func TestCustomKeysComeLater(t *testing.T) {
 	if got := call(`{"id":"custom-acme-orders","keys_only":true,"keys":[{"name":"API_KEY","safe":"custom-acme-orders-api-key"}]}`); !strings.Contains(got, "not in the safe yet") {
 		t.Fatalf("no key yet: %s", got)
 	}
-	sec.Put("github-token", "ghp-"+"not-this-"+"one-12345")
+	_ = sec.Put("github-token", "ghp-"+"not-this-"+"one-12345")
 	if got := call(`{"id":"custom-acme-orders","keys_only":true,"keys":[{"name":"API_KEY","safe":"github-token"}]}`); !strings.Contains(got, "must be named") {
 		t.Fatalf("a secret of another owner: %s", got)
 	}
-	sec.Put("custom-acme-orders-api-key", key)
+	_ = sec.Put("custom-acme-orders-api-key", key)
 	got := call(`{"id":"custom-acme-orders","keys_only":true,"keys":[{"name":"API_KEY","safe":"custom-acme-orders-api-key"}]}`)
 	if !strings.Contains(got, "Keys given") || strings.Contains(got, key) {
 		t.Fatalf("keys_only: %s", got)
