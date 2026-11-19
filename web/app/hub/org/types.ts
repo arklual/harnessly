@@ -13,7 +13,8 @@ export type Section =
   | 'tools'
   | 'efficiency'
   | 'settings'
-  | 'extensions';
+  | 'extensions'
+  | 'map';
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: 'Админ организации',

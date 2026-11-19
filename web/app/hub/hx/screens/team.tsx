@@ -329,7 +329,7 @@ const Page = ({ teamId }: { teamId: string | null }) => {
   const lead = b ? teamLead(b) : '';
   return (
     <>
-      <div className="hb-head">
+      <div className="hb-head hd-head">
         <Titles title={b?.name ?? 'Команда'} lead={lead} />
         {b && view && (
           <div className="hb-tools">

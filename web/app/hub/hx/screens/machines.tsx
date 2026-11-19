@@ -79,7 +79,7 @@ const Screen = () => {
 
   return (
     <>
-      <div className="hb-head">
+      <div className="hb-head hd-head">
         <Titles title={title} lead={data || member ? lead : undefined} />
         {end}
       </div>

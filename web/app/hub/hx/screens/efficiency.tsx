@@ -225,7 +225,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
 
   return (
     <>
-      <div className="hb-head">
+      <div className="hb-head hd-head">
         <Titles
           title="Эффективность"
           lead={d ? `${d.scopeLabel} · за ${nowLabel}: сколько стоит смёржённый MR и почему` : 'Считаем'}
@@ -404,7 +404,7 @@ const Screen = () => {
   if (frame.data) return <Body key={base} frame={frame.data} />;
   return (
     <>
-      <div className="hb-head">
+      <div className="hb-head hd-head">
         <Titles title="Эффективность" lead="Считаем" />
       </div>
       <div className="dash hb-dash anx">

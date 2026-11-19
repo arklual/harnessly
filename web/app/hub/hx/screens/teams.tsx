@@ -81,7 +81,7 @@ const List = () => {
 
   return (
     <>
-      <div className="hb-head">
+      <div className="hb-head hd-head">
         <Titles title="Команды" lead={lead} />
         {view && (
           <div className="hb-tools">

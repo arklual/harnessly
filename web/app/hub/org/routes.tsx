@@ -28,6 +28,7 @@ const SECTIONS: readonly Section[] = [
   'efficiency',
   'settings',
   'extensions',
+  'map',
 ];
 
 // The new hub of the board «Хаб» behind the organization's `ui.hx` feature; its code and styles load only then.

@@ -49,7 +49,9 @@ const Screen = () => {
 
   return (
     <>
-      <Titles title="Организация" lead={shell.org.name} />
+      <div className="hb-head hd-head">
+        <Titles title="Организация" lead={shell.org.name} scope={false} />
+      </div>
       <div className="hx-set__group">
         <div className="hx-set__group-title">Приложения</div>
         <div className="hx-set__card">

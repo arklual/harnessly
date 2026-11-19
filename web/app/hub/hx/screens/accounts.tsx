@@ -500,7 +500,7 @@ const Screen = () => {
 
   return (
     <>
-      <div className="hb-head ac-head">
+      <div className="hb-head hd-head ac-head">
         <Titles
           title="Аккаунты"
           lead={

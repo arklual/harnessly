@@ -165,7 +165,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
 
   return (
     <>
-      <div className="hb-head">
+      <div className="hb-head hd-head">
         <Titles title="Аналитика" lead={lead} />
         <PeriodControls weeks={frame.weeks} change={frame.lastChange} state={picker} onChange={onPicker} />
       </div>
@@ -252,7 +252,7 @@ const Screen = () => {
   if (frame.data) return <Body key={base} frame={frame.data} />;
   return (
     <>
-      <div className="hb-head">
+      <div className="hb-head hd-head">
         <Titles title="Аналитика" lead="Считаем" />
       </div>
       <div className="dash hb-dash anx">

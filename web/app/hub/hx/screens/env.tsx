@@ -326,7 +326,7 @@ const Header = ({
   onApply?: ((when: ApplyWhen) => Promise<boolean>) | null;
   onAdd?: (() => void) | null;
 }) => (
-  <div className="hb-head" data-block="Заголовок">
+  <div className="hb-head hd-head" data-block="Заголовок">
     <Titles
       title="Окружение"
       end={
