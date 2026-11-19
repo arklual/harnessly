@@ -78,6 +78,8 @@
   "next.scene3d.openVideo": "Открыть видео",
   "next.scene3d.outputsMake": "Выходы для генератора",
   "next.scene3d.outputsSet": "Выходы · {cam} · ключевых кадров {frames}, масок {masks}",
+  "next.scene3d.panelHide": "Скрыть панель",
+  "next.scene3d.panelShow": "Показать панель",
   "next.scene3d.pause": "Пауза",
   "next.scene3d.pinHint": "Кликните по модели, чтобы поставить пин",
   "next.scene3d.pinOn": "Пин на {object}",
@@ -100,7 +102,11 @@
   "next.scene3d.tabObjects": "Объекты",
   "next.scene3d.tabPins": "Пины",
   "next.scene3d.timeline": "Кадр",
+  "next.scene3d.tlCameras": "Камеры",
+  "next.scene3d.tlFrame": "кадр {n}",
+  "next.scene3d.tlNoCameras": "В сцене нет камер",
   "next.scene3d.toVideo": "В видео",
   "next.scene3d.tools": "Вид",
+  "next.scene3d.view": "Вид",
   "next.scene3d.where": "Где рисовать"
 }

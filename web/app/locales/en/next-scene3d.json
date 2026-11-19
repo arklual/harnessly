@@ -78,6 +78,8 @@
   "next.scene3d.openVideo": "Open the video",
   "next.scene3d.outputsMake": "Outputs for a generator",
   "next.scene3d.outputsSet": "Outputs · {cam} · {frames} key frames, {masks} masks",
+  "next.scene3d.panelHide": "Hide the panel",
+  "next.scene3d.panelShow": "Show the panel",
   "next.scene3d.pause": "Pause",
   "next.scene3d.pinHint": "Click the model to place a pin",
   "next.scene3d.pinOn": "Pin on {object}",
@@ -100,7 +102,11 @@
   "next.scene3d.tabObjects": "Objects",
   "next.scene3d.tabPins": "Pins",
   "next.scene3d.timeline": "Frame",
+  "next.scene3d.tlCameras": "Cameras",
+  "next.scene3d.tlFrame": "frame {n}",
+  "next.scene3d.tlNoCameras": "The scene has no cameras",
   "next.scene3d.toVideo": "Add to video",
   "next.scene3d.tools": "View",
+  "next.scene3d.view": "View",
   "next.scene3d.where": "Where to draw"
 }
