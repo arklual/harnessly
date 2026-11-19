@@ -50,6 +50,7 @@ export const MCP_KINDS = [
   'seo',
   'code',
   'cloud',
+  'database',
   'monitoring',
   'support',
   'crm',

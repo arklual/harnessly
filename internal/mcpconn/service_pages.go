@@ -80,7 +80,26 @@ func yandex360Guide(about, aboutRu string, can, canRu []string, docs string) gui
 	}
 }
 
-var catalogGuides = map[string]guide{
+// catalogGuides is every page, from the files service_pages_<group>.go (one map per group of the catalog, so a batch
+// of pages is one file).
+var catalogGuides = mergeGuides(coreGuides, guidesSearch, guidesFinance, guidesCloud, guidesSEO, guidesDev,
+	guidesResearch, guidesSales, guidesMedia, guidesWork, guidesNew)
+
+// mergeGuides joins the groups; a service written twice is a mistake that stops the start.
+func mergeGuides(groups ...map[string]guide) map[string]guide {
+	out := map[string]guide{}
+	for _, g := range groups {
+		for id, v := range g {
+			if _, dup := out[id]; dup {
+				panic("service page written twice: " + id)
+			}
+			out[id] = v
+		}
+	}
+	return out
+}
+
+var coreGuides = map[string]guide{
 	"higgsfield-mcp": {
 		About:   "Higgsfield is a studio for AI images and video: Kling, Seedance, Soul and other models in one place. Connected, the agent makes pictures and clips from a brief and brings back the files. Generation spends credits of your Higgsfield plan.",
 		AboutRu: "Higgsfield — студия ИИ-картинок и видео: Kling, Seedance, Soul и другие модели в одном месте. Подключённый, агент делает картинки и ролики по описанию и приносит готовые файлы. Генерация тратит кредиты вашего тарифа Higgsfield.",

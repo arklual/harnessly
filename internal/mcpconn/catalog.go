@@ -20,6 +20,7 @@ const (
 	KindSocial     Kind = "social"
 	KindFiles      Kind = "files"
 	KindCloud      Kind = "cloud"
+	KindDatabase   Kind = "database"
 	KindDesign     Kind = "design"
 	KindMedia      Kind = "media"
 	KindSearch     Kind = "search"
@@ -32,7 +33,7 @@ const (
 
 // Kinds is the order of the catalog's groups on the page.
 var Kinds = []Kind{KindMail, KindCalendar, KindChat, KindSocial, KindMeetings, KindTasks, KindDocs, KindFiles,
-	KindDesign, KindMedia, KindSearch, KindResearch, KindSEO, KindCode, KindCloud, KindMonitoring, KindSupport, KindCRM,
+	KindDesign, KindMedia, KindSearch, KindResearch, KindSEO, KindCode, KindCloud, KindDatabase, KindMonitoring, KindSupport, KindCRM,
 	KindPayments, KindFinance, KindSites, KindUtility}
 
 // EnvField is one key a local server takes: an environment variable of its process the person fills in.
@@ -255,7 +256,7 @@ var remoteCatalog = []CatalogEntry{
 }
 
 // catalog is the remote servers, the local ones (catalog_local.go) and the APIs (catalog_api.go).
-var catalog = withGuides(slices.Concat(remoteCatalog, remoteMoreCatalog, localCatalog, localMoreCatalog, apiCatalog))
+var catalog = withGuides(slices.Concat(remoteCatalog, remoteMoreCatalog, localCatalog, localMoreCatalog, apiCatalog, newCatalog))
 
 func catalogEntry(id string) (CatalogEntry, bool) {
 	if id == "" {

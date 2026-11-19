@@ -128,6 +128,13 @@ func TestCatalogIntegrity(t *testing.T) {
 		// /v2/mcp: no client registration and no personal token, only an OAuth app made in Asana's console
 		// beforehand; back with our own OAuth client (wave 2 of HRN-1533).
 		"asana": "needs an OAuth app registered beforehand",
+		// Looked at for HRN-1706 and left out: the agent has its own browser (browser_* and chrome_* tools), so these
+		// would start a second, empty one; Puppeteer's reference package is archived.
+		"playwright": "duplicates the agent's own browser", "chrome-devtools": "duplicates the agent's own browser",
+		"puppeteer": "archived, and duplicates the agent's own browser",
+		// HubSpot's and Box's hosted servers let no client register (no registration endpoint, only an app made in
+		// their consoles beforehand): HubSpot is the local server with a private app token, Box has no working package.
+		"hubspot-remote": "has no client registration", "box": "has no client registration, and the local package fails to import",
 	} {
 		if remoteIDs[gone] || ids[gone] && !strings.HasPrefix(why, "admits") && !strings.HasPrefix(why, "has no") {
 			t.Errorf("%s is back in the catalog: it %s", gone, why)

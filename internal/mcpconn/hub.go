@@ -742,7 +742,7 @@ var kindWordsRu = map[Kind]string{
 	KindDesign: "дизайн макеты design", KindMedia: "музыка видео картинки генерация media music video",
 	KindSearch: "поиск веб search web", KindResearch: "наука статьи исследования papers science research",
 	KindSEO: "сео seo гео geo метрика аналитика трафик позиции analytics", KindCode: "код репозитории code",
-	KindCloud: "облако сервера инфраструктура cloud servers", KindMonitoring: "мониторинг ошибки логи",
+	KindCloud: "облако сервера инфраструктура cloud servers", KindDatabase: "база данных базы sql database db", KindMonitoring: "мониторинг ошибки логи",
 	KindSupport: "поддержка тикеты", KindCRM: "crm клиенты сделки продажи",
 	KindPayments: "платежи оплаты счета payments", KindFinance: "банк биржа акции инвестиции крипта деньги finance stocks exchange bank",
 	KindSites: "сайт сайты website", KindUtility: "время утилиты",
