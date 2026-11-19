@@ -50,6 +50,11 @@ type Service struct {
 
 	lockMu sync.Mutex
 	locks  map[string]*lockT
+
+	// subs hear that the servers were written (OnChange, appaccess.go).
+	subMu   sync.Mutex
+	subs    map[int]func()
+	nextSub int
 }
 
 // New keeps servers in dir/mcp-connections.json and their credentials in secrets. h nil is connections.NewHTTP(nil):
@@ -121,7 +126,11 @@ func (s *Service) writeAll(f stored) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), s.file)
+	if err := os.Rename(tmp.Name(), s.file); err != nil {
+		return err
+	}
+	s.notifyChange()
+	return nil
 }
 
 // List is every server, in the order they were added.
