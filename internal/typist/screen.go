@@ -78,6 +78,10 @@ func Read(styled string, provider wire.Provider) Screen {
 	s := Screen{Readable: true, Plain: st.Plain, Busy: st.Busy, Panel: st.Panel, Input: st.Input, InputLine: st.InputLine,
 		styled: styled}
 	s.Menu, s.Options = menuOf(st)
+	if provider == wire.ProviderCodex && st.Menu != nil && codexMenuLine(st) {
+		// Codex marks a menu's focused option with the same › its input line starts with: that line is the menu's.
+		s.Input, s.InputLine = "", false
+	}
 	if st.Menu != nil {
 		// A picker scrolled in its window (the /model list) stays as it is: the person reads it in the terminal.
 		s.cut = st.Menu.Cut && (len(st.Menu.Options) == 1 || s.Menu == MenuPlan || s.Menu == MenuPermission)
@@ -99,6 +103,17 @@ func Read(styled string, provider wire.Provider) Screen {
 		s.Aside = screen.ClaudeAside(st.Plain)
 	}
 	return s
+}
+
+// codexMenuLine: the line read as Codex's input line is the focused option of the menu on the screen.
+func codexMenuLine(st screen.State) bool {
+	m := st.Menu
+	if m.FocusedIndex < 0 || m.FocusedIndex >= len(m.Options) {
+		return false
+	}
+	label := screen.StripNumberPrefix(m.Options[m.FocusedIndex])
+	input := screen.StripNumberPrefix(st.Input)
+	return input != "" && (strings.HasPrefix(label, input) || strings.HasPrefix(input, label))
 }
 
 // Look reads the pane; a pane that cannot be read is a Screen that is not Readable. A permission dialog too tall for
