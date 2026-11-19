@@ -139,3 +139,15 @@ hundred connections do not put thousands of tool descriptions into every chat:
 When the turned-on servers have at most 40 tools together, agents also get them as servers of their own
 (`mcp__mcp-<slug>__<tool>`), as before; past that, only the hub. The scenarios `evals/agent/hub-*.yaml` check that an
 agent finds and uses connections through the hub (`setup.connections` connects keyless catalog entries on the stand).
+
+## For apps (HRN-1705)
+
+The same connections reach an app's views through `hl.connections` of `@harnessly/app-sdk` (docs/apps.md, «The person's
+connections»; the guide `harnessly app docs connections`): `list`, `tools`, `call`, `api` and `request`, over
+`POST <platform>/apps/connections` (`cmd/runtime/routes_apps_connections.go`). An app names the catalog entries (or groups,
+the catalog's `kind`) it needs in its manifest, the person agrees to each for each app, and what it reads is only what the
+server marks `readOnlyHint` and GET requests (`mcpconn.APIReads` also lists the searches of an API that are POSTs, such as
+Yandex Tracker's `/issues/_search`); a change goes out only after the person's yes to that call, in the page. An answer is
+scrubbed of the connection's keys (`Service.Redact`), at most 512 KiB, 20 calls in 10 seconds per app and connection. The
+connections' service tells the apps when it writes (`Service.OnChange`), which is the event `connections`. Connections made
+by a pasted URL have no catalog id and are not reachable by an app.
