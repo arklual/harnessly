@@ -67,9 +67,11 @@ export interface ISettingsScreenProps {
   connect?: string;
   /** The name the sidebar shows for the person. */
   name: string;
+  /** A phone: the list's way out of Settings opens the sidebar, the chats (as the ChatGPT screen's back does). */
+  onOpenDrawer: () => void;
 }
 
-const SettingsScreen = ({ machine, section, connect, name }: ISettingsScreenProps) => {
+const SettingsScreen = ({ machine, section, connect, name, onOpenDrawer }: ISettingsScreenProps) => {
   const active = section ?? 'general';
   const view = useMachine(machine);
   const now = useClock();
@@ -168,6 +170,7 @@ const SettingsScreen = ({ machine, section, connect, name }: ISettingsScreenProp
       changed={changedSections}
       onPick={(next) => goTo({ kind: ROUTE.settings, section: next })}
       onBack={() => goTo({ kind: ROUTE.settings, section: null })}
+      onLeave={onOpenDrawer}
       island={<SettingsAgent machine={machine} changes={changes} />}
     >
       {body}
