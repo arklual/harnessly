@@ -630,7 +630,7 @@
 :where(.hd-host) .an-bigc { margin-top: 12px; }
 :where(.hd-host) .hb-pop__item .hd-mark-sm, :where(.hd-host) .hb-pop__item .hd-av { flex: none !important; }
 
-/* ---------- Аналитика v2: как в Ticksly — разделы слева, полоса цифр, каждый вопрос своим графиком ---------- */
+/* ---------- Аналитика v2: разделы слева, полоса цифр, каждый вопрос своим графиком ---------- */
 :where(.hd-host) .an-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 30px; padding-left: 10px; border-left: 1px solid var(--hx-border); }
 :where(.hd-host) .an-sub__i { all: unset; box-sizing: border-box; height: 28px; display: flex; align-items: center; padding: 0 10px; border-radius: 7px; font-size: 13px; color: var(--hx-fg-2); cursor: pointer; }
 :where(.hd-host) .an-sub__i:hover { background: var(--hx-bg-hover); color: var(--hx-fg-1); }
@@ -850,7 +850,7 @@
 @media (max-width:720px){:where(.hd-host) .hx-bp__row{grid-template-columns:10px 1fr}:where(.hd-host) .hx-bp__caps,:where(.hd-host) .hx-bp__load{grid-column:2}:where(.hd-host) .hx-bp__h{flex-direction:column}}
 
 /* harnessly — уведомления. Перенос из админки: раскладка и движение — базовый CSS Sonner 2.0.7,
-   вид — карточка .t-toast из @ticksly/design-system (kit/feedback/notification-host). Токены --hx-*.
+   вид — карточка .t-toast дизайн-системы. Токены --hx-*.
    Спокойная карточка сверху по центру, цвет несёт только значок. */
 
 .hx-toaster-region {
