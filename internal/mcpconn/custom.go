@@ -678,14 +678,14 @@ func (s *Service) SaveCustom(ctx context.Context, in CustomInput, typed map[stri
 			srv.Auth = AuthNone
 		}
 		env := mergedEnv(c.Env, vals)
-		cerr := s.checkAPI(ctx, srv, env)
-		if errors.Is(cerr, ErrDenied) {
-			return Server{}, nil, cerr
-		}
 		c.Env = env
 		if _, missing := envOfMissing(srv.Env, env); len(missing) > 0 {
 			srv.State = StateSignIn
 		} else {
+			cerr := s.checkAPI(ctx, srv, env)
+			if errors.Is(cerr, ErrDenied) {
+				return Server{}, nil, cerr
+			}
 			s.applyCheck(&srv, apiTools(srv), cerr)
 			srv.Problem = problemOf(cerr)
 		}
@@ -833,4 +833,38 @@ func (s *Service) adoptOwn() {
 	if changed {
 		_ = s.writeAll(f)
 	}
+}
+
+// AttachSafeKeys gives an existing service of one's own the keys that sit in the safe under names it owns (keys[].safe,
+// each starting with the service's id): the second step of a connection made before its key was there. The values are
+// copied by the runtime; the service is tried with them and a refusal changes nothing.
+func (s *Service) AttachSafeKeys(ctx context.Context, id string, keys []CustomKey) (Server, error) {
+	srv, ok := s.Custom(id)
+	if !ok {
+		return Server{}, fmt.Errorf("%w: no service of your own %s: make it first", ErrNotFound, id)
+	}
+	vals := map[string]string{}
+	for _, k := range keys {
+		if k.Safe == "" || !strings.HasPrefix(k.Safe, id+"-") {
+			return Server{}, fmt.Errorf("%w: the safe secret of %s must be named %s-<something>", ErrBadRequest, k.Name, id)
+		}
+		name := strings.ToUpper(strings.TrimSpace(k.Name))
+		if kindOf(srv) != CustomMCP && !slices.ContainsFunc(srv.Env, func(f EnvField) bool { return f.Name == name }) {
+			return Server{}, fmt.Errorf("%w: %s has no key %s", ErrBadRequest, id, name)
+		}
+		v, err := s.secrets.Reveal(k.Safe)
+		if err != nil || strings.TrimSpace(v) == "" {
+			return Server{}, fmt.Errorf("%w: %s is not in the safe yet: ask for it with `harnessly secret ask %s` and wait for \"ready\"", ErrBadRequest, k.Safe, k.Safe)
+		}
+		vals[name] = strings.TrimSpace(v)
+	}
+	if kindOf(srv) == CustomMCP {
+		if len(vals) != 1 {
+			return Server{}, fmt.Errorf("%w: an MCP server takes one key", ErrBadRequest)
+		}
+		for _, v := range vals {
+			return s.SetHeader(ctx, srv.ID, srv.HeaderName, v)
+		}
+	}
+	return s.SetEnv(ctx, srv.ID, vals)
 }

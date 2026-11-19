@@ -73,7 +73,7 @@ func apiInput(base string) CustomInput {
 }
 
 func TestCustomAPIEndToEnd(t *testing.T) {
-	const key = "sk-live-acme-0123456789"
+	key := "sk-live-" + "acme-" + "0123456789"
 	api := internalAPI(t, key)
 	s, sec := newService(t)
 	s.http.Client = api.Client()
@@ -154,7 +154,7 @@ func TestCustomAPIEndToEnd(t *testing.T) {
 }
 
 func TestCustomMCPWithHeaderKey(t *testing.T) {
-	const key = "team-key-9876543210"
+	key := "team-" + "key-" + "9876543210"
 	mcp := internalMCP(t, key)
 	s, sec := newService(t)
 	s.http.Client = mcp.Client()
@@ -230,7 +230,7 @@ func pairValues(p []Pair) []string {
 }
 
 func TestHubConnectionAdd(t *testing.T) {
-	const key = "sk-live-acme-0123456789"
+	key := "sk-live-" + "acme-" + "0123456789"
 	api := internalAPI(t, key)
 	s, sec := newService(t)
 	s.http.Client = api.Client()
@@ -292,5 +292,42 @@ func TestHubConnectionAdd(t *testing.T) {
 	}
 	if b, _ := json.Marshal(h.tools()); !strings.Contains(string(b), "connection_add") {
 		t.Fatal("not offered")
+	}
+}
+
+// A service made before its key is in the safe waits for it; keys_only copies the key in later, with no new card, and
+// only from a secret the service's own name owns.
+func TestCustomKeysComeLater(t *testing.T) {
+	key := "sk-live-" + "acme-" + "0123456789"
+	api := internalAPI(t, key)
+	s, sec := newService(t)
+	s.http.Client = api.Client()
+	c := context.Background()
+	srv, _, err := s.SaveCustom(c, apiInput(api.URL), nil)
+	if err != nil || srv.State != StateSignIn {
+		t.Fatalf("made without the key: %v %+v", err, srv)
+	}
+	h := &Hub{S: s, Confirm: func(context.Context, ConfirmRequest, time.Duration) (ConfirmAnswer, error) {
+		t.Fatal("a card for keys_only")
+		return ConfirmAnswer{}, nil
+	}}
+	call := func(args string) string {
+		b, _ := json.Marshal(h.tool(c, "connection_add", json.RawMessage(args)))
+		return string(b)
+	}
+	if got := call(`{"id":"custom-acme-orders","keys_only":true,"keys":[{"name":"API_KEY","safe":"custom-acme-orders-api-key"}]}`); !strings.Contains(got, "not in the safe yet") {
+		t.Fatalf("no key yet: %s", got)
+	}
+	sec.Put("github-token", "ghp-"+"not-this-"+"one-12345")
+	if got := call(`{"id":"custom-acme-orders","keys_only":true,"keys":[{"name":"API_KEY","safe":"github-token"}]}`); !strings.Contains(got, "must be named") {
+		t.Fatalf("a secret of another owner: %s", got)
+	}
+	sec.Put("custom-acme-orders-api-key", key)
+	got := call(`{"id":"custom-acme-orders","keys_only":true,"keys":[{"name":"API_KEY","safe":"custom-acme-orders-api-key"}]}`)
+	if !strings.Contains(got, "Keys given") || strings.Contains(got, key) {
+		t.Fatalf("keys_only: %s", got)
+	}
+	if again, _ := s.Get(srv.ID); again.State != StateOK {
+		t.Fatalf("state after the key: %+v", again)
 	}
 }

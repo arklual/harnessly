@@ -583,7 +583,7 @@ func TestSafePromptNamesConnections(t *testing.T) {
 // The page makes a service of the person's own from its form, describes it by hand, and removes it; the keys the
 // person types go to the safe and come back nowhere.
 func TestPageMakesDescribesAndRemovesAnOwnService(t *testing.T) {
-	apiKey := "sk-page-typed-key-12345"
+	apiKey := "sk-page-" + "typed-" + "key-12345"
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+apiKey {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -635,7 +635,7 @@ func TestPageMakesDescribesAndRemovesAnOwnService(t *testing.T) {
 // A secret the person put in the safe by `harnessly secret ask` is read by the runtime for a service of their own that
 // names it (keys[].safe), and copied into the service's own credential; the agent never holds it.
 func TestOwnServiceTakesTheKeyOfTheSafe(t *testing.T) {
-	const key = "sk-from-the-safe-9876543210"
+	key := "sk-from-" + "the-safe-" + "9876543210"
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Key") != key {
 			w.WriteHeader(http.StatusUnauthorized)

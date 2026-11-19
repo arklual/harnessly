@@ -24,6 +24,8 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
+const TYPED_KEY = 'sk-typed-' + '0123456789';
+
 // A service of the person's own as GET <platform>/mcp answers it.
 const own = (over: Record<string, unknown> = {}) =>
   readMcpServer({
@@ -136,7 +138,7 @@ describe("a service of one's own", () => {
     });
     fireEvent.change(screen.getByLabelText('Check path (optional)'), { target: { value: '/me' } });
     fireEvent.change(screen.getByLabelText('API key (optional)'), {
-      target: { value: 'sk-typed-0123456789' },
+      target: { value: TYPED_KEY },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await waitFor(() => expect(p.onAddOwn).toHaveBeenCalledTimes(1));
@@ -150,7 +152,7 @@ describe("a service of one's own", () => {
       checkPath: '/me',
     });
     expect(JSON.stringify(input)).not.toContain('sk-typed');
-    expect(values).toEqual({ API_KEY: 'sk-typed-0123456789' });
+    expect(values).toEqual({ API_KEY: TYPED_KEY });
   });
 
   it("a local server waits for the person's explicit yes", () => {

@@ -58,8 +58,8 @@ connected now). A few connections may also come as tools of their own, ` + "`mcp
 comes back as its start and a file path: read only what you need, or give a long reading to a subagent. When a service you
 need is not connected (search_tools names the ones that can be), ask the person to connect it in Settings → Connections.
 
-A service that is in no catalog (the company's internal API, a self-made MCP server) you connect yourself when the person
-asks: ` + "`connection_add`" + ` of the hub (call it with ` + "`help: true`" + ` first for the steps). You work out from its address, docs or
+Asked to connect, add or plug in a service that is in no catalog (the company's internal API, a self-made MCP server by its
+address, a local one) to harnessly, you do it yourself, and never with ` + "`claude mcp add`" + ` or by editing a config file: ` + "`connection_add`" + ` of the hub (call it with ` + "`help: true`" + ` first for the steps). You work out from its address, docs or
 OpenAPI file what kind it is, try it (` + "`dry_run`" + `), write its description and a guide of its main paths, and the person
 confirms on a card in this chat; only then it exists, as a connection like the others (the apps name it as
 ` + "`custom-<slug>`" + `). Its key you never take or type: ask for it with ` + "`harnessly secret ask custom-<slug>-<key>`" + ` and name that

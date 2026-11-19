@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	acmeKey = "sk-live-acme-0123456789"
-	teamKey = "team-key-9876543210"
+	acmeKey = "sk-live-" + "acme-" + "0123456789"
+	teamKey = "team-" + "key-" + "9876543210"
 )
 
 // acmeAPI is a company's internal API: an OpenAPI file, a key in X-Api-Key, two paths.

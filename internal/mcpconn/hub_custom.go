@@ -97,6 +97,7 @@ func (h *Hub) connectionAdd(ctx context.Context, raw json.RawMessage) map[string
 		CustomInput
 		Why      string `json:"why"`
 		Help     bool   `json:"help"`
+		KeysOnly bool   `json:"keys_only"`
 		DryRun   bool   `json:"dry_run"`
 		Proposal string `json:"proposal"`
 	}
@@ -112,6 +113,13 @@ func (h *Hub) connectionAdd(ctx context.Context, raw json.RawMessage) map[string
 			return textResult("that request is gone (answered, or out of time): call connection_add again", true)
 		}
 		return h.answered(ans)
+	}
+	if a.KeysOnly {
+		srv, err := h.S.AttachSafeKeys(ctx, a.ID, a.Keys)
+		if err != nil {
+			return textResult(planWhy(err), true)
+		}
+		return textResult("Keys given. "+madeLine(srv), srv.State != StateOK)
 	}
 	plan, err := h.S.PlanCustom(ctx, a.CustomInput, nil)
 	if err != nil {
@@ -203,9 +211,10 @@ const customGuide = `Connecting a service of the person's own, step by step
 1. Find out what it is. An address that answers MCP (…/mcp, …/sse, an "MCP server" in its docs) is kind "mcp". A REST API with a base address and an OpenAPI/Swagger file (openapi.json, swagger.json, /docs) or a docs page is kind "api". An npm or PyPI package the person names, to run on this machine, is kind "local": only npx -y <package>@<exact version> or uvx <package>==<exact version>, and only when the person asked for that package; never a script, a Docker image or "latest". Read the spec or the docs yourself (the spec itself needs no key).
 2. For an API take from the spec: the base address (servers[0].url, without a query), where the key goes (security scheme: apiKey in a header -> apiHeaders {"<Header>": "{API_KEY}"}; http bearer -> {"Authorization": "Bearer {API_KEY}"}; basic -> keys USER and PASSWORD and {"Authorization": "{BASIC:USER:PASSWORD}"}; apiKey in the query -> apiQuery {"<name>": "{API_KEY}"}), a checkPath (a cheap GET without parameters that answers 2xx with a right key: /me, /health, /v1/ping), and a guide of 5-12 lines for the agents that will use it: "METHOD /path - what it does (the parameters that matter)", the main paths only, with the paging and the limits if the spec says. Hosts that differ per customer: {HOST} in url and a key {HOST} with plain: true.
 3. Write the description in the person's language (and aboutRu when they write Russian): about (two or three sentences: what the service is and for whom), can (three to five short things an agent can do), category (one of the groups), letter, steps (how to get a key, if the docs say), links (docs).
-4. Keys. Never type a key into an argument, a command line or the chat, and never put one into apiHeaders (only "{KEY}" placeholders). For each key run in a shell: harnessly secret ask <id>-<key-name-lowercase> --why "what it is for" (the id is custom-<slug>, e.g. custom-acme-orders-api-key) and wait for "ready"; then name that secret in keys[].safe. First look where the team keeps it (its skills, the vault): ask the person only when it is nowhere.
-5. Try it: connection_add with dry_run true. It probes an MCP address (initialize and tools/list) and asks an API's check path with the key from the safe, and says what would be made. Fix what it says (a wrong address, a refused key) before the person is asked anything.
-6. Ask: connection_add with the same arguments and why (what the person asked for). The person gets a card in this chat with everything that will be made and confirms; nothing exists before that. "waiting": call connection_add again with proposal=<the id> and nothing else (the person may be away); "declined": ask what to change, do not propose the same again.
+4. Keys. Never type a key into an argument, a command line or the chat, and never put one into apiHeaders (only "{KEY}" placeholders). First look where the team keeps it (its skills, the vault): ask the person only when it is nowhere. For each key run in a shell, IN THE BACKGROUND (run_in_background: the person may take minutes, do not wait on it and do not stop your work for it): harnessly secret ask <id>-<key-name-lowercase> --why "what it is for" (the id is custom-<slug>, e.g. custom-acme-orders-api-key). The secret's name goes into keys[].safe.
+5. Try it: connection_add with dry_run true (before or while the key is asked). It probes an MCP address (initialize and tools/list) and asks an API's check path when the key is already in the safe, and says what would be made. Fix what it says (a wrong address, a refused key) before the person is asked anything.
+6. Ask: connection_add with the same arguments and why (what the person asked for), without waiting for the key. The person gets a card in this chat with everything that will be made and confirms; nothing exists before that. "waiting": call connection_add again with proposal=<the id> and nothing else (the person may be away); "declined": ask what to change, do not propose the same again. A key that is not in the safe yet leaves the service waiting for it.
+6b. When a secret ask says "ready" for a service that was made without its key: connection_add with id, keys_only true and keys[] naming the secrets (no card: the person agreed to the service already). It copies the values, tries them and says whether the service works.
 7. After "Made …": the service is a connection like any other. Look at it with connections(query) or manage(check), use it with call / api_request. An app names it in its manifest as connections: [{"id": "custom-<slug>"}].
 8. To change a service you made, give its id again with the new arguments (same card); a key you do not name stays as it is. To remove one the person uses Settings → Connections.
 `
