@@ -337,7 +337,7 @@ its level), is the person's alone (an agent's token is refused on these routes, 
 with the app. An update never widens it: a connection the new version names for the first time waits for its own
 agreement, one it dropped or narrowed from `all` to `read` loses what it had. A group (`category`) covers every
 connection of the person's in it, each agreed to apart; a person with none leaves the group's line at `not_connected`.
-Connections made by a pasted URL have no catalog id and are not reachable by an app.
+Two connections made from one catalog entry share the agreement. Connections made by a pasted URL have no catalog id and are not reachable by an app.
 
 **Read and write.** `access: read` (the default) lets a view call only the tools the server marks `readOnlyHint` and
 make GET and HEAD requests (and the searches the catalog lists as reads of an API, such as Yandex Tracker's

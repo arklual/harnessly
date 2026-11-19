@@ -146,3 +146,23 @@ func TestMCPServerOfAConnectionIsDeclaredAll(t *testing.T) {
 		t.Fatalf("one connection, named twice: %+v", pkg.ConnectionNeeds())
 	}
 }
+
+// The bridge's methods of hl.connections need the right, and the target the view is shown in.
+func TestConnectionMethodsNeedTheRight(t *testing.T) {
+	m, ps := ParseManifest([]byte(connectionsManifest(`"connections.read"`, `{"id":"linear"}`)))
+	if m == nil {
+		t.Fatal(ps)
+	}
+	for _, method := range []string{"harnessly/connections.list", "harnessly/connections.tools", "harnessly/connections.call", "harnessly/connections.api", "harnessly/connections.request"} {
+		if err := m.Authorize(method, TargetChat, nil); err != nil {
+			t.Errorf("%s with the right: %v", method, err)
+		}
+		if err := m.Authorize(method, TargetPane, nil); err == nil || !strings.Contains(err.Error(), "not_in_target") {
+			t.Errorf("%s in a target the app lacks: %v", method, err)
+		}
+	}
+	none, _ := ParseManifest([]byte(review))
+	if err := none.Authorize("harnessly/connections.call", TargetChat, nil); err == nil || !strings.Contains(err.Error(), "connections.read") {
+		t.Errorf("without the right: %v", err)
+	}
+}
