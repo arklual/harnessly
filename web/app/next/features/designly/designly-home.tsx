@@ -83,7 +83,13 @@ import '@/next/styles/designly.css';
 import { DESIGN_KIND, type TDesignKind } from '@/next/features/designly/design-kind';
 export { DESIGN_KIND, type TDesignKind };
 
-const KINDS = [DESIGN_KIND.site, DESIGN_KIND.slides, DESIGN_KIND.video, DESIGN_KIND.scene3d, DESIGN_KIND.ds] as const;
+const KINDS = [
+  DESIGN_KIND.site,
+  DESIGN_KIND.slides,
+  DESIGN_KIND.video,
+  DESIGN_KIND.scene3d,
+  DESIGN_KIND.ds,
+] as const;
 
 export interface IDesignCard {
   id: string;
