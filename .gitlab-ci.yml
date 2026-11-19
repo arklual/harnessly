@@ -101,7 +101,7 @@ include:
       # ищет его в диапазоне до первого релизного тега и падает.
       ignore_non_conventional_commits: true
       stage: verify
-      image: docker.io/golang:1.26.5-bookworm
+      image: docker.io/golang:1.26.11-bookworm
       runner_tags: [ticksly-general-k8s]
       toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.47
       publish_bundle: false
@@ -235,7 +235,7 @@ harnessly-hub-gitops-production:
 
 .hl-go:
   extends: .hl-job
-  image: docker.io/golang:1.26.5-bookworm
+  image: docker.io/golang:1.26.11-bookworm
   timeout: 15m # the longest check took 6 min (test 3/4); a longer one is a stalled cache download
   variables:
     GOFLAGS: -mod=readonly
@@ -281,7 +281,7 @@ changed-areas:
   stage: verify
   # The checks' own runner and image (git is in it, the nodes have it pulled), not the cluster runner: there it queued
   # 9.4 minutes (21149) with verify waiting on it.
-  image: docker.io/golang:1.26.5-bookworm
+  image: docker.io/golang:1.26.11-bookworm
   tags: [$RUNNER_TAG]
   interruptible: true
   allow_failure: true
@@ -847,7 +847,7 @@ web-bench:
 hub-journey:
   extends: .hl-job
   stage: verify
-  image: docker.io/golang:1.26.5-bookworm
+  image: docker.io/golang:1.26.11-bookworm
   timeout: 30m
   allow_failure: true # until the matrix has run clean on main for a while; then drop this line
   # HRN-912: 21 minutes on every merge request and tag for a job that cannot fail a merge kept each release waiting. It
@@ -1180,7 +1180,7 @@ main-checks:
 
 runtime-tag:
   stage: release
-  image: docker.io/golang:1.26.5-bookworm
+  image: docker.io/golang:1.26.11-bookworm
   tags: [ticksly-general-k8s]
   resource_group: harnessly-runtime-tag
   # HRN-912: only the release build (its build.env names its job for the tag, Build-Job; allow_failure, so a failed build
@@ -1382,7 +1382,7 @@ merge-queue-kick:
 # Заплатка не легла — образ не собирается, как не идёт и экспорт.
 harnessly-hub-public-tree:
   stage: verify
-  image: docker.io/golang:1.26.5-bookworm
+  image: docker.io/golang:1.26.11-bookworm
   tags: [ticksly-general-k8s]
   interruptible: true
   needs: []
