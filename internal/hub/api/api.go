@@ -977,6 +977,8 @@ func (h *Hub) Run(ctx context.Context) {
 	if p := mrsource.New(h.cfg.MRSourceURL, h.cfg.MRSourceGroups, h.cfg.MRSourceToken, h.db.S(), h.log); p != nil {
 		safego.Go("merge request source", func() { h.lead.Lead(ctx, "merge request source", p.Run) })
 	}
+	// every session's sums worked out anew from the calls: at start and hourly (HRN-1695)
+	safego.Go("session sums", func() { h.lead.Lead(ctx, "session sums", h.resumSessions) })
 	// warm the sums of the binaries before the first machine asks
 	safego.Go("dist manifest", func() { _, _ = h.Dist.Manifest() })
 	tick := time.NewTicker(10 * time.Minute)
@@ -993,6 +995,34 @@ func (h *Hub) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		}
+	}
+}
+
+// resumSessions sums every organization's sessions anew from their calls, at once and then every hour, so that
+// usage_session_sums catches up with what it missed: the calls a previous release took while both ran, calls removed
+// with a space or a machine.
+func (h *Hub) resumSessions(ctx context.Context) {
+	for {
+		orgs, err := h.db.S().AllOrgs(ctx)
+		if err != nil && ctx.Err() == nil {
+			h.log.Warn("session sums", "error", err)
+		}
+		for _, o := range orgs {
+			start := time.Now()
+			if err := h.db.Tx(ctx, func(s store.Store) error { return s.ResumSessions(ctx, o.ID) }); err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				h.log.Warn("session sums", "org", o.ID, "error", err)
+				continue
+			}
+			h.log.Debug("session sums", "org", o.ID, "ms", time.Since(start).Milliseconds())
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
 		}
 	}
 }
