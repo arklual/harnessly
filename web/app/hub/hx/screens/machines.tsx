@@ -1,14 +1,16 @@
 // The «Машины» screen of the board «Хаб». Its own chunk: it loads when the person opens the section.
 import { useState } from 'react';
 
+import { useLocation } from '../../lib/router';
+
 import { liveOn } from '../flag';
 import { BuilderPool } from './machines/builder';
 import { useOrg } from '../../org/context';
-import { AddMachineSheet } from '../../org/screens/machines/add';
 import { orgErrorText } from '../../org/api/errors';
 import { Btn } from '../ui';
 import { Titles } from '../shell';
 import { orgLead, tenantLead } from './machines/calc';
+import { ConnectPage, readAdd, useAddUrl } from './machines/connect';
 import { MachineDrawer } from './machines/drawer';
 import { OpenCtx, useOpenMachine } from './machines/open';
 import { MemberSkeleton, MemberView } from './machines/member-view';
@@ -27,7 +29,7 @@ const Screen = () => {
   const { scope, shell } = useOrg();
   const url = useDrawerUrl();
   const list = useMachineList();
-  const [adding, setAdding] = useState(false);
+  const add = useAddUrl(readAdd(useLocation().search));
   const ws = useOpenMachine();
 
   // The card stays mounted while it slides away, and a fresh one is mounted every time a machine is opened.
@@ -55,13 +57,27 @@ const Screen = () => {
 
   const end = canAdd ? (
     <div className="hb-tools">
-      <Btn variant="outline" size="sm" icon="plus" onClick={() => setAdding(true)}>
+      <Btn variant="outline" size="sm" icon="plus" onClick={() => add.open()}>
         Подключить машину
       </Btn>
     </div>
   ) : null;
 
   const content = () => {
+    if (add.adding && canAdd) {
+      return (
+        <ConnectPage
+          tenants={addable}
+          machines={all}
+          refresh={list.refresh}
+          onClose={add.close}
+          onOpen={(id) => {
+            add.close();
+            url.open(id);
+          }}
+        />
+      );
+    }
     if (list.error && !data) {
       return (
         <ErrorRow text={`Не удалось загрузить машины: ${orgErrorText(list.error)}`} onRetry={list.reload} />
@@ -69,13 +85,22 @@ const Screen = () => {
     }
     if (!data) return member ? <MemberSkeleton /> : <ListSkeleton />;
     if (member) return <MemberView list={data} />;
-    const onAdd = canAdd ? () => setAdding(true) : undefined;
+    const onAdd = canAdd ? () => add.open() : undefined;
     return org ? (
       <OrgView list={data} onOpen={url.open} onAdd={onAdd} />
     ) : (
       <TenantView list={data} onOpen={url.open} onAdd={onAdd} />
     );
   };
+
+  if (add.adding && canAdd) {
+    return (
+      <>
+        <span className="hx-part-mark" data-hx-part="machines" aria-hidden="true" />
+        {content()}
+      </>
+    );
+  }
 
   return (
     <>
@@ -96,14 +121,7 @@ const Screen = () => {
       <span className="hx-part-mark" data-hx-part="machines" aria-hidden="true" />
       <OpenCtx.Provider value={ws}>{content()}</OpenCtx.Provider>
       {!member && liveOn(shell.features) && <BuilderPool tenants={org ? shell.tenants : [scope.tenant]} />}
-      {canAdd && (
-        <AddMachineSheet
-          open={adding}
-          tenants={addable}
-          onClose={() => setAdding(false)}
-          onAdded={list.refresh}
-        />
-      )}
+
       {!member && card.shown && (
         <MachineDrawer
           key={`${card.shown}:${card.n}`}
