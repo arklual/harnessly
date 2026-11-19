@@ -718,7 +718,7 @@ func (l *Library) scene3dRender(blend, dir, file string, cam Scene3DCam, frame i
 		"samples": Scene3DFrameSamples, "cam": cam})
 	out, where, err := scene3dBlender(context.Background(), blenderRun{
 		Title: "3D scene: draft frame", Blend: blend, Script: scene3dFramePy, Params: []string{string(spec)}, Outputs: []string{"frame.jpg"},
-		Timeout: Scene3DFrameTimeout * time.Second, SlotWait: Scene3DFrameSlotWait * time.Second, Tool: "blender-draft", Builder: builder,
+		Timeout: scene3dFrameTimeout(blend), SlotWait: Scene3DFrameSlotWait * time.Second, Tool: "blender-draft", Builder: builder,
 	}, work)
 	if err != nil {
 		if errors.Is(err, errBlenderBusy) {
@@ -997,4 +997,14 @@ func (l *Library) Scene3DStateOf(id string) (Scene3DState, error) {
 // (a clip, the outputs) takes it for «ask again», not for a failure.
 func scene3dBusyWords() string {
 	return locale3("The machine is busy with other work; try the frame again in a minute", "Машина занята другой работой; попробуйте кадр ещё раз через минуту")
+}
+
+// scene3dFrameTimeout is the limit of one draft: the base, and a second more for each megabyte of the scene (a heavy scene with
+// textures takes longer to load and to draw), at most ten minutes.
+func scene3dFrameTimeout(blend string) time.Duration {
+	d := Scene3DFrameTimeout * time.Second
+	if st, err := os.Stat(blend); err == nil {
+		d += time.Duration(st.Size()>>20) * time.Second
+	}
+	return min(d, 10*time.Minute)
 }
