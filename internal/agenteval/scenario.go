@@ -43,6 +43,13 @@ type Scenario struct {
 	// delegated to, teammates) wrote to its transcript for this many seconds, and the person's chat is not working. A
 	// chat that delegates ends its turn and is woken by its chats' answers; without it the run is judged half-way.
 	SettleS int `yaml:"settle_s" json:"settleS,omitempty"`
+	// HoldS keeps the run going this long from its start, on the agents' clock: a session that lives by a schedule
+	// (a cron «every 30 minutes», a wakeup in an hour) is watched for that long and then judged, its schedule still
+	// running. On a compressed clock (HRN-1645) it lasts HoldS/scale of the wall clock; timeout_s is added after it.
+	HoldS int `yaml:"hold_s" json:"holdS,omitempty"`
+	// Checkpoints are what evallab judges over the time of a long session (what an agent did by when, in the
+	// agents' minutes); the runtime's eval keeps them as they are.
+	Checkpoints []map[string]any `yaml:"checkpoints" json:"checkpoints,omitempty"`
 
 	dir string
 	raw []byte
@@ -155,6 +162,7 @@ const (
 	defaultTimeoutS = 300
 	maxTimeoutS     = 1800
 	maxSettleS      = 600
+	maxHoldS        = 7 * 24 * 3600
 )
 
 var idRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,63}$`)
@@ -222,6 +230,9 @@ func ParseScenario(name string, raw []byte) (*Scenario, error) {
 	}
 	if s.TimeoutS < 0 || s.TimeoutS > maxTimeoutS {
 		return nil, fmt.Errorf("%s: timeout_s is 0 to %d", name, maxTimeoutS)
+	}
+	if s.HoldS < 0 || s.HoldS > maxHoldS {
+		return nil, fmt.Errorf("%s: hold_s is 0 to %d", name, maxHoldS)
 	}
 	if s.SettleS < 0 || s.SettleS > maxSettleS {
 		return nil, fmt.Errorf("%s: settle_s is 0 to %d", name, maxSettleS)

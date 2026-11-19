@@ -97,7 +97,10 @@ type Result struct {
 	// quiet.
 	ActiveS int `json:"activeS,omitempty"`
 	// InterruptAt is when the scenario's interrupt was sent (Unix seconds).
-	InterruptAt int64   `json:"interruptAt,omitempty"`
+	InterruptAt int64 `json:"interruptAt,omitempty"`
+	// TimeScale is how much faster the agents' clock went (HRN-1645): WallS and InterruptAt are on the wall clock,
+	// the times of the facts on the agents'. 0 is the plain clock.
+	TimeScale   float64 `json:"timeScale,omitempty"`
 	USD         float64 `json:"usd"`
 	CostUnknown bool    `json:"costUnknown,omitempty"`
 	Transcript  string  `json:"transcript,omitempty"`
@@ -311,9 +314,18 @@ func runOne(ctx context.Context, o Options, c Cell, key, worker string, port int
 	cfg := o.Stand
 	cfg.RuntimeEnv = merged(cfg.RuntimeEnv, c.Scenario.Setup.RuntimeEnv)
 	cfg.LogsDir = filepath.Join(o.Out, "stand-logs", key)
+	if c.Model.Agent != "claude" {
+		// Only Claude Code's clock is moved: a Codex on the plain clock with a compressed runtime would be judged
+		// against windows that are not its own.
+		cfg.TimeScale = 0
+	}
 	stand, err := Up(cfg, worker, freePort(port, max(1, o.Parallel)))
 	if err != nil {
 		return finish(Infra, err)
+	}
+	clock := stand.Clock()
+	if clock.On() {
+		r.TimeScale = clock.Factor
 	}
 	defer func() {
 		// A run that did not pass keeps its stand's logs: the stand's folder goes with it (HRN-1636).
@@ -334,7 +346,8 @@ func runOne(ctx context.Context, o Options, c Cell, key, worker string, port int
 		return finish(Infra, err)
 	}
 	timeout := time.Duration(c.Scenario.Timeout()) * time.Second
-	deadline := t0.Add(timeout)
+	hold := clock.Real(time.Duration(c.Scenario.HoldS) * time.Second)
+	deadline := t0.Add(hold + timeout)
 	if it := c.Scenario.Interrupt; it != nil {
 		at := time.Now().Add(time.Duration(it.AfterS) * time.Second)
 		r.TurnState = stand.Wait(ctx, tab, time.Until(at))
@@ -351,6 +364,15 @@ func runOne(ctx context.Context, o Options, c Cell, key, worker string, port int
 		}
 	} else {
 		r.TurnState = stand.Wait(ctx, tab, timeout)
+	}
+	if hold > 0 && r.TurnState != "timeout" {
+		// The session lives by its schedule for the hold: its crons and wakeups start turns of their own. At the end
+		// the turn under way is let finish, and the run is judged with the schedule still set.
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Until(t0.Add(hold))):
+		}
+		r.TurnState = stand.Wait(ctx, tab, time.Until(deadline))
 	}
 	settled := true
 	if c.Scenario.SettleS > 0 && r.TurnState != "timeout" && ctx.Err() == nil {
@@ -376,6 +398,7 @@ func runOne(ctx context.Context, o Options, c Cell, key, worker string, port int
 		code, out := stand.Exec(ctx, chk, []string{fmt.Sprintf("EVAL_STARTED_AT=%d", t0.Unix()), "EVAL_INTERRUPT_AT=" + interrupt}, 5*time.Minute)
 		facts.Checks = append(facts.Checks, CheckResult{Command: chk, Exit: code, Output: out})
 	}
+	facts.TimeScale = r.TimeScale
 	r.Facts = &facts
 	var costKnown bool
 	r.USD, costKnown = pricedCost(facts)
