@@ -176,21 +176,31 @@ func (r *Runtime) Start(ctx context.Context) error {
 		}
 		ops, err := s.loadOps()
 		errs = append(errs, err)
+		ps, err := s.loadProjects()
+		errs = append(errs, err)
+		fs, err := s.loadFavorites()
+		errs = append(errs, err)
+		ds, err := s.loadDrafts()
+		errs = append(errs, err)
+		// Each under its own lock: the projects feed and the API read them as soon as the runtime is built, before
+		// Start ends.
 		now := r.d.Clock.Now()
+		r.opsMu.Lock()
 		for k, op := range ops {
 			if now.Sub(time.UnixMilli(op.At)) < OpsKept {
 				r.ops[k] = op
 			}
 		}
-		ps, err := s.loadProjects()
-		errs = append(errs, err)
+		r.opsMu.Unlock()
+		r.mu.Lock()
 		r.projects = ps
-		fs, err := s.loadFavorites()
-		errs = append(errs, err)
+		r.mu.Unlock()
+		r.favMu.Lock()
 		r.favs = fs
-		ds, err := s.loadDrafts()
-		errs = append(errs, err)
+		r.favMu.Unlock()
+		r.draftMu.Lock()
 		r.drafts = ds
+		r.draftMu.Unlock()
 	}
 	if !r.inline {
 		if s := r.d.Store; s != nil {
