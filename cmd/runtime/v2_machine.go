@@ -556,9 +556,22 @@ func (m *liveMachine) readLoad() wire.MachineLoad {
 	}
 	var st syscall.Statfs_t
 	if syscall.Statfs(filepath.Clean(m.dataDir), &st) == nil {
-		l.DiskTotal, l.DiskFree = int64(st.Blocks)*int64(st.Bsize), int64(st.Bavail)*int64(st.Bsize)
+		l.DiskTotal, l.DiskFree = diskSizes(uint64(st.Blocks), uint64(st.Bavail), uint64(st.Bsize))
 	}
 	return l
+}
+
+// maxSafeInteger is JavaScript's Number.MAX_SAFE_INTEGER: a size past it the page cannot read as a whole number.
+const maxSafeInteger = 1<<53 - 1
+
+// diskSizes are the disk's total and free bytes from statfs, or 0, 0 («unknown») when the filesystem reports what no
+// disk has: a container's overlay can give block counts whose product overflows or passes the page's safe integers,
+// and such a frame closed a healthy chat socket (GitHub #119).
+func diskSizes(blocks, avail, bsize uint64) (total, free int64) {
+	if bsize == 0 || blocks == 0 || avail > blocks || blocks > maxSafeInteger/bsize {
+		return 0, 0
+	}
+	return int64(blocks * bsize), int64(avail * bsize)
 }
 
 // agentsNow is the agent CLIs as the preflight finds them, with the models each takes. Both change the model of a

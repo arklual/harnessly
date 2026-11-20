@@ -2332,6 +2332,11 @@ const seq: Decoder<number> = (v, p) => (int(v, p) >= 1 ? (v as number) : fail(p,
 const num: Decoder<number> = (v, p) =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fail(p, 'not a number ≥ 0');
 const ms = int;
+/**
+ * An optional reading of the machine: a value outside the safe integers (a container's filesystem can report block
+ * counts that overflow) reads as 0, «unknown», instead of failing the frame and with it the socket (GitHub #119).
+ */
+const reading: Decoder<number> = (v) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : 0);
 
 function constant<const V extends string | number | boolean>(c: V): Decoder<V> {
   return (v, p) => (v === c ? c : fail(p, `not ${JSON.stringify(c)}`));
@@ -2522,8 +2527,8 @@ const machineLoad: Decoder<MachineLoad> = object({
   cpu: num,
   memUsed: int,
   memTotal: int,
-  diskFree: int,
-  diskTotal: int,
+  diskFree: reading,
+  diskTotal: reading,
   busyAgents: int,
 });
 const machineHealth: Decoder<MachineHealth> = object(
