@@ -972,6 +972,7 @@ export const useSiteStage = ({
     onStyled: setGoneBlocks,
     sview,
     onSview: setSview,
+    onToChat: convId ? openChatPage : undefined,
     // A line of the page's tools lands in the field, after what is typed there; the field opens to show it.
     onAttach: (words) => {
       setText(text.trim() === '' ? words : `${text.trimEnd()}\n${words}`);
