@@ -214,7 +214,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     read,
     field,
   } = useDraftParts(conv);
-  const uploads = useUploads(machine, conv, files);
+  const uploads = useUploads(machine, conv, files, true);
   const stash = useFieldStash(conv);
   const quotes = useQuotes(conv);
   // The annotations of the feed's words: numbered chips of their own, the bar «Аннотирование · N» over the field.

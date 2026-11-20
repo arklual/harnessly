@@ -3,7 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -16,9 +21,11 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/chatguard"
 	"github.com/ly-solutions/harnessly/internal/convo"
+	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/machines"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/safego"
+	"github.com/ly-solutions/harnessly/internal/storelink"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -301,19 +308,100 @@ func (m *v2Tmux) ProbeAtStart(session string) convo.Probe {
 	return convo.Probe{Session: true, Foreground: true}
 }
 
-// v2Uploads finds the files the page uploaded.
-type v2Uploads struct{ up *wire.Uploads }
+// v2Uploads finds the files the page uploaded. A file the page put into the hub's store (wire.HubUpload) is not on any
+// machine yet: the machine that runs the chat takes it from the hub into its own uploads when the message names it, so
+// it does not matter which machine the hub placed the chat on.
+type v2Uploads struct {
+	up *wire.Uploads
+	// hub is the hub's uploads collection; nil (or a nil answer) for a machine with no hub's store.
+	hub func() hubBlobs
+}
+
+// hubBlobs reads contents of the hub's uploads collection by sha256 (filesync.Client).
+type hubBlobs interface {
+	GetBlob(ctx context.Context, sha string, w io.Writer) error
+}
+
+// hubUploadWait is how long taking one file from the hub may last.
+const hubUploadWait = 30 * time.Second
 
 func (u v2Uploads) Resolve(ids []string) ([]wire.AttachmentRef, []string, wire.RefuseCode) {
 	refs, paths := make([]wire.AttachmentRef, 0, len(ids)), make([]string, 0, len(ids))
 	for _, id := range ids {
 		ref, path, ok := u.up.Get(id)
+		if h, kept := wire.ParseHubUpload(id); kept {
+			ref, path, ok = u.take(h)
+		}
 		if !ok {
 			return nil, nil, wire.RefuseAttachmentMissing
 		}
 		refs, paths = append(refs, ref), append(paths, path)
 	}
 	return refs, paths, ""
+}
+
+// take is the machine's copy of a file kept in the hub: the one it has already, else the bytes from the hub, which must
+// hash to the name they were asked by.
+func (u v2Uploads) take(h wire.HubUpload) (wire.AttachmentRef, string, bool) {
+	id := h.LocalID()
+	if ref, path, ok := u.up.Get(id); ok {
+		return ref, path, true
+	}
+	var blobs hubBlobs
+	if u.hub != nil {
+		blobs = u.hub()
+	}
+	if blobs == nil {
+		return wire.AttachmentRef{}, "", false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), hubUploadWait)
+	defer cancel()
+	var buf bytes.Buffer
+	max := wire.DefaultLimits.MaxFileBytes
+	if max <= 0 {
+		max = filestore.MaxFileSize
+	}
+	if err := blobs.GetBlob(ctx, h.Sha, &cappedBuffer{buf: &buf, left: max}); err != nil {
+		agent.Log("warn", "v2: an attachment is not in the hub's store", agent.F{K: "sha", V: h.Sha}, agent.F{K: "error", V: err.Error()})
+		return wire.AttachmentRef{}, "", false
+	}
+	if sum := sha256.Sum256(buf.Bytes()); hex.EncodeToString(sum[:]) != h.Sha {
+		agent.Log("warn", "v2: an attachment from the hub's store does not hash to its name", agent.F{K: "sha", V: h.Sha})
+		return wire.AttachmentRef{}, "", false
+	}
+	typ := h.Mime
+	if typ == "" {
+		typ = http.DetectContentType(buf.Bytes())
+	}
+	ref, code := u.up.PutAs(id, h.Name, typ, int64(buf.Len()), bytes.NewReader(buf.Bytes()))
+	if code != "" {
+		return wire.AttachmentRef{}, "", false
+	}
+	return u.up.Get(ref.ID)
+}
+
+// cappedBuffer refuses what is past its room, so a file bigger than any upload is not read to its end.
+type cappedBuffer struct {
+	buf  *bytes.Buffer
+	left int64
+}
+
+func (l *cappedBuffer) Write(p []byte) (int, error) {
+	if int64(len(p)) > l.left {
+		return 0, errors.New("the file is bigger than an upload may be")
+	}
+	l.left -= int64(len(p))
+	return l.buf.Write(p)
+}
+
+// hubUploads is the hub's uploads collection of the runtime's link to the hub's store, read when it is used: the link
+// is opened after the conversations' runtime. nil with no hub.
+func hubUploads() hubBlobs {
+	l := linked.Load()
+	if l == nil || l.Kind() != storelink.KindHub {
+		return nil
+	}
+	return l.Client(filestore.KindUploads)
 }
 
 // Keep stores a text the runtime made a file of the message (a long message, see attach.IsLongText).
