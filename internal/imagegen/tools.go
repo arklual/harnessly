@@ -45,12 +45,12 @@ type Tools struct {
 var _ mcpserver.Toolset = Tools{}
 
 func (Tools) Instructions() string {
-	return "Pictures: Codex is the default; provider=antigravity selects the experimental official Antigravity CLI image generator (no transparent output). when the person asks to draw, generate or make a picture, photo, poster, icon, logo, cover or illustration " +
+	return "Pictures: when the person asks to draw, generate or make a picture, photo, poster, icon, logo, cover or illustration " +
 		"(«нарисуй», «сгенерируй картинку», «сделай фото / плакат / иконку»), call generate_images at once, in the same turn: it is " +
 		"your only way to draw. Do not write code (python, PIL, SVG, canvas) to draw it and do not ask first unless the brief is empty. " +
 		"The chat shows the pictures as they are drawn; do not deliver them as files or paste their paths unless the person asks for a file " +
 		"(then deliver_file). Ask for several variants with count; save_to copies them into a folder of the project; to change an existing " +
-		"picture, pass it as source."
+		"picture, pass it as source. The generator is Codex by default; pass provider=antigravity only when the person names Antigravity (experimental, no transparent background)."
 }
 
 func (Tools) Tools() []any {
