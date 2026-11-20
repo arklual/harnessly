@@ -395,13 +395,13 @@ export const useVoiceCall = ({
       audio.autoplay = true;
       try {
         // The microphone picked in the quick settings or the section (stores/voice); a device gone falls back to the system's.
-        const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+        const sound = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
         const { deviceId } = voicePrefs();
         mic = await navigator.mediaDevices
-          .getUserMedia({ audio: deviceId ? { ...audio, deviceId: { exact: deviceId } } : audio })
+          .getUserMedia({ audio: deviceId ? { ...sound, deviceId: { exact: deviceId } } : sound })
           .catch((failure: unknown) => {
             if (!deviceId) throw failure;
-            return navigator.mediaDevices.getUserMedia({ audio });
+            return navigator.mediaDevices.getUserMedia({ audio: sound });
           });
         let events: { open: () => boolean; send: (s: string) => void } = {
           open: () => false,
