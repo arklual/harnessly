@@ -405,7 +405,7 @@ describe('the quick settings of the wave', () => {
     voice: 'cove',
     voices: ['cove', 'marin', 'sol'],
     barge: true,
-    talk: 'text',
+    talk: 'text' as const,
   };
 
   it('has the voice of the answer in a list and the barge-in switch, saved as the machine keeps them', async () => {

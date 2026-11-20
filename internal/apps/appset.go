@@ -393,8 +393,6 @@ func (s *AppSet) pass(ctx context.Context, id string, inst Installed, rec SetRec
 		return
 	case localChanged && remoteChanged && rec.ID != "" && rec.At > localAt:
 		localChanged = false
-	case localChanged && remoteChanged && rec.ID == "":
-		remoteChanged = false
 	}
 	if localChanged {
 		if err := s.publish(ctx, id, inst, hasLocal, mine, state, localAt); err != nil {
@@ -531,7 +529,7 @@ func (s *AppSet) apply(ctx context.Context, id string, inst Installed, hasLocal 
 			rep.Installed = append(rep.Installed, id)
 		}
 		s.journal(id, "appset.install", rec.Version)
-		cur, have = got, true
+		cur = got
 	}
 	changed := false
 	if cur.Off != rec.Off {
