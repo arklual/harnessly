@@ -69,6 +69,10 @@ A scene the person attaches to the chat (`.blend`): `harnessly design scene3d ad
   (`blender -b -c extension install-file -r user_default --enable mpfb.zip`) — online sync is disabled.
 - MPFB human stands facing -Y with hips at z≈0.874: rotate 90° about Z to face +X, drop hips onto the seat.
   Arm reach is short (shoulder→wrist ≈ 0.5 m): move the seat / lean the spine (spine01-03 rotation X) / aim the wrist ~8 cm short of the target.
+- Things that appear or disappear in time: animate `scale` (0 → 1, CONSTANT or fast BEZIER) — not `hide_render` / `hide_viewport` keys and not
+  only a curve's `bevel_factor_*`. The viewer in Sinopia shows the .blend as it was saved (one frame); glTF carries transforms, so a keyed
+  `hide_render` object or a not-yet-grown curve was missing there (HRN-1716; the exporter now shows them whole and follows keyed
+  visibility, but scale works everywhere).
 - Blender objects can't hold Python attributes (`obj._x = ...` fails) — keep state in dicts.
 - Keyframe interpolation: `K.interp("LINEAR"|"BEZIER"|"CONSTANT")` before inserting keys (Blender 5 slotted actions — don't touch `action.fcurves`).
 - Packing for the GPU box: `gpu/pack.py` packs every existing image (Poly Haven model blends reference a few missing
