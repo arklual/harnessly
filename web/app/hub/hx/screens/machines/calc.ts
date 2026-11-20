@@ -793,7 +793,8 @@ export const readiness = (
     key: 'link',
     label: 'Связь с агентом',
     tone: off ? 'bad' : 'ok',
-    text: m.state === 'disabled' ? 'отключена в хабе' : off ? `нет связи${since ? ` ${since}` : ''}` : 'на связи',
+    text:
+      m.state === 'disabled' ? 'отключена в хабе' : off ? `нет связи${since ? ` ${since}` : ''}` : 'на связи',
   });
   const trust = setup?.runtime ?? null;
   rows.push({
@@ -836,4 +837,6 @@ export const readiness = (
 
 /** The headline over the rows: the link is not the readiness, so it says so while a provider or the page is not ok. */
 export const readyHeadline = (rows: readonly ReadyRow[]): string =>
-  rows.every((r) => r.tone !== 'bad' && r.tone !== 'warn') ? 'Готова к чатам' : 'Агент на связи, готовность не полная';
+  rows.every((r) => r.tone !== 'bad' && r.tone !== 'warn')
+    ? 'Готова к чатам'
+    : 'Агент на связи, готовность не полная';

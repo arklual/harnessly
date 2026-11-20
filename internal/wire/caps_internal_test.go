@@ -183,7 +183,7 @@ func TestAnOlderPageGetsAStallAsAnUnconfirmedFailure(t *testing.T) {
 // reads again.
 func TestAppsAtGoesOnlyToAPageThatReadsIt(t *testing.T) {
 	ev := MachineStatusEv{Reach: ReachOnline, Agents: []MachineAgent{}, AppsAt: 1_792_656_000_000}
-	old, changed := eventFor(ev, Caps{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true})
+	old, changed := eventFor(ev, Caps{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, MachineInfo: true})
 	if !changed || old.(MachineStatusEv).AppsAt != 0 || old.(MachineStatusEv).Reach != ReachOnline {
 		t.Fatalf("a page without the cap: %+v changed=%v", old, changed)
 	}
@@ -195,11 +195,41 @@ func TestAppsAtGoesOnlyToAPageThatReadsIt(t *testing.T) {
 	}
 	// Every older form of the page that has the caps before this one is in the hub's list.
 	last := olderCaps[len(olderCaps)-1]
-	if !last.Links || last.AppsSync {
+	if !last.AppsSync || last.MachineInfo {
 		t.Fatalf("the newest older form: %+v", last)
 	}
 	b, err := Marshal(EvFrame{Ch: ChannelMachine, Seq: 1, E: old})
 	if err != nil || strings.Contains(string(b), "appsAt") {
 		t.Fatalf("%s %v", b, err)
+	}
+}
+
+// GitHub #122, #124: why dictation is off and where the models came from reach only a page that reads them; an open tab
+// of an older build gets the same machine without them instead of a frame it refuses.
+func TestMachineInfoCap(t *testing.T) {
+	at := "2026-11-20T10:00:00Z"
+	rt := &RuntimeInfo{Version: "1", Proto: Proto, Features: []Feature{}, VoiceOff: VoiceOffFFmpeg}
+	agents := []MachineAgent{{Provider: "codex", ModelCatalog: &ModelCatalog{Source: "models-cache", FetchedAt: &at, Warnings: []string{}}}}
+	ev := MachineStatusEv{Reach: ReachOnline, Runtime: rt, Agents: agents}
+	older := AllCaps
+	older.MachineInfo = false
+	old, changed := eventFor(ev, older)
+	st := old.(MachineStatusEv)
+	if !changed || st.Runtime.VoiceOff != "" || st.Agents[0].ModelCatalog != nil {
+		t.Fatalf("a page without the cap: %+v changed=%v", st, changed)
+	}
+	if rt.VoiceOff == "" || agents[0].ModelCatalog == nil {
+		t.Fatal("the event's own values were changed")
+	}
+	if _, changed := eventFor(ev, AllCaps); changed {
+		t.Fatal("a page with the cap is given the event as it is")
+	}
+	m := MachineFor(Machine{Runtime: rt, Agents: agents}, older)
+	if m.Runtime.VoiceOff != "" || m.Agents[0].ModelCatalog != nil {
+		t.Fatalf("machine for an older page: %+v", m)
+	}
+	snap := snapshotFor(SnapshotFrame{Machine: &MachineSnapshot{Machine: Machine{Runtime: rt, Agents: agents}}}, older)
+	if snap.Machine.Machine.Runtime.VoiceOff != "" || snap.Machine.Machine.Agents[0].ModelCatalog != nil {
+		t.Fatalf("snapshot for an older page: %+v", snap.Machine.Machine)
 	}
 }

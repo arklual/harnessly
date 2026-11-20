@@ -27,16 +27,20 @@ const (
 	CapLinks Cap = "links"
 	// CapAppsSync: the page reads MachineStatusEv.AppsAt, the push of a change of the machine's installed apps.
 	CapAppsSync Cap = "appssync"
+	// CapMachineInfo: the page reads why a machine has no dictation (RuntimeInfo.VoiceOff) and where an agent's model
+	// list came from (MachineAgent.ModelCatalog), GitHub #122 and #124.
+	CapMachineInfo Cap = "machineinfo"
 )
 
 // Caps is what a page reads.
 type Caps struct {
-	Delegation bool
-	Workflows  bool
-	Profiles   bool
-	MsgStatus  bool
-	Links      bool
-	AppsSync   bool
+	Delegation  bool
+	Workflows   bool
+	Profiles    bool
+	MsgStatus   bool
+	Links       bool
+	AppsSync    bool
+	MachineInfo bool
 }
 
 // CapsOf reads the caps a page named in its request's address; an unknown one is ignored.
@@ -47,16 +51,18 @@ func CapsOf(r *http.Request) Caps {
 	}
 	return Caps{Delegation: slices.Contains(names, string(CapDelegation)), Workflows: slices.Contains(names, string(CapWorkflows)),
 		Profiles: slices.Contains(names, string(CapProfiles)), MsgStatus: slices.Contains(names, string(CapMsgStatus)),
-		Links: slices.Contains(names, string(CapLinks)), AppsSync: slices.Contains(names, string(CapAppsSync))}
+		Links: slices.Contains(names, string(CapLinks)), AppsSync: slices.Contains(names, string(CapAppsSync)),
+		MachineInfo: slices.Contains(names, string(CapMachineInfo))}
 }
 
 // AllCaps reads every optional part.
-var AllCaps = Caps{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, AppsSync: true}
+var AllCaps = Caps{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, AppsSync: true, MachineInfo: true}
 
 // olderCaps is every Caps short of AllCaps that a page may have: the forms an event can go out in besides its own.
 // Each cap came with a build of the page that read the ones before it.
 var olderCaps = []Caps{{}, {Delegation: true}, {Delegation: true, Workflows: true}, {Delegation: true, Workflows: true, Profiles: true},
-	{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true}, {Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true}}
+	{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true}, {Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true},
+	{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, AppsSync: true}}
 
 // eventFor is e as a page with caps gets it, and whether it differs from e.
 func eventFor(e Event, caps Caps) (Event, bool) {
@@ -93,7 +99,47 @@ func eventFor(e Event, caps Caps) (Event, bool) {
 			e, changed = st, true
 		}
 	}
+	if !caps.MachineInfo {
+		if st, ok := e.(MachineStatusEv); ok {
+			rt, rtCut := runtimeWithoutInfo(st.Runtime)
+			agents, agentsCut := agentsWithoutInfo(st.Agents)
+			if rtCut || agentsCut {
+				st.Runtime, st.Agents = rt, agents
+				e, changed = st, true
+			}
+		}
+	}
 	return e, changed
+}
+
+// runtimeWithoutInfo is r as a page without CapMachineInfo reads it; r itself is never changed.
+func runtimeWithoutInfo(r *RuntimeInfo) (*RuntimeInfo, bool) {
+	if r == nil || r.VoiceOff == "" {
+		return r, false
+	}
+	c := *r
+	c.VoiceOff = ""
+	return &c, true
+}
+
+// agentsWithoutInfo is as as a page without CapMachineInfo reads them; as itself is never changed.
+func agentsWithoutInfo(as []MachineAgent) ([]MachineAgent, bool) {
+	if !slices.ContainsFunc(as, func(a MachineAgent) bool { return a.ModelCatalog != nil }) {
+		return as, false
+	}
+	out := slices.Clone(as)
+	for i := range out {
+		out[i].ModelCatalog = nil
+	}
+	return out, true
+}
+
+// machineWithoutInfo is m as a page without CapMachineInfo reads it.
+func machineWithoutInfo(m Machine) (Machine, bool) {
+	rt, rtCut := runtimeWithoutInfo(m.Runtime)
+	agents, agentsCut := agentsWithoutInfo(m.Agents)
+	m.Runtime, m.Agents = rt, agents
+	return m, rtCut || agentsCut
 }
 
 // turnWithoutLinks is t without the outputs a page without CapLinks does not read; t's own slice is not changed.
@@ -319,6 +365,13 @@ func snapshotFor(f SnapshotFrame, caps Caps) SnapshotFrame {
 			}
 		}
 	}
+	if !caps.MachineInfo && f.Machine != nil {
+		if mm, cut := machineWithoutInfo(f.Machine.Machine); cut {
+			m := *f.Machine
+			m.Machine = mm
+			f.Machine = &m
+		}
+	}
 	if !caps.Links && f.Conv != nil {
 		if turns, cut := turnsWithoutLinks(f.Conv.Turns); cut {
 			cv := *f.Conv
@@ -346,6 +399,9 @@ func snapshotFor(f SnapshotFrame, caps Caps) SnapshotFrame {
 func MachineFor(m Machine, caps Caps) Machine {
 	if !caps.Profiles {
 		m.Agents, _ = agentsWithoutProfiles(m.Agents)
+	}
+	if !caps.MachineInfo {
+		m, _ = machineWithoutInfo(m)
 	}
 	return m
 }

@@ -133,7 +133,10 @@ export const MachineDrawer = ({
         : st.st === 'on'
           ? m.runnerOutdated
             ? { cls: 'warn', label: 'Нужно обновить' }
-            : { cls: headline === 'Готова к чатам' ? 'ok' : 'warn', label: headline === 'Готова к чатам' ? headline : 'Агент на связи' }
+            : {
+                cls: headline === 'Готова к чатам' ? 'ok' : 'warn',
+                label: headline === 'Готова к чатам' ? headline : 'Агент на связи',
+              }
           : { cls: st.st === 'off' ? 'bad' : '', label: st.label };
     const chatsLine = m.chats
       ? `${m.chats} ${plural(m.chats, 'чат идёт', 'чата идут', 'чатов идут')} сейчас`
