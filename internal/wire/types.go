@@ -1712,6 +1712,19 @@ type TurnFailedEv struct {
 	Turn Turn `json:"turn"`
 }
 
+// TurnEndEv is the event that tells a turn's end: turn_failed for a failed turn, turn_finished for a done or an
+// interrupted one. A turn that has not ended (live) has no terminal event: the page refuses turn_finished with it, and a
+// replay of such a frame kept a tab reconnecting (GitHub #118). The snapshot carries that turn as it is.
+func TurnEndEv(t Turn) (Event, bool) {
+	switch t.Status {
+	case TurnFailed:
+		return TurnFailedEv{Turn: t}, true
+	case TurnDone, TurnInterrupted:
+		return TurnFinishedEv{Turn: t}, true
+	}
+	return nil, false
+}
+
 // QuotaExhaustedEv says the provider cannot accept another request on the current target. It is emitted once for the
 // failed turn; the conversation record carries the durable marker.
 type QuotaExhaustedEv struct {
