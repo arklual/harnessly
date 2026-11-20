@@ -275,6 +275,12 @@ const HomeComposer = ({
       toast(t('next.newChat.connecting'), { tone: 'info' });
       return;
     }
+    // GitHub #117: the machine picked for the chat is off: the text and files stay, nothing goes to another machine.
+    const dest = machines?.choices.find((c) => c.id === machines.current);
+    if (dest?.off) {
+      toast(t('next.newChat.destOff', { machine: dest.name }), { tone: 'warning' });
+      return;
+    }
     if (queueWhenSilent && machine && onQueued) {
       queueFirst(machine, onQueued);
       return;
@@ -426,6 +432,7 @@ const HomeComposer = ({
     conversations,
     read,
     resolveProject,
+    machines,
     queueWhenSilent,
     onQueued,
     queueFirst,
