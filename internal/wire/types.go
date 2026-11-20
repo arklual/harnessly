@@ -39,7 +39,16 @@ type RuntimeInfo struct {
 	Version  string    `json:"version"`
 	Proto    int       `json:"proto"`
 	Features []Feature `json:"features"`
+	// VoiceOff says why the machine does not announce FeatureVoice: VoiceOffFFmpeg or VoiceOffEngine; empty when
+	// dictation is on (GitHub #122). Pages of an older build do not read it.
+	VoiceOff string `json:"voiceOff,omitempty"`
 }
+
+// The reasons of RuntimeInfo.VoiceOff.
+const (
+	VoiceOffFFmpeg = "ffmpeg" // ffmpeg was not found on the machine
+	VoiceOffEngine = "engine" // ffmpeg is there but the recognition service has no socket
+)
 
 // MachineAgent is one agent CLI on a machine: what it can be started with and whether a running one can change model.
 type MachineAgent struct {

@@ -149,9 +149,12 @@ func newV2Live(d deps, c *core) *v2Live {
 	// HRN-1373: a socket set for the machine (RUNTIME_VOICE_SOCKET) counts before it is there; the service starts with
 	// the machine beside the runtime, and a runtime that looked first went the whole day without a microphone.
 	var dictation *voice.Server
+	voiceOff := ""
 	if dv := newVoice(d.DataDir); dv.Available() || (os.Getenv("RUNTIME_VOICE_SOCKET") != "" && dv.Decodes()) {
 		dictation = dv
 		features = append(features, wire.FeatureVoice)
+	} else {
+		voiceOff = voiceOffReason(dv)
 	}
 	v.profiles = &providers.Store{Dir: filepath.Join(d.DataDir, "providers"), Logins: profileLogins(d.Home)}
 	if c.agents != nil && c.agents.profiles != nil {
@@ -172,6 +175,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	codexHub := &codexLoginFlows{store: codexLogins}
 	codexLoginHub.Store(codexHub)
 	v.machine = newLiveMachine(v2Machine, version, features, d.DataDir, func() int { return v.rt.Busy() }, c.preflight, c.v2Models)
+	v.machine.machine.Runtime.VoiceOff = voiceOff
 	v.machine.offers = profileOffers(v.profiles)
 	apps.Open(d.DataDir).OnChange(v.machine.appsChanged)
 	followExtProviders(d.DataDir, extSvc, v.profiles, v.machine.republishProfiles)

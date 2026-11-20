@@ -479,6 +479,8 @@ export interface RuntimeInfo {
   version: string;
   proto: number;
   features: Feature[];
+  /** Why the machine has no dictation (no `voice` feature); absent where dictation is on or the runtime is older. */
+  voiceOff?: 'ffmpeg' | 'engine';
 }
 export interface MachineAgent {
   provider: Provider;
@@ -2451,7 +2453,10 @@ const effort = oneOf(EFFORTS);
 const provider = oneOf(PROVIDERS);
 const feature = oneOf(FEATURES);
 
-const runtimeInfo: Decoder<RuntimeInfo> = object({ version: str, proto: int, features: array(feature) });
+const runtimeInfo: Decoder<RuntimeInfo> = object(
+  { version: str, proto: int, features: array(feature) },
+  { voiceOff: oneOf(['ffmpeg', 'engine'] as const) },
+);
 const agentModel: Decoder<AgentModel> = object(
   {
     id,
