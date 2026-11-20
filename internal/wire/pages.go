@@ -211,7 +211,7 @@ func (s *Server) sessions(w http.ResponseWriter, r *http.Request) {
 		refuse(w, RefuseInternal)
 		return
 	}
-	out := AgentSessions(list)
+	out := AgentSessions(SessionsFor(list, CapsOf(r)))
 	if out == nil {
 		out = AgentSessions{}
 	}

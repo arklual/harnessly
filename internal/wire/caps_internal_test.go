@@ -195,7 +195,7 @@ func TestAppsAtGoesOnlyToAPageThatReadsIt(t *testing.T) {
 	}
 	// Every older form of the page that has the caps before this one is in the hub's list.
 	last := olderCaps[len(olderCaps)-1]
-	if !last.AppsSync || last.MachineInfo {
+	if !last.MachineInfo || last.Antigravity {
 		t.Fatalf("the newest older form: %+v", last)
 	}
 	b, err := Marshal(EvFrame{Ch: ChannelMachine, Seq: 1, E: old})
@@ -231,5 +231,36 @@ func TestMachineInfoCap(t *testing.T) {
 	snap := snapshotFor(SnapshotFrame{Machine: &MachineSnapshot{Machine: Machine{Runtime: rt, Agents: agents}}}, older)
 	if snap.Machine.Machine.Runtime.VoiceOff != "" || snap.Machine.Machine.Agents[0].ModelCatalog != nil {
 		t.Fatalf("snapshot for an older page: %+v", snap.Machine.Machine)
+	}
+}
+
+// GitHub #115: the provider antigravity reaches only a page that names the cap; an older page never meets the value.
+func TestAntigravityCap(t *testing.T) {
+	older := AllCaps
+	older.Antigravity = false
+	up := ConversationUpsertEv{Conv: Conversation{ID: "c1", Provider: ProviderAntigravity}}
+	old, changed := eventFor(up, older)
+	if rm, ok := old.(ConversationRemovedEv); !changed || !ok || rm.ID != "c1" {
+		t.Fatalf("an upsert for an older page: %+v changed=%v", old, changed)
+	}
+	if _, changed := eventFor(up, AllCaps); changed {
+		t.Fatal("a page with the cap is given the event as it is")
+	}
+	st := MachineStatusEv{Reach: ReachOnline, Agents: []MachineAgent{{Provider: ProviderClaude}, {Provider: ProviderAntigravity}}}
+	old, changed = eventFor(st, older)
+	if got := old.(MachineStatusEv).Agents; !changed || len(got) != 1 || got[0].Provider != ProviderClaude || len(st.Agents) != 2 {
+		t.Fatalf("a status for an older page: %+v", got)
+	}
+	m := MachineFor(Machine{Agents: st.Agents}, older)
+	if len(m.Agents) != 1 {
+		t.Fatalf("machine for an older page: %+v", m.Agents)
+	}
+	snap := snapshotFor(SnapshotFrame{Convs: &ConvsSnapshot{Conversations: []Conversation{{ID: "a", Provider: ProviderAntigravity}, {ID: "b", Provider: ProviderCodex}}}}, older)
+	if len(snap.Convs.Conversations) != 1 || snap.Convs.Conversations[0].ID != "b" {
+		t.Fatalf("snapshot for an older page: %+v", snap.Convs.Conversations)
+	}
+	ss := SessionsFor([]AgentSession{{Provider: ProviderAntigravity}, {Provider: ProviderClaude}}, older)
+	if len(ss) != 1 || ss[0].Provider != ProviderClaude {
+		t.Fatalf("sessions for an older page: %+v", ss)
 	}
 }

@@ -6,7 +6,7 @@
 
 // ---- closed lists, in the schema's order
 
-export const PROVIDERS = ['claude', 'codex'] as const;
+export const PROVIDERS = ['claude', 'codex', 'antigravity'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 export const FEATURES = [
   'queue',
@@ -312,6 +312,7 @@ export const CLIENT_CAPS = [
   'links',
   'appssync',
   'machineinfo',
+  'antigravity',
 ] as const;
 /** CLIENT_CAPS as a query: `caps=…`. */
 export const CAPS_QUERY = `caps=${CLIENT_CAPS.join(',')}`;

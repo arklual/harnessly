@@ -839,3 +839,7 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     features; `MachineAgent.modelCatalog` (`source` `models-cache` or `static`, `fetchedAt`, `warnings`) says where
     the agent's model list came from. Only a page that names the cap (`?caps=machineinfo`) gets them: any other page
     gets the same machine without them.
+76. **The provider antigravity (GitHub #115).** `Provider` may be `antigravity` (the Antigravity CLI): in a conversation,
+    an agent of the machine, an agent session or the origin of a handoff. Only a page that names the cap
+    (`?caps=antigravity`) gets them: any other page gets the machine without that agent, the lists without those
+    conversations and sessions, and the upsert of such a conversation as a removal of its id (as with a workflow).
