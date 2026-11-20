@@ -103,16 +103,8 @@ const DictationQuick = ({ sub, setSub, onNavigate }: IBodyProps) => {
 
   return (
     <div ref={root}>
-      <MicHead mic={mic} title={t('next.settings.voice.mic')} />
+      <MicHead mic={mic} title={t('next.settings.voice.mic')} onOpen={() => setSub(SUB.mic)} />
       <QuickRows>
-        {mic.named && (
-          <QuickItem
-            id={SUB.mic}
-            label={t('next.settings.voice.mic')}
-            value={mic.name}
-            onOpen={() => setSub(SUB.mic)}
-          />
-        )}
         <QuickItem
           id={SUB.lang}
           label={t('next.voice.quick.lang')}

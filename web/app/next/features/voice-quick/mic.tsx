@@ -75,25 +75,36 @@ export const useMic = (): IMicState => {
 interface IMicHeadProps {
   mic: IMicState;
   title: string;
+  /** Opens the list of devices: the head is its button once the devices have names. */
+  onOpen: () => void;
 }
 
-/** «Микрофон  MacBook Pro», what it hears under it as a thin bar; without the permission, the way to give it. */
-export const MicHead = ({ mic, title }: IMicHeadProps) => {
+/**
+ * «Микрофон  MacBook Pro ›», what it hears under it as a thin bar; the head opens the devices. Without the permission,
+ * the way to give it.
+ */
+export const MicHead = ({ mic, title, onOpen }: IMicHeadProps) => {
   const bar: RefObject<HTMLDivElement | null> = useRef(null);
   useMicLevel(mic.named, mic.deviceId, bar);
+  const name = <span className="hx-ctx__pct hx-vq__big">{mic.read ? mic.name : '\u00a0'}</span>;
   return (
     <>
-      <div className="hx-ctx__head">
-        <span className="hx-ctx__title">{title}</span>
-        <span className="hx-ctx__pct hx-vq__big">{mic.read ? mic.name : ' '}</span>
-      </div>
       {mic.named ? (
-        <>
-          <div className="hx-ctx__used">{t('next.voice.quick.level')}</div>
-          <div ref={bar} className="hx-vq__bar" role="img" aria-label={t('next.voice.quick.level')}>
-            <i />
-          </div>
-        </>
+        <button type="button" className="hx-ctx__head hx-vq__headbtn" data-row="mic" onClick={onOpen}>
+          <span className="hx-ctx__title">{title}</span>
+          {name}
+          <Icon name="chevron-right" size="sm" />
+        </button>
+      ) : (
+        <div className="hx-ctx__head">
+          <span className="hx-ctx__title">{title}</span>
+          {name}
+        </div>
+      )}
+      {mic.named ? (
+        <div ref={bar} className="hx-vq__bar" role="img" aria-label={t('next.voice.quick.level')}>
+          <i />
+        </div>
       ) : (
         mic.read && (
           <>

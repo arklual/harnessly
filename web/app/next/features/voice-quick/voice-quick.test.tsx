@@ -166,7 +166,8 @@ describe('the quick settings of the mic (right click)', () => {
     render(<Harness kind={QUICK_KIND.dictate} onClick={vi.fn()} />);
     button().focus();
     fireEvent.keyDown(button(), { key: 'F10', shiftKey: true });
-    await screen.findByRole('dialog');
+    const panel = await screen.findByRole('dialog');
+    await waitFor(() => expect(panel.contains(document.activeElement)).toBe(true));
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.keyDown(button(), { key: 'ContextMenu' });

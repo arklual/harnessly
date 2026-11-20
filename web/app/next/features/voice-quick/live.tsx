@@ -73,17 +73,9 @@ const LiveQuick = ({ machine, inCall = false, sub, setSub, onNavigate }: ILiveQu
 
   return (
     <div ref={root}>
-      <MicHead mic={mic} title={t('next.settings.voice.mic')} />
+      <MicHead mic={mic} title={t('next.settings.voice.mic')} onOpen={() => setSub(SUB.mic)} />
       {inCall && <p className="hx-ctx__used">{t('next.voice.quick.nextCall')}</p>}
       <QuickRows>
-        {mic.named && (
-          <QuickItem
-            id={SUB.mic}
-            label={t('next.settings.voice.mic')}
-            value={mic.name}
-            onOpen={() => setSub(SUB.mic)}
-          />
-        )}
         {state?.ready && (
           <>
             <QuickItem

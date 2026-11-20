@@ -54,6 +54,32 @@
   white-space: nowrap;
 }
 
+/* The head that opens the devices: the head of the card, as a button. */
+.hx-vq__headbtn {
+  align-items: center;
+  width: calc(100% + 12px);
+  margin: -4px -6px 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--hx-dur-xs) ease;
+}
+.hx-vq__headbtn:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-vq__headbtn:focus-visible {
+  box-shadow: 0 0 0 2px var(--hx-focus);
+  outline: 0;
+}
+.hx-vq__headbtn > .hx-icon {
+  flex: none;
+  color: var(--hx-fg-3);
+}
+
 /* The live level, as the thin bar of a limit: written by useMicLevel into --level (0..1) while the card is open. */
 .hx-vq__bar {
   --level: 0;
@@ -291,6 +317,7 @@ button.hx-vq__item:hover,
 @media (prefers-reduced-motion: reduce) {
   .hx-pop-pos > .hx-vq,
   .hx-vq__bar > i,
+  .hx-vq__headbtn,
   button.hx-vq__item,
   .hx-vq__option {
     transition: none;
