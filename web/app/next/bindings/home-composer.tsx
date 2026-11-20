@@ -41,7 +41,7 @@ import {
   useMentions,
   withMentions,
 } from '@/next/stores/mentions';
-import { limitsOf } from '@/next/stores/machines';
+import { DEFAULT_LIMITS, limitsOf } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
 import VoiceStart from '@/next/features/voice-live/voice-start';
 import { askVoiceStart } from '@/next/features/voice-live/field';
@@ -557,7 +557,7 @@ const HomeComposer = ({
             tools={<VoiceStart machine={machine} busy={creating} onStart={startTalk} />}
             {...voice}
             limits={limits}
-            maxText={machine ? limitsOf(machine).maxText : 0}
+            maxText={(machine ? limitsOf(machine) : DEFAULT_LIMITS).maxText}
           />
         </div>
         {below}
