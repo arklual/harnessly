@@ -66,6 +66,17 @@ type MachineAgent struct {
 	// Profiles are the vendor setups (Kimi, GLM, Grok) a conversation can start on through this CLI, each with its own
 	// models. Only a page that names the `profiles` cap gets them; absent where there are none.
 	Profiles []ProfileOffer `json:"profiles,omitempty"`
+	// ModelCatalog says where Models came from on this machine; absent where the machine does not say (GitHub #124).
+	ModelCatalog *ModelCatalog `json:"modelCatalog,omitempty"`
+}
+
+// ModelCatalog is where a machine's model list came from: Source "models-cache" (the CLI's own cache, read from its
+// file) or "static" (the list built into the runtime, because there is no usable cache). FetchedAt is when the CLI last
+// refreshed the cache (RFC 3339), nil for the built-in list. Warnings are the reasons the machine gives for a fallback.
+type ModelCatalog struct {
+	Source    string   `json:"source"`
+	FetchedAt *string  `json:"fetchedAt"`
+	Warnings  []string `json:"warnings"`
 }
 
 // AgentModel is one model of an agent CLI. Efforts are the reasoning efforts it takes, empty when it has no choice;

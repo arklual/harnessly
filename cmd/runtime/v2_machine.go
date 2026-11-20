@@ -445,6 +445,8 @@ type liveMachine struct {
 	health  *machines.HealthMonitor
 	// offers are the profiles a provider's CLI can start a chat on; nil is a machine without profiles.
 	offers func(wire.Provider) []wire.ProfileOffer
+	// catalog says where a provider's model list came from (GitHub #124); nil: the machine does not say.
+	catalog func(wire.Provider) *wire.ModelCatalog
 	// codexConfig is Codex's config.toml, whose approval_policy is a Codex chat's default when the runtime skips nothing.
 	codexConfig string
 	// claudeSettings is Claude Code's settings.json, whose permissions.defaultMode "bypassPermissions" makes a Claude
@@ -607,7 +609,7 @@ func (m *liveMachine) refresh() {
 	if m.check == nil {
 		return
 	}
-	agents := m.withOffers(agentsNow(m.check(), m.models))
+	agents := m.withCatalog(m.withOffers(agentsNow(m.check(), m.models)))
 	if m.skip != nil {
 		skip := m.skip()
 		for i := range agents {
@@ -624,6 +626,17 @@ func (m *liveMachine) refresh() {
 			fn(ev)
 		}
 	}
+}
+
+// withCatalog adds where each agent's model list came from.
+func (m *liveMachine) withCatalog(agents []wire.MachineAgent) []wire.MachineAgent {
+	if m.catalog == nil {
+		return agents
+	}
+	for i := range agents {
+		agents[i].ModelCatalog = m.catalog(agents[i].Provider)
+	}
+	return agents
 }
 
 // withOffers adds the profiles each agent CLI offers.

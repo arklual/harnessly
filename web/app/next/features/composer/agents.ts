@@ -6,6 +6,7 @@ import {
   type AgentModel,
   type Effort,
   type MachineAgent,
+  type ModelCatalog,
   type Model,
   type PermissionMode,
   type Provider,
@@ -30,6 +31,8 @@ export interface IPickerAgent {
   canSwitch: boolean;
   /** The permission mode a chat of it starts in when it names none (the machine's setting); absent: ask. */
   defaultPermission?: PermissionMode;
+  /** Where the model list came from on the machine (live cache or the built-in fallback); absent: not said. */
+  catalog?: ModelCatalog;
   /** Ready to run with known models; else its segment says why (not installed, not signed in). */
   available: boolean;
   status: AgentInstallStatus;
@@ -49,6 +52,21 @@ export interface IModelChoice {
   /** How the agent asks before it acts; null or absent: the machine's default, for a chat that never chose. */
   permission?: PermissionMode | null;
 }
+
+/** One line on where the machine's model list came from: its CLI's cache (and when), or the built-in fallback and why.
+ *  Null where the machine does not say, and for Claude Code's own aliases, which have no cache to be stale. */
+export const catalogNote = (agent: Pick<IPickerAgent, 'provider' | 'profile' | 'catalog'>): string | null => {
+  const c = agent.catalog;
+  if (!c || agent.profile) return null;
+  if (c.source === 'models-cache') {
+    const at = c.fetchedAt ? new Date(c.fetchedAt) : null;
+    return at && !Number.isNaN(at.getTime())
+      ? t('next.picker.catalog.cached', { when: at.toLocaleDateString() })
+      : t('next.picker.catalog.cachedUnknown');
+  }
+  if (agent.provider !== 'codex' && c.warnings.length === 0) return null;
+  return [t('next.picker.catalog.fallback'), ...c.warnings].join(' ');
+};
 
 export const effortLabel = (effort: Effort): string => t(`next.picker.effort.${effort}`);
 export const effortHint = (effort: Effort): string => t(`next.picker.effortHint.${effort}`);
@@ -73,6 +91,7 @@ const pickerAgent = (agent: MachineAgent): IPickerAgent => ({
   models: agent.models,
   canSwitch: agent.canSwitchModel,
   ...(agent.defaultPermission ? { defaultPermission: agent.defaultPermission } : {}),
+  ...(agent.modelCatalog ? { catalog: agent.modelCatalog } : {}),
   available: agent.status === 'ready' && agent.models.length > 0,
   status: agent.status,
 });

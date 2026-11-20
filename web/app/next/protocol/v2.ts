@@ -482,6 +482,14 @@ export interface RuntimeInfo {
   /** Why the machine has no dictation (no `voice` feature); absent where dictation is on or the runtime is older. */
   voiceOff?: 'ffmpeg' | 'engine';
 }
+/** Source `models-cache`: the CLI's own cache; `static`: the list built into the runtime (no usable cache). */
+export interface ModelCatalog {
+  source: 'models-cache' | 'static';
+  /** When the CLI last refreshed its list (RFC 3339); null for the built-in one. */
+  fetchedAt: string | null;
+  /** The machine's reasons for a fallback. */
+  warnings: string[];
+}
 export interface MachineAgent {
   provider: Provider;
   version: string | null;
@@ -492,6 +500,8 @@ export interface MachineAgent {
   canSwitchModel: boolean;
   /** The permission mode a chat that names none starts in on this machine; absent where the machine does not say. */
   defaultPermission?: PermissionMode;
+  /** Where `models` came from on this machine (GitHub #124); absent where the runtime does not say. */
+  modelCatalog?: ModelCatalog;
   /** The vendor setups (Kimi, GLM, Grok) a conversation can start on through this CLI; absent where there are none,
    *  and for a page that does not name the `profiles` cap. Draw only the `configured` ones. */
   profiles?: ProfileOffer[];
@@ -2486,7 +2496,15 @@ const machineAgent: Decoder<MachineAgent> = object(
     models: array(agentModel),
     canSwitchModel: bool,
   },
-  { defaultPermission: oneOf(PERMISSION_MODES), profiles: array(profileOffer) },
+  {
+    defaultPermission: oneOf(PERMISSION_MODES),
+    profiles: array(profileOffer),
+    modelCatalog: object({
+      source: oneOf(['models-cache', 'static'] as const),
+      fetchedAt: nullable(str),
+      warnings: array(str),
+    }),
+  },
 );
 const PROFILE_TAIL = /^….{4}$/u;
 const profileKey: Decoder<ProfileKey> = object({

@@ -176,6 +176,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	codexLoginHub.Store(codexHub)
 	v.machine = newLiveMachine(v2Machine, version, features, d.DataDir, func() int { return v.rt.Busy() }, c.preflight, c.v2Models)
 	v.machine.machine.Runtime.VoiceOff = voiceOff
+	v.machine.catalog = c.v2Catalog
 	v.machine.offers = profileOffers(v.profiles)
 	apps.Open(d.DataDir).OnChange(v.machine.appsChanged)
 	followExtProviders(d.DataDir, extSvc, v.profiles, v.machine.republishProfiles)
@@ -440,6 +441,19 @@ func (c *core) v2Models(p wire.Provider) []wire.AgentModel {
 		out = append(out, am)
 	}
 	return out
+}
+
+// v2Catalog is where the model list of a provider came from on this machine: the CLI's cache or the built-in list, with
+// the reasons for a fallback (the same facts GET /api/launch-options carries). GitHub #124.
+func (c *core) v2Catalog(p wire.Provider) *wire.ModelCatalog {
+	if c.agents == nil {
+		return nil
+	}
+	return catalogOf(c.agents.options.Launch(string(p)))
+}
+
+func catalogOf(o catalog.LaunchOptions) *wire.ModelCatalog {
+	return &wire.ModelCatalog{Source: o.Source, FetchedAt: o.FetchedAt, Warnings: append([]string{}, o.Warnings...)}
 }
 
 // v2ModelHint is the one line the page shows under a model: Codex's own description from its model cache; Claude Code

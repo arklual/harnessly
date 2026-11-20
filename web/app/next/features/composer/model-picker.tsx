@@ -25,6 +25,7 @@ import {
   effortHint,
   effortLabel,
   unavailableNote,
+  catalogNote,
   modelLine,
   modelName,
   modelOf,
@@ -239,6 +240,16 @@ const ModelPicker = ({
   const permissionWaits = permissionAsked !== null && permissionAsked !== permission ? permissionAsked : null;
   const permissionShown = permissionWaits ?? permission;
   const permissionHint = t('next.picker.permissionWaits');
+  // Which setting the segment is: a running chat keeps the mode it runs in, whatever the machine's default is now (#124).
+  const permissionScope = t(
+    locked
+      ? 'next.picker.permissionScope.session'
+      : value.permission
+        ? 'next.picker.permissionScope.chat'
+        : 'next.picker.permissionScope.machine',
+    { mode: t(`next.picker.permission.${permissionShown}`) },
+  );
+  const catalogLine = catalogNote(agent);
   // What a change sends keeps the asks of the other modes that still wait: a turn of one control does not take them back.
   const keep = {
     ...(fastWaits !== null ? { fast: fastWaits } : {}),
@@ -508,6 +519,7 @@ const ModelPicker = ({
               {/* The depth's words are the slider's hint; a line stays only where there is no slider to hover. */}
               {(blocked || stops.length < 2) && <div className="hx-picker__hint">{hint()}</div>}
               <div className="hx-perm" data-frozen={frozen || undefined}>
+                <div className="hx-picker__hint">{permissionScope}</div>
                 <div
                   className="hx-perm__seg"
                   role="radiogroup"
@@ -764,6 +776,7 @@ const ModelPicker = ({
                 </div>
               </div>
               {multi && <div className="hx-picker__hint">{t('next.picker.multiHint')}</div>}
+              {catalogLine && <div className="hx-picker__hint">{catalogLine}</div>}
               {blocked && <div className="hx-picker__hint">{blocked}</div>}
             </div>
 
