@@ -101,8 +101,6 @@ func (f *fakeMCP) Call(_ context.Context, tool string, args map[string]any) (jso
 	return text("no such tool", true), nil
 }
 
-func jsonNum(f float64) string { raw, _ := json.Marshal(f); return string(raw) }
-
 func (f *fakeMCP) called() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
