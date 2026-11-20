@@ -45,6 +45,7 @@ import { useNow } from '@/next/features/limits/limits-chip';
 import LimitsBrief from '@/next/features/limits/limits-brief';
 import { leftOf, windowShort, windowsOf, type LimitsView } from '@/next/features/limits/model';
 import Tooltip from '@/next/ui/tooltip';
+import { useOnePopover } from '@/next/ui/one-popover';
 import { usePresentFlag } from '@/next/ui/presence';
 import { useGlide } from '@/next/ui/use-glide';
 import type { IMachineChoice } from '@/next/features/sidebar/types';
@@ -255,6 +256,7 @@ const ModelPicker = ({
     setOpen(false);
     window.setTimeout(() => setView(VIEW.effort), EXIT_MS);
   };
+  useOnePopover(open, close);
   const toggle = () => {
     if (open) {
       close();
