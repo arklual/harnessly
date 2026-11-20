@@ -245,6 +245,11 @@
     transform: translateY(-4px) scale(0.98);
   }
 }
+.hx-tip__note {
+  margin-left: 8px;
+  opacity: 0.68;
+  font-weight: var(--hx-weight-regular);
+}
 .hx-tip kbd {
   min-width: 20px;
   height: 20px;
