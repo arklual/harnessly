@@ -424,7 +424,9 @@ const AwayChat = ({ id }: { id: string }) => {
   return (
     <div className="hx-notice" data-level="warn">
       <Icon name="info" size="sm" />
-      <span>{conv ? t('next.site.awayChat', { machine: conv.machineId }) : t('next.site.awayChatUnknown')}</span>
+      <span>
+        {conv ? t('next.site.awayChat', { machine: conv.machineId }) : t('next.site.awayChatUnknown')}
+      </span>
       <button type="button" className="hx-btn" onClick={() => goTo({ kind: ROUTE.chat, id })}>
         {t('next.site.awayChatOpen')}
       </button>

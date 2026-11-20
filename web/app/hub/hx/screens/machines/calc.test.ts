@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import type { MachineGroup, MachinesList, MachinesSummary, OrgMachine } from '../../../org/api/machines';
+import type {
+  MachineGroup,
+  MachineSetup,
+  MachinesList,
+  MachinesSummary,
+  OrgMachine,
+} from '../../../org/api/machines';
 import {
   applyOverlay,
   readiness,
@@ -580,7 +586,7 @@ describe('readiness (GitHub #120)', () => {
       { provider: 'claude', installed: true, version: '1', login: 'out' },
       { provider: 'codex', installed: true, version: '1', login: 'unknown' },
     ],
-  } as const;
+  } as MachineSetup;
   it('keeps the link, the page and the provider apart', () => {
     const rows = readiness(m, setup, { text: '502' }, Date.now());
     const by = Object.fromEntries(rows.map((r) => [r.key, r]));
