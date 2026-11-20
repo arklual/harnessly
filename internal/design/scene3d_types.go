@@ -31,7 +31,7 @@ const (
 	Scene3DCacheMax      = 1 << 30   // bytes of drafts kept per scene before the oldest are dropped
 	scene3dPoolMaxBlend  = 200 << 20 // a .blend over this is not sent to a builder
 	scene3dMaxJobs       = 1         // drafts rendered at once by this runtime
-	scene3dExportVersion = 3         // moves with scene3d_export.py: a new exporter makes new models
+	scene3dExportVersion = 4         // moves with scene3d_export.py: a new exporter makes new models
 	scene3dMaxShot       = 400 << 10
 )
 
