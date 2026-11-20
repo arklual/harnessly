@@ -37,7 +37,7 @@ Blender: `~/.local/bin/blender` (5.2.3 LTS, in `~/opt/blender`). Always headless
    (the scene opens in the right pane; see the Sinopia section). Render 3–5 low-res stills (`--res 640x360 --samples 16`) and LOOK at them (Read the PNG) before any animation.
 2. Fix, re-render stills. Only then render the animation: locally (`--anim`, clay/preview) or on a rented GPU (final).
 3. Encode: `ffmpeg -framerate 24 -i frames/f%04d.png -i out/audio/mix.wav -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -shortest clip.mp4`.
-4. Show: the 3D scene is already in the pane (step 1); a video or a still: `ticksly open <file>`. Send to Ticksly C-Level: see the announce-release skill (bot in the alerter pod;
+4. Show: the 3D scene is already in the pane (step 1); a video or a still: `harnessly open <file>`. Send to the team chat: see the announce-release skill (bot in the alerter pod;
    `sendMessage` via `app.tg`, a video needs a multipart `sendVideo` built inside the pod with `app.BOT_TOKEN`).
 
 ## The scene appears in Sinopia by itself (HRN-1679)
