@@ -33,6 +33,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/efficiency"
 	"github.com/ly-solutions/harnessly/internal/hub/env"
 	"github.com/ly-solutions/harnessly/internal/hub/eval"
+	"github.com/ly-solutions/harnessly/internal/hub/eventbus"
 	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/ext"
 	"github.com/ly-solutions/harnessly/internal/hub/features"
@@ -165,6 +166,8 @@ type Hub struct {
 	Efficiency *efficiency.Service
 	// Automations is the rules and runs of the installation (HUB_AUTOMATIONS).
 	Automations *automations.Service
+	// Bus is the journal of events and its subscriptions (HUB_EVENT_BUS, docs/hub/event-bus.md); nil when off.
+	Bus *eventbus.Bus
 	// Design is who may see and change a machine's designs, and the guest links to them.
 	Design *designaccess.Service
 	// Notices keeps the person's notices in the hub's database, behind the switch hub-notices (HRN-1421).
@@ -463,7 +466,11 @@ func New(o Options) (*Hub, error) {
 		}
 		return nil
 	}})
-	h.Automations = automations.New(automations.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry, Gate: h.Switches,
+	if cfg.EventBus {
+		h.Bus = eventbus.New(db, log, o.Now)
+		h.Bus.Retention = cfg.EventBusRetention
+	}
+	h.Automations = automations.New(automations.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry, Gate: h.Switches, Bus: h.Bus,
 		Bell: func(ctx context.Context, userID, email, icon, key, title, text, link string) bool {
 			return h.Notices.RingAs(ctx, userID, email, icon, key, title, text, link)
 		}})
@@ -647,6 +654,13 @@ func New(o Options) (*Hub, error) {
 	h.Docs.Mount(mux)
 	h.Efficiency.Mount(mux)
 	h.Automations.Mount(mux)
+	if h.Bus != nil {
+		prefix := cfg.DesignPlatformAPI
+		if prefix == "" {
+			prefix = "/api/platform"
+		}
+		h.Bus.Mount(mux, prefix, h.Auth)
+	}
 	if h.SSH != nil {
 		h.SSH.Mount(h.Spaces.Sub())
 	} else {
@@ -937,6 +951,9 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	// queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
 	safego.Go("automations", func() { h.lead.Lead(ctx, "automations", h.Automations.Run) })
+	if h.Bus != nil {
+		safego.Go("event bus", func() { h.lead.Lead(ctx, "event bus", h.Bus.Run) })
+	}
 	if h.Ext != nil {
 		safego.Go("extensions", func() { h.Ext.Run(ctx, ext.CheckEvery) })
 	}

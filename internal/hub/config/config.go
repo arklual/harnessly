@@ -269,6 +269,11 @@ type Config struct {
 	// AutomationsTokenEnv (HUB_AUTOMATIONS_TOKEN_ENV, default HARNESS_AUTOMATION_RESULT_TOKEN) the one it finds its report
 	// token in. The runtime lets a started conversation set only variables that begin with its own prefix
 	// (RUNTIME_START_ENV_PREFIX, HARNESS_ by default), so a machine with another prefix needs the name set to match.
+	// EventBus (HUB_EVENT_BUS=on) switches on the journal of events and its subscriptions (docs/hub/event-bus.md):
+	// what reaches the automations is written to the journal first, and the subscriptions read it. EventBusRetention
+	// (HUB_EVENT_BUS_RETENTION, default 720h) is how long the journal keeps an event.
+	EventBus            bool
+	EventBusRetention   time.Duration
 	Automations         bool
 	AutomationsSecret   string
 	AutomationsPortEnv  string
@@ -908,6 +913,21 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_DOCS must be on or off")
+	}
+	switch strings.ToLower(def("HUB_EVENT_BUS", "off")) {
+	case "on", "true", "1", "yes":
+		c.EventBus = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_EVENT_BUS must be on or off")
+	}
+	if v := get("HUB_EVENT_BUS_RETENTION"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < time.Hour {
+			bad("HUB_EVENT_BUS_RETENTION must be a duration of an hour or more (720h)")
+		} else {
+			c.EventBusRetention = d
+		}
 	}
 	switch strings.ToLower(def("HUB_AUTOMATIONS", "off")) {
 	case "on", "true", "1", "yes":

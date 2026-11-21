@@ -11,6 +11,7 @@ import (
 
 	_ "time/tzdata" // a schedule's time zone must load on an image without the zone files
 
+	"github.com/ly-solutions/harnessly/internal/hub/eventbus"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
@@ -194,6 +195,8 @@ func (s *Service) fireSchedule(ctx context.Context, r Rule) {
 	event, _ := json.Marshal(map[string]any{"schedule": map[string]any{
 		"cron": r.Trigger.Schedule.Cron, "tz": loc.String(), "slot": slot.Format(time.RFC3339),
 	}})
+	s.journal(ctx, eventbus.Event{Owner: r.OwnerID, Type: "schedule.fired", Source: "harnessly", Ext: "schedule:" + r.ID + ":" + slot.UTC().Format(time.RFC3339),
+		At: slot, Facts: map[string]string{"rule": r.ID}, Via: []string{eventbus.ViaSchedule}})
 	out, err := s.queueRun(ctx, r, "schedule:"+slot.UTC().Format(time.RFC3339), event)
 	if err != nil {
 		s.log.Warn("automation schedule not queued", "rule", r.ID, "error", err)
@@ -308,6 +311,8 @@ func (s *Service) fireTimers(ctx context.Context, rules map[string]Rule, allowed
 				"event": json.RawMessage(t.payload),
 			})
 			fp := fmt.Sprintf("wait:%s:%d", t.key, t.startedAt)
+			s.journal(ctx, eventbus.Event{Owner: r.OwnerID, Type: "wait.expired", Source: "harnessly", Ext: r.ID + ":" + fp,
+				Facts: map[string]string{"rule": r.ID}, Via: []string{eventbus.ViaSchedule}})
 			out, err := s.queueRun(ctx, r, fp, event)
 			if err != nil {
 				s.log.Warn("automation wait not queued", "rule", r.ID, "error", err)

@@ -17,6 +17,9 @@ var noSpace = map[string]string{
 	"users": "person", "identities": "person", "passkeys": "person", "sessions": "person", "api_tokens": "person: the apps a person connected (client API)", "notice_items": "person: their notices (HRN-1421)", "notice_settings": "person: their notification switches", "person_settings": "person",
 	"env_person_group": "person", "env_person_off": "person", "role_grants": "person",
 	"entry_tickets": "person",
+	"bus_events": "person: the journal of what happened to them (HRN-1730); owner '' is the deployment's own",
+	"bus_subscriptions": "person: their subscriptions to the journal; owner '' is the hub's own",
+	"bus_seq": "installation: the one counter of the journal",
 	// An organization, or a child of a row that names its space.
 	"orgs": "organization", "org_changes": "organization", "org_features": "organization", "org_signals": "organization",
 	"team_members": "team", "invite_team": "invite", "invite_uses": "invite", "limit_rules": "scope",

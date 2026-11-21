@@ -1105,6 +1105,240 @@
         "slug"
       ]
     },
+    "bus_events": {
+      "columns": [
+        {
+          "name": "seq",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "org_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "source",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "connection",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "ext",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "fingerprint",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "received_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "actor",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "thread",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "ref",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "mine",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "facts",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "via",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "seq"
+      ],
+      "indexes": [
+        {
+          "name": "bus_events_fingerprint",
+          "unique": true,
+          "columns": [
+            "owner_id",
+            "fingerprint"
+          ]
+        },
+        {
+          "name": "bus_events_id",
+          "unique": true,
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "bus_events_owner",
+          "columns": [
+            "owner_id",
+            "seq"
+          ]
+        },
+        {
+          "name": "bus_events_received",
+          "columns": [
+            "received_at"
+          ]
+        }
+      ]
+    },
+    "bus_seq": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "n",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ]
+    },
+    "bus_subscriptions": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "consumer",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "filter",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "cursor",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "failures",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "last_error",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "retry_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "bus_subscriptions_name",
+          "unique": true,
+          "columns": [
+            "owner_id",
+            "consumer",
+            "name"
+          ]
+        },
+        {
+          "name": "bus_subscriptions_owner",
+          "columns": [
+            "owner_id",
+            "consumer"
+          ]
+        }
+      ]
+    },
     "catalog_items": {
       "columns": [
         {
