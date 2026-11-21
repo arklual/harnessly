@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -315,5 +316,60 @@ func mustAppend(t *testing.T, b *Bus, e Event) {
 	t.Helper()
 	if _, _, err := b.Append(context.Background(), e); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLevelsKeepCorrespondencePersonal(t *testing.T) {
+	b, _ := newBus(t)
+	ctx := context.Background()
+	add := func(owner, typ, space, org, vis string) {
+		t.Helper()
+		mustAppend(t, b, Event{Owner: owner, Type: typ, Source: "x", Ext: owner + typ + space + vis, Space: space, Org: org, Visibility: vis, Via: []string{ViaConnector}})
+	}
+	add("ann", "chat.message", "s1", "o1", "")        // personal by its domain
+	add("ann", "chat.message", "s1", "o1", VisTeam)   // a source cannot widen correspondence
+	add("ann", "issue.assigned", "s1", "o1", "")      // team
+	add("bob", "mr.review_requested", "s2", "o1", "") // team, another space of the org
+	add("bob", "mail.received", "s2", "o1", "")       // personal
+	add("bob", "ci.failed", "s2", "o1", VisPerson)    // a source may narrow
+	add("cat", "issue.assigned", "s3", "o2", "")      // another organization
+
+	types := func(q Query) []string {
+		t.Helper()
+		es, err := b.List(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range es {
+			out = append(out, e.Owner+":"+e.Type)
+		}
+		return out
+	}
+	// Bob's view of space s1: his own events and the team events of s1, none of Ann's chats.
+	if got := types(Query{Owner: "bob", Spaces: []string{"s1"}}); strings.Join(got, ",") != "ann:issue.assigned,bob:mr.review_requested,bob:mail.received,bob:ci.failed" {
+		t.Fatalf("space: %v", got)
+	}
+	// An org admin's view: the team events of every space of o1, nothing of o2, no correspondence of others.
+	if got := types(Query{Owner: "admin", Org: "o1"}); strings.Join(got, ",") != "ann:issue.assigned,bob:mr.review_requested" {
+		t.Fatalf("org: %v", got)
+	}
+	// Newest first, backwards from the newest, then from a seq.
+	all, _ := b.List(ctx, Query{All: true, Before: -1, Limit: 2})
+	if len(all) != 2 || all[0].Seq <= all[1].Seq || all[0].Owner != "cat" {
+		t.Fatalf("backwards: %+v", all)
+	}
+	older, _ := b.List(ctx, Query{All: true, Before: all[1].Seq, Limit: 10})
+	if len(older) != 5 || older[0].Seq != all[1].Seq-1 {
+		t.Fatalf("older: %d", len(older))
+	}
+}
+
+func TestVisibilityOf(t *testing.T) {
+	for typ, want := range map[string]string{"chat.message": VisPerson, "mail.unanswered": VisPerson, "calendar.starting": VisPerson,
+		"issue.assigned": VisTeam, "ci.failed": VisTeam, "schedule.fired": VisTeam, "feed.item": VisTeam} {
+		if got := VisibilityOf(typ); got != want {
+			t.Errorf("%s: %s", typ, got)
+		}
 	}
 }

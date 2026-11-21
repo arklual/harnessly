@@ -34,6 +34,25 @@ const (
 
 var vias = []string{ViaConnector, ViaWebhook, ViaPoll, ViaSubscribe, ViaSchedule, ViaHarnessly, ViaSDK}
 
+// Who may see an event beyond its owner.
+const (
+	VisPerson = "person"
+	VisTeam   = "team"
+)
+
+// personalDomains are the domains of a person's own correspondence: even an envelope without text says who wrote to
+// whom and when, so such an event never leaves its owner, whatever a source asks.
+var personalDomains = []string{"mail", "chat", "message", "calendar", "meeting", "note", "file", "contact", "call", "dm"}
+
+// VisibilityOf is the visibility an event of this type gets: VisPerson for the domains of correspondence, else VisTeam.
+func VisibilityOf(typ string) string {
+	domain, _, _ := strings.Cut(typ, ".")
+	if slices.Contains(personalDomains, domain) {
+		return VisPerson
+	}
+	return VisTeam
+}
+
 // Event is the envelope v1. It says that something happened and where to read it, never what it says: no title, no
 // body, no excerpt. Whoever needs the text reads it by Ref on the owner's machine, or opens URL.
 type Event struct {
@@ -44,6 +63,11 @@ type Event struct {
 	// by the hub's own subscriptions only.
 	Owner string `json:"owner"`
 	Org   string `json:"org,omitempty"`
+	// Space is the space (tenant) the event belongs to: the space of the machine it came from, or of the connection.
+	Space string `json:"space,omitempty"`
+	// Visibility is who may see the event beyond its owner: VisPerson (nobody; mail, chats, calendar) or VisTeam (the
+	// members of its space and the admins of its organization). Empty on Append: chosen by the type's domain.
+	Visibility string `json:"visibility"`
 	// Type is "<domain>.<what>": chat.message, mail.received, issue.assigned, mr.review_requested, schedule.fired.
 	Type string `json:"type"`
 	// Source is where it came from: a connector's id (telegram-account, imap), a service (gitlab), "mcp:<server>",
@@ -106,7 +130,19 @@ func (e Event) normalize(now time.Time) (Event, error) {
 	if len(e.Source) > sourceMax || !sourceRe.MatchString(e.Source) {
 		return e, invalid("source %q", e.Source)
 	}
-	if len(e.Owner) > idMax || len(e.Org) > idMax || len(e.Connection) > idMax || len(e.Machine) > idMax {
+	switch {
+	case e.Visibility == "" || VisibilityOf(e.Type) == VisPerson:
+		// A source may narrow an event to its owner, never widen correspondence to a team.
+		if e.Visibility != VisPerson {
+			e.Visibility = VisibilityOf(e.Type)
+		}
+	case e.Visibility != VisPerson && e.Visibility != VisTeam:
+		return e, invalid("visibility %q", e.Visibility)
+	}
+	if e.Owner == "" {
+		e.Visibility = VisTeam // the deployment's own events have no person to keep them for
+	}
+	if len(e.Owner) > idMax || len(e.Org) > idMax || len(e.Space) > idMax || len(e.Connection) > idMax || len(e.Machine) > idMax {
 		return e, invalid("an id is too long")
 	}
 	e.Ext = strings.TrimSpace(e.Ext)

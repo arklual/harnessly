@@ -1201,6 +1201,14 @@
           "name": "machine_id",
           "type": "TEXT",
           "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "visibility",
+          "type": "TEXT"
         }
       ],
       "primaryKey": [
@@ -1223,6 +1231,13 @@
           ]
         },
         {
+          "name": "bus_events_org",
+          "columns": [
+            "org_id",
+            "seq"
+          ]
+        },
+        {
           "name": "bus_events_owner",
           "columns": [
             "owner_id",
@@ -1233,6 +1248,13 @@
           "name": "bus_events_received",
           "columns": [
             "received_at"
+          ]
+        },
+        {
+          "name": "bus_events_space",
+          "columns": [
+            "space_id",
+            "seq"
           ]
         }
       ]

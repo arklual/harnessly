@@ -20,6 +20,12 @@ func (s *Service) journal(ctx context.Context, e eventbus.Event) {
 	if s.bus == nil {
 		return
 	}
+	if e.Space != "" && e.Org == "" {
+		// The organization of the space: the level an organization's admin reads the journal at.
+		if sp, err := s.db.S().SpaceByID(ctx, e.Space); err == nil {
+			e.Org = sp.OrgID
+		}
+	}
 	if _, _, err := s.bus.Append(ctx, e); err != nil {
 		level := s.log.Warn
 		if errors.Is(err, eventbus.ErrInvalid) {
@@ -46,7 +52,7 @@ func hookBusEvent(owner, source, fingerprint string, ev map[string]any) eventbus
 func machineBusEvent(m store.Machine, kind, fingerprint string, ev map[string]any) eventbus.Event {
 	e := eventbus.Event{Owner: m.CreatedBy, Source: str(ev, "connector"), Type: str(ev, "type"), Connection: str(ev, "connection"),
 		Ext: str(ev, "id"), Fingerprint: fingerprint, Actor: str(ev, "actor"), Thread: str(ev, "thread"), Ref: str(ev, "ref"),
-		Machine: m.ID, Via: []string{eventbus.ViaConnector}}
+		Machine: m.ID, Space: m.SpaceID, Via: []string{eventbus.ViaConnector}}
 	if e.Source == "" {
 		e.Source = kind
 	}
