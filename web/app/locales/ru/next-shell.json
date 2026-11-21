@@ -1770,5 +1770,12 @@
   "next.folderSuggest.otherFolder": "Другая папка",
   "next.folderSuggest.other": "Папки",
   "next.designly.kinds.scene3d": "3D-сцена",
-  "next.designly.kindsDesc.scene3d": "Опиши сцену: агент соберёт её в Blender"
+  "next.designly.kindsDesc.scene3d": "Опиши сцену: агент соберёт её в Blender",
+  "next.pictures.position": "{at} / {of}",
+  "next.pictures.all": "Все",
+  "next.pictures.prev": "Предыдущая картинка",
+  "next.pictures.next": "Следующая картинка",
+  "next.pictures.strip": "Все картинки по порядку",
+  "next.pictures.close": "Закрыть",
+  "next.pictures.carousel": "галерея"
 }
