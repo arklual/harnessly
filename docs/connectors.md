@@ -207,6 +207,15 @@ the secret in the address), for any JSON the title and link fields (`data.title`
 Client Secret. The page shows once the address and the secret to give the service; «Reissue» makes a new secret,
 «Disconnect» revokes the address. The machine must be linked to a hub: the address is the hub's.
 
+**Registered by itself (GitHub, GitLab; HRN-1727).** The form also takes where to register (`owner/repo`,
+`group/project`, `group:<path>` on GitLab, `org:<name>` on GitHub), the service's address for an own GitLab or GitHub
+Enterprise, and a token that may add webhooks there (GitLab: Maintainer of the project, Owner of a group; GitHub:
+`admin:repo_hook`, `admin:org_hook`). Given them, the connection puts its address at the service itself with the
+events the preset reads (GitLab: push, merge requests, pipelines, notes, issues, releases; GitHub: pull requests and
+their reviews, issues and comments, check suites, workflow runs, push, releases), signed with its secret; once an hour
+it looks for the webhook there and puts it back if it is gone; removing the connection takes it off. A refused token is
+said on the page (the source's error), never the token. Without a token the address is given by hand, as before.
+
 **The address and where the body is.** `https://<hub>/api/platform/automations/hook/m/<machine>/<connection>` (with
 `/<secret>` when the secret is in the address): the hub's automation hook, next to `/hook`, not a second receiver of
 its own. The hub keeps nothing of the request and does not know the secret: it checks the shape of the address,
