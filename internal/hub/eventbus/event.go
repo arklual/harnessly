@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -174,11 +173,4 @@ func clip(s string, n int) string {
 	}
 	r := []rune(s)
 	return string(r[:n])
-}
-
-func cloneFacts(f map[string]string) map[string]string {
-	if len(f) == 0 {
-		return nil
-	}
-	return maps.Clone(f)
 }

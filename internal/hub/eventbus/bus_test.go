@@ -139,10 +139,10 @@ func TestSubscriptionDeliversInOrderAndResumes(t *testing.T) {
 	var got []string
 	b.Handle("notify", func(_ context.Context, _ Subscription, e Event) error { got = append(got, e.Ext); return nil })
 	for _, ext := range []string{"a", "b"} {
-		b.Append(ctx, msg("u1", ext))
+		mustAppend(t, b, msg("u1", ext))
 	}
-	b.Append(ctx, msg("u2", "not-mine"))
-	b.Append(ctx, Event{Owner: "u1", Type: "mail.received", Source: "imap", Ext: "x", Via: []string{ViaConnector}})
+	mustAppend(t, b, msg("u2", "not-mine"))
+	mustAppend(t, b, Event{Owner: "u1", Type: "mail.received", Source: "imap", Ext: "x", Via: []string{ViaConnector}})
 	for b.Pass(ctx) {
 	}
 	if len(got) != 2 || got[0] != "a" || got[1] != "b" {
@@ -152,7 +152,7 @@ func TestSubscriptionDeliversInOrderAndResumes(t *testing.T) {
 	b2 := New(b.db, nil, b.now)
 	got = nil
 	b2.Handle("notify", func(_ context.Context, _ Subscription, e Event) error { got = append(got, e.Ext); return nil })
-	b2.Append(ctx, msg("u1", "c"))
+	mustAppend(t, b2, msg("u1", "c"))
 	for b2.Pass(ctx) {
 	}
 	if len(got) != 1 || got[0] != "c" {
@@ -174,7 +174,7 @@ func TestRefusedEventIsRetriedAndKeepsOrder(t *testing.T) {
 		return nil
 	})
 	for _, ext := range []string{"a", "b", "c"} {
-		b.Append(ctx, msg("u1", ext))
+		mustAppend(t, b, msg("u1", ext))
 	}
 	b.Pass(ctx)
 	if len(got) != 1 || got[0] != "a" {
@@ -206,7 +206,7 @@ func TestFailingAfterManyRefusals(t *testing.T) {
 	ctx := context.Background()
 	s, _ := b.Subscribe(ctx, Subscription{Owner: "u1", Consumer: "job"}, FromEnd)
 	b.Handle("job", func(context.Context, Subscription, Event) error { panic("boom") })
-	b.Append(ctx, msg("u1", "a"))
+	mustAppend(t, b, msg("u1", "a"))
 	for range FailAfter {
 		b.Pass(ctx)
 		c.add(10 * time.Minute)
@@ -228,12 +228,14 @@ func TestFailingAfterManyRefusals(t *testing.T) {
 func TestHubSubscriptionSeesEveryOwner(t *testing.T) {
 	b, _ := newBus(t)
 	ctx := context.Background()
-	b.Subscribe(ctx, Subscription{Owner: "", Consumer: "rules"}, FromEnd)
+	if _, err := b.Subscribe(ctx, Subscription{Owner: "", Consumer: "rules"}, FromEnd); err != nil {
+		t.Fatal(err)
+	}
 	var owners []string
 	b.Handle("rules", func(_ context.Context, _ Subscription, e Event) error { owners = append(owners, e.Owner); return nil })
-	b.Append(ctx, msg("u1", "a"))
-	b.Append(ctx, msg("u2", "a"))
-	b.Append(ctx, msg("", "deployment-hook"))
+	mustAppend(t, b, msg("u1", "a"))
+	mustAppend(t, b, msg("u2", "a"))
+	mustAppend(t, b, msg("", "deployment-hook"))
 	for b.Pass(ctx) {
 	}
 	if len(owners) != 3 {
@@ -276,9 +278,9 @@ func TestConcurrentAppendsKeepSeqDense(t *testing.T) {
 func TestSweepDropsOld(t *testing.T) {
 	b, c := newBus(t)
 	ctx := context.Background()
-	b.Append(ctx, msg("u1", "old"))
+	mustAppend(t, b, msg("u1", "old"))
 	c.add(DefaultRetention + time.Hour)
-	b.Append(ctx, msg("u1", "new"))
+	mustAppend(t, b, msg("u1", "new"))
 	n, err := b.Sweep(ctx)
 	got, _ := b.List(ctx, Query{Owner: "u1"})
 	if err != nil || n != 1 || len(got) != 1 || got[0].Ext != "new" {
@@ -306,5 +308,12 @@ func TestFilter(t *testing.T) {
 		if got := c.f.Match(e); got != c.want {
 			t.Errorf("%s: %v", name, got)
 		}
+	}
+}
+
+func mustAppend(t *testing.T, b *Bus, e Event) {
+	t.Helper()
+	if _, _, err := b.Append(context.Background(), e); err != nil {
+		t.Fatal(err)
 	}
 }
