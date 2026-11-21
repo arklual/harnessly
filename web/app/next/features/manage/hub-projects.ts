@@ -48,19 +48,24 @@ export const useHubProjects = (): readonly IHubProject[] => {
   return hubUrl && on ? rows : NONE;
 };
 
-/** The sidebar's projects with the registry's added: a project of a sleeping machine, named with the hub's label. The
- *  projects the page already has stay as they are. */
+/** The sidebar's projects with the registry's added: a project of a sleeping machine, named with that machine so it is
+ *  not taken for a project of this one. A project this list already has, by id or by name, is not repeated: the same
+ *  folder on a machine that sleeps is the same project to the person, an empty second row of it only confuses. */
 export const withHubProjects = (
   own: readonly ISidebarProject[],
   hub: readonly IHubProject[],
 ): readonly ISidebarProject[] => {
   if (hub.length === 0) return own;
+  const key = (name: string) => name.trim().toLocaleLowerCase('ru');
   const known = new Set(own.map((p) => p.id));
+  const names = new Set(own.map((p) => key(p.name)));
   const added: ISidebarProject[] = [];
   for (const p of hub) {
-    if (known.has(p.id) || !p.asleep) continue;
+    if (!p.asleep || known.has(p.id) || names.has(key(p.name))) continue;
     known.add(p.id);
-    added.push({ id: p.id, name: p.label ? `${p.name} · ${p.label}` : p.name });
+    names.add(key(p.name));
+    const where = p.machineName ? `${p.machineName} спит` : p.label;
+    added.push({ id: p.id, name: where ? `${p.name} · ${where}` : p.name, asleep: true });
   }
   if (added.length === 0) return own;
   return [...own, ...added].sort((a, b) => a.name.localeCompare(b.name));

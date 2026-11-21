@@ -79,6 +79,8 @@ export interface ISidebarLaunch {
 export interface ISidebarProject {
   id: string;
   name: string;
+  /** A project of another machine that is not on (the hub's registry, HRN-1422): shown, but no chat moves into it. */
+  asleep?: boolean;
 }
 
 /** A group inside the favorites, the ids of its chats in the order shown. */
