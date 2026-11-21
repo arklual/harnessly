@@ -244,6 +244,33 @@ name) stays on the machine: the hub drops it. A rule: `{"trigger": {"source": "w
 **Reads.** `harnessly connector read <connection> events [limit=20]` — the latest requests: when, kind, title, link
 and id; `… event id=<id>` — one whole, the body as the service sent it. Both come as untrusted data. No actions.
 
+## MCP recipe (`internal/connectors/mcprecipe`, HRN-1728)
+
+A service connected through MCP that gives no events — only tools — becomes a source by a **recipe**: which
+read-only tool to call, with which arguments, where the list is in the answer and which fields of a thing are its id,
+time, author, title, link. An agent writes the recipe once, when the service is connected (it reads the server's tools
+and calls the one that lists things, then maps its answer); from then on the runtime polls by itself, with no model in
+the loop.
+
+```json
+{"trigger": "generation.done", "tool": "list_jobs", "args": {"status": "done", "since": "{{cursor}}"},
+ "items": "data.jobs", "id": "id", "at": "done_at", "actor": "", "title": "prompt", "url": "link",
+ "thread": "", "cursor": "done_at", "every": "5m"}
+```
+
+- **Connect.** Settings → Connections → Feeds → «MCP recipe»: the MCP server (a choice of the connected ones) and
+  the recipe. The check is a dry run: the tool is called once and the form shows how many things it found and the
+  first one — what the events will look like.
+- **Only reads.** A tool the server marks destructive never runs; one it does not mark read-only is refused unless
+  the person allows it in the form.
+- **The answer** is the tool's `structuredContent`, else its first text content read as JSON; paths are dotted
+  (`data.items`, `items.0.id`); a time is RFC 3339 or Unix seconds or milliseconds. `{{cursor}}` in a string argument
+  is the greatest value of the field `cursor` seen so far ("" on the first poll).
+- **Events.** `feed.item`, one per thing not seen before, its id `<trigger>:<thing's id>`, the facts `trigger` and
+  `server`. The first poll gives none: it learns what is there, so connecting a service does not pour its past into
+  the digest. Every `every` (1m–24h, 10m by default). They go to the hub's journal and the inbox (`feed`) like any
+  connector's, and each recipe is a trigger of its own in the catalog (`/events` → «Триггеры»).
+
 ## Folder (`internal/connectors/folder`)
 
 **Connect.** Settings → Connections → Folders → «Folder»: the path (`~/Notes`; it must exist and be inside the home
