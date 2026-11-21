@@ -71,7 +71,7 @@ func TestAppSecretOfTheFileGoesUp(t *testing.T) {
 func TestShareAppsAtStart(t *testing.T) {
 	kv := secretstest.New()
 	old := secrets.Open(t.TempDir(), filepath.Join(t.TempDir(), "k"))
-	if err := old.PutApp("ticksly.inbox", "token", "t0"); err != nil {
+	if err := old.PutApp("acme.inbox", "token", "t0"); err != nil {
 		t.Fatal(err)
 	}
 	old.SetShared(secrets.NewRemote(kv, "me", t.TempDir()))
@@ -83,7 +83,7 @@ func TestShareAppsAtStart(t *testing.T) {
 	}
 	other := secrets.Open(t.TempDir(), filepath.Join(t.TempDir(), "k"))
 	other.SetShared(secrets.NewRemote(kv, "me", t.TempDir()))
-	if !other.HasApp("ticksly.inbox", "token") {
+	if !other.HasApp("acme.inbox", "token") {
 		t.Fatal("the other machine does not see the token shared at start")
 	}
 }
