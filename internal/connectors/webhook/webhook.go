@@ -68,6 +68,7 @@ func (hookConn) Spec() connectors.Spec {
 	return connectors.Spec{
 		ID:    ID,
 		Kind:  connectors.Webhook,
+		Inbox: "webhook", // HRN-1727: the inbox takes a service's CI, PRs and alerts (harnessly-inbox 0.10.12)
 		Title: connectors.T("Incoming webhook", "Входящий вебхук"),
 		Summary: connectors.T("A personal address services send their events to: alerts, CI, pull requests, issues",
 			"Личный адрес, на который сервисы шлют события: алерты, CI, пул-реквесты, задачи"),

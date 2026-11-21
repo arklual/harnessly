@@ -155,11 +155,11 @@ these fields, e.g. `{"trigger": {"source": "feed", "filter": {"connection": "cx1
 nothing; the events wait in the outbox.
 
 **The inbox** (`harnessly-inbox`, `POST /api/ingest`), only for a connector whose `Spec.Inbox` names a kind the inbox
-takes today (`mail`, `calendar`, `telegram`). The runtime finds the inbox as the installed app whose start-page view
+takes today (`mail`, `calendar`, `telegram`, and since harnessly-inbox 0.10.12 `webhook`, `feed`, `folder`). The runtime finds the inbox as the installed app whose start-page view
 is a day feed signed in by the machine (`feedSecret`, `docs/apps/day-feed.md`) and posts to `/api/ingest` of the feed's
 origin with that token: `{source: {kind, label: account}, signals: [{fingerprint, itemKey, kind: type, actor, title,
-url, at, mine}]}` — without `excerpt`. A new kind for the inbox (`rss`, `webhook`, `chat`) needs the inbox to list it
-in its `PushKinds` first; until then leave `Inbox` empty. The Python collectors of the inbox are not touched by this.
+url, at, mine}]}` — without `excerpt`. A new kind for the inbox needs the inbox to list it in its `PushKinds` first; until then leave `Inbox` empty. The
+incoming webhook (`webhook`), RSS (`feed`) and folder (`folder`) send theirs since harnessly-inbox 0.10.12 (HRN-1727). The Python collectors of the inbox are not touched by this.
 
 ## Tools and actions
 
