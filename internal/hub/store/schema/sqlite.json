@@ -1361,6 +1361,61 @@
         }
       ]
     },
+    "bus_triggers": {
+      "columns": [
+        {
+          "name": "owner_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "source",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "connection",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "type",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "mode",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "seen",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "first_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "last_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "owner_id",
+        "source",
+        "connection",
+        "type"
+      ]
+    },
     "catalog_items": {
       "columns": [
         {

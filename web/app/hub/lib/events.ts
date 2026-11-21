@@ -48,6 +48,22 @@ export interface BusSubscription {
   updated: string;
 }
 
+/** What the hub does with a kind of event (the catalog of triggers, HRN-1727). */
+export type TriggerMode = 'digest' | 'notify' | 'agent' | 'off';
+
+export const TRIGGER_MODES: readonly TriggerMode[] = ['digest', 'notify', 'agent', 'off'];
+
+/** One kind of event of one of the person's connections, and its mode. */
+export interface BusTrigger {
+  source: string;
+  connection?: string;
+  type: string;
+  mode: TriggerMode;
+  seen: number;
+  first: string;
+  last: string;
+}
+
 /** The base of the journal's API on the hub. */
 export const EVENTS_API = '/api/platform/events';
 

@@ -27,6 +27,9 @@ const SwitchTriggers = "automation-triggers"
 const (
 	SourceSchedule = "schedule"
 	SourceWait     = "wait"
+	// SourceBus is the rule the catalog of triggers keeps for a trigger in the mode «agent» (AgentForEvent): no event
+	// from outside matches it, the bus queues its runs.
+	SourceBus = "bus"
 )
 
 // Gate says whether a rollout switch is on for a person (by e-mail) on a machine.
@@ -130,7 +133,9 @@ func checkTrigger(t *Trigger) error {
 	return nil
 }
 
-func reserved(source string) bool { return source == SourceSchedule || source == SourceWait }
+func reserved(source string) bool {
+	return source == SourceSchedule || source == SourceWait || source == SourceBus
+}
 
 // newKind says whether the trigger is one of the kinds behind SwitchTriggers.
 func (t Trigger) newKind() bool { return t.Schedule != nil || t.Wait != nil }

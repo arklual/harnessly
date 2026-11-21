@@ -94,6 +94,14 @@ func (b *Bus) Append(ctx context.Context, e Event) (Event, bool, error) {
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
+		// The catalog counts the event and says what its owner wants done with it (HRN-1727).
+		mode, err := touchTrigger(ctx, q, e, now)
+		if err != nil {
+			return err
+		}
+		if mode == ModeOff {
+			return ErrOff
+		}
 		if err := q.QueryRow(ctx, `SELECT n FROM bus_seq WHERE id = 1`).Scan(&e.Seq); err != nil {
 			return err
 		}

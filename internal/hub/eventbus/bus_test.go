@@ -138,7 +138,7 @@ func TestSubscriptionDeliversInOrderAndResumes(t *testing.T) {
 		t.Fatalf("subscribe twice: %s %s", again.ID, s.ID)
 	}
 	var got []string
-	b.Handle("notify", func(_ context.Context, _ Subscription, e Event) error { got = append(got, e.Ext); return nil })
+	b.Consume("notify", func(_ context.Context, _ Subscription, e Event) error { got = append(got, e.Ext); return nil })
 	for _, ext := range []string{"a", "b"} {
 		mustAppend(t, b, msg("u1", ext))
 	}
@@ -152,7 +152,7 @@ func TestSubscriptionDeliversInOrderAndResumes(t *testing.T) {
 	// A restart of the hub: a new bus on the same database delivers only what came after.
 	b2 := New(b.db, nil, b.now)
 	got = nil
-	b2.Handle("notify", func(_ context.Context, _ Subscription, e Event) error { got = append(got, e.Ext); return nil })
+	b2.Consume("notify", func(_ context.Context, _ Subscription, e Event) error { got = append(got, e.Ext); return nil })
 	mustAppend(t, b2, msg("u1", "c"))
 	for b2.Pass(ctx) {
 	}
@@ -167,7 +167,7 @@ func TestRefusedEventIsRetriedAndKeepsOrder(t *testing.T) {
 	s, _ := b.Subscribe(ctx, Subscription{Owner: "u1", Consumer: "widget"}, FromEnd)
 	fail := true
 	var got []string
-	b.Handle("widget", func(_ context.Context, _ Subscription, e Event) error {
+	b.Consume("widget", func(_ context.Context, _ Subscription, e Event) error {
 		if e.Ext == "b" && fail {
 			return errors.New("widget down")
 		}
@@ -206,7 +206,7 @@ func TestFailingAfterManyRefusals(t *testing.T) {
 	b, c := newBus(t)
 	ctx := context.Background()
 	s, _ := b.Subscribe(ctx, Subscription{Owner: "u1", Consumer: "job"}, FromEnd)
-	b.Handle("job", func(context.Context, Subscription, Event) error { panic("boom") })
+	b.Consume("job", func(context.Context, Subscription, Event) error { panic("boom") })
 	mustAppend(t, b, msg("u1", "a"))
 	for range FailAfter {
 		b.Pass(ctx)
@@ -233,7 +233,7 @@ func TestHubSubscriptionSeesEveryOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	var owners []string
-	b.Handle("rules", func(_ context.Context, _ Subscription, e Event) error { owners = append(owners, e.Owner); return nil })
+	b.Consume("rules", func(_ context.Context, _ Subscription, e Event) error { owners = append(owners, e.Owner); return nil })
 	mustAppend(t, b, msg("u1", "a"))
 	mustAppend(t, b, msg("u2", "a"))
 	mustAppend(t, b, msg("", "deployment-hook"))
@@ -371,5 +371,48 @@ func TestVisibilityOf(t *testing.T) {
 		if got := VisibilityOf(typ); got != want {
 			t.Errorf("%s: %s", typ, got)
 		}
+	}
+}
+
+// Every kind of event is a trigger from its first event, in the mode digest; a kind switched off is not journaled,
+// and switching it on again lets the next one in.
+func TestCatalogOfTriggers(t *testing.T) {
+	b, _ := newBus(t)
+	ctx := context.Background()
+	mustAppend(t, b, msg("u1", "a"))
+	mustAppend(t, b, msg("u1", "b"))
+	ts, err := b.Triggers(ctx, "u1")
+	if err != nil || len(ts) != 1 || ts[0].Mode != ModeDigest || ts[0].Seen != 2 || ts[0].Type != "chat.message" {
+		t.Fatalf("catalog: %+v %v", ts, err)
+	}
+	if err := b.SetMode(ctx, "u1", Trigger{Source: "telegram-account", Connection: "c1", Type: "chat.message", Mode: ModeOff}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.Append(ctx, msg("u1", "c")); !errors.Is(err, ErrOff) {
+		t.Fatalf("an event of a switched-off kind: %v", err)
+	}
+	if got, _ := b.List(ctx, Query{Owner: "u1"}); len(got) != 2 {
+		t.Fatalf("journaled %d", len(got))
+	}
+	// Another person's same kind is theirs, untouched.
+	if _, _, err := b.Append(ctx, msg("u2", "c")); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SetMode(ctx, "u1", Trigger{Source: "telegram-account", Connection: "c1", Type: "chat.message", Mode: ModeNotify}); err != nil {
+		t.Fatal(err)
+	}
+	e, _, err := b.Append(ctx, msg("u1", "d"))
+	if err != nil || b.ModeOf(ctx, e) != ModeNotify {
+		t.Fatalf("notify: %v %s", err, b.ModeOf(ctx, e))
+	}
+	if err := b.SetMode(ctx, "u1", Trigger{Source: "x", Type: "a.b", Mode: "loud"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a mode that is not: %v", err)
+	}
+	// A kind switched off before its first event.
+	if err := b.SetMode(ctx, "u1", Trigger{Source: "imap", Type: "mail.received", Mode: ModeOff}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.Append(ctx, Event{Owner: "u1", Type: "mail.received", Source: "imap", Ext: "m", Via: []string{ViaConnector}}); !errors.Is(err, ErrOff) {
+		t.Fatalf("off before the first: %v", err)
 	}
 }

@@ -1,7 +1,7 @@
 // The typed client of the hub's HTTP API (docs/hub/api.md). One function per endpoint; every call answers the JSON
 // the contract names or throws an ApiError carrying the contract's error code. The screens decide by `code`, never by
 // the message.
-import { type BusEvent, type BusLevel, type BusSubscription, EVENTS_API } from './events';
+import { type BusEvent, type BusLevel, type BusSubscription, type BusTrigger, EVENTS_API } from './events';
 import type { NetworkPolicy } from './network';
 import type { RolloutSwitch, SwitchKey, SwitchPut } from './switches';
 import type {
@@ -274,6 +274,9 @@ export const createApi = (fetcher: Fetcher = (input, init) => fetch(input, init)
           ...(q.source ? { source: q.source } : {}),
           limit: String(q.limit ?? 200),
         }),
+      triggers: () => get<{ triggers: BusTrigger[] }>(EVENTS_API + '/triggers'),
+      setTrigger: (t: Pick<BusTrigger, 'source' | 'connection' | 'type' | 'mode'>) =>
+        put<void>(EVENTS_API + '/triggers', t),
       subscriptions: (hub: boolean) =>
         get<{ subscriptions: BusSubscription[]; head: number }>(
           EVENTS_API + '/subscriptions',

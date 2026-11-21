@@ -67,6 +67,8 @@ func (b *Bus) Mount(mux *http.ServeMux, prefix string, a *auth.Service) {
 	mux.Handle("GET "+p, guard(b.listEvents))
 	mux.Handle("GET "+p+"/stream", guard(b.stream))
 	mux.Handle("GET "+p+"/scopes", guard(b.scopes))
+	mux.Handle("GET "+p+"/triggers", guard(b.listTriggers))
+	mux.Handle("PUT "+p+"/triggers", guard(b.putTrigger))
 	mux.Handle("GET "+p+"/subscriptions", guard(b.listSubs))
 	mux.Handle("POST "+p+"/subscriptions/{id}/replay", guard(b.replay))
 	mux.Handle("POST "+p+"/subscriptions/{id}/pause", guard(b.pause(true)))

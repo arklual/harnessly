@@ -13,6 +13,7 @@ import {
   type BusEvent,
   type BusLevel,
   type BusSubscription,
+  type BusTrigger,
   chainOf,
   domainOf,
   domains,
@@ -20,13 +21,15 @@ import {
   lag,
   matches,
   merge,
+  TRIGGER_MODES,
+  type TriggerMode,
 } from '../lib/events';
 import { currentLang, t } from '../lib/i18n';
 import { useMe } from '../lib/session';
 import { PlainPage } from '../ui/frame';
 import { ListSkeleton, Msg, Note, Pill, Segmented } from '../ui/parts';
 
-type Tab = 'journal' | 'subs';
+type Tab = 'journal' | 'triggers' | 'subs';
 type Live = 'connecting' | 'live' | 'paused' | 'lost';
 
 const time = (iso: string): string => {
@@ -59,10 +62,11 @@ export const EventsScreen = () => {
         onChange={setTab}
         options={[
           { value: 'journal', label: t('events.tab.journal') },
+          { value: 'triggers', label: t('events.tab.triggers') },
           { value: 'subs', label: t('events.tab.subs') },
         ]}
       />
-      {tab === 'journal' ? <Journal /> : <Subscriptions />}
+      {tab === 'journal' ? <Journal /> : tab === 'triggers' ? <Triggers /> : <Subscriptions />}
     </PlainPage>
   );
 };
@@ -425,6 +429,79 @@ const Subscriptions = () => {
           </tbody>
         </table>
       )}
+    </div>
+  );
+};
+
+/**
+ * The catalog of triggers (HRN-1727): every kind of event the person's connections sent, how often, and what the hub
+ * does with it. A kind is in the digest from its first event; the person turns a notice or the agent on for it, or
+ * switches it off — then its events are not even journaled.
+ */
+const Triggers = () => {
+  const api = useApi();
+  const [list, setList] = useState<BusTrigger[] | null>(null);
+  const [error, setError] = useState('');
+  const load = useCallback(() => {
+    api.events
+      .triggers()
+      .then((r) => setList(r.triggers))
+      .catch((e: unknown) => setError(errorText(e)));
+  }, [api]);
+  useEffect(load, [load]);
+  const set = (tr: BusTrigger, mode: TriggerMode) => {
+    setList((l) => l?.map((x) => (x === tr ? { ...x, mode } : x)) ?? l);
+    api.events
+      .setTrigger({ source: tr.source, connection: tr.connection, type: tr.type, mode })
+      .catch((e: unknown) => {
+        setError(errorText(e));
+        load();
+      });
+  };
+  if (error) return <Msg tone="warn">{error}</Msg>;
+  if (!list) return <ListSkeleton rows={3} />;
+  if (list.length === 0) return <Note>{t('events.trig.none')}</Note>;
+  return (
+    <div className="hub-ev">
+      <Note>{t('events.trig.lead')}</Note>
+      <table className="hub-ev__subs">
+        <thead>
+          <tr>
+            <th>{t('events.f.source')}</th>
+            <th>{t('events.f.type')}</th>
+            <th>{t('events.trig.seen')}</th>
+            <th>{t('events.trig.last')}</th>
+            <th>{t('events.trig.mode')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((tr) => (
+            <tr key={`${tr.source}|${tr.connection ?? ''}|${tr.type}`}>
+              <td>
+                <b>{tr.source}</b>
+                {tr.connection ? ` · ${tr.connection}` : ''}
+              </td>
+              <td className="hub-ev__type">{tr.type}</td>
+              <td className="hub-ev__num">{tr.seen}</td>
+              <td className="hub-ev__time">{time(tr.last)}</td>
+              <td>
+                <select
+                  className="hub-ev__scope"
+                  value={tr.mode}
+                  aria-label={t('events.trig.mode')}
+                  onChange={(e) => set(tr, e.target.value as TriggerMode)}
+                >
+                  {TRIGGER_MODES.map((m) => (
+                    <option key={m} value={m}>
+                      {t(`events.trig.m.${m}`)}
+                    </option>
+                  ))}
+                </select>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 };

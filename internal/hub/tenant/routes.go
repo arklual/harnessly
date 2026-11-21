@@ -257,6 +257,8 @@ var Routes = all(
 		"GET <p>",
 		"GET <p>/stream",
 		"GET <p>/scopes",
+		"GET <p>/triggers",
+		"PUT <p>/triggers",
 		"GET <p>/subscriptions",
 		"POST <p>/subscriptions/{id}/replay",
 		"POST <p>/subscriptions/{id}/pause",

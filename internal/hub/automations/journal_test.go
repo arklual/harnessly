@@ -61,3 +61,27 @@ func TestNoBusNoJournal(t *testing.T) {
 		t.Fatalf("%d %v", n, err)
 	}
 }
+
+// A trigger in the mode «agent» queues one run per event, under one rule per trigger that no outside event matches.
+func TestAgentForEvent(t *testing.T) {
+	s := newSvc(t, noon())
+	ctx := context.Background()
+	e := eventbus.Event{ID: "ev1", Owner: "u1", Type: "issue.assigned", Source: "youtrack", Connection: "c1"}
+	for range 2 {
+		if err := s.AgentForEvent(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rules, err := s.rules(ctx, "u1", true)
+	if err != nil || len(rules) != 1 || rules[0].Trigger.Source != SourceBus {
+		t.Fatalf("rules: %+v %v", rules, err)
+	}
+	var n int
+	if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM automation_runs WHERE rule_id = ?`, rules[0].ID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("runs %d %v", n, err)
+	}
+	// An outside event may not pass for the bus.
+	if _, err := s.machineEvent(ctx, store.Machine{ID: "m1", CreatedBy: "u1"}, []byte(`{"source":"bus","fingerprint":"x","data":{"type":"issue.assigned"}}`)); err == nil {
+		t.Fatal("an outside event took the bus's source")
+	}
+}

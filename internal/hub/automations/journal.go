@@ -2,6 +2,8 @@ package automations
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -28,7 +30,9 @@ func (s *Service) journal(ctx context.Context, e eventbus.Event) {
 	}
 	if _, _, err := s.bus.Append(ctx, e); err != nil {
 		level := s.log.Warn
-		if errors.Is(err, eventbus.ErrInvalid) {
+		if errors.Is(err, eventbus.ErrOff) {
+			level = s.log.Debug // its owner switched the kind off
+		} else if errors.Is(err, eventbus.ErrInvalid) {
 			level = s.log.Info // a sender's malformed event: the rules may still take it
 		}
 		level("event not journaled", "source", e.Source, "type", e.Type, "error", err)
@@ -75,4 +79,46 @@ func str(m map[string]any, k string) string {
 func when(m map[string]any) time.Time {
 	t, _ := time.Parse(time.RFC3339, str(m, "at"))
 	return t
+}
+
+// agentPrompt is what the agent of a trigger in the mode «agent» is told; the event follows it.
+const agentPrompt = `Пришло событие, которое ты по настройке триггера берёшь сам. Прочитай его целиком командой из поля ref
+(или по ссылке url), пойми, чего от человека ждут, и доведи дело до конца по своим правилам самостоятельности: ничего не
+отправляй и не сливай без «ок» человека, черновик и план — можно. Если по событию делать нечего — так и отчитайся.`
+
+// AgentForEvent queues a run for an event whose trigger is in the mode «agent» (HRN-1727): one rule per trigger of the
+// owner, kept by the catalog (source "bus", so no outside event matches it), the run's fingerprint the event's id so a
+// delivery twice queues it once.
+func (s *Service) AgentForEvent(ctx context.Context, e eventbus.Event) error {
+	if e.Owner == "" {
+		return nil
+	}
+	name := "Триггер · " + e.Source + " · " + e.Type
+	if e.Connection != "" {
+		name += " · " + e.Connection
+	}
+	rule, err := scanRule(s.db.QueryRow(ctx, `SELECT `+ruleCols+` FROM automation_rules WHERE owner_id = ? AND name = ?`, e.Owner, name))
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		rule, _, err = s.addRule(ctx, Rule{OwnerID: e.Owner, Name: name, Trigger: Trigger{Source: SourceBus, Filter: map[string]any{"type": e.Type}},
+			PromptTemplate: agentPrompt, Model: "sonnet", Enabled: true})
+		if err != nil {
+			return err
+		}
+	}
+	if !rule.Enabled {
+		return nil // the person switched the rule off by hand
+	}
+	raw, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	out, err := s.queueRun(ctx, rule, "bus:"+e.ID, raw)
+	if err != nil {
+		return err
+	}
+	s.log.Info("trigger in the mode agent queued a run", "rule", rule.ID, "queued", out.Queued, "reason", out.Reason)
+	return nil
 }

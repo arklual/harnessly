@@ -14,9 +14,9 @@ import (
 // error leaves the cursor before the event and retries it later; the events after it wait (order is kept).
 type Handler func(ctx context.Context, s Subscription, e Event) error
 
-// Handle registers the consumer of this hub process: its subscriptions are served by Run. A consumer without a handler
+// Consume registers the consumer of this hub process: its subscriptions are served by Run. A consumer without a handler
 // here (an app that reads over the API) keeps its cursor itself.
-func (b *Bus) Handle(consumer string, h Handler) {
+func (b *Bus) Consume(consumer string, h Handler) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.handlers[consumer] = h

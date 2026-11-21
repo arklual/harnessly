@@ -952,6 +952,10 @@ func (h *Hub) Run(ctx context.Context) {
 	// queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
 	safego.Go("automations", func() { h.lead.Lead(ctx, "automations", h.Automations.Run) })
 	if h.Bus != nil {
+		h.wireTriggerModes()
+		if _, err := h.Bus.Subscribe(ctx, eventbus.Subscription{Owner: "", Consumer: "modes", Name: "catalog"}, eventbus.FromEnd); err != nil {
+			h.log.Warn("event bus: the subscription of trigger modes not made", "error", err)
+		}
 		safego.Go("event bus", func() { h.lead.Lead(ctx, "event bus", h.Bus.Run) })
 	}
 	if h.Ext != nil {
@@ -1218,4 +1222,38 @@ func (n hubNoticeSlot) Slot(ctx context.Context, m store.Machine, raw json.RawMe
 	if n.h.Notices != nil {
 		n.h.Notices.Slot(ctx, m, raw)
 	}
+}
+
+// wireTriggerModes is the hub's own consumer of the journal that does what a trigger's mode asks (HRN-1727,
+// docs/hub/event-bus.md): «notify» rings the owner's bell, «agent» queues a run of the agent; «digest» needs nothing
+// here (the digest reads the journal itself), «off» never reaches the journal.
+func (h *Hub) wireTriggerModes() {
+	h.Bus.Consume("modes", func(ctx context.Context, _ eventbus.Subscription, e eventbus.Event) error {
+		if e.Owner == "" {
+			return nil
+		}
+		switch h.Bus.ModeOf(ctx, e) {
+		case eventbus.ModeNotify:
+			if h.Notices == nil {
+				return nil
+			}
+			u, err := h.db.S().UserByID(ctx, e.Owner)
+			if err != nil {
+				return nil // the owner is gone: nobody to tell
+			}
+			title := e.Type + " · " + e.Source
+			text := e.Actor
+			if e.Thread != "" {
+				text = strings.TrimSpace(text + " · " + e.Thread)
+			}
+			link := e.URL
+			if link == "" {
+				link = strings.TrimRight(h.cfg.PublicURL, "/") + "/events"
+			}
+			h.Notices.RingAs(ctx, u.ID, u.Email, "bell", "bus:"+e.ID, title, text, link)
+		case eventbus.ModeAgent:
+			return h.Automations.AgentForEvent(ctx, e)
+		}
+		return nil
+	})
 }
