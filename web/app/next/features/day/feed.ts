@@ -88,7 +88,7 @@ export interface IDayCalendar {
 export interface IDayPriority {
   itemId: TItemId;
   title: string;
-  /** The task's or MR's key («TCK-2905»): shown small after the description, never as the title (HRN-1726). */
+  /** The task's or MR's key («ABC-123»): shown small after the description, never as the title (HRN-1726). */
   key?: string;
   /** Whose the thing is now: the person's (`you`), the agent's (`agent`), or done (`done`). */
   group?: string;
