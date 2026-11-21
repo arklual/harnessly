@@ -289,7 +289,7 @@ const ChatMenu = ({
             {t('next.rowMenu.move')}
           </MenuItem>
           {(projects ?? [])
-            .filter((project) => !project.asleep)
+            .filter((project) => !project.elsewhere)
             .map((project) => (
               <MenuItem
                 key={project.id}
