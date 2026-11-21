@@ -1,7 +1,7 @@
 // Fixtures for the machines screen: the tenant «Продукт» (the board's numbers) and a few others for the organization
 // list. State lives in this module's closure, so an action changes what the next read shows.
 import type {
-  AccessMode,
+  AccessChange,
   MachineAccess,
   MachineDetail,
   MachineSetup,
@@ -299,6 +299,7 @@ const build = (s: Seed, role: MockCtx['role'], now: number): OrgMachine => {
     canManage: role === 'admin' || (role === 'lead' && ownTeam),
     canAdmin: role === 'admin',
     canSeeDebug: role === 'admin',
+    accessLevels: role === 'admin',
     needs: role === 'admin' ? null : 'tenant_admin',
   };
 };
@@ -558,14 +559,16 @@ export const machinesMock = (ctx: MockCtx): MachinesApi => {
       need(m, true);
       return work(m, 'on', 2000, (c) => ({ ...c, state: 'online', disabledBy: null, disabledAt: null }));
     },
-    setMachineAccess: async (id, next: { mode: AccessMode; personIds: string[] }) => {
+    setMachineAccess: async (id, next: AccessChange) => {
       const m = get(id);
       need(m, false);
       access.set(id, {
         mode: next.mode,
         people: next.personIds
           .map((pid) => PEOPLE.find((p) => p.id === pid))
-          .filter((p): p is PersonRef => p !== undefined),
+          .filter((p): p is PersonRef => p !== undefined)
+          .map((p) => (next.levels?.[p.id] === 'view' ? { ...p, level: 'view' as const } : p)),
+        ...(next.teamLevel ? { teamLevel: next.teamLevel } : {}),
       });
       return later(detail(m), 500);
     },

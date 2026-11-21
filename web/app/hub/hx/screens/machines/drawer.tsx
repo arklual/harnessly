@@ -79,8 +79,8 @@ export const MachineDrawer = ({
     url.setTab(null);
     void card.resize(to);
   };
-  const saveAccess = async (mode: Parameters<typeof card.saveAccess>[0], ids: string[]) => {
-    const ok = await card.saveAccess(mode, ids);
+  const saveAccess = async (change: Parameters<typeof card.saveAccess>[0]) => {
+    const ok = await card.saveAccess(change);
     if (ok) url.setTab(null);
     return ok;
   };
