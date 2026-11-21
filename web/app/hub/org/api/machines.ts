@@ -279,6 +279,24 @@ export interface MachinesApi {
   debugMachine(id: string, reason: string): Promise<void>;
   /** `GET /api/machines/{id}/debug`: who opened the machine for debugging and why (its owner, admins, managers). */
   debugOpenings(id: string): Promise<DebugOpening[]>;
+  /** Starts a sign-in of the machine's agent by a link (the owner of the machine's tenant). */
+  startAgentLogin(id: string, provider: MachineAgent['provider']): Promise<AgentLogin>;
+  /** Hands the machine the code the provider showed after the sign-in. */
+  sendLoginCode(id: string, loginId: string, code: string): Promise<void>;
+  cancelAgentLogin(id: string, loginId: string): Promise<void>;
+}
+
+/** A sign-in of one of the machine's agents by a link (`POST /api/machines/{id}/agents/{provider}/login`); its later
+ *  states come on the tenant's stream as `login` events (docs/hub/api.md). The credentials stay on the machine. */
+export interface AgentLogin {
+  id: string;
+  provider: string;
+  state: 'starting' | 'url' | 'waiting' | 'verifying' | 'done' | 'failed' | 'expired' | 'cancelled';
+  /** The provider's sign-in page; the hub lets through only the provider's own hosts. */
+  url: string | null;
+  /** The provider shows a code after the sign-in, and the machine waits for it. */
+  needsCode: boolean;
+  error: string | null;
 }
 
 /** One debug opening of a machine (docs/hub/own-work.md, «Debug mode»). */

@@ -344,6 +344,8 @@ export const machinesMock = (ctx: MockCtx): MachinesApi => {
     return m;
   };
   const put = (m: OrgMachine) => store.set(m.id, m);
+  /** Agents signed in through the card: the mock's m2 starts with Codex signed out. */
+  const signedIn = new Set<string>();
   const movePlan = (m: OrgMachine, tenantId: string): MovePlan => {
     const revoked = (access.get(m.id)?.people ?? []).map((p) => p.name);
     return {
@@ -364,7 +366,12 @@ export const machinesMock = (ctx: MockCtx): MachinesApi => {
       { provider: 'claude', installed: true, version: '2.1.4', login: 'in' },
       m.id === 'm4'
         ? { provider: 'codex', installed: false, version: null, login: 'unknown' }
-        : { provider: 'codex', installed: true, version: '0.51.2', login: m.id === 'm2' ? 'out' : 'in' },
+        : {
+            provider: 'codex',
+            installed: true,
+            version: '0.51.2',
+            login: m.id === 'm2' && !signedIn.has(`${m.id}/codex`) ? 'out' : 'in',
+          },
     ],
     env:
       m.state === 'offline'
@@ -522,6 +529,30 @@ export const machinesMock = (ctx: MockCtx): MachinesApi => {
     trustMachine: async () => later(undefined, 200),
     debugMachine: async () => later(undefined, 200),
     debugOpenings: async () => later([], 200),
+    startAgentLogin: async (id, provider) => {
+      const mid = get(id).id;
+      // Codex shows no code: the mock machine reports the sign-in on its own a little later.
+      if (provider === 'codex') globalThis.setTimeout(() => signedIn.add(`${mid}/codex`), 5_000);
+      return later(
+        {
+          id: `login-${get(id).id}-${provider}`,
+          provider,
+          state: 'url' as const,
+          url:
+            provider === 'claude'
+              ? 'https://claude.ai/oauth/authorize?mock=1'
+              : 'https://auth.openai.com/authorize?mock=1',
+          needsCode: provider === 'claude',
+          error: null,
+        },
+        300,
+      );
+    },
+    sendLoginCode: async (id, loginId) => {
+      signedIn.add(`${get(id).id}/${loginId.split('-').pop()}`);
+      return later(undefined, 300);
+    },
+    cancelAgentLogin: async () => later(undefined, 100),
     openMachine: async (id) => later({ url: `#machine-${get(id).id}` }, 200),
     restartMachine: async (id, what: RestartWhat, when: RestartWhen) => {
       const m = get(id);

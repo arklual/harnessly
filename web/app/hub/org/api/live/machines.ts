@@ -7,6 +7,7 @@ import { OrgApiError } from '../errors';
 import type {
   AccessChange,
   AccessLevel,
+  AgentLogin,
   DebugOpening,
   MachineAccess,
   MachineDetail,
@@ -410,6 +411,18 @@ export const liveMachines = (ctx: () => MachinesCtx): MachinesApi => {
     openMachine: (id) => contractGet<{ url: string }>(`/api/machines/${id}/open`),
     trustMachine: async (id) => {
       await http.post(`/api/machines/${id}/trust`, {});
+    },
+    startAgentLogin: async (id, provider) =>
+      (
+        await http.post<{ login: AgentLogin }>(`/api/machines/${id}/agents/${provider}/login`, {
+          method: 'link',
+        })
+      ).login,
+    sendLoginCode: async (id, loginId, code) => {
+      await http.post(`/api/machines/${id}/logins/${encodeURIComponent(loginId)}/code`, { code });
+    },
+    cancelAgentLogin: async (id, loginId) => {
+      await http.del(`/api/machines/${id}/logins/${encodeURIComponent(loginId)}`);
     },
     debugMachine: async (id, reason) => {
       await http.post(`/api/machines/${id}/debug`, { reason });
