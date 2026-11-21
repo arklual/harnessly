@@ -109,7 +109,6 @@
       "problems": [],
       "opensRuntime": true,
       "canSeeDebug": true,
-      "accessLevels": true,
       "cloud": {
         "provider": "example-cloud",
         "plan": "4 / 16",
