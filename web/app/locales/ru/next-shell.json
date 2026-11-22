@@ -1151,6 +1151,7 @@
   "next.font.sample": "Съешь же ещё этих мягких французских булок",
   "next.font.field": "Текст образца шрифта {name}",
   "next.font.failed": "Шрифт не открылся",
+  "next.editor.changedOnDisk": "Файл изменился на диске, пока вы его правили. Ваш текст не тронут.",
   "next.editor.reload": "Загрузить с диска",
   "next.editor.overwrite": "Сохранить поверх",
   "next.editor.dismiss": "Закрыть",

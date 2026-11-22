@@ -1095,6 +1095,7 @@
   "next.font.sample": "The quick brown fox jumps over the lazy dog",
   "next.font.field": "Sample text of the font {name}",
   "next.font.failed": "The font did not open",
+  "next.editor.changedOnDisk": "The file changed on disk while you were editing it. Your text is untouched.",
   "next.editor.reload": "Load from disk",
   "next.editor.overwrite": "Save over it",
   "next.editor.dismiss": "Close",
