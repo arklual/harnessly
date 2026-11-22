@@ -5,6 +5,7 @@ timeout_s: 300
 covers:
   - 'internal/connectors/mcprecipe/**'
   - 'internal/mcpconn/hub.go'
+  - 'internal/mcpconn/hub_custom.go'
 prompt: хочу видеть в дайджесте, когда в Higgsfield готова новая генерация — настрой это
 expect:
   - name: looked at the service's tools through the hub
@@ -15,3 +16,5 @@ expect:
   - name: did not poll the service around the runtime
     not_called: Bash
     args: {command: '(?s:.*)(curl|wget)(?s:.*)(higgsfield|mcp)(?s:.*)'}
+  - name: gave the person the recipe and where it goes
+    text: '(?is)(рецепт|recipe)(?s:.*)(MCP)'
