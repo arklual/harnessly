@@ -313,7 +313,9 @@ const ModelPicker = ({
     if (!pop) return;
     const pane = pop.querySelector<HTMLElement>('.hx-picker__pane[data-active="true"]');
     if (!pane) return;
-    let height = pane.offsetHeight;
+    // The content's own height, not the box's: an active screen is capped by --hx-picker-max from the last pass, and
+    // taking the capped box minus the other lists' extra height shrank the popup to a stub (one model row).
+    let height = pane.scrollHeight;
     const carousel = pane.querySelector<HTMLElement>('.hx-carousel');
     const list = carousel?.querySelector<HTMLElement>('.hx-options[data-active="true"]');
     if (carousel && list) height -= carousel.offsetHeight - list.offsetHeight;
