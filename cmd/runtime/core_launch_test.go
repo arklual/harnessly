@@ -28,7 +28,7 @@ type launchTestGPTBridge struct {
 }
 
 func (b *launchTestGPTBridge) Ready() bool { return b.ready.Load() }
-func (launchTestGPTBridge) Endpoint() (string, string, bool) {
+func (*launchTestGPTBridge) Endpoint() (string, string, bool) {
 	return "http://127.0.0.1:1", "/not-used-by-fake-agent", true
 }
 
