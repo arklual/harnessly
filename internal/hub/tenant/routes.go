@@ -277,6 +277,7 @@ var Routes = all(
 	),
 	guarded("internal/hub/proxy", Install, "the launch token of the installation, compared in constant time; the person is looked up by e-mail and only that person's machines are used",
 		"POST <launchPath>",
+		"POST <opusFirstLaunchPath>",
 	),
 	open("internal/hub/dist", None, "public downloads of the agent: the same files for everyone",
 		"GET /install",
