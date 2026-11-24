@@ -423,6 +423,11 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 			}
 			return nil
 		},
+		GPTModelsChanged: func() {
+			if ref.c.agents != nil && ref.c.agents.gpt != nil {
+				ref.c.agents.gpt.RefreshModels()
+			}
+		},
 		MachineKit: &machineKitRef{},
 		FirstWorkspace: func() error {
 			c := ref.running()
