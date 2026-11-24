@@ -135,7 +135,7 @@ type conv struct {
 	box         *outbox.Box
 	// promptHash is the prompt the prompt-submit hook being applied names, "" outside one or when it named none.
 	promptHash string
-	fd *feed.Feed
+	fd         *feed.Feed
 	// transcriptFindAt bounds searches for an agent session while its recorded transcript path is gone.
 	transcriptFindAt time.Time
 	// fdUses and fdUsedAt are the feed's reads as last seen and when they last grew (releaseQuietFeed).
