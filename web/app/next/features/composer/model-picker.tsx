@@ -282,10 +282,8 @@ const ModelPicker = ({
     slider.style.setProperty('--p', along(step));
   });
 
-  const close = () => {
-    setOpen(false);
-    window.setTimeout(() => setView(VIEW.effort), EXIT_MS);
-  };
+  // Keep the current view during the exit animation; reopening resets it below.
+  const close = () => setOpen(false);
   useOnePopover(open, close);
   const toggle = () => {
     if (open) {
