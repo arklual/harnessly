@@ -194,6 +194,19 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 	}
 	pol := h.current()
 	switch op {
+	case hubproto.OpGitAuthor:
+		h.allowMu.Lock()
+		defer h.allowMu.Unlock()
+		if err := h.allow(op, h.setupAllowed(), "environment setup"); err != nil {
+			return nil, nil, err
+		}
+		author, ok := field[hubproto.GitAuthor](req, "author")
+		if !ok {
+			return nil, nil, invalid("missing Git author")
+		}
+		err := syncGitAuthor(h.a.cfg.Home, os.Getenv("XDG_CONFIG_HOME"), h.dir, author)
+		h.audit.Record(op, err == nil, nil)
+		return empty(), nil, err
 	case hubproto.OpHello:
 		return h.hello(), nil, nil
 	case hubproto.OpLinkSubscribe:
@@ -590,7 +603,8 @@ func (h *hub) opSession(req map[string]json.RawMessage, pol hubproto.Policy) (an
 	if secret == nil {
 		return nil, nil, errors.New("the runtime has not written its secret yet")
 	}
-	token := SignHS256(secret, subject, "", sessionTTL)
+	verifiedOwner, _ := field[bool](req, "verifiedOwner")
+	token := signClaims(secret, Claims{Sub: subject, VerifiedOwner: verifiedOwner && !h.observe}, sessionTTL)
 	h.audit.Record(hubproto.OpRuntimeSess, true, map[string]any{"subject": subject})
 	return hubproto.SessionGrant{CookieName: h.a.cfg.RuntimeCookie, Token: token, ExpiresAt: time.Now().Add(sessionTTL).UnixMilli()}, nil, nil
 }
