@@ -769,12 +769,7 @@ const DocViewer = ({
         <div className="td-body">
           <main className="td-canvas">
             {notConfigured || waitingForProbe ? null : showNative && detail ? (
-              <NativeView
-                slug={slug}
-                title={detail.doc.title}
-                version={contentVersion}
-                isBoard={isBoard}
-              />
+              <NativeView slug={slug} title={detail.doc.title} version={contentVersion} isBoard={isBoard} />
             ) : isBoard && detail ? (
               <iframe
                 className="td-board"

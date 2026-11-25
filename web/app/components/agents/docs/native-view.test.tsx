@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NativeView from '@/components/agents/docs/native-view';
 
 const json = (status: number, body: unknown) =>
-  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+  Promise.resolve(
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),
+  );
 
 beforeEach(() => vi.stubGlobal('fetch', vi.fn()));
 afterEach(() => {
@@ -46,18 +48,38 @@ describe('NativeView', () => {
     const f = mockFetch(
       json(200, {
         representation: 'board',
-        scene: { objects: [{ id: 'a', type: 'sticky', x: 10, y: 20, w: 100, h: 50, text: 'Hello' }], next: 'p2' },
+        scene: {
+          objects: [{ id: 'a', type: 'sticky', x: 10, y: 20, w: 100, h: 50, text: 'Hello' }],
+          next: 'p2',
+        },
       }),
       json(200, {
         representation: 'board',
-        scene: { objects: [{ id: 'c', type: 'connector', x: 0, y: 0, from: 'a', to: 'a', points: [{ x: 1, y: 2 }, { x: 3, y: 4 }] }] },
+        scene: {
+          objects: [
+            {
+              id: 'c',
+              type: 'connector',
+              x: 0,
+              y: 0,
+              from: 'a',
+              to: 'a',
+              points: [
+                { x: 1, y: 2 },
+                { x: 3, y: 4 },
+              ],
+            },
+          ],
+        },
       }),
     );
     const { container } = render(<NativeView slug="b" title="B" version={null} isBoard />);
     expect(await screen.findByText('Hello')).toBeTruthy();
     expect(container.querySelector('[data-object-id="a"]')?.getAttribute('data-x')).toBe('10');
     fireEvent.click(screen.getByRole('button', { name: /more/i }));
-    await waitFor(() => expect(container.querySelector('[data-object-id="c"][data-object-type="connector"]')).toBeTruthy());
+    await waitFor(() =>
+      expect(container.querySelector('[data-object-id="c"][data-object-type="connector"]')).toBeTruthy(),
+    );
     expect(String(f.mock.calls[1][0])).toContain('cursor=p2');
     expect(screen.queryByRole('button', { name: /more/i })).toBeNull();
   });

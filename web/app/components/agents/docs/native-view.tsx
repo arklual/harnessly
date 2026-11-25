@@ -48,15 +48,7 @@ const Block = ({ block }: { block: IDocNativeBlock }) => {
 
 const center = (o: IDocSceneObject) => ({ x: o.x + (o.w ?? 0) / 2, y: o.y + (o.h ?? 0) / 2 });
 
-const Scene = ({
-  slug,
-  objects,
-  assets,
-}: {
-  slug: string;
-  objects: IDocSceneObject[];
-  assets: boolean;
-}) => {
+const Scene = ({ slug, objects, assets }: { slug: string; objects: IDocSceneObject[]; assets: boolean }) => {
   const byId = useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects]);
   const view = useMemo(() => {
     let x0 = Infinity,
@@ -83,11 +75,7 @@ const Scene = ({
         .map((o) => {
           const a = o.from ? byId.get(o.from) : undefined;
           const b = o.to ? byId.get(o.to) : undefined;
-          const pts = o.points?.length
-            ? o.points
-            : a && b
-              ? [center(a), center(b)]
-              : [];
+          const pts = o.points?.length ? o.points : a && b ? [center(a), center(b)] : [];
           if (pts.length < 2) return null;
           return (
             <polyline
@@ -119,7 +107,12 @@ const Scene = ({
             >
               {o.type === 'image' ? (
                 assets && o.asset ? (
-                  <image href={docAssetSrc(slug, o.asset)} width={w} height={h} preserveAspectRatio="xMidYMid meet" />
+                  <image
+                    href={docAssetSrc(slug, o.asset)}
+                    width={w}
+                    height={h}
+                    preserveAspectRatio="xMidYMid meet"
+                  />
                 ) : (
                   <rect width={w} height={h} fill="none" stroke="currentColor" strokeDasharray="4 3" />
                 )
@@ -159,6 +152,7 @@ const NativeView = ({ slug, title, version, isBoard }: INativeViewProps) => {
 
   useEffect(() => {
     let live = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a new object starts from an empty pane
     setFirst(null);
     setObjects([]);
     setNext(null);
@@ -193,7 +187,12 @@ const NativeView = ({ slug, title, version, isBoard }: INativeViewProps) => {
 
   if (error)
     return (
-      <div className="td-native td-native-note" role="alert" data-testid="native-error" data-denied={error.denied}>
+      <div
+        className="td-native td-native-note"
+        role="alert"
+        data-testid="native-error"
+        data-denied={error.denied}
+      >
         {error.denied ? <Lock aria-hidden="true" /> : <FileWarning aria-hidden="true" />}
         <p>{error.denied ? `${error.text} (${title})` : error.text}</p>
       </div>
