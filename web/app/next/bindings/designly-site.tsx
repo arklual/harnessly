@@ -915,7 +915,7 @@ const DesignlySiteInner = ({
     pages: (project?.design.boards ?? []).map((b) => ({ path: b.path, name: b.title || b.path })),
     chat: appsChat,
     chats: project
-      ? [...new Set([...project.design.convs, ...(project.design.touchedBy ?? NO_TOUCHED)])]
+      ? [...new Set([...(project.design.convs ?? NO_TOUCHED), ...(project.design.touchedBy ?? NO_TOUCHED)])]
       : NO_TOUCHED,
     changed: chatBoards,
     access: gated,
