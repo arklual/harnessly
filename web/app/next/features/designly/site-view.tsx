@@ -131,6 +131,17 @@ import {
   type IPendingTake,
 } from '@/next/features/designly/page-link';
 import ModeButton from '@/next/features/designly/mode-button';
+import CanvasMenu, { type ICanvasMenuItem } from '@/next/features/designly/canvas-menu';
+import TextBar from '@/next/features/designly/text-bar';
+import {
+  BoardTextContext,
+  HAND_REFUSAL,
+  readHandMessage,
+  saveHandEdit,
+  type IBoardMenu,
+  type ITextSave,
+  type ITextState,
+} from '@/next/features/designly/hand-edit';
 import { DESIGN_TAB, type IDesignComments, type IDesignPanel } from '@/next/features/designly/design-panel';
 import '@/next/styles/designly.css';
 import '@/next/styles/vendor-devices.css';
@@ -554,6 +565,10 @@ const SiteView = ({
   const [pageSaving, setPageSaving] = useState<{ path: string; x: number; y: number; open: boolean } | null>(
     null,
   );
+  // The person's hand on the board (hand-edit.ts): the menu of a right click and a text edited in place.
+  const [boardMenu, setBoardMenu] = useState<(IBoardMenu & { at: IPoint; board: boolean }) | null>(null);
+  const menuShown = usePresence(boardMenu, POP_MS);
+  const [texted, setTexted] = useState<{ key: string; state: ITextState } | null>(null);
   // DevTools under the page, and the settings the board offers in a panel over it.
   const [dev, setDev] = useState(false);
   const [devTab, setDevTab] = useState<TDevTab>(DEV_TAB.console);
@@ -907,6 +922,53 @@ const SiteView = ({
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage({ type: 'tk:touch', on: latestTouch.current }, slot.origin);
   };
+  // The board takes the right click for the design's menu, and a double click edits a text where the person may.
+  const textOn = images !== undefined && guest === undefined;
+  const menuOn = guest === undefined && !full;
+  const latestHand = useRef({ textOn, menuOn });
+  useEffect(() => {
+    latestHand.current = { textOn, menuOn };
+  });
+  const sendHand = () => {
+    const slot = slotOf();
+    slot?.frame.contentWindow?.postMessage(
+      { type: 'tk:menu-mode', on: latestHand.current.menuOn },
+      slot.origin,
+    );
+    slot?.frame.contentWindow?.postMessage(
+      { type: 'tk:text-mode', on: latestHand.current.textOn },
+      slot.origin,
+    );
+  };
+  const postBoard = (message: Record<string, unknown>) => {
+    const slot = frameOf();
+    slot?.frame.contentWindow?.postMessage(message, slot.origin);
+  };
+  /** An edit made by hand goes into the board's source, as a version of its own. */
+  const saveText = (save: ITextSave) => {
+    if (!images || latestPagePath.current === null) return;
+    void saveHandEdit(images.machine, images.artifact, latestPagePath.current, save).then(
+      (refusal) => {
+        if (refusal === null) {
+          toast(t('next.site.text.saved'));
+          return;
+        }
+        toast(t(refusal === HAND_REFUSAL.dynamic ? 'next.site.text.dynamic' : 'next.site.text.changed'), {
+          tone: 'error',
+        });
+        // The page shows words the source does not have: it is loaded again.
+        latestReload.current(false);
+      },
+      (failure: Error) => {
+        toast(t('next.site.text.failed'), { tone: 'error', description: failure.message });
+        latestReload.current(false);
+      },
+    );
+  };
+  const latestSaveText = useRef(saveText);
+  useEffect(() => {
+    latestSaveText.current = saveText;
+  });
   /** The page is on a canvas: its script tells Space and the middle button's drag (a board's says no hello). */
   const onCanvas = () => {
     const slot = slotOf();
@@ -1006,6 +1068,28 @@ const SiteView = ({
           frame.contentWindow?.postMessage(boardErrorAck(boardError), origin);
         return;
       }
+      const hand = readHandMessage(event.data);
+      if (hand) {
+        if (hand.k === 'menu') {
+          if (!latestHand.current.menuOn) return;
+          const box = frame.getBoundingClientRect();
+          const home = sectionRef.current?.getBoundingClientRect();
+          const k = frame.offsetWidth > 0 ? box.width / frame.offsetWidth : 1;
+          setBoardMenu({
+            ...hand.menu,
+            at: {
+              x: box.left - (home?.left ?? 0) + hand.menu.x * k,
+              y: box.top - (home?.top ?? 0) + hand.menu.y * k,
+            },
+            board: true,
+          });
+        } else if (!latestHand.current.textOn) return;
+        else if (hand.k === 'text-state')
+          setTexted(hand.state && { key: `${src}#${reloadKey}`, state: hand.state });
+        else if (hand.k === 'text-save') latestSaveText.current(hand.save);
+        else toast(t('next.site.text.dynamic'), { tone: 'error' });
+        return;
+      }
       const go = readPageGo(event.data);
       if (go) {
         latestFollow.current(go, (m) => frame.contentWindow?.postMessage(m, origin));
@@ -1092,6 +1176,7 @@ const SiteView = ({
         // Its script tells Space and the middle button's drag on a canvas too.
         frame.contentWindow?.postMessage({ type: 'tk:canvas', on: true }, origin);
         sendTouch();
+        sendHand();
         // Its error card may send the error to the chat when there is one; it picks blocks for the stage.
         libFor.current = key;
         toLib();
@@ -1175,6 +1260,11 @@ const SiteView = ({
     // sendTouch reads the frame of this src and the latest flag.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touchOn, src, reloadKey]);
+  useEffect(() => {
+    sendHand();
+    // sendHand reads the frame of this src and the latest flags.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [textOn, menuOn, src, reloadKey]);
   // A zoom of the canvas shrinks or grows the page: its buttons are told the scale once the smooth step has settled.
   useEffect(() => {
     const timer = window.setTimeout(sendImages, 400);
@@ -1530,6 +1620,63 @@ const SiteView = ({
     stage?.folded === true ||
     stage?.mode === 'notes' ||
     (stage?.mode === 'island' && stage.min);
+  // The text edited by hand is the page's on screen; looking at the design, there is none.
+  const text = texted?.key === frameKey && !looking ? texted.state : null;
+  // Picking blocks for notes and writing on the page are two uses of a click: the pick ends the edit.
+  const picking = stage?.picking === true;
+  const handing = text !== null;
+  const endText = useEffectEvent(() => postBoard({ type: 'tk:text-done' }));
+  useEffect(() => {
+    if (picking && handing) endText();
+  }, [picking, handing]);
+  /** «Править текст» of a note's card: the board starts the edit on the middle of the picked block. */
+  const editTextAt = ({ rect }: IPicked) =>
+    postBoard({ type: 'tk:text-at', x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  const closeBoardMenu = useCallback(() => setBoardMenu(null), []);
+  const menuParts = (): ICanvasMenuItem[][] => {
+    const on = menuShown.value;
+    if (on === null) return [];
+    const item = (id: string, icon: string, label: string, kbd?: string) => ({ id, icon, label, kbd });
+    const block =
+      on.board && on.label !== '' && stage && !looking
+        ? [
+            item('change', 'square-mouse-pointer', t('next.site.ctx.change'), 'V'),
+            ...(on.editable && textOn
+              ? [item('text', 'pencil', t('next.site.ctx.text'), t('next.site.ctx.twice'))]
+              : []),
+            item('ask', 'sparkles', t('next.site.ctx.ask')),
+          ]
+        : [];
+    const page = [
+      ...(settings.disabled ? [] : [item('tweaks', 'sliders-horizontal', t('next.site.tweaks.title'))]),
+      ...(devtools && !looking
+        ? [
+            item('devtools', 'panel-bottom', t('next.site.devtools')),
+            item('inspect', 'code-xml', t('next.site.inspect')),
+          ]
+        : []),
+    ];
+    const files = saving
+      .filter((row) => row.id === 'page-png' || row.id === 'page-pdf')
+      .map((row) =>
+        item(row.id, row.icon, t(row.id === 'page-png' ? 'next.site.ctx.png' : 'next.site.ctx.pdf')),
+      );
+    return [block, page, files];
+  };
+  const pickFromMenu = (id: string) => {
+    const on = menuShown.value;
+    if (on === null) return;
+    const point = { x: on.x, y: on.y };
+    // «Изменить» and «Спросить агента» open the note's card on the block: the card is where the agent is asked.
+    if (id === 'change' || id === 'ask') postBoard({ type: 'tk:pick-at', ...point });
+    else if (id === 'text') postBoard({ type: 'tk:text-at', ...point });
+    else if (id === 'tweaks') {
+      if (!settings.on) settings.toggle();
+    } else if (id === 'devtools') setDev(true);
+    else if (id === 'inspect') {
+      if (!dom.inspect) toggleInspect();
+    } else saving.find((row) => row.id === id)?.pick();
+  };
   const barMenuOf = useCallback(
     () => anchorsRef.current?.querySelector<HTMLElement>('.hx-site-menu') ?? null,
     [],
@@ -1556,6 +1703,7 @@ const SiteView = ({
       data-full={full}
       data-dev={dev}
       data-sview={stage ? stage.sview && stage.mode === 'chat' : false}
+      data-handing={handing}
     >
       {given?.chat}
       {!pane && termSlot && <div className="hx-site__term" ref={termSlot} />}
@@ -1856,8 +2004,25 @@ const SiteView = ({
           </div>
 
           <div className="hx-browser__page" data-kind="page">
+            {text && (
+              <div className="hx-textstrip">
+                <TextBar text={text} post={postBoard} />
+              </div>
+            )}
             <div
               ref={areaRef}
+              onContextMenu={(event) => {
+                // The canvas round the page: the page's menu without a block.
+                if (
+                  !menuOn ||
+                  (event.target as Element).closest('input, textarea, .hx-vpzoom, .hx-phonepill')
+                )
+                  return;
+                event.preventDefault();
+                const home = sectionRef.current?.getBoundingClientRect();
+                const at = { x: event.clientX - (home?.left ?? 0), y: event.clientY - (home?.top ?? 0) };
+                setBoardMenu({ x: 0, y: 0, label: '', editable: false, at, board: false });
+              }}
               className="hx-vparea"
               data-dev={vp?.kind ?? VP_KIND.fill}
               data-rot={vp?.rot ?? false}
@@ -1953,6 +2118,7 @@ const SiteView = ({
                                       onCanvas();
                                       sendTouch();
                                       sendImages();
+                                      sendHand();
                                       arm(latestStage.current?.pick === true);
                                       sendStyles();
                                     }}
@@ -2088,7 +2254,21 @@ const SiteView = ({
         </div>
       </div>
       {stage?.island}
-      {stage?.overlay}
+      <BoardTextContext.Provider value={textOn && !looking ? editTextAt : null}>
+        {stage?.overlay}
+      </BoardTextContext.Provider>
+      {menuShown.value !== null && (
+        <CanvasMenu
+          key={`${menuShown.value.at.x},${menuShown.value.at.y}`}
+          x={menuShown.value.at.x}
+          y={menuShown.value.at.y}
+          state={menuShown.state}
+          label={looking ? '' : menuShown.value.label}
+          parts={menuParts()}
+          onPick={pickFromMenu}
+          onClose={closeBoardMenu}
+        />
+      )}
       {images !== undefined && (
         <ImageActions
           machine={images.machine}

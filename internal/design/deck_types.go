@@ -372,7 +372,7 @@ const (
 
 // DeckPatchRequest is the body of POST /design/deck/patch. Tpl is the element's data-dc-tpl (preorder index of the
 // template's start tags). text: Was is the element's inner HTML as the page saw it, HTML the new one (b strong i em u
-// s br and text only). style: Style sets (a value) or removes (null) CSS properties of the style attribute. move:
+// s br and text only); Style, when set, goes on the same element in the same write. style: Style sets (a value) or removes (null) CSS properties of the style attribute. move:
 // X and Y in board pixels become `translate` (in cqw of the board's width; in px when Unit is "px", which the board
 // asks for a block inside its own size container). reset: removes translate. For style, move and reset Was is the
 // element's fingerprint as the board gave it (`was` of tk:deck-hover, -select, -drag): its source tag, style attribute
