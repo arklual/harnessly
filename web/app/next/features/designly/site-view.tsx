@@ -923,7 +923,9 @@ const SiteView = ({
     slot?.frame.contentWindow?.postMessage({ type: 'tk:touch', on: latestTouch.current }, slot.origin);
   };
   // The board takes the right click for the design's menu, and a double click edits a text where the person may.
-  const textOn = images !== undefined && guest === undefined;
+  // The hand edit writes a board of the project's root only (the patch route takes no other).
+  const textOn =
+    images !== undefined && guest === undefined && pagePath !== null && /^[^/]+\.dc\.html$/.test(pagePath);
   const menuOn = guest === undefined && !full;
   const latestHand = useRef({ textOn, menuOn });
   useEffect(() => {
