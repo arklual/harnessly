@@ -175,6 +175,17 @@ type DeckComment struct {
 	// A 3D scene's pin (HRN-1679, View DeckCommentScene3D): the object, the point, the camera and the frame it sits at.
 	// X, Y and Page stay empty.
 	Scene *Scene3DAnchor `json:"scene,omitempty"`
+	// A site board's comment (HRN-1764, View DeckCommentSite): Board is the board's path, X and Y the point in percents
+	// of the page, Block the data-block it points at ("" a point only). Parent is the thread's first comment for a reply
+	// ("" the first one); Reactions the people (by address, else name) of each emoji; Mentions the people it calls by @;
+	// Agent that it calls @harnessly.
+	Board     string              `json:"board,omitempty"`
+	Parent    string              `json:"parent,omitempty"`
+	Reactions map[string][]string `json:"reactions,omitempty"`
+	Mentions  []DeckPerson        `json:"mentions,omitempty"`
+	Agent     bool                `json:"agent,omitempty"`
+	// ByAgent: the agent wrote it (a reply of `harnessly design comments reply`).
+	ByAgent bool `json:"byAgent,omitempty"`
 }
 
 // DeckGuestResolution is meta/comments/g-<gatewayId>.json: a guest comment (kept by the gateway) marked resolved here.

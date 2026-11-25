@@ -790,6 +790,7 @@
           editor: item.editor || typeof item.default,
           options: (item.options || []).map(function (option) { return { value: option, text: label(String(option)) }; }),
           value: Object.prototype.hasOwnProperty.call(overrides, key) ? overrides[key] : item.default,
+          def: item.default,
           min: item.min, max: item.max, step: item.step,
           live: true
         });
@@ -799,10 +800,10 @@
     var board = currentBoard();
     var tweak = board && board.tweaks;
     if (tweak && tweak.variants && tweak.variants.length > 1) {
-      items.push({ name: 'variant', label: 'State', section: 'Screen', editor: 'enum', value: here().searchParams.get('v') || tweak.variants[0],
+      items.push({ name: 'variant', label: 'State', section: 'Screen', editor: 'enum', value: here().searchParams.get('v') || tweak.variants[0], def: tweak.variants[0],
         options: tweak.variants.map(function (variant) { return { value: variant, text: label(variant) }; }) });
     }
-    if (tweak && tweak.themes) items.push({ name: 'theme', label: 'Theme', section: 'Screen', editor: 'enum', value: here().searchParams.get('theme') || 'dark', options: THEMES });
+    if (tweak && tweak.themes) items.push({ name: 'theme', label: 'Theme', section: 'Screen', editor: 'enum', value: here().searchParams.get('theme') || 'dark', def: 'dark', options: THEMES });
     return items;
   }
   function setControl(item, value) {
@@ -943,6 +944,7 @@
       return {
         name: String(item.name), label: String(item.label), section: String(item.section), editor: String(item.editor),
         value: item.value === undefined ? null : item.value,
+        def: plain(item.def) && item.def !== undefined ? item.def : null,
         options: (item.options || []).filter(function (option) { return plain(option.value); }).map(function (option) { return { value: option.value, text: String(option.text) }; }),
         min: typeof item.min === 'number' ? item.min : null, max: typeof item.max === 'number' ? item.max : null, step: typeof item.step === 'number' ? item.step : null
       };
