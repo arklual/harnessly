@@ -571,6 +571,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(voiceEditRoutes(d)...)
 	f.Add(voiceRouteRoutes(d)...)
 	f.Add(spaceDirRoutes(d)...)
+	f.Add(inboxTriageRoutes(d, ref.c.agents.gpt)...)
 	f.Add(backgroundRoutes(d)...)
 	f.Add(searchRoutes(d)...)
 	f.Add(uiAgentRoutes(d)...)
