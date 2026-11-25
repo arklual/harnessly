@@ -231,7 +231,11 @@ const isAccess = (v: unknown): v is IProjectAccess =>
   typeof v === 'object' && v !== null && 'team' in v && 'canManage' in v;
 
 /** The project's access, or null where there is no gateway (standalone, an old gateway, no answer): nothing is shown then. */
-export const fetchAccess = async (project: string, signal?: AbortSignal, card?: string): Promise<IProjectAccess | null> => {
+export const fetchAccess = async (
+  project: string,
+  signal?: AbortSignal,
+  card?: string,
+): Promise<IProjectAccess | null> => {
   try {
     const answer = await send('GET', at(project, card), undefined, signal);
     return isAccess(answer) ? answer : null;

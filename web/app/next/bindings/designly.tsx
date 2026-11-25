@@ -438,7 +438,11 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
         onRestoreDemo={onRestoreDemo}
         onOpen={(id, card) => {
           if (!openCopy(id, card))
-            goTo(appDocIds.has(id) ? { kind: ROUTE.appDoc, id } : { kind: ROUTE.site, id, ...(card ? { card } : {}) });
+            goTo(
+              appDocIds.has(id)
+                ? { kind: ROUTE.appDoc, id }
+                : { kind: ROUTE.site, id, ...(card ? { card } : {}) },
+            );
         }}
         onRetry={onRetry}
         notice={notice}

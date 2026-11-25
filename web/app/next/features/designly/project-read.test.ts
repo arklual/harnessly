@@ -190,7 +190,7 @@ describe('readProject (HRN-1308)', () => {
 describe('readProject with a card (GitHub #179)', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
-  it('does not open the machine\'s own project of the same slug for a shared copy', async () => {
+  it("does not open the machine's own project of the same slug for a shared copy", async () => {
     const shown: unknown[] = [];
     void readProject(
       'p1',

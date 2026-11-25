@@ -15,7 +15,10 @@ export const waitLibraryChange = async (
   since: number,
   signal: AbortSignal,
 ): Promise<number> => {
-  const answer = await hubJson<{ rev?: unknown }>(`/design/store-library/changes?since=${since}&${CAPS_QUERY}`, { signal });
+  const answer = await hubJson<{ rev?: unknown }>(
+    `/design/store-library/changes?since=${since}&${CAPS_QUERY}`,
+    { signal },
+  );
   if (typeof answer.rev !== 'number') throw new Error('no revision');
   return answer.rev;
 };

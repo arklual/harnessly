@@ -92,7 +92,10 @@ const KINDS = [
   DESIGN_KIND.ds,
 ] as const;
 
-export interface IDesignCard extends Pick<DesignArtifact, 'role' | 'accessSource' | 'accessUntil' | 'cardKey'> {
+export interface IDesignCard extends Pick<
+  DesignArtifact,
+  'role' | 'accessSource' | 'accessUntil' | 'cardKey'
+> {
   id: string;
   title: string;
   boards: number;

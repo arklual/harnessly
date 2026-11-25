@@ -135,7 +135,10 @@ describe('readLibrary', () => {
     await readLibrary(
       m(),
       {
-        machine: async () => ({ ...machineLib, designs: [{ ...mine, boards: [{ path: 'a.html' }] } as IDesign] }),
+        machine: async () => ({
+          ...machineLib,
+          designs: [{ ...mine, boards: [{ path: 'a.html' }] } as IDesign],
+        }),
         store: async () => ({ ...storeLib, designs: [theirs as IDesign, other as IDesign] }),
       },
       (v) => shown.push(v),
