@@ -11,11 +11,11 @@ func TestSiteCommentThread(t *testing.T) {
 	l := testLibrary(t, legacyLibrary(t))
 	anna := DeckPerson{Name: "Анна", Email: "anna@example.com"}
 	root, err := l.AddSiteComment("admin", anna, SiteCommentSpec{Board: "All.dc.html", X: 10, Y: 20, Block: "Шапка",
-		Text: "Кнопку левее @Сергей", Mentions: []DeckPerson{{Name: "Сергей", Email: "Sergey@Example.com"}, {Name: "Анна", Email: "anna@example.com"}}, Agent: true})
+		Text: "Кнопку левее @Пётр", Mentions: []DeckPerson{{Name: "Пётр", Email: "Petr@Example.com"}, {Name: "Анна", Email: "anna@example.com"}}, Agent: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if root.View != DeckCommentSite || len(root.Mentions) != 1 || root.Mentions[0].Email != "sergey@example.com" || !root.Agent {
+	if root.View != DeckCommentSite || len(root.Mentions) != 1 || root.Mentions[0].Email != "petr@example.com" || !root.Agent {
 		t.Fatalf("root: %+v", root)
 	}
 	if _, err := l.AddSiteComment("admin", anna, SiteCommentSpec{Board: "../x", X: 1, Y: 1, Text: "x"}); err == nil {

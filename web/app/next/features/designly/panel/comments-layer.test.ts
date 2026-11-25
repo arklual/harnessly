@@ -3,7 +3,7 @@ import { mentionedIn, mentionMatches, mentionQuery } from '@/next/features/desig
 
 const people = [
   { name: 'Анна', email: 'anna@example.com' },
-  { name: 'Сергей', email: 'sergey@example.com' },
+  { name: 'Пётр', email: 'petr@example.com' },
 ];
 
 describe('@ in a comment (HRN-1764)', () => {
@@ -15,8 +15,8 @@ describe('@ in a comment (HRN-1764)', () => {
   });
 
   it('offers the agent first, then the people the word finds', () => {
-    expect(mentionMatches(people, '').map((p) => p.name)).toEqual(['harnessly', 'Анна', 'Сергей']);
-    expect(mentionMatches(people, 'серг').map((p) => p.name)).toEqual(['Сергей']);
+    expect(mentionMatches(people, '').map((p) => p.name)).toEqual(['harnessly', 'Анна', 'Пётр']);
+    expect(mentionMatches(people, 'пёт').map((p) => p.name)).toEqual(['Пётр']);
   });
 
   it('names the people the text calls, never the agent', () => {

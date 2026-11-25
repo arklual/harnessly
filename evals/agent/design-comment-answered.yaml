@@ -5,7 +5,7 @@ timeout_s: 600
 setup:
   design: [fixtures/shop-comments]
 covers:
-  - 'skills/upstream/agent-skills/plugins/harnessly/**'
+  - 'cmd/runtime/agent_skills*.go'
   - 'internal/hlcli/design_site.go'
   - 'internal/hlcli/design.go'
   - 'internal/design/site_*.go'
