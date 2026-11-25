@@ -106,6 +106,21 @@ holding the store's lease `pdf/<project>` (two minutes, refreshed while it build
 store's newest revision of what it is made of against the revision written beside it (`.media/published/deck.pdf.rev`),
 not the files' times. The published files sync, so the hub serves the PDF to guests with every machine off.
 
+## A project shared with another space
+
+A project shared by email with a person who is no member of its space (another tenant) reaches them too (HRN-1763).
+Only a personal grant crosses spaces: their email among the project's people, or an invitation they accepted. The team
+level, a team grant and the space level stay inside their space.
+
+- The project is a card of its own in the person's library under a machine of their own space, named by its card key.
+  It is read from the hub's store of the owner's space only: neither the person's machine nor the owner's takes part.
+  Without a file store no project crosses spaces.
+- It opens read-only, whatever role the owner gave: writes through the hub answer `403`, and the access view shows the
+  role `view` without the project's people, invitations or settings.
+- A revocation closes it at once, and the library's long poll wakes on a grant or a revocation in any space.
+- An invitation link of another space leads the person into their own workspace (or a machine of their own) and opens
+  the card after they accept.
+
 ## A machine of a closed cluster
 
 An observe link (`AGENT_HUB_OBSERVE_FILE`) changes nothing of its machine, so by default it refuses the design

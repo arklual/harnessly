@@ -349,6 +349,12 @@ func (f *modesFixture) scenarioInvite(t *testing.T) {
 		if r := f.member.Do("GET", u.Path, nil); r.Header.Get("Location") != "/agents"+page {
 			t.Fatalf("the invitation for the member: %s %v", r, r.Header)
 		}
+		// HRN-1763: a person of another tenant is led into their own workspace, not refused.
+		client := f.s.SignIn("client@other.example")
+		client.NewSpace("Client")
+		if r := client.Do("GET", u.Path, nil); r.Header.Get("Location") != "/agents"+page {
+			t.Fatalf("the invitation for a person of another tenant: %s %v", r, r.Header)
+		}
 		if r := f.member.Do("GET", "/m/"+f.ownerM.MachineID+page, nil); r.Header.Get("Location") != u.Path {
 			t.Fatalf("the old invitation link: %s %v", r, r.Header)
 		}

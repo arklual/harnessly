@@ -37,6 +37,8 @@ func (s *Service) accessStamp(ctx context.Context, u store.User, m store.Machine
 		{`SELECT COUNT(*), COALESCE(MAX(g.granted_at), 0) FROM design_members g JOIN machines m ON m.id = g.machine_id WHERE m.space_id = ?`, []any{space}},
 		{`SELECT COUNT(*), COALESCE(MAX(g.granted_at), 0) FROM design_team_grants g JOIN machines m ON m.id = g.machine_id WHERE m.space_id = ?`, []any{space}},
 		{`SELECT COUNT(*), COALESCE(MAX(a.granted_at), 0) FROM design_invite_acceptances a WHERE a.person_email = ?`, []any{normEmail(u.Email)}},
+		// The person's own grants in every space: another space's project shared with them by name (foreign.go).
+		{`SELECT COUNT(*), COALESCE(MAX(g.granted_at), 0) FROM design_members g WHERE g.person_email = ?`, []any{normEmail(u.Email)}},
 		{`SELECT COUNT(*), COALESCE(MAX(created_at), 0) FROM team_members WHERE user_id = ?`, []any{u.ID}},
 		{`SELECT COUNT(*), COALESCE(MAX(created_at), 0) FROM memberships WHERE user_id = ?`, []any{u.ID}},
 	}
@@ -85,6 +87,11 @@ func (s *Service) accessDigest(ctx context.Context, u store.User, m store.Machin
 		}
 		fmt.Fprintf(h, "%s\x00%s\x00%s\x00%s\x00%s\n", p.ID, p.Owner, f.Role, f.Source, until)
 	}
+	far, err := s.foreignLibrary(ctx, u, m)
+	if err != nil {
+		return "", err
+	}
+	fmt.Fprintf(h, "foreign\x00%s\n", grantedDigest(storeLibrary{Artifacts: far}))
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 

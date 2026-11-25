@@ -255,6 +255,14 @@ func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Mach
 			out.Artifacts = append(out.Artifacts, a)
 		}
 	}
+	// Projects other spaces shared with the person by name (foreign.go), for a page that reads card keys.
+	if keys {
+		far, err := s.foreignLibrary(ctx, u, m)
+		if err != nil {
+			return storeLibrary{}, err
+		}
+		out.Artifacts = append(out.Artifacts, far...)
+	}
 	sort.SliceStable(out.Artifacts, func(i, j int) bool { return out.Artifacts[i].UpdatedAt > out.Artifacts[j].UpdatedAt })
 	// The person's shelves: their own layout file, with the projects they cannot see left out.
 	if raw, err := lister.ReadFile(ctx, spaceID, ".folders/"+layoutKey(email)+".json", 1<<20); err == nil && raw != nil {
