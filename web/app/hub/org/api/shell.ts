@@ -1,4 +1,4 @@
-import type { AppsConsent, OrgLinks } from '../../../hub-api/orgs';
+import type { AppsConsent, CapabilitiesResponse, CapabilitySource, OrgLinks } from '../../../hub-api/orgs';
 import type { ShellData } from '../types';
 
 export interface ShellApi {
@@ -14,6 +14,18 @@ export interface ShellApi {
   links(org: string): Promise<OrgLinks>;
   /** Replaces them (an empty object clears); only the organization's admin may. Resolves with what the hub kept. */
   setLinks(org: string, value: OrgLinks): Promise<OrgLinks>;
+  /** The screen «Возможности»: every part of the hub that is on or off, and where each is set (the organization's admin). */
+  capabilities(org: string): Promise<CapabilitiesResponse>;
+  /**
+   * Switches one of them: a flag of the organization or a switch of the installation. Only an administrator of the
+   * installation may; the hub says no to anyone else.
+   */
+  setCapability(
+    org: string,
+    source: Exclude<CapabilitySource, 'env'>,
+    id: string,
+    enabled: boolean,
+  ): Promise<void>;
   /** Takes the viewer out of the organization: its tenants, teams and role; their machines there are revoked. */
   leaveOrg(org: string): Promise<void>;
 }

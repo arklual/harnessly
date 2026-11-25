@@ -2,6 +2,7 @@
 // out per scope from `me.scopes`: the same person may run one tenant and be a member of another.
 import type {
   AppsConsent,
+  CapabilitiesResponse,
   Capabilities,
   Me,
   Org,
@@ -110,6 +111,14 @@ export const liveShell = (remember: (view: OrgView, scope: ApiScope) => void): S
   setLinks: async (org, value: OrgLinks) => {
     const out = await http.patch<{ org: Org }>(orgPath(org), { links: value });
     return out.org.links ?? {};
+  },
+  capabilities: (org) => http.get<CapabilitiesResponse>(orgPath(org, '/capabilities')),
+  setCapability: async (org, source, id, enabled) => {
+    if (source === 'org') {
+      await http.put<unknown>(orgPath(org, `/features/${encodeURIComponent(id)}`), { enabled });
+      return;
+    }
+    await http.put<unknown>('/api/admin/switches', { feature: id, enabled });
   },
   leaveOrg: async (org) => {
     await http.post<unknown>(orgPath(org, '/leave'));
