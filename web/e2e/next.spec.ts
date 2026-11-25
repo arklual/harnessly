@@ -1785,7 +1785,7 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await expect(section).toHaveAttribute('data-scrolling', 'false', { timeout: 10_000 });
 
   // The browser bar's «Pick» is the island's switch: it turns picking on over the page, and off again.
-  const pickTool = page.locator('.hx-browser__tool');
+  const pickTool = page.locator('.hx-pick-tool, .hx-browser__pick').first();
   await expect(pickTool).toHaveAttribute('aria-disabled', 'false', { timeout: 20_000 });
   await pickTool.click();
   await expect(section).toHaveAttribute('data-pick', 'true');
@@ -1901,8 +1901,8 @@ test('10b. the page is shown with its live settings and its DevTools: the elemen
             .__dcRegistry.Root.propOverrides,
       );
 
-  // «Live settings»: the board's own settings in a panel over the page; a change is seen on the page at once.
-  const tweaksButton = page.locator('.hx-browser__bar [aria-label="Live settings"]');
+  // «Page settings»: the board's own settings in a panel over the page; a change is seen on the page at once.
+  const tweaksButton = page.locator('.hx-browser__bar [aria-label="Page settings"]');
   await expect(tweaksButton).toHaveAttribute('aria-disabled', 'false', { timeout: 30_000 });
   await tweaksButton.click();
   const tweaks = page.locator('.hx-tweaks');
@@ -1930,8 +1930,8 @@ test('10b. the page is shown with its live settings and its DevTools: the elemen
   await expect(tweaks).toHaveCount(0);
 
   // DevTools: the page's console, with its errors counted on the tab, and its network.
-  const devButton = page.locator('.hx-browser__bar [aria-label="Developer tools"]');
-  await devButton.click();
+  await page.locator('.hx-browser__bar [aria-label="More"]').click();
+  await page.locator('.hx-more__item', { hasText: 'Developer tools' }).click();
   const dev = page.locator('.hx-devtools');
   await expect(dev).toHaveAttribute('data-open', 'true');
   await expect(section).toHaveAttribute('data-dev', 'true');
@@ -2025,10 +2025,10 @@ test('10b. the page is shown with its live settings and its DevTools: the elemen
   await expect(side.locator('.hx-els__label')).toHaveText('Menu');
   await expect(tag('p').locator('.hx-els__row')).toHaveAttribute('aria-selected', 'true');
   await inspect.click();
-  await page.locator('.hx-browser__tool').click();
+  await page.locator('.hx-pick-tool, .hx-browser__pick').first().click();
   await expect(inspect).toHaveAttribute('aria-pressed', 'false');
   await expect(section).toHaveAttribute('data-pick', 'true');
-  await page.locator('.hx-browser__tool').click();
+  await page.locator('.hx-pick-tool, .hx-browser__pick').first().click();
   await expect(section).toHaveAttribute('data-pick', 'false');
   await inspect.click();
   await page.keyboard.press('Escape');
