@@ -1,6 +1,6 @@
 // The slot's event stream (HRN-1421): the runtime says "the slot moved" over SSE, so the page does not ask every
 // second and a half. While the stream is open the page only takes a slow look as a safety net; with no stream (an old
-// runtime, a proxy that cuts it) the calm poll of slot-api stays as it was. Over HTTP/1.1 (ai.ticksly.ru behind Teleport)
+// runtime, a proxy that cuts it) the calm poll of slot-api stays as it was. Over HTTP/1.1 (a deployment behind Teleport)
 // the stream is not opened: a held request takes one of the browser's six connections to the site (HRN-1740).
 import { usesHttp1 } from '@/next/core/net/http';
 import { platformPath, runtimePath } from '@/next/core/net/machine';

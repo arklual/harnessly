@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// HRN-1740: over HTTP/1.1 (ai.ticksly.ru behind Teleport) the browser keeps six connections to the site for all its
+// HRN-1740: over HTTP/1.1 (a deployment behind Teleport) the browser keeps six connections to the site for all its
 // tabs. The page's background streams read again now and then instead of holding a connection each.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FLEET_POLL_MS, watchFleet } from '@/next/core/fleet-watch';
