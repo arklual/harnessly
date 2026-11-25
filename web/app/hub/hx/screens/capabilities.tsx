@@ -5,8 +5,10 @@
 import { useEffect, useState } from 'react';
 
 import type { CapabilitiesResponse, CapabilityItem } from '../../../hub-api/orgs';
-import { orgErrorText } from '../../org/api/errors';
+import { hubCache } from '../../lib/cache';
+import { orgErrorText, refusedAccess } from '../../org/api/errors';
 import { useOrg } from '../../org/context';
+import { kept } from '../../org/hooks';
 import { Titles } from '../shell';
 import { stateOf, whereOf } from './capabilities-text';
 
@@ -60,20 +62,34 @@ const Screen = () => {
   const { api, shell } = useOrg();
   const org = shell.org.slug;
   // null while it loads: a state drawn before the answer would be a guess.
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const keptKey = `capabilities/${org}`;
+  // Drawn from the copy of the last visit, when there is one; the live answer replaces it (HRN-1758).
+  const [loaded, setLoaded] = useState<Loaded | null>(() => {
+    const value = kept<CapabilitiesResponse>(keptKey);
+    return value ? { value } : null;
+  });
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
     api.capabilities(org).then(
-      (value) => live && setLoaded({ value }),
-      (e: unknown) => live && setLoaded({ error: orgErrorText(e) }),
+      (value) => {
+        if (!live) return;
+        hubCache.set(keptKey, value);
+        setLoaded({ value });
+      },
+      (e: unknown) => {
+        if (!live) return;
+        if (refusedAccess(e)) hubCache.remove(keptKey);
+        // A copy on the screen outlives a refresh that failed for any reason but a refusal.
+        setLoaded((l) => (l && 'value' in l && !refusedAccess(e) ? l : { error: orgErrorText(e) }));
+      },
     );
     return () => {
       live = false;
     };
-  }, [api, org]);
+  }, [api, org, keptKey]);
 
   const toggle = (item: CapabilityItem) => {
     if (busy !== null || item.source === 'env') return;
@@ -84,6 +100,7 @@ const Screen = () => {
       .then(() => api.capabilities(org))
       .then(
         (value) => {
+          hubCache.set(keptKey, value);
           setLoaded({ value });
           setBusy(null);
         },

@@ -4,6 +4,11 @@ import type { ShellData } from '../types';
 export interface ShellApi {
   /** The person, the organization, the tenants and the teams the shell draws the menu from. */
   shell(org: string, tenant: string): Promise<ShellData>;
+  /**
+   * The shell as it was last read, made by the same code as a live one (and the api then answers the screens' calls
+   * from it); null when nothing valid is kept or the api keeps nothing. The live `shell` follows behind it.
+   */
+  cachedShell?(org: string, tenant: string): ShellData | null;
   /** The organization's rule for apps on its machines (HRN-915). */
   appsConsent(org: string): Promise<AppsConsent>;
   /** Sets the rule; only the organization's admin may. Resolves with the rule the hub kept. */
