@@ -277,6 +277,27 @@ organization chose (the `org_features` table); else the instance defaults it on 
 ] }
 ```
 
+`GET /api/orgs/{org}/capabilities` is the list behind the settings screen «Возможности»: every part of the hub that may be
+on or off (the instance's settings, the organizations' flags above, the rollout switches of
+[rollout-switches.md](rollout-switches.md)), each with a Russian name and description, its state, whether it is on by
+default, what else it needs and why it is off by default. Only an administrator of the organization (or of the
+installation) reads it; it changes nothing.
+
+```json
+{ "groups": ["Регулярные задачи и автоматизация"],
+  "canChange": false,
+  "capabilities": [
+    { "id": "HUB_AUTOMATIONS", "group": "Регулярные задачи и автоматизация", "name": "…", "description": "…",
+      "source": "env", "enabled": true, "defaultOn": true, "setBy": "HUB_AUTOMATIONS", "canToggle": false },
+    { "id": "env", "source": "org", "enabled": false, "defaultOn": false, "why": "…", "canToggle": true }
+  ] }
+```
+
+`source` says where it is decided: `env` (the instance's settings, shown and never changed here, `setBy` names the
+variable), `org` (an organization's flag, changed with `PUT /api/orgs/{org}/features/{name}`) or `rollout` (a switch of
+the installation, shown for everyone, changed with `PUT /api/admin/switches`). `canToggle` is true only for an
+administrator of the installation (`canChange`) and for a flag the instance does not force.
+
 `forced: true`: the instance decides (`HUB_FEATURES_FORCE`), the organization's choice changes nothing. The flags that
 are on also come in the organization's view as `features: string[]` (`GET /api/orgs/{org}`), and the instance's own in
 `GET /api/config` as `features`.
