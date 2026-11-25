@@ -1,6 +1,7 @@
 // Designly over v2 (/api/v2/designly/*): the library lists the machine's Claude Design projects with their boards,
 // kinds and the conversations drawing them; a new project opens a conversation of an agent in its folder. The pictures
 // come from the runtime's library route; a board opens in a preview slot of its own origin.
+import { libraryView, putLibraryView } from '@/next/stores/library-views';
 import { gatewayPath, platformPath, runtimePath } from '@/next/core/net/machine';
 import { hubJson, postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import { readCheck, readPageLog } from '@/next/features/designly/server-data';
@@ -107,10 +108,8 @@ export interface ILibraryView {
   layout: ILibraryLayout | null;
 }
 
-const lastViews = new Map<MachineId, ILibraryView>();
-
-/** The last library the home showed for this machine, from either side; null before any. */
-export const lastLibraryView = (m: MachineId): ILibraryView | null => lastViews.get(m) ?? null;
+/** The last library the home showed for this machine, from either side (or kept from an earlier page); null before any. */
+export const lastLibraryView = (m: MachineId): ILibraryView | null => libraryView(m) as ILibraryView | null;
 
 /** A live project keeps its local board paths and chat activity. The Hub owns the person's grants.
  * A shared Hub project can also be present before its files reach this machine. A copy another machine holds carries
@@ -165,12 +164,12 @@ export const readLibrary = (
   new Promise((resolve, reject) => {
     let live: IDesignLibrary | null = null;
     let stored: IStoreLibrary | null = null;
-    const refreshing = lastViews.has(m);
+    const refreshing = libraryView(m) !== null;
     let storeAsked = false;
     let storeFailed = false;
     let machineFailure: unknown = null;
     const put = (view: ILibraryView) => {
-      lastViews.set(m, view);
+      putLibraryView(m, view);
       show(view);
       resolve();
     };
