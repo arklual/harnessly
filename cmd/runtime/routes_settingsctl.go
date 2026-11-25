@@ -296,8 +296,10 @@ func settingsItems(d deps) []settingsctl.Item {
 	for _, f := range bgmodel.Features() {
 		feature := f
 		isInbox := feature.ID == bgmodel.FeatureInboxTriage
-		if isInbox && !inboxTriageEnabled(d.DataDir) {
-			continue
+		var shown func() bool
+		if isInbox {
+			// The catalog is made once per process; the Inbox may first ask after it (HRN-1739).
+			shown = func() bool { return inboxTriageEnabled(d.DataDir) }
 		}
 		if feature.ID == bgmodel.FeatureNotifySummary {
 			// One setting over the agents' models and the providers' (notice_summary.go).
@@ -342,6 +344,7 @@ func settingsItems(d deps) []settingsctl.Item {
 		items = append(items, settingsctl.Item{Key: "background." + feature.ID, Section: background, Kind: settingsctl.KindEnum,
 			Title:       feature.Title,
 			Description: description,
+			Shown:       shown,
 			Options: func() []settingsctl.Option {
 				out := []settingsctl.Option{{Value: backgroundAsNow, Label: locale.Pick("as now", "как сейчас")}}
 				if isInbox && runner.InboxGPT != nil {
