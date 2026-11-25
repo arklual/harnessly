@@ -355,3 +355,7 @@
 .hx-site[data-handing='true'] .hx-vparea[data-dev='fill'] {
   box-sizing: border-box;
 }
+/* The bar's buttons keep their size in a narrow pane: the board switcher gives the room. */
+.hx-browser__bar > :not(.hx-browser__addr) {
+  flex: none;
+}
