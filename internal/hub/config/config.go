@@ -386,7 +386,8 @@ type Config struct {
 	DesignDerived bool
 	// AppsGuestURL (HUB_APPS_GUEST_URL) is the origin of the guest links to apps (docs/hub/apps-guest-host.md): it serves
 	// /apps/guest/<token>/ and nothing else, so a guest's view never runs next to the hub's session. Empty: the links
-	// are served on the hub's own origin, as before.
+	// are served on the hub's own origin only when the hub is on this machine (localhost, a loopback address: local
+	// development); on any other hub they are not served at all (HRN-1755).
 	AppsGuestURL string
 	// DesignPlatformAPI (HUB_DESIGN_PLATFORM_API) is the runtime's platform prefix the design page calls, /api/platform
 	// by default; the hub learns a machine's own prefix from its page's first request.
