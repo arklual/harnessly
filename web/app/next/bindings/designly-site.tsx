@@ -540,7 +540,7 @@ const DesignlySiteInner = ({
   const mayShow = opened !== null && (!entering || (waited && !refused)) && lateKey === null;
   const plainSrc =
     mayShow && opened.origin !== null && path !== null ? slotBoardHref(opened.origin, id, path) : null;
-  const hubSrc = (page: string | null) => (page === null ? null : storeBoardHref(id, page));
+  const hubSrc = (page: string | null) => (page === null ? null : storeBoardHref(id, page, '', card));
   const src = snapshot !== null ? hubSrc(path) : mayShow ? plainSrc : null;
   const slotOrigin = opened?.origin ?? null;
   const slotError = opened?.error ?? null;
