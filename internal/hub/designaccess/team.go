@@ -60,7 +60,7 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 	}
 	ctx := r.Context()
 	if s.view == nil {
-		if section != "f" && section != "index.json" {
+		if section != "f" && section != "index.json" && section != "snapshot" {
 			return fail("store_off", "Хранилище дизайнов не подключено")
 		}
 		var err error
@@ -94,6 +94,9 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 	if section != "file" {
 		if !read {
 			return fail("bad_request", "Метод не поддерживается")
+		}
+		if s.view == nil && section == "snapshot" {
+			return s.readSnapshot(w, r, m, project, file)
 		}
 		if s.view == nil {
 			var segs []string

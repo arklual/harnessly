@@ -241,6 +241,20 @@ export const withCard = (query: string, card?: string): string => {
 export const storeIndexHref = (id: string, card?: string) =>
   gatewayPath(`/design/store/${encodeURIComponent(id)}/index.json${withCard('', card)}`);
 
+/** A private snapshot the owner left for readers while their machine is offline (GitHub #180): when it was taken and
+ *  its boards, in order. The pictures come from `storeSnapshotImageHref`. */
+export interface IStoreSnapshot {
+  capturedAt: string;
+  expiresAt: string;
+  boards: { n: number; title: string }[];
+}
+
+export const storeSnapshotHref = (id: string, card?: string) =>
+  gatewayPath(`/design/store/${encodeURIComponent(id)}/snapshot${withCard('', card)}`);
+
+export const storeSnapshotImageHref = (id: string, n: number, card?: string) =>
+  gatewayPath(`/design/store/${encodeURIComponent(id)}/snapshot/img/${n}${withCard('', card)}`);
+
 /** The board at one revision of the store: a newer revision is another address, so the frame loads again. The hub
  *  finds the machine by the project (HRN-1464), so the address names none. A video's scene asks
  *  for the scene's runtime (design/public.go GuestSceneParam). */
