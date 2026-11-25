@@ -26,33 +26,35 @@ import {
   useRef,
   useState,
   type ComponentType,
-  type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
 import {
   BARS,
-  BROWSERS,
+  BROWSER_NONE,
   browserOf,
   canRotate,
-  deviceGroups,
-  deviceOf,
   DEVICE_GROUP,
-  deviceSizeText,
-  keptSize,
+  deviceOf,
+  NATIVE_BROWSER,
   overviewBox,
   overviewOf,
   SCROLL_START,
   trackScroll,
-  VIEWPORT_SIZE,
+  type ISize,
+  type TBars,
   viewportOf,
   viewportVars,
   VP_KIND,
-  type ISize,
-  type TBars,
 } from '@/next/features/designly/devices';
-import { PhoneBottom, PhonePopover, PhoneTop } from '@/next/features/designly/site-device';
+import {
+  CaseParts,
+  PhoneBottom,
+  PhonePopover,
+  PhoneTop,
+  ScreenParts,
+} from '@/next/features/designly/site-device';
 import { Overview, useOverviewGroups } from '@/next/features/designly/site-overview';
 import { qrModules } from '@/next/features/designly/qr';
 import { PaneChatModes, type TSiteMode } from '@/next/features/designly/site-chat';
@@ -95,7 +97,8 @@ import { useFrameRetry } from '@/next/features/designly/frame-retry';
 import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-load';
 import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
-import { PaneDock, ZoomControls } from '@/next/features/designly/site-dock';
+import { PaneDock } from '@/next/features/designly/site-dock';
+import DeviceMenu from '@/next/features/designly/device-menu';
 import PagePicker, { PICKER_PLACE } from '@/next/features/designly/page-picker';
 import { ZOOM_PILL, ZoomPill } from '@/next/features/designly/zoom-pill';
 import { showPill, usePillPrefs } from '@/next/features/designly/floating-pill';
@@ -135,12 +138,18 @@ import '@/next/styles/site.css';
 import '@/next/styles/site-tools.css';
 import '@/next/styles/site-pane.css';
 import '@/next/styles/site-bar.css';
+import '@/next/styles/design-devices.css';
 
 /** A board that loaded but did not say it is drawn (a failed script) leaves the loader after this long, ms (HRN-900). */
 const DRAW_WAIT_MS = 8000;
 /** The phone a link to a phone's page (a narrow `$preview`) shows it in. */
 const LINK_PHONE = 'ip14';
 const POP_MS = 200;
+/** Folding: the half closes over the screen, then the outer screen wakes; unfolding dims it first (design-devices.css). */
+const FOLD = { close: 360, wake: 620, dim: 280, open: 760 } as const;
+type TFolding = keyof typeof FOLD | null;
+/** The room the phone's pill takes beside a phone: its width and the gap. */
+const PILL_ROOM = 64;
 const NO_BOARDS: ReadonlySet<string> = new Set();
 /** The pill under the page in the pane: a device keeps this much free under it (the pill, its gap and its margin). */
 const DOCK_ROOM = 64;
@@ -522,6 +531,13 @@ const SiteView = ({
   const [rot, setRot] = useState(memory.initial.rot);
   // A phone in a case draws its interface (the status bar, the browser's bars); the bars fold as the page is scrolled.
   const [chrome, setChrome] = useState(memory.initial.chrome);
+  // A foldable folded and its animation; a device picked wakes its screen, a turn of it turns the case.
+  const [folded, setFolded] = useState(false);
+  const [folding, setFolding] = useState<TFolding>(null);
+  const [wake, setWake] = useState<'a' | 'b' | null>(null);
+  const [turned, setTurned] = useState(false);
+  const foldTimers = useRef<number[]>([]);
+  useEffect(() => () => foldTimers.current.forEach((id) => window.clearTimeout(id)), []);
   const [browserId, setBrowserId] = useState<string | null>(memory.initial.browser);
   const [bars, setBars] = useState<TBars>(BARS.full);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
@@ -601,26 +617,29 @@ const SiteView = ({
   // A phone has no floating pill and no zoom over the page (the design's mobile.css): the address switches the pages,
   // the device's menu holds the zoom, «…» the settings, so the page's own header and tab bar stay free.
   const dockShown = pane !== undefined && !phone;
+  // How the phone is drawn (its case, the status bar, a fingertip) is the person's own for every design (phone-view.ts).
+  const phoneView = usePhoneView();
+  // A phone or a tablet has its pill beside it, on a computer's window.
+  const rotatable = !full && canRotate(device);
+  const pillBeside = rotatable && !phone;
+  const foldedNow = folded && device.fold !== undefined;
   const vp = area
-    ? viewportOf(
-        device,
-        area,
-        fitted ? null : size,
-        !fitted && rot && canRotate(device),
-        dockShown ? VP_PAD + paneRoom : VP_PAD,
-      )
+    ? viewportOf(device, area, fitted ? null : size, !fitted && rot && canRotate(device), {
+        padBottom: dockShown ? VP_PAD + paneRoom : VP_PAD,
+        padSide: pillBeside ? PILL_ROOM : 0,
+        framed: phoneView.frame,
+        folded: foldedNow,
+      })
     : null;
   const framed = vp?.kind === VP_KIND.frame;
   const overview = vp?.kind === VP_KIND.overview;
-  // How the phone is drawn (its case, the status bar, a fingertip) is the person's own for every design (phone-view.ts).
-  const phoneView = usePhoneView();
-  // Turned, a phone in a case shows the page alone; upright, its status bar and its browser's bars as asked.
-  const phoneUi = framed && !vp.rot;
+  const skin = vp?.skin ?? null;
+  // A phone or a tablet shows its system: the status bar and the browser, or none («С экрана «Домой»»).
+  const phoneUi = framed && device.os !== undefined;
   const phoneStatus = phoneUi && phoneView.status;
-  const phoneBrowser = phoneUi && chrome ? browserOf(device, browserId) : null;
+  const phoneBrowser = phoneUi ? browserOf(device, chrome ? browserId : BROWSER_NONE) : null;
   // A phone or a tablet touched: the page's hover is off and the pointer is a fingertip (the bridge, `tk:touch`).
   const touchOn = phoneView.touch && !full && canRotate(device);
-  const browsers = phoneBrowser && device.os ? BROWSERS[device.os] : [];
   // «Обзор» keeps room at the bottom for the field, or for a guest's list of comments.
   const ovwRoom = underField || guest !== undefined;
   // The pane's field over the pill keeps its own room in the area (site-pane.css).
@@ -638,7 +657,7 @@ const SiteView = ({
     overview ? ovwFit : (vp?.fit ?? 1),
     vp !== null && error === null && !full,
     // Another set of groups in «Все экраны» is another row: it starts at its fit too.
-    `${device.id}|${size?.w ?? 0}x${size?.h ?? 0}|${rot}|${full}|${overview ? ovwGroups.groups.join(',') : ''}`,
+    `${device.id}|${size?.w ?? 0}x${size?.h ?? 0}|${rot}|${foldedNow}|${full}|${overview ? ovwGroups.groups.join(',') : ''}`,
     overview ? overviewBox(cards, ovwRoom) : { w: vp ? vp.bw * vp.fit : 0, h: vp ? vp.bh * vp.fit : 0 },
     // «Вписать»: a phone or a tablet whole, a computer whole up to its own size, «По окну» filling the window.
     standardFit(vp?.kind ?? VP_KIND.fill, device.group),
@@ -677,7 +696,7 @@ const SiteView = ({
   useLayoutEffect(() => {
     const el = areaRef.current;
     if (!el || !vp) return;
-    for (const [name, value] of Object.entries(viewportVars(vp, device))) el.style.setProperty(name, value);
+    for (const [name, value] of Object.entries(viewportVars(vp))) el.style.setProperty(name, value);
   });
 
   // DevTools' height goes to the CSS the same way (the field over the page stands above it).
@@ -734,6 +753,25 @@ const SiteView = ({
     latestPagePath.current = pagePath;
     latestBoardError.current = onBoardError;
   });
+  // Where the page was scrolled to: what the bars of a phone do (devices.ts trackScroll).
+  const track = useRef(SCROLL_START);
+  /** The bars of a phone start unfolded again: another page, another browser, another device. */
+  const unfoldBars = () => {
+    track.current = SCROLL_START;
+    setBars(BARS.full);
+  };
+  /** Another device: it stands upright and unfolded, and its screen wakes. */
+  const pickDevice = (id: string) => {
+    foldTimers.current.forEach((timer) => window.clearTimeout(timer));
+    setDeviceId(id);
+    setSize(null);
+    setRot(false);
+    setTurned(false);
+    setFolded(false);
+    setFolding(null);
+    setWake((was) => (was === 'a' ? 'b' : 'a'));
+    unfoldBars();
+  };
   // A link of the board to another page of the design (page-link.ts, HRN-1378): the site switches its page as its own
   // list does (the tab's history, so Back steps back), and the link's props and block wait for the new board's script.
   const pendingTake = useRef<IPendingTake | null>(null);
@@ -764,10 +802,7 @@ const SiteView = ({
     const view = frameView(w);
     const onPhone = device.group === DEVICE_GROUP.phones;
     if (view === FRAME_VIEW.any || (view === FRAME_VIEW.phone) === onPhone) return;
-    setDeviceId(view === FRAME_VIEW.phone ? LINK_PHONE : 'fill');
-    setSize(null);
-    setRot(false);
-    setBrowserId(null);
+    pickDevice(view === FRAME_VIEW.phone ? LINK_PHONE : 'fill');
   };
   const latestFollow = useRef(followLink);
   const latestFrame = useRef(followFrame);
@@ -792,8 +827,6 @@ const SiteView = ({
     latestImagesOn.current = imagesOn;
     latestTourFrame.current = tourFrame;
   });
-  // The page scrolls: the field narrows for a while, and a phone's bars fold or unfold by the direction.
-  const track = useRef(SCROLL_START);
   const scrollTimer = useRef(0);
   const onPageScroll = (y: number) => {
     const section = sectionRef.current;
@@ -812,10 +845,24 @@ const SiteView = ({
     latestScroll.current = onPageScroll;
   });
   useEffect(() => () => window.clearTimeout(scrollTimer.current), []);
-  /** The bars of a phone start unfolded again: another page, another browser, another device. */
-  const unfoldBars = () => {
-    track.current = SCROLL_START;
-    setBars(BARS.full);
+  const turn = () => {
+    setRot((r) => !r);
+    setTurned(true);
+    setWake(null);
+  };
+  const fold = () => {
+    if (folding !== null) return;
+    const [first, second] = folded ? (['dim', 'open'] as const) : (['close', 'wake'] as const);
+    setWake(null);
+    setFolding(first);
+    foldTimers.current = [
+      window.setTimeout(() => {
+        setFolded(!folded);
+        setFolding(second);
+        unfoldBars();
+      }, FOLD[first]),
+      window.setTimeout(() => setFolding(null), FOLD[first] + FOLD[second]),
+    ];
   };
   /** The frame that has been loaded for this page: before its first load it is a blank page of this window's own origin,
    *  and a message to the slot's origin would be refused there (a console error in WebKit at every new page). */
@@ -1232,36 +1279,11 @@ const SiteView = ({
       },
       restore: () => {
         el.dataset.dev = vp.kind;
-        for (const [name, value] of Object.entries(viewportVars(vp, device)))
-          el.style.setProperty(name, value);
+        for (const [name, value] of Object.entries(viewportVars(vp))) el.style.setProperty(name, value);
         const label = el.closest('.hx-site')?.querySelector('.hx-browser__dev-size')?.firstChild;
         if (label) label.nodeValue = `${vp.vw} × ${vp.vh}`;
       },
     });
-  };
-
-  const applySize = () => {
-    const root = anchorsRef.current;
-    const w = Number.parseInt(root?.querySelector<HTMLInputElement>('[data-size="w"]')?.value ?? '', 10);
-    const h = Number.parseInt(root?.querySelector<HTMLInputElement>('[data-size="h"]')?.value ?? '', 10);
-    const next = keptSize({ w, h });
-    if (!next) return;
-    setDeviceId('fill');
-    setRot(false);
-    setSize(next);
-  };
-  const onSizeKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    const el = event.currentTarget;
-    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-      event.preventDefault();
-      const step = (event.shiftKey ? 10 : 1) * (event.key === 'ArrowUp' ? 1 : -1);
-      el.value = String(Math.max(VIEWPORT_SIZE.min, (Number.parseInt(el.value, 10) || 0) + step));
-      applySize();
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      applySize();
-    }
   };
 
   const frameKey = `${src}#${reloadKey}`;
@@ -1333,9 +1355,6 @@ const SiteView = ({
     onHistory(-1);
   };
   const sizeText = vp ? `${vp.vw} × ${vp.vh}` : '';
-  const fillOn = device.id === 'fill';
-  // A phone or a tablet turns from its pill and from the device menu; the full screen is «По окну».
-  const rotatable = !full && canRotate(device);
   // The phone's pill stands by a phone or a tablet on the canvas.
   const phonePillOn = rotatable && !failed;
   /** The host the phone's address bar shows. */
@@ -1472,7 +1491,7 @@ const SiteView = ({
           }
         : null,
       // So does the phone's pill, while there is a phone or a tablet to set.
-      phonePillHidden && phonePillOn && !pane && !phone
+      phonePillHidden && phonePillOn && !phone
         ? {
             id: 'phone-pill',
             icon: 'smartphone',
@@ -1677,136 +1696,21 @@ const SiteView = ({
                 </span>
               </button>
               {pop.shownPop === POP.device && (
-                <div
-                  className="hx-site-menu hx-site-menu--end hx-devmenu hx-sheet-phone"
-                  data-state={pop.state}
-                  role="menu"
-                >
-                  <SheetGrip />
-                  <div className="hx-devsize" data-on={fillOn}>
-                    <span className="hx-devsize__label">{t('next.site.size')}</span>
-                    <input
-                      key={`w${vp?.vw}`}
-                      className="hx-devsize__in"
-                      data-size="w"
-                      inputMode="numeric"
-                      defaultValue={vp?.vw}
-                      aria-label={t('next.site.width')}
-                      onKeyDown={onSizeKey}
-                      onBlur={applySize}
-                    />
-                    <span className="hx-devsize__x">×</span>
-                    <input
-                      key={`h${vp?.vh}`}
-                      className="hx-devsize__in"
-                      data-size="h"
-                      inputMode="numeric"
-                      defaultValue={vp?.vh}
-                      aria-label={t('next.site.height')}
-                      onKeyDown={onSizeKey}
-                      onBlur={applySize}
-                    />
-                    <button
-                      type="button"
-                      className="hx-head-btn hx-tipped"
-                      aria-disabled={fillOn && !size}
-                      aria-label={t('next.site.fit')}
-                      onClick={() => {
-                        setDeviceId('fill');
-                        setSize(null);
-                        setRot(false);
-                      }}
-                    >
-                      <Icon name="maximize-2" size="sm" />
-                      <span className="hx-tip" data-align="end">
-                        {t('next.site.fit')}
-                      </span>
-                    </button>
-                  </div>
-                  <div className="hx-devzoom">
-                    <span className="hx-devsize__label">{t('next.site.zoom')}</span>
-                    <ZoomControls zoom={canvas} />
-                  </div>
-                  {rotatable && (
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={rot}
-                      className="hx-option hx-devchrome"
-                      onClick={() => setRot((r) => !r)}
-                    >
-                      <span className="hx-devopt__name">{t('next.site.landscape')}</span>
-                      <span className="hx-switch" data-on={rot} aria-hidden="true">
-                        <i />
-                      </span>
-                    </button>
-                  )}
-                  {phoneUi && (
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={chrome}
-                      className="hx-option hx-devchrome"
-                      onClick={() => {
-                        setChrome(!chrome);
-                        unfoldBars();
-                      }}
-                    >
-                      <span className="hx-devopt__name">{t('next.site.chromeSwitch')}</span>
-                      <span className="hx-switch" data-on={chrome} aria-hidden="true">
-                        <i />
-                      </span>
-                    </button>
-                  )}
-                  {phoneBrowser && browsers.length > 1 && (
-                    <>
-                      <div className="hx-dl-pop__label">{t('next.site.browserGroup')}</div>
-                      {browsers.map((b) => (
-                        <button
-                          key={b.id}
-                          type="button"
-                          role="menuitemradio"
-                          className="hx-option hx-devopt"
-                          aria-selected={b.id === phoneBrowser.id}
-                          onClick={() => {
-                            setBrowserId(b.id);
-                            unfoldBars();
-                          }}
-                        >
-                          <Icon name="check" size="sm" className="hx-devopt__check" />
-                          <span className="hx-devopt__name">{t(`next.site.browsers.${b.id}`)}</span>
-                          <span className="hx-devopt__meta">{t(`next.site.browsersMeta.${b.id}`)}</span>
-                        </button>
-                      ))}
-                    </>
-                  )}
-                  {deviceGroups().map(({ group, devices }) => (
-                    <Fragment key={group}>
-                      <div className="hx-dl-pop__label">{t(`next.site.deviceGroups.${group}`)}</div>
-                      {devices.map((d) => (
-                        <button
-                          key={d.id}
-                          type="button"
-                          role="menuitemradio"
-                          className="hx-option hx-devopt"
-                          aria-selected={d.id === device.id}
-                          onClick={() => {
-                            pop.close();
-                            setDeviceId(d.id);
-                            setSize(null);
-                            setRot(false);
-                            setBrowserId(null);
-                            unfoldBars();
-                          }}
-                        >
-                          <Icon name="check" size="sm" className="hx-devopt__check" />
-                          <span className="hx-devopt__name">{t(`next.site.devices.${d.id}`)}</span>
-                          <span className="hx-devopt__size">{deviceSizeText(d)}</span>
-                        </button>
-                      ))}
-                    </Fragment>
-                  ))}
-                </div>
+                <DeviceMenu
+                  state={pop.state}
+                  device={device}
+                  size={vp && !overview ? { w: vp.vw, h: vp.vh } : null}
+                  zoom={canvas}
+                  onPick={(id) => {
+                    pop.close();
+                    pickDevice(id);
+                  }}
+                  onSize={(next) => {
+                    setDeviceId('fill');
+                    setRot(false);
+                    setSize(next);
+                  }}
+                />
               )}
             </div>
             {looking && !guest && comments && (
@@ -1968,13 +1872,7 @@ const SiteView = ({
                   onGroup={ovwGroups.toggle}
                   onSpace={canvas.fromPage.space}
                   onPan={canvas.fromPage.pan}
-                  onPick={(id) => {
-                    setDeviceId(id);
-                    setSize(null);
-                    setRot(false);
-                    setBrowserId(null);
-                    unfoldBars();
-                  }}
+                  onPick={pickDevice}
                 />
               )}
               {failed && (
@@ -1989,22 +1887,37 @@ const SiteView = ({
                 <div className="hx-vpbox">
                   <div className="hx-vpscale">
                     <div
-                      className={framed ? `device ${device.cls} ${device.color} hx-dev` : 'hx-bare'}
-                      data-case={framed && !phoneView.frame ? 'off' : undefined}
+                      className={
+                        skin?.k === 'css'
+                          ? `device ${skin.css.cls} ${skin.css.color} hx-dev`
+                          : skin?.k === 'own'
+                            ? 'hx-dv'
+                            : 'hx-bare'
+                      }
+                      data-kind={skin?.k === 'own' ? skin.case : (device.case ?? 'none')}
+                      data-framed={skin?.k === 'own' ? skin.framed : skin !== null}
+                      data-fold={folding ?? undefined}
+                      data-hinge={device.fold?.hinge}
+                      data-turn={turned ? (rot ? 'land' : 'port') : undefined}
+                      data-wake={wake ?? undefined}
                     >
                       <div className="device-frame">
                         <div className="device-screen hx-screen">
                           <div
                             className="hx-vp"
                             data-ui={phoneBrowser?.id ?? 'none'}
-                            data-os={device.os ?? 'none'}
+                            data-os={phoneUi ? device.os : 'none'}
+                            data-kind={skin?.k === 'own' ? skin.case : (device.case ?? 'none')}
+                            data-status={phoneStatus}
                             data-bars={phoneBrowser ? bars : BARS.full}
                           >
-                            {phoneUi && (
+                            {phoneUi && device.os && (
                               <PhoneTop
                                 browser={phoneBrowser}
+                                os={device.os}
                                 status={phoneStatus}
                                 host={host}
+                                title={title}
                                 onUnfold={unfoldBars}
                               />
                             )}
@@ -2062,17 +1975,13 @@ const SiteView = ({
                               )}
                             </div>
                             {phoneUi && (
-                              <PhoneBottom
-                                browser={phoneBrowser}
-                                status={phoneStatus}
-                                host={host}
-                                onUnfold={unfoldBars}
-                              />
+                              <PhoneBottom browser={phoneBrowser} host={host} onUnfold={unfoldBars} />
                             )}
                           </div>
+                          {skin?.k === 'own' && <ScreenParts />}
                         </div>
                       </div>
-                      {framed && (
+                      {skin?.k === 'css' && (
                         <>
                           <div className="device-stripe" />
                           <div className="device-header" />
@@ -2082,6 +1991,7 @@ const SiteView = ({
                           <div className="device-home" />
                         </>
                       )}
+                      {skin?.k === 'own' && <CaseParts />}
                     </div>
                   </div>
                   {(['e', 's', 'se'] as const).map((edge) => (
@@ -2107,33 +2017,37 @@ const SiteView = ({
               />
             )}
             {!pane && !phone && !failed && <ZoomPill zoom={canvas} />}
-            {!pane && !phone && (
+            {!phone && (
               <PhonePill
                 active={phonePillOn}
-                rot={{ on: rot, onToggle: () => setRot((r) => !r) }}
+                rot={{ on: rot, onToggle: turn }}
                 frame={
-                  framed
+                  device.case !== undefined && device.case !== 'bare'
                     ? { on: phoneView.frame, onToggle: () => setPhoneView({ frame: !phoneView.frame }) }
                     : null
                 }
-                status={
-                  phoneUi
-                    ? { on: phoneView.status, onToggle: () => setPhoneView({ status: !phoneView.status }) }
-                    : null
-                }
-                browser={
-                  phoneUi
+                status={{ on: phoneView.status, onToggle: () => setPhoneView({ status: !phoneView.status }) }}
+                fold={
+                  device.fold
                     ? {
-                        on: chrome,
-                        onToggle: () => {
-                          setChrome(!chrome);
-                          unfoldBars();
-                        },
+                        on: folded,
+                        tip: t(folded ? 'next.site.unfold' : `next.site.foldTo.${device.fold.hinge}`),
+                        onToggle: fold,
                       }
                     : null
                 }
+                browser={{
+                  id: phoneBrowser?.id ?? BROWSER_NONE,
+                  native: device.os ? NATIVE_BROWSER[device.os] : BROWSER_NONE,
+                  onPick: (id) => {
+                    setBrowserId(id);
+                    setChrome(true);
+                    unfoldBars();
+                  },
+                }}
                 touch={{ on: phoneView.touch, onToggle: () => setPhoneView({ touch: !phoneView.touch }) }}
-                watch={`${device.id}|${rot}|${phoneUi}`}
+                settings={{ on: settings.on, disabled: settings.disabled, onToggle: settings.toggle }}
+                watch={`${device.id}|${rot}|${foldedNow}|${phoneView.frame}`}
               />
             )}
           </div>

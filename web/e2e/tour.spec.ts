@@ -359,6 +359,7 @@ test('site lesson counts the real actions', async ({ page }) => {
     expect(apart).toBe(true);
   }
   await snap(page, 'device');
+  await page.locator('.hx-devshelf__head', { hasText: 'iPhone' }).click();
   await page
     .getByRole('menuitemradio', { name: /^iPhone 14/ })
     .first()
