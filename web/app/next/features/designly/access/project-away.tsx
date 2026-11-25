@@ -4,8 +4,7 @@
 // keeps looking on its own and opens the project when it arrives, unless nothing can bring it (a hub with no store, a
 // machine closed to the person: GitHub #82); the way back is always there.
 import { useEffect, useState } from 'react';
-import { gatewayPath } from '@/next/core/net/machine';
-import { storeBoardHref } from '@/next/features/designly/api';
+import { storeBoardHref, storeIndexHref } from '@/next/features/designly/api';
 import { t } from '@/next/i18n';
 import { AWAY, type TAway } from '@/next/features/designly/project-read';
 import '@/next/styles/design-access.css';
@@ -14,6 +13,8 @@ interface IProjectAwayProps {
   /** Why the project is on neither side. */
   why: TAway;
   project: string;
+  /** The card key of the holder's copy this project is opened from (several holders may share a slug). */
+  card?: string;
   page: string | null;
   onPage?: (page: string) => void;
   /** The owner's name from the gateway; empty when it is not known. */
@@ -41,13 +42,13 @@ const LEAD = {
   [AWAY.machineDenied]: 'next.access.away.machineDenied.lead',
 } as const;
 
-const ProjectAway = ({ why, ownerName, onBack, project, page, onPage }: IProjectAwayProps) => {
+const ProjectAway = ({ why, ownerName, onBack, project, card, page, onPage }: IProjectAwayProps) => {
   const [boards, setBoards] = useState<{ title: string; path: string }[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   useEffect(() => {
     if (why !== AWAY.absentStoreOff && why !== AWAY.silentStoreOff) return;
     const abort = new AbortController();
-    void fetch(gatewayPath(`/design/store/${encodeURIComponent(project)}/index.json`), {
+    void fetch(storeIndexHref(project, card), {
       signal: abort.signal,
       cache: 'no-store',
     })
@@ -63,7 +64,7 @@ const ProjectAway = ({ why, ownerName, onBack, project, page, onPage }: IProject
       })
       .catch(() => {});
     return () => abort.abort();
-  }, [why, project]);
+  }, [why, project, card]);
   const selectedPage = page ?? selected;
   const current = selectedPage ? boards.find((board) => board.path === selectedPage) : boards[0];
   if (boards.length > 0)
@@ -86,7 +87,7 @@ const ProjectAway = ({ why, ownerName, onBack, project, page, onPage }: IProject
             style={{ flex: 1, border: 0 }}
             title={current.title}
             sandbox="allow-scripts"
-            src={storeBoardHref(project, current.path)}
+            src={storeBoardHref(project, current.path, '', card)}
           />
         ) : (
           <p role="status">{t('next.access.pageNotFound')}</p>

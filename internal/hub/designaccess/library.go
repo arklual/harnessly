@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 // HRN-1171. The person's library from the hub's store, for the page while their machine is off or slow:
@@ -69,7 +70,9 @@ type storeOwner struct {
 }
 
 type storeArtifact struct {
-	ID           string         `json:"id"`
+	ID string `json:"id"`
+	// CardKey names the copy of a project another machine holds (cardkey.go); empty for the asking machine's own.
+	CardKey      string         `json:"cardKey,omitempty"`
 	Title        string         `json:"title"`
 	UpdatedAt    int64          `json:"updatedAt"`
 	Kind         string         `json:"kind"`
@@ -120,7 +123,7 @@ func layoutKey(email string) string {
 }
 
 func (s *Service) libraryRoute(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) error {
-	out, err := s.storeLibraryOf(r.Context(), u, m)
+	out, err := s.storeLibraryOf(r.Context(), u, m, wire.CapsOf(r).DesignKey)
 	if err != nil {
 		return err
 	}
@@ -130,13 +133,13 @@ func (s *Service) libraryRoute(w http.ResponseWriter, r *http.Request, u store.U
 }
 
 // storeLibraryOf is the person's library and shelves as the hub's store has them (the store-library answer).
-func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Machine) (storeLibrary, error) {
+func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Machine, keys bool) (storeLibrary, error) {
 	lister, ok := s.view.(Librarian)
 	if m.SpaceID == "" {
 		return storeLibrary{}, fail("store_off", "Хранилище дизайнов не подключено")
 	}
 	if !ok {
-		return s.grantedLibrary(ctx, u, m)
+		return s.grantedLibrary(ctx, u, m, keys)
 	}
 	t, err := s.read(ctx, m)
 	if err != nil {
@@ -279,7 +282,7 @@ func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Mach
 
 // Without a file store, each machine's projects have independent identities. Only
 // explicit project grants and owned projects may be discovered from another machine.
-func (s *Service) grantedLibrary(ctx context.Context, u store.User, m store.Machine) (storeLibrary, error) {
+func (s *Service) grantedLibrary(ctx context.Context, u store.User, m store.Machine, keys bool) (storeLibrary, error) {
 	out := storeLibrary{MetadataOnly: true, Artifacts: []storeArtifact{}, Missing: libraryMissing,
 		Layout: storeLayout{Folders: []storeFolder{}, Placed: map[string]string{}, Systems: map[string]any{}}}
 	email := normEmail(u.Email)
@@ -296,7 +299,7 @@ func (s *Service) grantedLibrary(ctx context.Context, u store.User, m store.Mach
 	}
 	// Shortlist rows by person, accepted invitation or team grant. The regular fold
 	// below verifies membership, current role, expiry, and revocation on each row.
-	// A slug shared by two live holders cannot be opened unambiguously via /agents/.
+	// A slug held by two machines is two cards: each is named by its holder (cardkey.go), never by the slug alone.
 	rows, err := t.q.Query(ctx, `SELECT p.project_id, p.machine_id FROM design_projects p JOIN machines m ON m.id=p.machine_id
 		WHERE m.space_id=? AND m.disabled_at IS NULL AND m.revoked_at IS NULL AND (
 			p.owner_email=? OR EXISTS (SELECT 1 FROM design_members g WHERE g.machine_id=p.machine_id AND g.project_id=p.project_id AND g.person_email=?)
@@ -304,8 +307,7 @@ func (s *Service) grantedLibrary(ctx context.Context, u store.User, m store.Mach
 			OR EXISTS (SELECT 1 FROM design_team_grants g WHERE g.machine_id=p.machine_id AND g.project_id=p.project_id AND (
 				g.team_id IN (SELECT team_id FROM team_members WHERE user_id=?) OR
 				g.team_id IN (SELECT 'space:' || space_id FROM memberships WHERE user_id=?))))
-		AND NOT EXISTS (SELECT 1 FROM design_projects d JOIN machines h ON h.id=d.machine_id WHERE h.space_id=m.space_id AND h.revoked_at IS NULL AND h.disabled_at IS NULL AND d.project_id=p.project_id AND h.id<>m.id)
-		ORDER BY p.updated_at DESC, p.project_id`, m.SpaceID, email, email, email, u.ID, u.ID)
+		ORDER BY p.updated_at DESC, p.project_id, p.machine_id`, m.SpaceID, email, email, email, u.ID, u.ID)
 	if err != nil {
 		return out, err
 	}
@@ -323,6 +325,9 @@ func (s *Service) grantedLibrary(ctx context.Context, u store.User, m store.Mach
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
+	// The asking machine's own copies come first: a page that does not read card keys keeps one card per slug.
+	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].holder == m.ID && candidates[j].holder != m.ID })
+	listed := map[string]bool{}
 	// Resolve grants against the original machine's independent rows. The holder is
 	// only a database key and is never returned or admitted as a runtime.
 	holders := map[string]*txn{}
@@ -367,6 +372,15 @@ func (s *Service) grantedLibrary(ctx context.Context, u store.User, m store.Mach
 		}
 		card := storeArtifact{ID: c.id, Title: title, Kind: libraryKind(meta.Kind), UpdatedAt: meta.UpdatedAt,
 			Boards: []LibraryBoard{}, Convs: []string{}, Role: f.Role, AccessSource: f.Source, AccessUntil: f.Until}
+		if c.holder != m.ID {
+			if !keys && listed[c.id] {
+				continue
+			}
+			if keys {
+				card.CardKey = cardKey(c.holder, c.id)
+			}
+		}
+		listed[c.id] = true
 		if p.Owner != "" {
 			name := p.OwnerName
 			if name == "" {

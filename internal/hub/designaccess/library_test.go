@@ -186,7 +186,8 @@ func TestLibraryWithoutStoreListsOnlyEffectiveGrants(t *testing.T) {
 		}
 		return res
 	}
-	if got := cards(r.strangeU, r.stranger); len(got) != 0 {
+	// The stranger's own project of the same slug is its own card (the copy it holds); the owner's is not shown.
+	if got := cards(r.strangeU, r.stranger); len(got) != 1 || got["ambiguous"].CardKey != "" || got["ambiguous"].Role != "owner" {
 		t.Fatalf("stranger: %v", got)
 	}
 	unverified := r.mateU
@@ -195,12 +196,12 @@ func TestLibraryWithoutStoreListsOnlyEffectiveGrants(t *testing.T) {
 		t.Fatalf("mismatched verified subject saw cards: %v", got)
 	}
 	got := cards(r.mateU, r.mate)
-	if len(got) != 2 || got["direct"].Role != roleEdit || got["direct"].AccessSource != "person" || got["direct"].AccessUntil == nil || !got["direct"].AccessUntil.Equal(expires) || got["team"].AccessSource != "team" {
+	if len(got) != 3 || got["ambiguous"].Role != roleEdit || got["ambiguous"].CardKey != "" || got["direct"].Role != roleEdit || got["direct"].AccessSource != "person" || got["direct"].AccessUntil == nil || !got["direct"].AccessUntil.Equal(expires) || got["team"].AccessSource != "team" {
 		t.Fatalf("before acceptance: %v", got)
 	}
 	write(func(tx *txn) error { _, _, _, err := tx.acceptInvite(token, r.mateU.Email); return err })
 	got = cards(r.mateU, r.mate)
-	if len(got) != 3 || got["invited"].AccessSource != "link" || got["invited"].Role != roleComment || got["invited"].AccessUntil == nil {
+	if len(got) != 4 || got["invited"].AccessSource != "link" || got["invited"].Role != roleComment || got["invited"].AccessUntil == nil {
 		t.Fatalf("accepted: %v", got)
 	}
 	write(func(tx *txn) error { return tx.revokeInvite("invited", r.ownerU.Email, invite) })
@@ -211,7 +212,7 @@ func TestLibraryWithoutStoreListsOnlyEffectiveGrants(t *testing.T) {
 	if got := cards(r.mateU, r.mate); len(got) != 0 {
 		t.Fatalf("expired, revoked and removed team grants: %v", got)
 	}
-	if got := cards(r.ownerU, r.owner); len(got) != 4 || got["personal"].Role != roleOwner {
+	if got := cards(r.ownerU, r.owner); len(got) != 5 || got["personal"].Role != roleOwner {
 		t.Fatalf("owner: %v", got)
 	}
 }

@@ -315,6 +315,7 @@ const DesignlySiteInner = ({
   /** The design's own address on screen (not in a pane): the page on screen is its `?page=` (HRN-1378). */
   // A design kept hidden behind another tab (features/shell/kept-screens) has no address of its own: it moves nothing.
   const onScreen = useTabScope()?.active !== false;
+  const card = useCardOf(id);
   const own = pane === undefined && onScreen && route.kind === ROUTE.site && route.id === id ? route : null;
   // Edited with its chat, the tab is the chat's and the chat names it (bindings/tabs.tsx), not the design.
   useTabTitle(
@@ -351,7 +352,7 @@ const DesignlySiteInner = ({
   useEffect(() => () => projectReads.stop(), [projectReads]);
   useEffect(() => {
     // A poll while the slow machine still answers the last read waits for it (HRN-1405).
-    const signal = projectReads.start(`${machine}|${id}|${attempt}|${String(restored)}`);
+    const signal = projectReads.start(`${machine}|${id}|${card ?? ''}|${attempt}|${String(restored)}`);
     if (signal === null) return;
     const abort = { signal };
     // The machine is asked first; when it is slow, has failed or has not got the project, the hub's snapshot opens the
@@ -391,11 +392,12 @@ const DesignlySiteInner = ({
         }
       },
       { store: SNAPSHOT_WAIT_MS, machine: MACHINE_PATIENCE_MS },
+      card,
     );
     // The reads end with another project, machine or attempt (start) or with the page (stop), not with a poll.
     // onMissing is the host's; a new one each render must not load the library again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machine, id, attempt, restored, fresh]);
+  }, [machine, id, card, attempt, restored, fresh]);
 
   const turnedAway = gate.state.k === ACCESS.ready && gate.state.access.role === null;
   // A role the gateway has just given reaches the runtime a moment later (its snapshot): the library is read again
@@ -934,6 +936,7 @@ const DesignlySiteInner = ({
       <ProjectAway
         key={`${id}:${away}`}
         project={id}
+        card={card}
         page={own?.page ?? null}
         onPage={own ? (page) => goTo({ ...own, page }) : undefined}
         why={away}
@@ -1317,8 +1320,15 @@ const DesignlySiteInner = ({
 };
 
 /** The design with its machine's voice in the fields its cards and its picture editor answer with (HRN-1362). */
+/** The copy of a shared project the address names (its card key), for the project on screen. */
+const useCardOf = (id: string): string | undefined => {
+  const route = useRoute();
+  return route.kind === ROUTE.site && route.id === id ? route.card : undefined;
+};
+
 const DesignlySiteBody = (props: IBodyProps) => {
-  const gate = useProjectAccess(props.id);
+  const card = useCardOf(props.id);
+  const gate = useProjectAccess(props.id, card);
   const ownerSource =
     !props.chat && !props.pane && gate.state.k === ACCESS.ready && gate.state.access.role === ROLE.owner
       ? gate.state.access.ownerWorkMachine
