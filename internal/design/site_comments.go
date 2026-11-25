@@ -26,6 +26,8 @@ const DeckCommentSite = "site"
 const (
 	siteBoardMax    = 300
 	siteMentionsMax = 10
+	// siteYMax bounds a site comment's Y: the CSS pixels from the page's top.
+	siteYMax = 1e6
 	// SiteAgentHandle is the @ that calls the agent.
 	SiteAgentHandle = "harnessly"
 )
@@ -153,9 +155,9 @@ func (l *Library) AddSiteComment(id string, by DeckPerson, spec SiteCommentSpec)
 		}
 		c.Parent, c.Board = parent.ID, parent.Board
 	} else {
-		bad := func(f float64) bool { return math.IsNaN(f) || math.IsInf(f, 0) || f < 0 || f > 100 }
-		if bad(spec.X) || bad(spec.Y) {
-			return DeckComment{}, deckErr(http400, "x and y are percents from 0 to 100", "x и y — проценты от 0 до 100")
+		bad := func(f, max float64) bool { return math.IsNaN(f) || math.IsInf(f, 0) || f < 0 || f > max }
+		if bad(spec.X, 100) || bad(spec.Y, siteYMax) {
+			return DeckComment{}, deckErr(http400, "x is a percent of the page's width, y its CSS pixels from the top", "x — процент ширины страницы, y — пиксели от её верха")
 		}
 		c.X, c.Y = math.Round(spec.X*100)/100, math.Round(spec.Y*100)/100
 		c.Block, _ = CleanText(spec.Block, 120)

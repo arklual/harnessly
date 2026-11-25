@@ -175,8 +175,8 @@ type DeckComment struct {
 	// A 3D scene's pin (HRN-1679, View DeckCommentScene3D): the object, the point, the camera and the frame it sits at.
 	// X, Y and Page stay empty.
 	Scene *Scene3DAnchor `json:"scene,omitempty"`
-	// A site board's comment (HRN-1764, View DeckCommentSite): Board is the board's path, X and Y the point in percents
-	// of the page, Block the data-block it points at ("" a point only). Parent is the thread's first comment for a reply
+	// A site board's comment (HRN-1764, View DeckCommentSite): Board is the board's path, X the point's percent of the page's
+	// width and Y its CSS pixels from the page's top, Block the data-block it points at ("" a point only). Parent is the thread's first comment for a reply
 	// ("" the first one); Reactions the people (by address, else name) of each emoji; Mentions the people it calls by @;
 	// Agent that it calls @harnessly.
 	Board     string              `json:"board,omitempty"`

@@ -102,6 +102,8 @@ export interface ITweak {
   /** What the board says it is: `enum`, `boolean`, `number`, `string`… */
   editor: string;
   value: TTweakValue | null;
+  /** What the board itself stands at (its default); null when the page did not say (an older library script). */
+  def: TTweakValue | null;
   options: ITweakOption[];
   min: number | null;
   max: number | null;
@@ -211,6 +213,7 @@ const readTweak = (raw: unknown): ITweak | null => {
     section: clip(c.section, 80),
     editor: clip(c.editor, 24),
     value: tweakValue(c.value),
+    def: tweakValue(c.def),
     options,
     min: orNull(c.min),
     max: orNull(c.max),

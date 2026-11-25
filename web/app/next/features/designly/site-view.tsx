@@ -25,9 +25,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import {
   BARS,
@@ -274,6 +276,14 @@ export interface ISiteViewProps {
   images?: { machine: MachineId; artifact: string };
   /** The page alone over the view's whole box: no bar, no device, no zoom (a guest's full screen). */
   full?: boolean;
+  /**
+   * The board's settings drawn by the design's panel (HRN-1764, «Макет → Настройки»): the page's offer goes to onOffer
+   * (null while the frame has none) and `send` is set to the way a change goes to the page. With it the floating
+   * «Живые настройки» are not drawn.
+   */
+  tweaksPort?: ITweaksPort;
+  /** A layer over the page (the people's comments, HRN-1764): it is given the frame of the page on screen. */
+  commentsLayer?: ComponentType<ICommentsLayerSlot>;
   /** Set where the gateway keeps the project's access and the person has something to do there. */
   access?: ISiteAccess;
   /** What the project is (an app's document type): its chip on the bar, before the share button. */
@@ -438,6 +448,19 @@ const useAreaSize = (ref: React.RefObject<HTMLElement | null>): ISize | null => 
   return size;
 };
 
+/** The board's settings as the design's panel takes them from the view (HRN-1764). */
+export interface ITweaksPort {
+  onOffer: (controls: ITweak[] | null) => void;
+  /** The view hands over the way a change goes to the page on screen. */
+  onSend: (send: (name: string, value: TTweakValue) => void) => void;
+}
+
+/** What a layer over the page is given: the frame of the page on screen and the origin it is talked to at. */
+export interface ICommentsLayerSlot {
+  frame: RefObject<HTMLIFrameElement | null>;
+  origin: string | null;
+}
+
 const SiteView = ({
   title,
   pages,
@@ -477,6 +500,8 @@ const SiteView = ({
   images,
   downloads,
   full = false,
+  tweaksPort,
+  commentsLayer: CommentsLayerSlot,
 }: ISiteViewProps) => {
   // Looking at the design, nothing of the chat beside it acts on the page: the chat itself is only drawn leaving.
   const stage = away ? undefined : given;
@@ -1244,6 +1269,13 @@ const SiteView = ({
   useFrameRetry({ frameRef, src, frameKey, loadedFor, libReadyFor, onRetry });
   const tweaks = offer?.key === frameKey ? offer.controls : null;
   const noTweaks = tweaks === null || tweaks.length === 0;
+  // The design's panel draws the settings: it hears the offer of the page on screen and sends its changes through here.
+  useEffect(() => {
+    tweaksPort?.onOffer(tweaks);
+  }, [tweaks, tweaksPort]);
+  useEffect(() => {
+    tweaksPort?.onSend(sendTweak);
+  });
   const tweaksPanel = usePresentFlag(tweaksOpen, TWEAKS_OUT_MS);
   const toggleDev = () => {
     if (dev && pop.pop === POP.throttle) pop.close();
@@ -2014,6 +2046,12 @@ const SiteView = ({
                                   />
                                 )}
                               </Swap>
+                              {CommentsLayerSlot && src !== null && (
+                                <CommentsLayerSlot
+                                  frame={frameRef}
+                                  origin={guest ? GUEST_ORIGIN : frameOrigin(src)}
+                                />
+                              )}
                               {(stage || tourFrame) && (
                                 <AnchorContext.Provider value={anchorStore}>
                                   <div className="hx-site__pins">
@@ -2099,7 +2137,7 @@ const SiteView = ({
               />
             )}
           </div>
-          {tweaksPanel.mounted && tweaks && (
+          {!tweaksPort && tweaksPanel.mounted && tweaks && (
             <SiteTweaks
               controls={tweaks}
               state={tweaksPanel.state}
