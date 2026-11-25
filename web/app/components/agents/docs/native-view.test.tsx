@@ -98,4 +98,21 @@ describe('NativeView', () => {
     expect(await screen.findByTestId('native-unsupported')).toBeTruthy();
     expect(screen.getByText('whiteboard only')).toBeTruthy();
   });
+
+  it('draws an image object through the asset route and a placeholder when its read fails', async () => {
+    mockFetch(
+      json(200, {
+        representation: 'board',
+        assets: true,
+        scene: { objects: [{ id: 'pic', type: 'image', x: 5, y: 6, w: 80, h: 60, asset: 'img 1' }] },
+      }),
+    );
+    render(<NativeView slug="roadmap" title="Roadmap" version={null} isBoard />);
+    const img = await screen.findByTestId('native-image');
+    expect(img.getAttribute('href')).toContain('/docs/roadmap/native/asset?id=img%201');
+    fireEvent.error(img);
+    expect(screen.getByTestId('native-image-missing')).toBeTruthy();
+    expect(screen.queryByTestId('native-image')).toBeNull();
+    expect(screen.getByTestId('native-board')).toBeTruthy();
+  });
 });

@@ -48,6 +48,32 @@ const Block = ({ block }: { block: IDocNativeBlock }) => {
 
 const center = (o: IDocSceneObject) => ({ x: o.x + (o.w ?? 0) / 2, y: o.y + (o.h ?? 0) / 2 });
 
+/** A board image read through the authorized asset route; one that cannot be read leaves a dashed placeholder. */
+const SceneImage = ({ slug, asset, w, h }: { slug: string; asset: string; w: number; h: number }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed)
+    return (
+      <rect
+        width={w}
+        height={h}
+        fill="none"
+        stroke="currentColor"
+        strokeDasharray="4 3"
+        data-testid="native-image-missing"
+      />
+    );
+  return (
+    <image
+      href={docAssetSrc(slug, asset)}
+      width={w}
+      height={h}
+      preserveAspectRatio="xMidYMid meet"
+      data-testid="native-image"
+      onError={() => setFailed(true)}
+    />
+  );
+};
+
 const Scene = ({ slug, objects, assets }: { slug: string; objects: IDocSceneObject[]; assets: boolean }) => {
   const byId = useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects]);
   const view = useMemo(() => {
@@ -107,12 +133,7 @@ const Scene = ({ slug, objects, assets }: { slug: string; objects: IDocSceneObje
             >
               {o.type === 'image' ? (
                 assets && o.asset ? (
-                  <image
-                    href={docAssetSrc(slug, o.asset)}
-                    width={w}
-                    height={h}
-                    preserveAspectRatio="xMidYMid meet"
-                  />
+                  <SceneImage slug={slug} asset={o.asset} w={w} h={h} />
                 ) : (
                   <rect width={w} height={h} fill="none" stroke="currentColor" strokeDasharray="4 3" />
                 )

@@ -30,6 +30,12 @@ const objects: Record<string, { kind: string; title: string }> = {
   roadmap: { kind: 'board', title: 'Roadmap board' },
 };
 
+// A 1x1 PNG.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 const send = (res: import('node:http').ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(body));
@@ -89,6 +95,9 @@ test.beforeAll(async () => {
               '# Launch plan\n\nShip the **native** reader on Friday.\n\n- write the adapter\n- check the board',
             version: '3',
           });
+        case '/v1/native/asset':
+          if (in_.asset !== 'logo') return send(res, 404, { error: 'not found' });
+          return send(res, 200, { contentType: 'image/png', data: PNG.toString('base64') });
         case '/v1/native/board': {
           cursors.push(in_.cursor ?? '');
           if (!in_.cursor)
@@ -99,6 +108,8 @@ test.beforeAll(async () => {
                 objects: [
                   { id: 'n1', type: 'sticky', x: 100, y: 80, w: 160, h: 80, text: 'Design review' },
                   { id: 'n2', type: 'shape', x: 400, y: 80, w: 160, h: 80, text: 'Ship it' },
+                  { id: 'pic', type: 'image', x: 100, y: 200, w: 120, h: 60, asset: 'logo' },
+                  { id: 'gone', type: 'image', x: 300, y: 200, w: 120, h: 60, asset: 'missing' },
                 ],
                 next: 'page2',
               },
@@ -167,6 +178,12 @@ test('provider documents and boards are drawn natively when the embed is unavail
   await expect(board.locator('[data-object-id="n1"]')).toHaveAttribute('data-x', '100');
   await expect(board.locator('[data-object-id="n2"]')).toHaveAttribute('data-x', '400');
   await expect(board).toContainText('Design review');
+  // An image object is read through the authorized asset route; one that cannot be read is a placeholder.
+  const image = board.getByTestId('native-image');
+  await expect(image).toHaveCount(1);
+  await expect(image).toHaveAttribute('href', /\/docs\/roadmap\/native\/asset\?id=logo$/);
+  await expect(board.getByTestId('native-image-missing')).toHaveCount(1, { timeout: 30_000 });
+  await expect(board.locator('[data-object-id="pic"]')).toHaveAttribute('data-object-type', 'image');
   await expect(board.locator('[data-object-id="n3"]')).toHaveCount(0);
   expect(cursors).toEqual(['']);
   await board.getByRole('button', { name: 'Load more objects' }).click();
