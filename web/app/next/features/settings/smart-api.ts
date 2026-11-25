@@ -92,7 +92,12 @@ const readFeature = (v: unknown): ISmartFeature => {
 const readProvider = (v: unknown): ISmartProvider => {
   const o = obj(v, 'provider');
   const feature = opt(o.feature);
-  return { id: str(o.id, 'id'), name: str(o.name, 'name'), models: list(o.models, 'models', readModel), ...(feature ? { feature } : {}) };
+  return {
+    id: str(o.id, 'id'),
+    name: str(o.name, 'name'),
+    models: list(o.models, 'models', readModel),
+    ...(feature ? { feature } : {}),
+  };
 };
 
 /** GET <platform>/background-tasks as the runtime answers it. */
