@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -192,7 +193,14 @@ func TestLibraryChangesWakeOnAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
-	r.svc.now = func() time.Time { clock = clock.Add(time.Millisecond); return clock }
+	// The held poll and the writes read the clock from two goroutines.
+	var clockMu sync.Mutex
+	r.svc.now = func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		clock = clock.Add(time.Millisecond)
+		return clock
+	}
 	ask := func(since int64) (int64, time.Duration) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/m/"+r.mate.ID+"/api/platform/design/store-library/changes?since="+strconv.FormatInt(since, 10), nil)
