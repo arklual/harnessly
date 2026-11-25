@@ -29,7 +29,8 @@ const takeOnce = (token: string, attempt: number) => {
 
 const InviteAccept = ({
   token,
-  onOpen = (project, card) => goTo({ kind: ROUTE.site, id: project, ...(card ? { card } : {}) }, { replace: true }),
+  onOpen = (project, card) =>
+    goTo({ kind: ROUTE.site, id: project, ...(card ? { card } : {}) }, { replace: true }),
 }: IInviteAcceptProps) => {
   const [failure, setFailure] = useState<{ gone: boolean; text: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
