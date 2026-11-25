@@ -382,3 +382,27 @@ describe('Sinopia library (HRN-1758)', () => {
     expect(lib.libraryView('m2')?.designs).toEqual([{ id: 'deck' }]);
   });
 });
+
+describe('kept reads (HRN-1758)', () => {
+  it('a read kept comes back after a reload, a live one wins, and one too big is not written', async () => {
+    const reads = await import('@/next/stores/kept-reads');
+    const kv = memoryKV();
+    persistence = startPersistence(kv, { person: 'u1' });
+    await persistence.ready;
+    reads.keepRead('machines', [{ id: 'm1' }]);
+    reads.keepRead('huge', 'x'.repeat(600 * 1024));
+    await persistence.flushNow();
+    persistence.stop();
+    expect(await kv.get('reads', 'machines')).toEqual([{ id: 'm1' }]);
+    expect(await kv.get('reads', 'huge')).toBeUndefined();
+
+    reads.forgetReads();
+    await kv.set('reads', 'me', { name: 'kept' });
+    reads.keepRead('me', { name: 'live' });
+    persistence = startPersistence(kv, { person: 'u1' });
+    await persistence.ready;
+    expect(reads.keptRead('machines')).toEqual([{ id: 'm1' }]);
+    expect(reads.keptRead('me')).toEqual({ name: 'live' });
+    reads.forgetReads();
+  });
+});

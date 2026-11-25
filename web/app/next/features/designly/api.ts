@@ -17,6 +17,7 @@ import {
   type DesignSystemInfo,
   type MachineId,
 } from '@/next/protocol/v2';
+import { keepRead, keptRead } from '@/next/stores/kept-reads';
 
 export type IDesign = DesignArtifact;
 export type IDesignSystem = DesignSystemInfo;
@@ -43,8 +44,15 @@ let kept: { machine: MachineId; library: IDesignLibrary } | null = null;
  * its port and its boards: the home has just read them, so the design does not ask again before it can ask for its
  * page. It is a start only; the design reads the library anew behind it.
  */
-export const keptLibrary = (m: MachineId): IDesignLibrary | null =>
-  kept && kept.machine === m ? kept.library : null;
+export const keptLibrary = (m: MachineId): IDesignLibrary | null => {
+  if (kept && kept.machine === m) return kept.library;
+  // HRN-1758: after a reload, the cards the last page showed from the machine and its library server as it was then.
+  const view = libraryView(m) as ILibraryView | null;
+  const server = keptRead<{ port?: unknown; root?: unknown }>(`design-server:${m}`);
+  if (!view || view.from !== 'machine' || typeof server?.port !== 'number' || typeof server.root !== 'string')
+    return null;
+  return { port: server.port, root: server.root, designs: view.designs };
+};
 
 export const fetchLibrary = async (m: MachineId, signal?: AbortSignal): Promise<IDesignLibrary> => {
   const library = await viaHome(m, 'library', parsePage.designlyLibrary, () =>
@@ -52,6 +60,7 @@ export const fetchLibrary = async (m: MachineId, signal?: AbortSignal): Promise<
   );
   const read = { port: library.port, root: library.root, designs: library.artifacts };
   kept = { machine: m, library: read };
+  keepRead(`design-server:${m}`, { port: read.port, root: read.root });
   return read;
 };
 
