@@ -293,6 +293,8 @@ func (f *modesFixture) scenarioTeamLevel(t *testing.T) {
 // 4. A guest link opens the project on the share host and nothing of the hub.
 func (f *modesFixture) scenarioGuestLink(t *testing.T) {
 	t.Run("guest link", func(t *testing.T) {
+		// HRN-1755: a guest is served from the hub's store, where the machine's sync has put the project.
+		putStore(t, f.s, f.space, "shop", shopFiles)
 		var made struct{ URL string }
 		r := f.ownerAt.do("POST", accessOf+"/links", map[string]any{"forWhom": "Клиент", "rights": "view", "ttl": nil, "options": nil, "version": "latest", "pages": nil})
 		if r.Code != http.StatusCreated {
