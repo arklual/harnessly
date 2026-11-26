@@ -132,17 +132,22 @@ import {
 } from '@/next/features/designly/page-link';
 import ModeButton from '@/next/features/designly/mode-button';
 import CanvasMenu, { type ICanvasMenuItem } from '@/next/features/designly/canvas-menu';
-import TextBar from '@/next/features/designly/text-bar';
 import {
-  BoardTextContext,
+  BoardHandContext,
   HAND_REFUSAL,
+  patchOf,
   readHandMessage,
   saveHandEdit,
+  type IBoardHand,
   type IBoardMenu,
+  type IHandSignal,
+  type IHandState,
+  type IHandWritten,
   type ITextSave,
-  type ITextState,
+  type THandMessage,
 } from '@/next/features/designly/hand-edit';
 import { DESIGN_TAB, type IDesignComments, type IDesignPanel } from '@/next/features/designly/design-panel';
+import type { INoteAt } from '@/next/features/designly/site-notes';
 import '@/next/styles/designly.css';
 import '@/next/styles/vendor-devices.css';
 import '@/next/styles/site.css';
@@ -153,6 +158,8 @@ import '@/next/styles/design-devices.css';
 
 /** A board that loaded but did not say it is drawn (a failed script) leaves the loader after this long, ms (HRN-900). */
 const DRAW_WAIT_MS = 8000;
+/** How long the board is waited for to give back the words of a block let go of. */
+const HAND_REPLY_MS = 1500;
 /** The phone a link to a phone's page (a narrow `$preview`) shows it in. */
 const LINK_PHONE = 'ip14';
 const POP_MS = 200;
@@ -358,7 +365,7 @@ export interface ISiteStage {
   /** A finger held on a block picks it too (a guest on a phone), without turning picking on. */
   hold?: boolean;
   /** `at` is the block's bottom-left corner in the section's pixels, where its note opens. */
-  onPicked: (picked: IPicked, at: { x: number; y: number; right: boolean }) => void;
+  onPicked: (picked: IPicked, at: INoteAt) => void;
   /** The settings the board offers now (its `tk:tweaks`), as the page said them. */
   onControls?: (controls: ITweak[]) => void;
   /** The page ended the pick itself: Esc in it, or it went to another address. */
@@ -568,7 +575,9 @@ const SiteView = ({
   // The person's hand on the board (hand-edit.ts): the menu of a right click and a text edited in place.
   const [boardMenu, setBoardMenu] = useState<(IBoardMenu & { at: IPoint; board: boolean }) | null>(null);
   const menuShown = usePresence(boardMenu, POP_MS);
-  const [texted, setTexted] = useState<{ key: string; state: ITextState } | null>(null);
+  // The block the note's card holds on the board, and what the person did there that the card answers.
+  const [held, setHeld] = useState<{ key: string; state: IHandState | null } | null>(null);
+  const [handSignal, setHandSignal] = useState<IHandSignal | null>(null);
   // DevTools under the page, and the settings the board offers in a panel over it.
   const [dev, setDev] = useState(false);
   const [devTab, setDevTab] = useState<TDevTab>(DEV_TAB.console);
@@ -920,8 +929,9 @@ const SiteView = ({
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage({ type: 'tk:touch', on: latestTouch.current }, slot.origin);
   };
-  // The board takes the right click for the design's menu, and a double click edits a text where the person may.
-  // The hand edit writes a board of the project's root only (the patch route takes no other).
+  // The board takes the right click for the design's menu; where the person may, the note's card holds the picked
+  // block there and a double click on a text picks it. The hand edit writes a board of the project's root only (the
+  // patch route takes no other).
   const textOn =
     images !== undefined && guest === undefined && pagePath !== null && /^[^/]+\.dc\.html$/.test(pagePath);
   const menuOn = guest === undefined && !full;
@@ -944,30 +954,80 @@ const SiteView = ({
     const slot = frameOf();
     slot?.frame.contentWindow?.postMessage(message, slot.origin);
   };
-  /** An edit made by hand goes into the board's source, as a version of its own. */
-  const saveText = (save: ITextSave) => {
-    if (!images || latestPagePath.current === null) return;
-    void saveHandEdit(images.machine, images.artifact, latestPagePath.current, save).then(
-      (refusal) => {
-        if (refusal === null) {
-          toast(t('next.site.text.saved'));
-          return;
-        }
-        toast(t(refusal === HAND_REFUSAL.dynamic ? 'next.site.text.dynamic' : 'next.site.text.changed'), {
-          tone: 'error',
-        });
-        // The page shows words the source does not have: it is loaded again.
-        latestReload.current(false);
-      },
-      (failure: Error) => {
-        toast(t('next.site.text.failed'), { tone: 'error', description: failure.message });
-        latestReload.current(false);
-      },
-    );
+  const holding = useRef(false);
+  /** Where a double click asked for the caret, until the card holds the block. */
+  const caretAt = useRef<{ x: number; y: number } | null>(null);
+  /** Who waits for the words of the block let go of. */
+  const handReply = useRef<((save: ITextSave) => void) | null>(null);
+  const holdBlock = ({ rect, selector }: IPicked) => {
+    const caret = caretAt.current;
+    caretAt.current = null;
+    holding.current = true;
+    if (caret) frameOf()?.frame.focus();
+    postBoard({ type: 'tk:hand', rect, selector, caret });
   };
-  const latestSaveText = useRef(saveText);
+  const dropBlock = () => {
+    if (!holding.current) return;
+    holding.current = false;
+    setHeld(null);
+    postBoard({ type: 'tk:hand-end', save: false });
+  };
+  /** What was changed by hand goes into the board's source, as a version of its own. */
+  const commitBlock = async (style: Record<string, string> | null): Promise<IHandWritten> => {
+    const file = latestPagePath.current;
+    holding.current = false;
+    setHeld(null);
+    const answered = new Promise<ITextSave | null>((resolve) => {
+      const timer = window.setTimeout(() => resolve(null), HAND_REPLY_MS);
+      handReply.current = (save) => {
+        window.clearTimeout(timer);
+        resolve(save);
+      };
+    });
+    postBoard({ type: 'tk:hand-end', save: true, style });
+    const save = await answered;
+    handReply.current = null;
+    const failed: IHandWritten = { ok: false, words: null };
+    if (!images || file === null || !save) {
+      toast(t('next.site.text.failed'), { tone: 'error' });
+      latestReload.current(false);
+      return failed;
+    }
+    const words = save.html === null ? null : { was: save.was, now: save.html };
+    const patch = patchOf(save, style);
+    if (!patch) return { ok: true, words };
+    try {
+      const refusal = await saveHandEdit(images.machine, images.artifact, file, patch);
+      if (refusal === null) {
+        toast(t('next.site.text.saved'));
+        return { ok: true, words };
+      }
+      toast(t(refusal === HAND_REFUSAL.dynamic ? 'next.site.text.dynamic' : 'next.site.text.changed'), {
+        tone: 'error',
+      });
+    } catch (failure) {
+      toast(t('next.site.text.failed'), { tone: 'error', description: (failure as Error).message });
+    }
+    // The page shows what the source does not have: it is loaded again.
+    latestReload.current(false);
+    return failed;
+  };
+  const onHandMessage = (hand: Exclude<THandMessage, { k: 'menu' }>) => {
+    if (hand.k === 'state') {
+      if (holding.current) setHeld({ key: `${src}#${reloadKey}`, state: hand.state });
+    } else if (hand.k === 'save') handReply.current?.(hand.save);
+    else if (hand.k === 'pick') {
+      caretAt.current = { x: hand.x, y: hand.y };
+      postBoard({ type: 'tk:pick-at', x: hand.x, y: hand.y });
+    } else if (hand.k === 'dynamic') toast(t('next.site.text.dynamic'), { tone: 'error' });
+    else if (holding.current) {
+      const kind = hand.k === 'away' ? hand.k : hand.key;
+      setHandSignal((have) => ({ n: (have?.n ?? 0) + 1, kind }));
+    }
+  };
+  const latestHandMessage = useRef(onHandMessage);
   useEffect(() => {
-    latestSaveText.current = saveText;
+    latestHandMessage.current = onHandMessage;
   });
   /** The page is on a canvas: its script tells Space and the middle button's drag (a board's says no hello). */
   const onCanvas = () => {
@@ -1083,11 +1143,7 @@ const SiteView = ({
             },
             board: true,
           });
-        } else if (!latestHand.current.textOn) return;
-        else if (hand.k === 'text-state')
-          setTexted(hand.state && { key: `${src}#${reloadKey}`, state: hand.state });
-        else if (hand.k === 'text-save') latestSaveText.current(hand.save);
-        else toast(t('next.site.text.dynamic'), { tone: 'error' });
+        } else if (latestHand.current.textOn) latestHandMessage.current(hand);
         return;
       }
       const go = readPageGo(event.data);
@@ -1227,9 +1283,10 @@ const SiteView = ({
         const x = box.left - (home?.left ?? 0) + rect.x * k;
         const y = box.top - (home?.top ?? 0) + (rect.y + rect.height) * k;
         const width = home?.width ?? 0;
-        // The card keeps the corner as it is at the canvas's fit and follows the zoom from there (its CSS clamps it in).
+        // The card keeps the block's corners as they are at the canvas's fit and follows the zoom from there.
         const at = latestCanvas.current.toFit({ x, y });
-        now.onPicked(message.picked, { x: at.x, y: at.y, right: x > width / 2 });
+        const top = latestCanvas.current.toFit({ x, y: box.top - (home?.top ?? 0) + rect.y * k }).y;
+        now.onPicked(message.picked, { x: at.x, y: at.y, top, right: x > width / 2 });
       }
     };
     window.addEventListener('message', onMessage);
@@ -1620,18 +1677,21 @@ const SiteView = ({
     stage?.folded === true ||
     stage?.mode === 'notes' ||
     (stage?.mode === 'island' && stage.min);
-  // The text edited by hand is the page's on screen; looking at the design, there is none.
-  const text = texted?.key === frameKey && !looking ? texted.state : null;
-  // Picking blocks for notes and writing on the page are two uses of a click: the pick ends the edit.
-  const picking = stage?.picking === true;
-  const handing = text !== null;
-  const endText = useEffectEvent(() => postBoard({ type: 'tk:text-done' }));
-  useEffect(() => {
-    if (picking && handing) endText();
-  }, [picking, handing]);
-  /** «Править текст» of a note's card: the board starts the edit on the middle of the picked block. */
-  const editTextAt = ({ rect }: IPicked) =>
-    postBoard({ type: 'tk:text-at', x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  // The note's card changes the block by hand where the design is edited and the board takes it.
+  const boardHand: IBoardHand | null =
+    textOn && !looking
+      ? {
+          state: held?.key === frameKey ? held.state : null,
+          signal: handSignal,
+          caretAsked: () => caretAt.current !== null,
+          hold: holdBlock,
+          drop: dropBlock,
+          command: (cmd) => postBoard({ type: 'tk:hand-cmd', cmd }),
+          wrap: (prop, value) => postBoard({ type: 'tk:hand-wrap', prop, value }),
+          revert: () => postBoard({ type: 'tk:hand-revert' }),
+          commit: commitBlock,
+        }
+      : null;
   const closeBoardMenu = useCallback(() => setBoardMenu(null), []);
   const menuParts = (): ICanvasMenuItem[][] => {
     const on = menuShown.value;
@@ -1641,9 +1701,6 @@ const SiteView = ({
       on.board && on.label !== '' && stage && !looking
         ? [
             item('change', 'square-mouse-pointer', t('next.site.ctx.change'), 'V'),
-            ...(on.editable && textOn
-              ? [item('text', 'pencil', t('next.site.ctx.text'), t('next.site.ctx.twice'))]
-              : []),
             item('ask', 'sparkles', t('next.site.ctx.ask')),
           ]
         : [];
@@ -1669,7 +1726,6 @@ const SiteView = ({
     const point = { x: on.x, y: on.y };
     // «Изменить» and «Спросить агента» open the note's card on the block: the card is where the agent is asked.
     if (id === 'change' || id === 'ask') postBoard({ type: 'tk:pick-at', ...point });
-    else if (id === 'text') postBoard({ type: 'tk:text-at', ...point });
     else if (id === 'tweaks') {
       if (!settings.on) settings.toggle();
     } else if (id === 'devtools') setDev(true);
@@ -1703,7 +1759,6 @@ const SiteView = ({
       data-full={full}
       data-dev={dev}
       data-sview={stage ? stage.sview && stage.mode === 'chat' : false}
-      data-handing={handing}
     >
       {given?.chat}
       {!pane && termSlot && <div className="hx-site__term" ref={termSlot} />}
@@ -2019,11 +2074,6 @@ const SiteView = ({
           </div>
 
           <div className="hx-browser__page" data-kind="page">
-            {text && (
-              <div className="hx-textstrip">
-                <TextBar text={text} post={postBoard} />
-              </div>
-            )}
             <div
               ref={areaRef}
               onContextMenu={(event) => {
@@ -2036,7 +2086,7 @@ const SiteView = ({
                 event.preventDefault();
                 const home = sectionRef.current?.getBoundingClientRect();
                 const at = { x: event.clientX - (home?.left ?? 0), y: event.clientY - (home?.top ?? 0) };
-                setBoardMenu({ x: 0, y: 0, label: '', editable: false, at, board: false });
+                setBoardMenu({ x: 0, y: 0, label: '', at, board: false });
               }}
               className="hx-vparea"
               data-dev={vp?.kind ?? VP_KIND.fill}
@@ -2269,9 +2319,7 @@ const SiteView = ({
         </div>
       </div>
       {stage?.island}
-      <BoardTextContext.Provider value={textOn && !looking ? editTextAt : null}>
-        {stage?.overlay}
-      </BoardTextContext.Provider>
+      <BoardHandContext.Provider value={boardHand}>{stage?.overlay}</BoardHandContext.Provider>
       {menuShown.value !== null && (
         <CanvasMenu
           key={`${menuShown.value.at.x},${menuShown.value.at.y}`}

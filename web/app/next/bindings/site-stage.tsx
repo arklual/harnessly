@@ -66,7 +66,13 @@ import {
   showSpaceLine,
   useSpaceLine,
 } from '@/next/features/space-field/line';
-import { formatAnnotation, withAnnotations } from '@/next/features/designly/annotation';
+import { tourSignal } from '@/next/stores/tour';
+import {
+  formatAnnotation,
+  noteLeft,
+  withAnnotations,
+  type INoteLeft,
+} from '@/next/features/designly/annotation';
 import {
   DECK_CTX_ID,
   deckContextQuote,
@@ -75,8 +81,10 @@ import {
 } from '@/next/features/designly/deck/chat-context';
 import { anchorItems } from '@/next/features/designly/note-anchor';
 import { itemsOf, NO_EDIT } from '@/next/features/designly/element-style';
+import type { IPicked } from '@/next/features/designly/page-bridge';
 import {
   NotePins,
+  NOTE_OK,
   NotePopover,
   noteChip,
   NotesBar,
@@ -707,6 +715,7 @@ export const useSiteStage = ({
           picked: note.picked,
           comment: note.text,
           style: note.style,
+          saved: note.saved,
           url: note.page,
           port: port ?? 0,
         }),
@@ -757,6 +766,25 @@ export const useSiteStage = ({
     if (!sendFirst(words, [])) return;
     clearDraft(designDraft);
     afterSend();
+  };
+
+  /** A card's words go to the agent at once; false where there is no chat to take them yet. */
+  const sendNote = (picked: IPicked, left: INoteLeft): boolean => {
+    const words = formatAnnotation({
+      n: 1,
+      picked,
+      comment: left.text,
+      style: left.style,
+      saved: left.saved,
+      url: pageUrl,
+      port: port ?? 0,
+    });
+    if (convId) sendMessage(machine, { conversationId: convId, text: words, mode: sendModeNow(convId) });
+    else if (creating || !sendFirst(words, [])) return false;
+    setSawRun(false);
+    if (space) clearSpaceLine();
+    tourSignal('site:note');
+    return true;
   };
 
   const removeNote = (id: string) => setNotes((list) => list.filter((n) => n.id !== id));
@@ -1033,29 +1061,31 @@ export const useSiteStage = ({
             draft={shown}
             hidden={card.state === PRESENCE.closing}
             onTextChange={(text) => setNoteDraft({ ...shown, text })}
-            needsText={mode === 'notes'}
+            batch={mode === 'notes' || shown.id !== undefined}
             gone={shown.picked.id !== null && goneBlocks.includes(shown.picked.id)}
             onStyle={(style) => setNoteDraft({ ...shown, style })}
-            onOk={(words) => {
-              if (shown.id) {
-                setNotes((list) =>
-                  list.map((n) => (n.id === shown.id ? { ...n, text: words, style: shown.style } : n)),
-                );
-              } else {
+            onOk={(words, written, how) => {
+              setNoteDraft(null);
+              void noteLeft(words, written, shown.style, shown.picked.look).then((left) => {
+                const { id } = shown;
+                if (id) {
+                  setNotes((list) =>
+                    left
+                      ? list.map((n) =>
+                          n.id === id ? { ...n, ...left, saved: [...(n.saved ?? []), ...left.saved] } : n,
+                        )
+                      : list.filter((n) => n.id !== id),
+                  );
+                  return;
+                }
+                if (!left) return;
+                setMin(false);
+                if (how === NOTE_OK.send && mode !== 'notes' && sendNote(shown.picked, left)) return;
                 setNotes((list) => [
                   ...list,
-                  {
-                    id: `n${++noteSeq}`,
-                    picked: shown.picked,
-                    page: pageUrl,
-                    text: words,
-                    at: shown.at,
-                    style: shown.style,
-                  },
+                  { id: `n${++noteSeq}`, picked: shown.picked, page: pageUrl, at: shown.at, ...left },
                 ]);
-              }
-              setNoteDraft(null);
-              setMin(false);
+              });
             }}
             onCancel={() => setNoteDraft(null)}
             onDelete={() => {
