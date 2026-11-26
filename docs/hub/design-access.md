@@ -71,6 +71,10 @@ path) read-only. Revoking a link makes it answer `410` at once; restarting the h
 The share host is a separate origin so a guest page never runs next to the hub's session. On it the hub serves only
 `/s/...`: no hub API, no machine paths.
 
+A link lives while its maker may share the project: when they are removed from the project's space or their account is
+switched off, the link answers `410` as a revoked one, even if the project still names them its owner (HRN-1784). It
+opens again if they come back. Someone who is no member of a space is in none of its teams.
+
 **A guest is served from the hub's store and nowhere else (HRN-1755).** The hub never reads the owner's machine for a
 guest, so a guest link works with the machine off, and a guest's request cannot reach a machine's runtime or tunnel
 (the hub asks the machine for a guest token only for the owner's own checks when a link is made). The hub puts the

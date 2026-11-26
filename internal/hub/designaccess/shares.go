@@ -212,11 +212,21 @@ func jsonOrNil(v any, isNil bool) any {
 	return string(raw)
 }
 
-// makerMayShare is the one rule behind a live link.
+// makerMayShare is the one rule behind a live link: its maker may share the project now, and an account of theirs is
+// switched on and in the project's space. The project's rows may still name a person who has left as its owner
+// (HRN-1784). An address the hub has no account of is a maker brought over from the gateway who has not signed in yet:
+// accounts are never deleted, so nobody who left looks like that.
 func (t *txn) makerMayShare(projectID, createdBy string) (bool, error) {
 	p, err := t.getProject(projectID, false)
 	if err != nil || p == nil {
 		return false, err
+	}
+	maker, err := t.w.person(createdBy)
+	if err != nil {
+		return false, err
+	}
+	if maker.user != "" && (maker.off || !t.w.mayOpen(createdBy)) {
+		return false, nil
 	}
 	f, err := t.fold(*p, createdBy)
 	return f.CanManage, err
