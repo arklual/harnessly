@@ -91,13 +91,23 @@ var errNoMachine = errors.New("no machine")
 
 // machineFor is the machine that runs a rule: the one it names, else the first connected machine its owner registered.
 func (s *Service) machineFor(ctx context.Context, rule Rule) (string, error) {
+	// Only a machine that is still the rule owner's own, with keys they accepted, and while their account works.
+	const own = `SELECT m.id FROM machines m JOIN users u ON u.id = m.created_by AND u.disabled_at IS NULL
+		WHERE m.created_by = ? AND ` + store.SQLOwnKeys + ` AND m.revoked_at IS NULL AND m.disabled_at IS NULL`
 	if rule.MachineID != "" {
+		var n int
+		if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM (`+own+` AND m.id = ?) x`, rule.OwnerID, rule.MachineID).Scan(&n); err != nil {
+			return "", err
+		}
+		if n == 0 {
+			return "", fmt.Errorf("machine %s is not the owner's any more: %w", rule.MachineID, errNoMachine)
+		}
 		if s.links.Get(rule.MachineID) == nil {
 			return "", fmt.Errorf("machine %s is not connected: %w", rule.MachineID, errNoMachine)
 		}
 		return rule.MachineID, nil
 	}
-	rows, err := s.db.Query(ctx, `SELECT id FROM machines WHERE created_by = ? AND revoked_at IS NULL AND disabled_at IS NULL ORDER BY created_at, id`, rule.OwnerID)
+	rows, err := s.db.Query(ctx, own+` ORDER BY m.created_at, m.id`, rule.OwnerID)
 	if err != nil {
 		return "", err
 	}
