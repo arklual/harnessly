@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/viewonly"
 )
 
@@ -31,6 +32,30 @@ func watcherGuard(secret []byte, cookie string) func(http.ResponseWriter, *http.
 			return r, false
 		}
 		return r.WithContext(viewonly.With(r.Context())), true
+	}
+}
+
+// sessionWriteGuard refuses a write of the API that rides the person's session cookie from a page of another origin.
+// SameSite=Lax does not tell ports apart: the page of any other local server would send the cookie along. A request
+// without the cookie, or with the cli-token, is not the browser acting for the person and passes to its route's own rule.
+func sessionWriteGuard(secret []byte, cookie string, cliToken func(*http.Request) bool) func(http.ResponseWriter, *http.Request) (*http.Request, bool) {
+	return func(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			return r, true
+		}
+		path := runtimeRoute(r.URL.Path)
+		if path != "/api" && !strings.HasPrefix(path, "/api/") || !sameorigin.CrossSite(r) || cliToken(r) {
+			return r, true
+		}
+		c, err := r.Cookie(cookie)
+		if err != nil || agent.VerifySession(secret, c.Value, time.Now()) != nil {
+			return r, true
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"Forbidden: a page of another origin"}`))
+		return r, false
 	}
 }
 
