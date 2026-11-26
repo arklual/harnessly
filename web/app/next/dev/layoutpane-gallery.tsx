@@ -167,6 +167,7 @@ const LayoutPaneGallery = () => {
               std: true,
               zoomTo: () => undefined,
               locked: false,
+              onLock: () => undefined,
             }}
             onPick={() => undefined}
             onSize={() => undefined}

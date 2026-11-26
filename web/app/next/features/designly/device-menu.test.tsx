@@ -16,6 +16,7 @@ const zoom = () => ({
   std: true,
   zoomTo: vi.fn(),
   locked: false,
+  onLock: vi.fn(),
 });
 
 describe('the size menu’s zoom (HRN-1764)', () => {
