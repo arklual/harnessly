@@ -44,6 +44,11 @@ export type TParentMessage =
   /** The block at a point of the viewport, picked as a click of the pick takes it (the canvas's menu, HRN-1764). */
   | { type: 'tk:pick-at'; x: number; y: number }
   /**
+   * The blocks inside a rectangle of the viewport (a drawing or an area over the page, HRN-1772): the answer is one
+   * `tk:elements {req, items}` with each block as `tk:picked` describes it, the innermost ones first, a dozen at most.
+   */
+  | { type: 'tk:elements-in'; req: number; x: number; y: number; w: number; h: number }
+  /**
    * The page stands on a canvas (a design): Space held over it (`tk:space`) and a drag with the middle button (`tk:pan`)
    * are the canvas's, and are told to the parent. The wheel stays the page's: at the end of its scroll nothing moves.
    */
@@ -399,6 +404,23 @@ export const parseParentMessage = (data: unknown): TParentMessage | null => {
       ? { type: 'tk:pick', on: true, keep: true }
       : { type: 'tk:pick', on: message.on };
   if (message.type === 'tk:ping') return { type: 'tk:ping' };
+  if (message.type === 'tk:elements-in')
+    return [message.req, message.x, message.y, message.w, message.h].every(
+      (v) => typeof v === 'number' && Number.isFinite(v),
+    ) &&
+      (message.w as number) >= 0 &&
+      (message.h as number) >= 0 &&
+      (message.w as number) <= 100_000 &&
+      (message.h as number) <= 100_000
+      ? {
+          type: 'tk:elements-in',
+          req: message.req as number,
+          x: message.x as number,
+          y: message.y as number,
+          w: message.w as number,
+          h: message.h as number,
+        }
+      : null;
   if (message.type === 'tk:pick-at')
     return Number.isFinite(message.x) && Number.isFinite(message.y)
       ? { type: 'tk:pick-at', x: message.x as number, y: message.y as number }
@@ -1922,6 +1944,41 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
       look: readLookSafely(target),
     });
   };
+  // The blocks under a rectangle: a grid of points over it, each point's innermost page block once; a block that holds
+  // the whole rectangle stands for it when nothing smaller is inside (a drawing over one card names that card).
+  const elementsIn = (req: number, x: number, y: number, w: number, h: number) => {
+    const found: any[] = [];
+    const seen = new Set<any>();
+    if (typeof doc.elementFromPoint === 'function') {
+      const cols = Math.max(1, Math.min(9, Math.round(w / 40) + 1));
+      const rows = Math.max(1, Math.min(9, Math.round(h / 40) + 1));
+      for (let r = 0; r < rows; r += 1)
+        for (let c = 0; c < cols; c += 1) {
+          const px = x + (cols === 1 ? w / 2 : (w * c) / (cols - 1));
+          const py = y + (rows === 1 ? h / 2 : (h * r) / (rows - 1));
+          let target = doc.elementFromPoint(px, py);
+          for (let depth = 0; target?.shadowRoot?.elementFromPoint && depth < 16; depth += 1) {
+            const inner = target.shadowRoot.elementFromPoint(px, py);
+            if (!inner || inner === target) break;
+            target = inner;
+          }
+          if (!isPage(target) || seen.has(target)) continue;
+          seen.add(target);
+          found.push(target);
+        }
+    }
+    // A block whose child is in the list says less than the child: the innermost ones first.
+    const inner = found.filter((el) => !found.some((other) => other !== el && el.contains(other)));
+    const rest = found.filter((el) => !inner.includes(el));
+    const items = [...inner, ...rest].slice(0, 12).map((el) => {
+      try {
+        return { ...core.pickedMessage(el, win, doc, core), pick: remember(el) };
+      } catch {
+        return null;
+      }
+    });
+    post({ type: 'tk:elements', req, items: items.filter(Boolean) });
+  };
   win.addEventListener(
     'keydown',
     (event: any) => {
@@ -2133,6 +2190,8 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
         setPicking(message.on, false);
       } else if (message.type === 'tk:styles') setStyles(message.items);
       else if (message.type === 'tk:pick-at') pickAt(message.x, message.y);
+      else if (message.type === 'tk:elements-in')
+        elementsIn(message.req, message.x, message.y, message.w, message.h);
       else if (message.type === 'tk:anchors') setAnchors(message.items);
       else if (isDomMessage(message)) core.handleDomMessage(win, doc, bound, core, domState, message, post);
       else if (message.type === 'tk:act') {
@@ -2162,8 +2221,11 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
             text: `The page got in the way of the action: ${String(error?.message ?? error).slice(0, 200)}`,
           });
         }
-      } else if (message.type === 'tk:scroll-sync') syncScroll = message.on;
-      else if (message.type === 'tk:touch') setTouch(message.on);
+      } else if (message.type === 'tk:scroll-sync') {
+        syncScroll = message.on;
+        // Where the document stands now: a layer laid over the page (a drawing, HRN-1772) starts from it.
+        if (syncScroll) post({ type: 'tk:doc-scroll', y: Number(win.scrollY) || 0 });
+      } else if (message.type === 'tk:touch') setTouch(message.on);
       else if (message.type === 'tk:scroll-to') win.scrollTo({ top: message.y, behavior: 'instant' });
       else if (message.type === 'tk:canvas') {
         canvas = message.on;

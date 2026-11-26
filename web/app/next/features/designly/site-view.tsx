@@ -131,6 +131,10 @@ import {
   type IPendingTake,
 } from '@/next/features/designly/page-link';
 import ModeButton from '@/next/features/designly/mode-button';
+import PickSplit from '@/next/features/designly/draw/pick-split';
+import { useDrawTool } from '@/next/features/designly/draw/use-draw-tool';
+import { PICK_TOOL } from '@/next/features/designly/draw/types';
+import DrawLayer from '@/next/features/designly/draw/draw-layer';
 import CanvasMenu, { type ICanvasMenuItem } from '@/next/features/designly/canvas-menu';
 import {
   BoardHandContext,
@@ -302,6 +306,8 @@ export interface ISiteViewProps {
   mode?: ISiteMode;
   /** Set where the person may change the design: the pictures of its boards get «Изменить» / «Сгенерировать» on them. */
   images?: { machine: MachineId; artifact: string };
+  /** The design an area or a drawing is sent about (HRN-1772): its machine and id, whether it is edited or looked at. */
+  drawDesign?: { machine: MachineId; artifact: string };
   /** The page alone over the view's whole box: no bar, no device, no zoom (a guest's full screen). */
   full?: boolean;
   /**
@@ -526,6 +532,7 @@ const SiteView = ({
   guest,
   mode,
   images,
+  drawDesign,
   downloads,
   full = false,
   tweaksPort,
@@ -1416,12 +1423,25 @@ const SiteView = ({
   // reload is not wanted here). The tips of the buttons say the shortcuts as they are now.
   const canPick = keys && stage !== undefined && stage.picking !== null;
   const canDev = keys && devtools !== undefined;
+  // The pick button's tools: a block, an area, a drawing (HRN-1772); the layer, the palette and the card are theirs.
+  const drawTool = useDrawTool({
+    conv: stage?.conv ?? null,
+    machine: (drawDesign ?? images)?.machine ?? null,
+    artifact: (drawDesign ?? images)?.artifact ?? null,
+    board: pagePath,
+    device: t(`next.site.devices.${device.id}`),
+    zoom: canvas.pct,
+    pickOn: stage?.picking === true,
+    togglePick: () => latestPick.current(),
+  });
   useKeys(
     KEY_SCOPE.site,
     {
       'site.boards': keys && pages.length > 0 ? () => pop.toggle(POP.pages) : undefined,
       'site.comment': looking && comments ? () => comments.toggle() : undefined,
-      'site.pick': canPick ? () => latestPick.current() : undefined,
+      'site.pick': canPick ? () => drawTool.key(PICK_TOOL.block) : undefined,
+      'site.area': canPick && !guest ? () => drawTool.key(PICK_TOOL.area) : undefined,
+      'site.draw': canPick && !guest ? () => drawTool.key(PICK_TOOL.draw) : undefined,
       'site.devtools': canDev ? () => setDev((on) => !on) : undefined,
       'site.inspect': canDev ? () => latestInspect.current() : undefined,
       'site.stopInspect': () => {
@@ -1892,22 +1912,36 @@ const SiteView = ({
                 </button>
               )}
               {/* «Выделить» is on the bar only while no field has it: the chat folded, the field in its pill. */}
-              {stage && !compact && selectOnBar && (
-                <button
-                  type="button"
-                  className="hx-head-btn hx-tipped hx-browser__pick"
-                  aria-pressed={stage.picking ?? false}
-                  aria-disabled={stage.picking === null}
-                  aria-label={guest?.pickLabel ?? t('next.site.pick')}
-                  onClick={() => stage.picking !== null && togglePick()}
-                >
-                  <Icon name="square-mouse-pointer" />
-                  <span className="hx-tip" data-pos="below">
-                    {guest?.pickTip ?? t('next.site.pickTip')}
-                    {keys && <kbd>{guest ? 'C' : (pickKey ?? 'V')}</kbd>}
-                  </span>
-                </button>
-              )}
+              {stage &&
+                !compact &&
+                selectOnBar &&
+                (guest ? (
+                  <button
+                    type="button"
+                    className="hx-head-btn hx-tipped hx-browser__pick"
+                    aria-pressed={stage.picking ?? false}
+                    aria-disabled={stage.picking === null}
+                    aria-label={guest.pickLabel ?? t('next.site.pick')}
+                    onClick={() => stage.picking !== null && togglePick()}
+                  >
+                    <Icon name="square-mouse-pointer" />
+                    <span className="hx-tip" data-pos="below">
+                      {guest.pickTip ?? t('next.site.pickTip')}
+                      {keys && <kbd>C</kbd>}
+                    </span>
+                  </button>
+                ) : (
+                  <PickSplit
+                    tool={drawTool.tool}
+                    on={drawTool.on}
+                    disabled={stage.picking === null}
+                    blockTip={t('next.site.pickTip')}
+                    keys={keys}
+                    blockKey={pickKey ?? 'V'}
+                    onToggle={drawTool.toggle}
+                    onTool={drawTool.choose}
+                  />
+                ))}
               {guest?.full && (
                 <button
                   type="button"
@@ -2102,6 +2136,7 @@ const SiteView = ({
             </div>
 
             <div className="hx-browser__page" data-kind="page">
+              {drawTool.palette && <div className="hx-draw-strip">{drawTool.palette}</div>}
               <div
                 ref={areaRef}
                 onContextMenu={(event) => {
@@ -2224,6 +2259,16 @@ const SiteView = ({
                                     origin={guest ? GUEST_ORIGIN : frameOrigin(src)}
                                   />
                                 )}
+                                {src !== null &&
+                                  !guest &&
+                                  drawTool.layerShown &&
+                                  frameOrigin(src) !== null && (
+                                    <DrawLayer
+                                      frame={frameRef}
+                                      origin={frameOrigin(src) ?? ''}
+                                      {...drawTool.layerProps}
+                                    />
+                                  )}
                                 {(stage || tourFrame) && (
                                   <AnchorContext.Provider value={anchorStore}>
                                     <div className="hx-site__pins">

@@ -134,6 +134,8 @@ export type TBridgeMessage =
   /** The frame the board asks for (its `$preview`), told after a link opened it (page-link.ts); 0 × 0: it fills the window. */
   | { k: 'frame'; w: number; h: number }
   | { k: 'picked'; picked: IPicked }
+  /** The blocks inside a rectangle of the page, for a drawing or an area (`tk:elements-in`, HRN-1772). */
+  | { k: 'elements'; req: number; items: IPicked[] }
   | { k: 'pick-off' }
   /** The page applied the looks sent to it; `gone` are the numbers of blocks it no longer has. */
   | { k: 'styled'; gone: number[] }
@@ -332,6 +334,16 @@ export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
   if (m.type === 'tk:anchored') {
     const report = readAnchored(m);
     return report ? { k: 'anchored', report } : null;
+  }
+  if (m.type === 'tk:elements') {
+    if (!isNum(m.req) || !Array.isArray(m.items)) return null;
+    const items: IPicked[] = [];
+    for (const item of m.items.slice(0, 12)) {
+      if (!item || typeof item !== 'object') continue;
+      const read = readBridgeMessage({ ...(item as Record<string, unknown>), type: 'tk:picked' });
+      if (read?.k === 'picked') items.push(read.picked);
+    }
+    return { k: 'elements', req: m.req, items };
   }
   if (m.type !== 'tk:picked' || typeof m.selector !== 'string' || typeof m.tag !== 'string') return null;
   const r = (m.rect ?? {}) as Record<string, unknown>;
