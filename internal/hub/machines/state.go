@@ -338,7 +338,9 @@ func (s *Service) dispatch(ctx context.Context, l *link.Link, m store.Machine, e
 	case hubproto.EventDesign:
 		var e struct{ Design hubproto.DesignEvent }
 		if s.design != nil && json.Unmarshal(ev.Raw, &e) == nil {
-			safego.Go("machines Event", func() { s.design.Event(m, e.Design) })
+			// In the link's own turn: a project's «created» and «deleted» must be taken in the order the machine sent them.
+			// They are rare (a daily limit), so the link's other events wait a few queries at most.
+			s.design.Event(m, e.Design)
 		}
 	case hubproto.EventDocPublish, hubproto.EventDocACL, hubproto.EventDocBound, hubproto.EventDocReply:
 		if s.docs != nil {
