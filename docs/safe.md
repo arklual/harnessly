@@ -70,6 +70,10 @@ What it does **not** protect against:
   values shorter than 4 bytes are not masked at all;
 - root on the machine, or someone with the person's page session.
 
+The credentials the runtime keeps for integrations (connections, connectors, MCP servers) are refused to `secret run`
+and `secret file` (`integration`, HRN-1786), so that mail is sent and a tracker is written only the runtime's way. This
+stops the plain command, not a hostile agent of the same Unix user (above).
+
 ## Keeping the safe on a server
 
 By default the safe is the file above and needs nothing. A runtime can instead keep the values on a Vault-compatible
