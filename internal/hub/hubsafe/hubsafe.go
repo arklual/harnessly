@@ -118,6 +118,13 @@ func (b *Broker) Do(ctx context.Context, ownerID string, req hubproto.SecretsReq
 	return nil, nil, refuse(secrets.ReasonFailed, "unknown operation")
 }
 
+// For is the broker as one tenant's machines see it: references only under refs.
+func (b *Broker) For(refs []string) *Broker {
+	c := *b
+	c.RefPrefixes = refs
+	return &c
+}
+
 // RefAllowed says whether a machine may read path as a reference: a valid path under one of RefPrefixes and outside the
 // persons' folders, whatever the prefixes say.
 func (b *Broker) RefAllowed(path string) bool {

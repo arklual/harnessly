@@ -183,6 +183,7 @@ var Flags = []Flag{
 	{Name: "HUB_ROLLOUT_TOKEN", Owner: "ops"},
 	{Name: "HUB_SHUTDOWN_GRACE", Owner: "ops"},
 	{Name: "HUB_PEERS", Owner: "peers", Temporary: true, RemoveAfter: "2027-03-01"},
+	{Name: "HUB_SECRETS_ORG_REF_PREFIXES", Owner: "safe"},
 	{Name: "HUB_SECRETS_REF_PREFIXES", Owner: "safe"},
 	{Name: "HUB_SECRETS_VAULT_", Owner: "safe"},
 	{Name: "HUB_SECRETS_VAULT_ADDR", Owner: "safe"},
