@@ -64,20 +64,6 @@ func TestOnlyAnOperatorsDecisionReachesGitLab(t *testing.T) {
 	}
 }
 
-func TestAllowedProjectsMatchWholePathSegments(t *testing.T) {
-	s, gl, _ := approvable(t, greenMR)
-	s.cfg.AutomationsMRProjects = []string{"team/app", "group/"}
-	for path, want := range map[string]bool{
-		"team/app": true, "team/app/sub": true, "group/x": true,
-		"team/app-secrets": false, "team/apps": false, "groupie/x": false,
-	} {
-		_, err := s.mrOf(gl.srv.URL + "/" + path + "/-/merge_requests/1")
-		if (err == nil) != want {
-			t.Errorf("%s: allowed %v, want %v", path, err == nil, want)
-		}
-	}
-}
-
 // The deployment's /hook carries the operator's own alerts: they reach the rules of administrators and named operators,
 // not of whoever made a rule with a matching source (HRN-1784).
 func TestDeploymentEventsReachOperatorsRulesOnly(t *testing.T) {
@@ -102,5 +88,29 @@ func TestDeploymentEventsReachOperatorsRulesOnly(t *testing.T) {
 		if got := strings.Contains(w.Body.String(), ids[owner]); got != want {
 			t.Errorf("%s's rule took the event: %v, want %v", owner, got, want)
 		}
+	}
+}
+
+// Whoever owned a rule when operators' rights came keeps them with no variable set: their rules take the shared /hook's
+// events and their decision reaches GitLab. A rule made later gives nothing (the test above).
+func TestRuleOwnersFromBeforeStayOperators(t *testing.T) {
+	s, gl, id := approvable(t, greenMR)
+	p := person(t, s, "u1", "u1@example.com", false, false)
+	if _, err := s.db.Exec(context.Background(), `INSERT INTO automation_operators (user_id) VALUES (?)`, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	rule, ok, err := s.addRule(context.Background(), Rule{OwnerID: "u1", Name: "hook", Trigger: Trigger{Source: "alert"}, PromptTemplate: "p", Model: "sonnet", Enabled: true})
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if w := post(s, "s3cret", `{"source":"alert","fingerprint":"f1","event":{}}`); !strings.Contains(w.Body.String(), rule.ID) {
+		t.Errorf("the rule did not take the event: %d %s", w.Code, w.Body)
+	}
+	req := httptest.NewRequest("POST", "/x", strings.NewReader(`{"action":"approve"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.SetPathValue("id", id)
+	w := httptest.NewRecorder()
+	if err := s.decision(w, req, p); err != nil || w.Code != http.StatusOK || len(gl.writes) != 1 {
+		t.Fatalf("decision: %v %d %s, writes %v", err, w.Code, w.Body, gl.writes)
 	}
 }

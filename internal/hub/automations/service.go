@@ -46,6 +46,9 @@ type Deps struct {
 	Gate Gate
 	// Bell puts a notice into a person's bell of harnessly (routines' results); nil: no notices.
 	Bell func(ctx context.Context, userID, email, icon, key, title, text, link string) bool
+	// Operates says whether the person may give tasks to the machine (its space and its access list); nil: only the
+	// rule owner's own machines run it.
+	Operates func(ctx context.Context, userID string, m store.Machine) bool
 	// Bus is the journal of events (docs/hub/event-bus.md); nil: events reach the rules without being journaled.
 	Bus *eventbus.Bus
 }
@@ -63,10 +66,12 @@ type Service struct {
 	gate   Gate
 	bell   func(ctx context.Context, userID, email, icon, key, title, text, link string) bool
 	bus    *eventbus.Bus
+	// operates is Deps.Operates.
+	operates func(ctx context.Context, userID string, m store.Machine) bool
 }
 
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, links: d.Links, log: d.Log, now: d.Now, client: &http.Client{}, gate: d.Gate, bell: d.Bell, bus: d.Bus}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, links: d.Links, log: d.Log, now: d.Now, client: &http.Client{}, gate: d.Gate, bell: d.Bell, bus: d.Bus, operates: d.Operates}
 	if s.now == nil {
 		s.now = time.Now
 	}

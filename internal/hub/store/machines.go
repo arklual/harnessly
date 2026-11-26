@@ -31,7 +31,7 @@ type Machine struct {
 	TeamID string
 	// DisabledAt is when an admin switched the machine off (its link closed, its key kept); nil while it is on.
 	DisabledAt *time.Time
-	// KeysBy is whose registration code gave the machine its current keys, when it says other than Connector does.
+	// KeysBy is who accepted the machine's current keys, when that is somebody other than Connector.
 	KeysBy string
 	// ConnectedBy is who connected the machine when it was handed to somebody else since; "" — CreatedBy did.
 	ConnectedBy string
@@ -45,8 +45,9 @@ func (m Machine) Connector() string {
 	return m.CreatedBy
 }
 
-// Holder is the person who accepted the keys the machine holds now: whose code registered them last. It differs from
-// the owner after the machine was handed to somebody else, or re-registered with another person's code.
+// Holder is the person who accepted the keys the machine holds now: whose code registered them last, or the owner who
+// accepted them in the web (AcceptMachineKeys). It differs from the owner after the machine was handed to somebody else,
+// or re-registered with another person's code.
 func (m Machine) Holder() string {
 	if m.KeysBy != "" {
 		return m.KeysBy
@@ -251,7 +252,7 @@ func (s Store) ClaimMachine(ctx context.Context, id, spaceID, userID string) (bo
 
 // SetMachineOwner makes a person the machine's own one: its chats are theirs from now on, its id and key stay (#57).
 // Who connected it is kept: the machine stays as trusted as it was. Who holds its keys is kept too: the new owner's own
-// data stays out of their reach until they register the machine again (MachinePerson).
+// data stays out of their reach until they accept the machine or register it again (MachinePerson).
 func (s Store) SetMachineOwner(ctx context.Context, id, userID string) error {
 	_, err := s.q.Exec(ctx, `UPDATE machines SET keys_by = COALESCE(keys_by, connected_by, created_by, '-'), connected_by = COALESCE(connected_by, created_by), created_by = ?
 		WHERE id = ? AND revoked_at IS NULL`, userID, id)
@@ -267,6 +268,17 @@ func (s Store) RenameMachine(ctx context.Context, id, name string) error {
 func (s Store) SetMachineVia(ctx context.Context, id, via string) error {
 	_, err := s.q.Exec(ctx, `UPDATE machines SET via = ? WHERE id = ?`, via, id)
 	return err
+}
+
+// AcceptMachineKeys records that the machine's owner accepts the keys it holds now, whoever registered them; false when
+// userID is not its owner (any more) or the machine is removed.
+func (s Store) AcceptMachineKeys(ctx context.Context, id, userID string) (bool, error) {
+	res, err := s.q.Exec(ctx, `UPDATE machines SET keys_by = ? WHERE id = ? AND created_by = ? AND revoked_at IS NULL`, userID, id, userID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // UpdateMachineHello records what the agent said about itself when it connected.

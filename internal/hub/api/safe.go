@@ -125,20 +125,33 @@ func (h *Hub) sysRecordOn(ctx context.Context, name, ownerID, machineID string) 
 }
 
 // refPrefixes are the folders the machines of a tenant may read as references: its own list and the one for every tenant
-// (HUB_SECRETS_ORG_REF_PREFIXES), and HUB_SECRETS_REF_PREFIXES for the one tenant it can mean. That list names no
-// organization, so on a hub with several it stays with the oldest; a space outside any organization has it only while
-// the hub has one organization at most.
+// (HUB_SECRETS_ORG_REF_PREFIXES), and HUB_SECRETS_REF_PREFIXES for the tenants it can mean. That list names no
+// organization. Every organization and every space outside any that was there before the folders became per organization
+// keeps it (store.SafeRefTenant). Besides them: a space outside any organization has it while the hub has one
+// organization at most; an organization has it only on an installation that had no tenant then, as the only or the oldest.
 func (h *Hub) refPrefixes(ctx context.Context, sp store.Space) ([]string, error) {
 	key := sp.OrgID
 	if key == "" {
 		key = "space:" + sp.ID
 	}
 	refs := slices.Concat(h.cfg.SafeOrgRefPrefixes["*"], h.cfg.SafeOrgRefPrefixes[key])
-	orgs, err := h.db.S().AllOrgs(ctx)
+	st := h.db.S()
+	keys := []string{"space:" + sp.ID}
+	if sp.OrgID != "" {
+		keys = append(keys, sp.OrgID)
+	}
+	shared, upgraded, err := st.SafeRefTenant(ctx, keys...)
 	if err != nil {
 		return nil, err
 	}
-	if len(orgs) <= 1 || sp.OrgID == orgs[0].ID {
+	if !shared && (sp.OrgID == "" || !upgraded) {
+		orgs, err := st.AllOrgs(ctx)
+		if err != nil {
+			return nil, err
+		}
+		shared = len(orgs) <= 1 || sp.OrgID == orgs[0].ID
+	}
+	if shared {
 		refs = append(refs, h.Safe.RefPrefixes...)
 	}
 	return refs, nil

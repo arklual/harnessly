@@ -9,12 +9,16 @@ All notable changes to this project are documented here. The format follows
 ### Security
 
 - A machine's keys reach its owner's own data (safe, memory, history, routines and automation runs, app tokens, Claude
-  profile and the person's rooms of the store) only while the owner is the person whose code registered those keys, and
-  their account is on (HRN-1785). A machine transferred to another member, before this release too, has them off until
-  the new owner registers it again with their own code (`--re-register`). Leaving a space also revokes the machines
-  whose keys the leaver still holds.
-- `vault:` references of the hub's safe are per organization: `HUB_SECRETS_ORG_REF_PREFIXES`; on a hub with several
-  organizations `HUB_SECRETS_REF_PREFIXES` applies to the oldest one only (HRN-1785).
+  profile and the person's rooms of the store) only while the owner has accepted them and their account is on
+  (HRN-1785). A machine handed to another member from now on waits until the new owner presses «Принять машину» on the
+  machines screen, or registers it again with their own code (`--re-register`). Machines handed over before the upgrade
+  keep working. Leaving a space also revokes the machines whose keys the leaver still holds.
+- An automation rule starts chats only on its owner's own accepted machine, or on a named machine of somebody else that
+  they may still give tasks, and not while the owner's account is off (HRN-1785).
+- `vault:` references of the hub's safe are per organization: `HUB_SECRETS_ORG_REF_PREFIXES`. Organizations and spaces
+  that exist at the upgrade keep `HUB_SECRETS_REF_PREFIXES`; organizations made later need an entry (HRN-1785).
+- The shared `/hook` of automations and merging or closing merge requests with the hub's token are for operators:
+  administrators, everybody who had a rule at the upgrade, and `HUB_AUTOMATIONS_OPERATORS` (HRN-1784).
 
 ### Added
 

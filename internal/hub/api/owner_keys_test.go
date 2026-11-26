@@ -123,6 +123,65 @@ func TestTransferredMachineKeysDoNotReachTheNewOwner(t *testing.T) {
 	}
 }
 
+// The new owner accepts the machine in the web instead of registering it again: only they can, signed in as a person on
+// a page of the hub's own origin.
+func TestOnlyTheOwnerAcceptsAMachine(t *testing.T) {
+	kv := secretstest.New()
+	s := ownerStack(t, kv)
+	admin, alice, bob := s.SignIn("admin@example.com"), s.SignIn("alice@example.com"), s.SignIn("bob@example.com")
+	space, _ := admin.NewSpace("Acme")
+	admin.Join(space, alice)
+	admin.Join(space, bob)
+	m := admin.Machine(space, nil)
+	if r := admin.Do("POST", "/api/machines/"+m.MachineID+"/owner", map[string]string{"userId": alice.ID}); r.Code != http.StatusOK {
+		t.Fatalf("transfer: %s", r)
+	}
+	refused(t, s, m, "before the owner's yes", "machine_relink_required")
+	accept := "/api/machines/" + m.MachineID + "/accept"
+	for who, p := range map[string]*hubtest.Person{"the space's owner who connected it": admin, "a colleague": bob} {
+		if r := p.Do("POST", accept, map[string]string{}); r.Code != http.StatusForbidden {
+			t.Errorf("%s accepted the machine: %s", who, r)
+		}
+	}
+	for what, h := range map[string][]string{
+		"a page of another site":     {"Sec-Fetch-Site", "cross-site"},
+		"a page of a machine's host": {"Sec-Fetch-Site", "same-site"},
+		"another origin":             {"Origin", "https://evil.example"},
+		"a form":                     {"Content-Type", "text/plain"},
+	} {
+		if r := alice.Do("POST", accept, []byte(`{}`), h...); r.Code != http.StatusForbidden {
+			t.Errorf("%s accepted the machine: %s", what, r)
+		}
+	}
+	if r := s.Browser().Do("POST", accept, map[string]string{}); r.Code != http.StatusUnauthorized {
+		t.Errorf("nobody accepted the machine: %s", r)
+	}
+	signed, _ := hubproto.SignMemory(m.Priv, m.MachineID, s.Clock.Now(), "hub")
+	if r := s.Browser().Do("POST", accept, map[string]string{}, "Authorization", signed); r.Code != http.StatusUnauthorized {
+		t.Errorf("the machine accepted itself: %s", r)
+	}
+	refused(t, s, m, "after every refused yes", "machine_relink_required")
+
+	if r := alice.Do("POST", accept, map[string]string{}); r.Code != http.StatusOK {
+		t.Fatalf("the owner accepts: %s", r)
+	}
+	for name, r := range personal(t, s, m) {
+		if r.Code == http.StatusForbidden {
+			t.Errorf("accepted: %s answered %s", name, r)
+		}
+	}
+	// The one who connected it leaves: the machine its owner accepted stays.
+	if err := s.DB.S().SetRole(t.Context(), space, alice.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if r := alice.Do("DELETE", "/api/spaces/"+space+"/members/"+admin.ID, nil); r.Code != http.StatusNoContent {
+		t.Fatalf("removing the connector: %s", r)
+	}
+	if got, err := s.DB.S().MachineByID(t.Context(), m.MachineID); err != nil || got.RevokedAt != nil {
+		t.Errorf("the accepted machine was revoked: %v", err)
+	}
+}
+
 // Where members do not connect machines, a member may still register their own machine again, and nothing else.
 func TestMemberRelinksTheirOwnMachineWhereMembersConnectNone(t *testing.T) {
 	s := ownerStack(t, secretstest.New())
@@ -216,5 +275,53 @@ func TestReferenceFoldersAreTheOrganizations(t *testing.T) {
 	s.Cfg.SafeOrgRefPrefixes = map[string][]string{beta: {"teams/beta"}}
 	if own, other := ref(mb, "teams/beta/deploy"), ref(ma, "teams/beta/deploy"); own != http.StatusOK || other != http.StatusForbidden {
 		t.Errorf("an organization's own folder: its machine %d, another's %d", own, other)
+	}
+}
+
+// An installation that had its organizations before the folders became theirs goes on reading them in every one it had;
+// one made afterwards needs an entry of its own, the first organization of such an installation included.
+func TestTenantsFromBeforeKeepTheReferenceFolders(t *testing.T) {
+	kv := secretstest.New()
+	kv.Data["shared/ci/deploy"] = map[string]string{"key": "v"}
+	s := ownerStack(t, kv, hubtest.Env("HUB_SECRETS_VAULT_ADDR", "http://127.0.0.1:1"), hubtest.Env("HUB_SECRETS_VAULT_TOKEN_FILE", "/dev/null"),
+		hubtest.Env("HUB_SECRETS_REF_PREFIXES", "shared/ci"))
+	people := []*hubtest.Person{s.SignIn("a@example.com"), s.SignIn("b@example.com"), s.SignIn("c@example.com")}
+	var spaces []string
+	for i, p := range people {
+		id, _ := p.NewSpace([]string{"Acme", "Beta", "Gamma"}[i])
+		spaces = append(spaces, id)
+	}
+	newOrg := func(i int) string {
+		var out struct{ Org struct{ ID string } }
+		r := people[i].Do("POST", "/api/orgs", map[string]any{"name": []string{"Acme", "Beta", "Gamma"}[i], "spaceIds": []string{spaces[i]}})
+		if r.Code != http.StatusCreated {
+			t.Fatalf("org: %s", r)
+		}
+		r.JSON(&out)
+		s.Clock.Advance(time.Second)
+		return out.Org.ID
+	}
+	first, second := newOrg(0), newOrg(1)
+	// As the migration writes them down: two organizations and a space outside any.
+	for _, tenant := range []string{first, second, "space:" + spaces[2]} {
+		if _, err := s.DB.Exec(t.Context(), `INSERT INTO safe_ref_tenants (tenant) VALUES (?)`, tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(i int) int {
+		return safeCall(t, s, people[i].Machine(spaces[i], nil), hubproto.SecretsRequest{Op: hubproto.SecretsRef, Path: "shared/ci/deploy"}).Code
+	}
+	for i := range people {
+		if c := read(i); c != http.StatusOK {
+			t.Errorf("a tenant from before (%d): %d", i, c)
+		}
+	}
+	late := s.SignIn("d@example.com")
+	space, _ := late.NewSpace("Delta")
+	if r := late.Do("POST", "/api/orgs", map[string]any{"name": "Delta", "spaceIds": []string{space}}); r.Code != http.StatusCreated {
+		t.Fatalf("org: %s", r)
+	}
+	if r := safeCall(t, s, late.Machine(space, nil), hubproto.SecretsRequest{Op: hubproto.SecretsRef, Path: "shared/ci/deploy"}); r.Code != http.StatusForbidden {
+		t.Errorf("an organization made afterwards read the folder: %s", r)
 	}
 }

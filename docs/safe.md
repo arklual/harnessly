@@ -220,8 +220,11 @@ nonce of the request and to its place), so it is in the clear only in the hub's 
 **References** (`vault:<path>#<key>`) go through the hub as well and are read only under the folders of the machine's
 organization, never under `<prefix>/users`, whatever the lists say. `HUB_SECRETS_ORG_REF_PREFIXES` names them:
 `<organization id>=<folder>,<folder>` entries separated by `;`, with `*` for every organization and `space:<id>` for a
-space outside any. `HUB_SECRETS_REF_PREFIXES` names no organization: it applies to every machine while the hub has one
-organization at most; with several it stays with the oldest one only, and the others need an entry of their own.
+space outside any. `HUB_SECRETS_REF_PREFIXES` names no organization. Every organization and every space outside any that
+existed when the hub was upgraded to per-organization folders keeps it (the migration lists them in `safe_ref_tenants`),
+so nothing changes for them. An organization made after that upgrade needs an entry of its own. On a new installation it
+applies while the hub has one organization at most, and with several to the oldest only; a space outside any organization
+made later has it while the hub has one organization at most.
 
 **The journal.** Every read, write, removal and reference is an event of the space's audit journal (`secret.read`,
 `secret.write`, `secret.delete`, `secret.ref`): who, which machine, which name, whether it was refused. Never a value.

@@ -301,3 +301,39 @@ func TestRunStaysOffAMachineThatIsNotTheOwnersToUse(t *testing.T) {
 		}
 	}
 }
+
+// A rule that names a machine handed to somebody else goes on running there while its owner may still give that machine
+// tasks, and stops when they may not. Their own machine that waits for them is not run this way, nor is any machine for
+// an account that is off.
+func TestNamedMachineOfAnotherPersonRunsOnlyWithAccess(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		owner       string
+		access, off bool
+		starts      bool
+	}{
+		"access kept":                {owner: "u2", access: true, starts: true},
+		"no access":                  {owner: "u2"},
+		"their own, not accepted":    {owner: "u1", access: true},
+		"access, account turned off": {owner: "u2", access: true, off: true},
+	} {
+		s, links, _ := dispatcher(t)
+		s.operates = func(_ context.Context, userID string, m store.Machine) bool { return c.access && userID == "u1" }
+		if err := s.db.S().CreateUser(ctx, &store.User{ID: "u2", Email: "u2@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+		id := queued(t, s, "a", "m1", "f1")
+		if _, err := s.db.Exec(ctx, `UPDATE machines SET created_by = ?, keys_by = 'u3' WHERE id = 'm1'`, c.owner); err != nil {
+			t.Fatal(err)
+		}
+		if c.off {
+			if _, err := s.db.S().DisableUser(ctx, "u1", noon()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		links.online["m1"] = true
+		if got := s.Dispatch(ctx); got != c.starts {
+			t.Errorf("%s: started %v, want %v (%s)", name, got, c.starts, statusOf(t, s, id).Status)
+		}
+	}
+}

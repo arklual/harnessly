@@ -516,24 +516,38 @@ machine answers `ownerId` in `GET /api/machines/{id}`.
 ### Whose keys
 
 A transfer changes the owner, not the keys: whoever connected the machine may still hold them. So a person's own data
-reaches a machine only while its owner is the person whose registration code gave it the keys it holds
-(`machines.keys_by`, else who connected it) and their account is on. Otherwise the hub's safe, the memory, the history
-copy (read and write), routines and automation runs, app tokens, heavy jobs, the person's rooms of the store (Claude
-profile, app set, resume, their design access), messages and sites sent in their name and their own environment items
-are off; the safe, memory, history, routines, app token and job requests answer `403 machine_relink_required` (or
-`owner_disabled`). The machine stays online and can be opened.
+reaches a machine only while its owner has accepted the keys it holds (`machines.keys_by`, else who connected it) and
+their account is on. Otherwise the hub's safe, the memory, the history copy (read and write), routines and automation
+runs, app tokens, heavy jobs, the person's rooms of the store (Claude profile, app set, resume, their design access),
+messages and sites sent in their name and their own environment items are off; the safe, memory, history, routines, app
+token and job requests answer `403 machine_relink_required` (or `owner_disabled`). The machine stays online and can be
+opened.
 
-The new owner registers it again: a code of their own and the install command with `--re-register` on the machine
-([below](#upgrade-move-and-remove)). It keeps its id, name and chats; what waited in the machine's history queue is
-copied then. A code of anybody else, an administrator's included, leaves personal data off. Where members do not connect
-machines, a member who owns such a machine may still ask for a code, which registers only that machine again.
+The new owner lifts it in one of two ways:
+
+- **«Принять машину»** on the machines screen (`POST /api/machines/{id}/accept`). The screen says who registered the
+  keys and that this person may still control the machine and see what it receives. Only the machine's owner, signed in
+  as a person, can send it: not a space owner, not a personal token, not a machine's key, not a page of another origin.
+  The journal gets `machine_keys_accepted`, the link reconnects, and what waited in the machine's history queue is
+  copied then.
+- **Registering the machine again**: a code of their own and the install command with `--re-register` on the machine
+  ([below](#upgrade-move-and-remove)). It keeps its id, name and chats and gets new keys. A code of anybody else, an
+  administrator's included, leaves personal data off. Where members do not connect machines, a member who owns such a
+  machine may still ask for a code, which registers only that machine again. This is the way for a machine whose keys'
+  holder is not trusted (after reinstalling it).
+
+**What the hub's origin can do.** A page that runs on the hub's own origin is the hub's page to the browser: a machine's
+page on a hub without `HUB_RUNTIME_DOMAIN` (path mode), and what a trusted machine answers under `/agents/` in either
+mode. Its script can send any request of the signed-in person with their cookie, the accept among them (as well as the
+transfer, or a request for a registration code), and the hub cannot tell it from the person's click. Only trusted
+machines run there ([deploy.md](deploy.md#where-machines-open-path-or-subdomain)): a machine connected by somebody the
+new owner should not trust must not be trusted, and in path mode must not be handed to them at all.
 
 Removing a person from a space (or their leaving) revokes the machines they own and the machines whose keys they hold:
-one given to another member stays only after that member has registered it again.
+one given to another member stays only after that member has accepted it or registered it again.
 
-**After an upgrade** every machine that was transferred before, and not registered since with its owner's code, has
-personal data off until its owner does that (the hub cannot tell whose code an earlier re-registration used, so a
-transferred machine is asked even if its owner has re-registered it already).
+**Upgrading** changes nothing for the machines there are: the migration records the owner each transferred machine has at
+that moment as having accepted its keys. Only transfers and registrations made afterwards ask.
 
 ### Git author on personal machines
 

@@ -275,7 +275,7 @@ func (d *Dialer) AdmitStore(r *http.Request) (store.Machine, error) {
 
 var (
 	errRelink = httpx.New(http.StatusForbidden, hubproto.CodeRelinkRequired,
-		"Машину передали другому человеку или зарегистрировали чужим кодом. Чтобы она получила личные данные владельца, он должен переподключить её своим кодом: команда установки с --re-register")
+		"Машину передали другому человеку или зарегистрировали чужим кодом. Чтобы она получила личные данные владельца, он должен нажать «Принять машину» в хабе или переподключить её своим кодом: команда установки с --re-register")
 	errOwnerOff = httpx.New(http.StatusForbidden, "owner_disabled", "Аккаунт владельца машины отключён")
 )
 

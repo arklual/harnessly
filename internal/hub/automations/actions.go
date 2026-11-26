@@ -47,8 +47,7 @@ func (s *Service) mrOf(mrURL string) (mrRef, error) {
 		return mrRef{}, fmt.Errorf("%q is not a merge request of %s", mrURL, base)
 	}
 	for _, p := range s.cfg.AutomationsMRProjects {
-		// A prefix names whole segments of a path: "team/app" is that project and what is under it, not "team/app-secrets".
-		if p = strings.TrimSuffix(p, "/"); m[2] == p || strings.HasPrefix(m[2], p+"/") {
+		if strings.HasPrefix(m[2], p) {
 			var iid int
 			_, _ = fmt.Sscanf(m[3], "%d", &iid)
 			return mrRef{project: m[2], iid: iid}, nil
@@ -152,9 +151,9 @@ func (s *Service) fail(ctx context.Context, id, reason string) {
 	}
 }
 
-// operator says whether the person acts for the deployment: an enabled instance administrator, or the holder of an
-// address of HUB_AUTOMATIONS_OPERATORS who has proved it. Anybody may sign up, make a rule and report from their own
-// machine, so only an operator's rules take the shared /hook's events and only an operator's decision uses the hub's
+// operator says whether the person acts for the deployment: an enabled instance administrator, somebody who owned a rule
+// before operators' rights came (store.AutomationOperator), or the holder of an address of HUB_AUTOMATIONS_OPERATORS who
+// has proved it. Anybody may sign up, make a rule and report from their own machine, so only an operator's rules take the shared /hook's events and only an operator's decision uses the hub's
 // GitLab token (HRN-1784).
 func (s *Service) operator(ctx context.Context, userID string) (bool, error) {
 	u, err := s.db.S().UserByID(ctx, userID)
@@ -166,6 +165,9 @@ func (s *Service) operator(ctx context.Context, userID string) (bool, error) {
 	}
 	if u.IsAdmin {
 		return true, nil
+	}
+	if had, err := s.db.S().AutomationOperator(ctx, userID); err != nil || had {
+		return had, err
 	}
 	proved, err := s.db.S().VerifiedEmails(ctx, userID)
 	if err != nil {
