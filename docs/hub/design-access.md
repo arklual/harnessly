@@ -141,6 +141,8 @@ level, a team grant and the space level stay inside their space.
 - A revocation closes it at once, and the library's long poll wakes on a grant or a revocation in any space.
 - An invitation link of another space leads the person into their own workspace (or a machine of their own) and opens
   the card after they accept.
+- The page's address and the address «Поделиться» copies carry the card key (`?card=`), so a link names the holder's
+  copy even when several spaces shared a project of the same slug (GitHub #186).
 
 ## A machine of a closed cluster
 

@@ -480,7 +480,7 @@ const DesignlySiteInner = ({
 
   const current = tabs.find((x) => x.id === tab) ?? tabs[0];
   const path = current?.hist[current.hi] ?? null;
-  const shareUrl = designAddress(id, path ?? own?.page ?? null);
+  const shareUrl = designAddress(id, path ?? own?.page ?? null, card);
   const port = project?.port ?? null;
 
   const slotKey = `${port}|${reloadKey}|${reopen}`;
@@ -934,7 +934,7 @@ const DesignlySiteInner = ({
     toolPane,
     owner: project?.design.owner?.name ?? null,
     onPagesChanged: () => setAttempt((n) => n + 1),
-    hrefOf: (page) => designAddress(id, page) ?? '',
+    hrefOf: (page) => designAddress(id, page, card) ?? '',
   });
   // The versions of the project and of its kit (HRN-903): «Версии» opens the side panel's tab, the kit's band over the view.
   const kitInfo = useProjectKit(machine, id);
