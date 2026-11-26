@@ -81,7 +81,11 @@ before), but every guest read answers the last line of the table.
 Making a link: a live link is made even when the project is not in the store yet (it opens as soon as the machine's
 sync has put the project there); a pinned link needs the project in the store, since it pins one of its revisions, and
 answers `409 not_published` otherwise. The owner's own checks (may a link be made, the apps' check, a static snapshot's
-capture) still ask the machine when it is on; a guest never does.
+capture) still ask the machine when it is on; a guest never does. So a runtime that fails `harnessly doctor share`
+(gVisor and other sandboxes, SHR-204) does not stop a link while the store is on (GitHub #187): the runtime itself
+still serves no guest path, and the guest reads the store's copy. Only without a store, where the machine would serve
+the guest, does such a runtime answer `409 share_unsafe_runtime` with what to run instead. A static snapshot is the
+exception: it is captured on the machine, so an unsafe runtime refuses it either way.
 
 A file of a link pinned to a store revision never changes, so the guest's browser keeps it for good
 (`Cache-Control: private, max-age=31536000, immutable`); the guest page's own assets are hashed and kept the same way.

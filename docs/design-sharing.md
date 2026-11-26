@@ -2,8 +2,10 @@
 
 A guest link opens a design to people without a session. Since hub 0.309.0 (HRN-1755) a guest is served from the hub's
 store and nowhere else, never from the owner's machine, so a link to a project the store holds works whatever the
-machine's runtime is, a sandbox such as gVisor included. The machine matters in one case: a link to a project the store
-has nothing of yet, which the hub makes only after the machine's own check below passes.
+machine's runtime is, a sandbox such as gVisor included. With the store on, the machine's check below does not stop a
+link either (GitHub #187): a live link to a project the store has nothing of yet is made at once, and its guest is told
+«Проект ещё не опубликован» until the machine's sync puts the project there; a pinned link waits for that (409
+`not_published`). The check matters only on a hub without a store, where the machine itself would serve the guest.
 
 Where a machine still reads a guest's path, the only thing between it and the rest of the disk is how the runtime opens
 it:
@@ -25,8 +27,8 @@ kept an hour when every check holds and a minute when one fails, so a fixed runt
 While a check fails, what depends on the machine is **closed**, never weakened:
 
 - the runtime answers every guest read 503 with `X-Design-Share-Refused: share_unsafe_runtime`;
-- the hub makes no link to a project the store has nothing of: the owner's dialog gets 409 `share_unsafe_runtime` with
-  what to run instead. Wait for the project to sync to the store and the link is made.
+- on a hub without a store (`HUB_STORE=off`) the hub makes no link: the owner's dialog gets 409 `share_unsafe_runtime`
+  with what to run instead. With the store on, links are made and served from the store as above.
 
 Run the same check by hand, on the machine, as the runtime's user:
 
