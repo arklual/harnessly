@@ -97,6 +97,24 @@ func (s Store) MachinesBySpace(ctx context.Context, spaceID string) ([]Machine, 
 	return out, rows.Err()
 }
 
+// AllMachinesBySpace lists every machine whose row is in the space, the revoked ones too.
+func (s Store) AllMachinesBySpace(ctx context.Context, spaceID string) ([]Machine, error) {
+	rows, err := s.q.Query(ctx, `SELECT `+machineCols+` FROM machines WHERE space_id = ? ORDER BY created_at, id`, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Machine
+	for rows.Next() {
+		m, err := scanMachine(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
 // MachinesByUser lists the machines of a space that a person made (registered with their code) and that are not revoked.
 func (s Store) MachinesByUser(ctx context.Context, spaceID, userID string) ([]Machine, error) {
 	rows, err := s.q.Query(ctx, `SELECT `+machineCols+` FROM machines WHERE space_id = ? AND created_by = ? AND revoked_at IS NULL ORDER BY created_at, id`, spaceID, userID)

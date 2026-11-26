@@ -16,8 +16,11 @@ pages) to someone without an account. The hub keeps these records; the machine's
 - Every member of the machine's space appears in the snapshot the hub pushes to the machine
   (`hubproto.OpDesignAccess`); a person missing there gets nothing on a known project. The snapshot is pushed when the
   machine connects, after every change (debounced), when grants run out, and every five minutes.
-- The machine reports projects made, claimed and deleted with a `design` event; the hub records them under the person
-  the owner file names when that person may open the machine, otherwise under the machine's person.
+- The machine reports projects made, claimed and deleted with a `design` event; the hub records a made or claimed one
+  under the person the owner file names when that person may open the machine, otherwise under the machine's person. A
+  delete counts only from a machine whose person (who enrolled it) owns the project; the address in the event is not
+  looked at (HRN-1780). A person who owns a project but did not enroll the machine deletes it there, and the hub's
+  record stays.
 
 The page's API stays where it was: `/m/<id><platform api>/design/access/...` answered by the hub, with the same request
 and response shapes as before. The hub checks that the person may open the machine first, as for every machine path.
@@ -35,6 +38,16 @@ the machine's own person (unless its owner file names someone else). A new folde
 start a project before the hub records it. An installation that had accounts before this default keeps such projects
 open to everyone of the space until `HUB_DESIGN_UNRECORDED=closed` says otherwise; `open` or `closed` in the variable
 always wins over what the installation started with (HRN-1774).
+
+A `design` event does not record a project whose folder in the store holds a revision written by anyone but the
+machines of the sender's person (HRN-1780): such a folder waits for `HUB_DESIGN_REGISTER`. The store knows a writer by
+its machine's name, so a name that two people's machines of the space share counts as another's.
+
+A record belongs to the space and outlives its machine (HRN-1780). A revoked or removed machine's rows keep counting
+(a live machine's row of the same project goes first), the library lists them, and the owner's delete from another of
+their machines takes them. When a machine moves to another space, its rows stay behind under a revoked stand-in of it
+(same name, maker and access list), with their people, requests, invitations and guest links; the moved machine takes a
+copy of each project's row and its people named by address, unless the new space has a record of that project already.
 
 ## Personal projects by default
 

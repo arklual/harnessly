@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/filestore"
+	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
 // DesignFolder is a project folder of a space's design library as the store holds it now (GitHub #83): what the
@@ -22,6 +23,43 @@ type DesignFolder struct {
 // DesignSpaces are the spaces whose design library has a room.
 func (s *Store) DesignSpaces(ctx context.Context) ([]string, error) {
 	return s.spacesOf(ctx, filestore.KindDesign)
+}
+
+// allMachines is the part of the hub's tables that lists a space's machines, the revoked ones too.
+type allMachines interface {
+	AllMachinesBySpace(ctx context.Context, spaceID string) ([]store.Machine, error)
+}
+
+// WrittenByOthers says whether a project's folder, in any letter case, holds a revision that no machine of m's person
+// wrote (HRN-1780). The store knows a writer by its machine's name, so a name that another person's machine of the
+// space bears too proves nothing and counts as another's.
+func (s *Store) WrittenByOthers(ctx context.Context, m store.Machine, project string) (bool, error) {
+	machines := []store.Machine{m}
+	if db, ok := s.db.(allMachines); ok {
+		var err error
+		if machines, err = db.AllMachinesBySpace(ctx, m.SpaceID); err != nil {
+			return false, err
+		}
+	}
+	own, others := map[string]bool{}, map[string]bool{}
+	for _, o := range machines {
+		if m.CreatedBy != "" && o.CreatedBy == m.CreatedBy || o.ID == m.ID {
+			own[memberName(o)] = true
+		} else {
+			others[memberName(o)] = true
+		}
+	}
+	var names []string
+	for n := range own {
+		if !others[n] {
+			names = append(names, n)
+		}
+	}
+	rs, err := s.DesignRoom(ctx, m.SpaceID)
+	if err != nil {
+		return false, err
+	}
+	return rs.WrittenByOthers(ctx, project+"/", names)
 }
 
 // DesignFolders lists the project folders of a space's design library, in the order of their ids. A folder whose name
