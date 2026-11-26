@@ -17,6 +17,9 @@ import {
 } from '@/next/features/designly/pane-chat';
 import { NOTE_OK, NotePins, NOTE_OUT_MS } from '@/next/features/designly/site-notes';
 import { formatAnnotation, noteLeft } from '@/next/features/designly/annotation';
+import { areaMessage } from '@/next/features/designly/note-area';
+import { toast } from '@/next/ui/toast';
+import { t } from '@/next/i18n';
 import { tourSignal } from '@/next/stores/tour';
 import { usePageDraft } from '@/next/features/designly/page-drafts';
 import type { ConvId } from '@/next/protocol/v2';
@@ -108,9 +111,9 @@ export const usePaneStage = ({ machine, design, fromChat, pageUrl, port }: IStag
     pick: bridged && noteDraft === null && picking,
     picking: bridged ? picking : null,
     onPick: () => setPicking((on) => !on),
-    onPicked: (picked, at) => {
+    onPicked: (picked, at, area) => {
       setPicking(false);
-      setNoteDraft({ picked, at, text: '', style: NO_EDIT });
+      setNoteDraft({ picked, at, text: '', style: NO_EDIT, ...(area ? { area } : {}) });
     },
     onPickEnd: () => setPicking(false),
     onBridge: setBridged,
@@ -145,6 +148,25 @@ export const usePaneStage = ({ machine, design, fromChat, pageUrl, port }: IStag
         onStyle={(style) => setNoteDraft({ ...shown, style })}
         onOk={(words, written, how) => {
           setNoteDraft(null);
+          if (shown.area) {
+            const { area, picked, style } = shown;
+            void areaMessage(
+              area,
+              { words, written, style, look: picked.look },
+              { url: pageUrl, port: port ?? 0 },
+            ).then(
+              (message) => {
+                if (!message) return;
+                sendMessage(machine, { conversationId: conv, ...message, mode: sendModeNow(conv) });
+                tourSignal('site:note');
+              },
+              (failure: Error) => {
+                toast(t('next.notes.sendFailed'), { tone: 'error', description: failure.message });
+                setNoteDraft({ ...shown, text: words });
+              },
+            );
+            return;
+          }
           void noteLeft(words, written, shown.style, shown.picked.look).then((left) => {
             const { id } = shown;
             if (id) {

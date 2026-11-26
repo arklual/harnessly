@@ -1102,6 +1102,8 @@
   "next.notes.save": "Сохранить",
   "next.notes.tools": "Прямые правки",
   "next.notes.more": "Фон, скругление, прозрачность",
+  "next.notes.comment": "Оставить комментарием",
+  "next.notes.sendFailed": "Не удалось отправить",
   "next.notes.dictate": "Надиктовать",
   "next.notes.pin": "Пометка {n}: {label}",
   "next.notes.annotations": "Аннотации",

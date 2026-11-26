@@ -1056,6 +1056,8 @@
   "next.notes.save": "Save",
   "next.notes.tools": "Edit by hand",
   "next.notes.more": "Fill, corners, opacity",
+  "next.notes.comment": "Leave a comment",
+  "next.notes.sendFailed": "Could not send",
   "next.notes.dictate": "Dictate",
   "next.notes.pin": "Note {n}: {label}",
   "next.notes.annotations": "Annotations",

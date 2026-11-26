@@ -23,6 +23,7 @@ import { pickedLabel, type IPicked } from '@/next/features/designly/page-bridge'
 import { BoardHandContext, HAND_KEY, type IHandWritten } from '@/next/features/designly/hand-edit';
 import NoteTools, { SwatchDot } from '@/next/features/designly/note-tools';
 import { useCardPlace, type IPlaceAt } from '@/next/features/designly/note-place';
+import type { INoteArea } from '@/next/features/designly/note-area';
 import { DRAFT_ANCHOR, useNoteAnchor } from '@/next/features/designly/note-anchor';
 import { dragNote, keepNotePos, readNotePos } from '@/next/features/designly/note-drag';
 import type { IPoint } from '@/next/features/designly/site-drag';
@@ -87,6 +88,8 @@ export interface INoteDraft {
   text: string;
   /** The look on the block as the card has it now. */
   style: IStyleEdit;
+  /** The card stands over an area or a drawing, not a block alone (note-area.ts). */
+  area?: INoteArea;
 }
 
 /** The microphone of the card: dictation puts the words into the card's field. */
@@ -164,7 +167,9 @@ export const NotePopover = ({
   const writes = hand?.state != null && hand.state.tpl !== null;
   const direct = hasEdit(draft.style) || hand?.state?.changed === true;
   const words = text.trim();
-  const wants = guest ? !words : !words && !direct;
+  // An area or a drawing goes to the agent without words too.
+  const area = draft.area;
+  const wants = guest ? !words : !area && !words && !direct;
   /** Only the hand's own changes: the button saves them, no agent is asked. */
   const saves = writes && direct && !words;
 
@@ -252,6 +257,8 @@ export const NotePopover = ({
       if (!words) onCancel();
       return;
     }
+    // A drawing is not lost to a stray press: the card of an area waits for its button.
+    if (area) return;
     if (wants) {
       hand?.drop();
       onCancel();
@@ -403,6 +410,23 @@ export const NotePopover = ({
             </button>
           )}
           <span className="hx-spacer" onPointerDown={onGround} onDoubleClick={onGroundDouble} />
+          {area?.onComment && (
+            <button
+              type="button"
+              className="hx-ann__icon hx-tipped"
+              aria-label={t('next.notes.comment')}
+              onClick={() => {
+                hand?.drop();
+                void area.onComment?.(words);
+                leave(onCancel);
+              }}
+            >
+              <Icon name="message-circle" size="sm" />
+              <span className="hx-tip" data-pos="below" data-align="end">
+                {t('next.notes.comment')}
+              </span>
+            </button>
+          )}
           {mic && (
             <button
               type="button"

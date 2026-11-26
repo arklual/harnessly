@@ -168,6 +168,28 @@ describe('the card of a picked block (HRN-1770)', () => {
     expect(props.onCancel).toHaveBeenCalled();
   });
 
+  it('waits for its button over a drawing, which goes without words too', () => {
+    const area = {
+      kind: 'drawing' as const,
+      rect: picked.rect,
+      blocks: [],
+      message: vi.fn(),
+      onComment: vi.fn(),
+    };
+    const { props } = card(null, { draft: { ...draftOf(), area } });
+    fireEvent.pointerDown(document.body);
+    expect(props.onOk).not.toHaveBeenCalled();
+    expect(props.onCancel).not.toHaveBeenCalled();
+    expect(ok().getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(ok());
+    later();
+    expect(props.onOk).toHaveBeenCalledWith('', null, 'send');
+    cleanup();
+    card(null, { draft: { ...draftOf(), area }, text: 'Here' });
+    press('next.notes.comment');
+    expect(area.onComment).toHaveBeenCalledWith('Here');
+  });
+
   it('leaves the look to the agent where the source takes no hand', () => {
     const { props } = card(null, { draft: draftOf({ ...NO_EDIT, radius: 2 }) });
     expect(ok().getAttribute('aria-label')).toBe(t('next.notes.toAgent'));
