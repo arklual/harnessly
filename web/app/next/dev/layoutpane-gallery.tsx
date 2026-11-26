@@ -19,18 +19,27 @@ import VersionsTab from '@/next/features/designly/panel/versions-tab';
 import { readSiteComment, threadsOf, type ISiteComment } from '@/next/features/designly/panel/api';
 import type { ITweak } from '@/next/features/designly/page-bridge';
 import type { IProjectHistory } from '@/next/features/designly/versions/versions-api';
+import PagePicker, { PICKER_PLACE } from '@/next/features/designly/page-picker';
 
 const now = Date.now();
 const HISTORY: IProjectHistory = {
+  createdAt: Date.parse('2026-10-20T20:25:49Z'),
   points: [
+    { id: 'p4', at: now - 600_000, who: 'автоснимок', agent: false, subject: 'Синк', auto: true },
     {
       id: 'p3',
       at: now - 3_600_000,
-      who: 'anna · dev-anna',
+      who: 'anna · чат «Шапка» (anna · dev-anna)',
       agent: true,
       subject: 'Агент: шапка и отступы',
     },
-    { id: 'p2', at: now - 86_400_000, who: 'anna@example.com', agent: false, subject: 'Правка вручную' },
+    {
+      id: 'p2',
+      at: now - 86_400_000,
+      who: 'petr@example.com · hub',
+      agent: false,
+      subject: 'Правка вручную',
+    },
     {
       id: 'p1',
       at: now - 9 * 86_400_000,
@@ -119,6 +128,13 @@ const THREADS = threadsOf([
   }),
 ]);
 
+const MANY = Array.from({ length: 144 }, (_, i) => ({
+  path: i === 40 ? 'a.dc.html' : `p${i}.dc.html`,
+  name:
+    i === 40
+      ? 'Инициатива А · Настройки инициативы'
+      : `${['Главная', 'Чат и Sinopia — без вкладок', 'Регулярные задачи — как в Codex', 'Ссылка — телефон/компьютер/аналитика'][i % 4]} ${i + 1}`,
+}));
 const PAGES = [
   { path: 'a.dc.html', name: 'Инициатива А · Настройки инициативы' },
   { path: 'b.dc.html', name: 'Регулярные задачи — как в Codex' },
@@ -130,6 +146,24 @@ const LayoutPaneGallery = () => {
   pinLocale(query.lang === 'en' ? 'en' : 'ru');
   const [part, setPart] = useState<TLayoutPart>((query.part as TLayoutPart) || 'info');
   const [tab, setTab] = useState<string>(LAYOUT_TAB);
+  if (query.picker === '1')
+    return (
+      <div style={{ padding: 24, containerType: 'inline-size' }}>
+        <div style={{ position: 'relative', width: 360, height: 8 }}>
+          <PagePicker
+            pages={MANY}
+            path="a.dc.html"
+            state="open"
+            place={PICKER_PLACE.start}
+            boards={{ changed: new Set(['p3.dc.html', 'p7.dc.html']), onNew: () => undefined }}
+            onGo={() => undefined}
+            onClose={() => undefined}
+            onSave={() => undefined}
+            saveLabel={() => 'Скачать'}
+          />
+        </div>
+      </div>
+    );
   const render = (at: TLayoutPart) => {
     if (at === 'info')
       return (
@@ -165,9 +199,21 @@ const LayoutPaneGallery = () => {
     if (at === 'pages')
       return (
         <PagesTab
-          pages={PAGES}
+          pages={query.many === '1' ? MANY : PAGES}
+          hrefOf={(p) => `#${p}`}
+          actions={
+            query.view === '1'
+              ? undefined
+              : {
+                  create: async () => undefined,
+                  duplicate: async () => undefined,
+                  rename: async () => undefined,
+                  remove: async () => undefined,
+                  failed: () => undefined,
+                }
+          }
           current="a.dc.html"
-          changed={new Set(['b.dc.html'])}
+          changed={new Set(['b.dc.html', 'p3.dc.html', 'p7.dc.html'])}
           onPick={() => undefined}
         />
       );

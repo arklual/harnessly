@@ -29,8 +29,11 @@ export interface IOverviewTabProps {
   /** The page on screen, by its name. */
   current: string | null;
   history: IProjectHistory | null;
-  /** The project's owner: the person behind this machine's own edits. */
+  /** The project's owner (the gateway's, else the project's own record): also the person behind the edits of the
+   *  machine that holds it. */
   owner: string | null;
+  /** A person's name by their address, where it is known. */
+  nameOf?: (email: string) => string | null;
   /** The design system the project is drawn with; null when none. */
   kit: { name: string; href: string | null; onOpen?: () => void } | null;
   /** The chats that changed the project: started from it, then the others that wrote its files. */
@@ -72,9 +75,10 @@ const copy = (url: string) =>
   );
 
 const OverviewTab = (p: IOverviewTabProps) => {
-  const points = p.history?.points ?? [];
-  const newest = points[0] ?? null;
-  const oldest = points.length > 0 ? points[points.length - 1] : null;
+  // «Изменён» is the newest edit somebody made: a copy or a sync that came with nobody editing is not one.
+  const newest = (p.history?.points ?? []).find((x) => !x.auto) ?? null;
+  // «Создан» is when the project was made, as its meta says — not when the copy came to this machine.
+  const created = p.history?.createdAt ?? null;
   return (
     <div className="hx-ds__pane">
       <div className="hx-ds-ov__t">{p.title}</div>
@@ -82,14 +86,11 @@ const OverviewTab = (p: IOverviewTabProps) => {
         {plural(p.pages, 'next.ds.overview.pages')}
         {p.current !== null && ` · ${t('next.ds.overview.current', { page: p.current })}`}
       </div>
-      {oldest && (
-        <Row label={t('next.ds.overview.created')}>
-          {whenOf(oldest.at)} · {whoOf(oldest.who, oldest.agent, p.owner)}
-        </Row>
-      )}
+      {p.owner && <Row label={t('next.ds.overview.owner')}>{p.owner}</Row>}
+      {created !== null && created > 0 && <Row label={t('next.ds.overview.created')}>{whenOf(created)}</Row>}
       {newest && (
         <Row label={t('next.ds.overview.changed')}>
-          {whenOf(newest.at)} · {whoOf(newest.who, newest.agent, p.owner)}
+          {whenOf(newest.at)} · {whoOf(newest.who, newest.agent, p.owner, p.nameOf)}
         </Row>
       )}
       {p.kit && (

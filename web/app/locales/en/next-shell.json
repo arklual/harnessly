@@ -1788,5 +1788,6 @@
   "next.pictures.next": "Next picture",
   "next.pictures.strip": "All pictures in order",
   "next.pictures.close": "Close",
-  "next.pictures.carousel": "gallery"
+  "next.pictures.carousel": "gallery",
+  "next.site.boardOpen": "open"
 }

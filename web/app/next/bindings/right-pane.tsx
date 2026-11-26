@@ -22,6 +22,7 @@ import ToolsLauncher, { type ITool, type IToolGroup } from '@/next/features/pane
 import {
   LAYOUT_TAB,
   clearLayoutAsk,
+  setLayoutFronted,
   setLayoutSlot,
   setPaneShows,
   useLayoutEntry,
@@ -709,6 +710,14 @@ const PaneBody = (props: IPaneBodyProps) => {
   const layout = useLayoutEntry(conv.id);
   const onLayout = layout !== null && !legacyTab && !tab && active === LAYOUT_TAB;
   const layoutAsk = layout?.ask ?? null;
+  // While a design is shown beside the chat the panel opens on «Макет», once for each showing: a tab the person picks
+  // after that stands, through any redraw and any closing and opening of the panel.
+  const layoutFresh = layout !== null && !layout.fronted;
+  useEffect(() => {
+    if (!layoutFresh) return;
+    setLayoutFronted(conv.id);
+    if (active === '' || active === TOOLS_TAB) setActive(LAYOUT_TAB);
+  }, [layoutFresh, active, conv.id, setActive]);
   useEffect(() => {
     if (!layoutAsk) return;
     clearLayoutAsk(conv.id);

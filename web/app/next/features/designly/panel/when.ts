@@ -49,19 +49,27 @@ export const colorOf = (name: string): string => {
 };
 
 /**
- * Who made a point of the history, as a person reads it: «агент» for the agent's edit; an edit of this machine's own
- * person comes as «<user> · <machine>» (the runtime's name for itself), which is the project's owner; an address is
- * its name before @; several editors are joined.
+ * Who made a point of the history, as a person reads it (HRN-1764). An editor line is one of: a person's edit through
+ * the hub («<address> · hub»), named by their name where it is known, else the address before @; an edit of the
+ * runtime holding the project («<unix user> · <machine>»), which is its owner's; an agent's («<unix user> · чат «…»
+ * (<runtime>)»), «агент · <owner>». Several editors are joined.
  */
-export const whoOf = (who: string, agent: boolean, owner: string | null): string => {
-  if (agent) return t('next.ds.overview.agent');
+export const whoOf = (
+  who: string,
+  agent: boolean,
+  owner: string | null,
+  nameOf?: (email: string) => string | null,
+): string => {
+  const agentWord = t('next.ds.overview.agent');
+  if (agent) return owner ? `${agentWord} · ${owner}` : agentWord;
   const names = who
     .split(',')
     .map((w) => w.trim())
     .filter(Boolean)
     .map((w) => {
-      if (w.includes(' · ')) return owner || w.split(' · ')[0];
-      if (w.includes('@')) return w.split('@')[0];
+      const head = w.split(' · ')[0];
+      if (head.includes('@')) return nameOf?.(head.toLowerCase()) || head.split('@')[0];
+      if (w.includes(' · ')) return owner || head;
       return w;
     });
   return [...new Set(names)].join(', ');

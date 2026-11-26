@@ -4,6 +4,7 @@ import {
   askLayout,
   clearLayoutAsk,
   offerLayout,
+  setLayoutFronted,
   setPaneShows,
   useLayoutEntry,
 } from '@/next/features/designly/panel/layout-tab';
@@ -36,6 +37,28 @@ describe('«Макет» in the chat’s tools panel (HRN-1764)', () => {
   it('names a person, not the machine, for an edit of the history', () => {
     expect(whoOf('anna · dev-anna', false, 'Анна')).toBe('Анна');
     expect(whoOf('anna@example.com', false, null)).toBe('anna');
-    expect(whoOf('x · y', true, 'Анна')).toBe(t('next.ds.overview.agent'));
+    expect(whoOf('x · y', true, 'Анна')).toBe(`${t('next.ds.overview.agent')} · Анна`);
+    expect(whoOf('x · y', true, null)).toBe(t('next.ds.overview.agent'));
+    // An edit through the hub is its person's, not the owner's.
+    expect(whoOf('petr@example.com · hub', false, 'Анна')).toBe('petr');
+    expect(
+      whoOf('anna@example.com · hub', false, 'Анна', (e) => (e === 'anna@example.com' ? 'Анна' : null)),
+    ).toBe('Анна');
+  });
+  it('puts «Макет» in front once for each showing of the design', () => {
+    const { result } = renderHook(() => useLayoutEntry('tab-3'));
+    let take = () => undefined as void;
+    act(() => {
+      take = offerLayout('tab-3');
+    });
+    expect(result.current?.fronted).toBe(false);
+    act(() => setLayoutFronted('tab-3'));
+    expect(result.current?.fronted).toBe(true);
+    act(() => take());
+    act(() => {
+      take = offerLayout('tab-3');
+    });
+    expect(result.current?.fronted).toBe(false);
+    act(() => take());
   });
 });

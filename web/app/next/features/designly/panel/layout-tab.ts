@@ -23,6 +23,8 @@ export interface ILayoutEntry {
   shows: TPaneShows;
   /** A request to show a tab: the panel takes each once. */
   ask: { tab: 'tools' | 'layout'; seq: number } | null;
+  /** The panel has put «Макет» in front once for this showing of the design: after that the person's pick stands. */
+  fronted: boolean;
 }
 
 const entries = new Map<string, ILayoutEntry>();
@@ -45,7 +47,7 @@ const put = (conv: string, change: Partial<ILayoutEntry>) => {
 /** The design open beside the chat offers «Макет»; the returned call takes it back. */
 export const offerLayout = (conv: string): (() => void) => {
   if (!entries.has(conv)) {
-    entries.set(conv, { part: 'info', badge: 0, slot: null, shows: 'shut', ask: null });
+    entries.set(conv, { part: 'info', badge: 0, slot: null, shows: 'shut', ask: null, fronted: false });
     emit();
   }
   return () => {
@@ -58,6 +60,9 @@ export const setLayoutSlot = (conv: string, slot: HTMLElement | null) => put(con
 export const setLayoutPart = (conv: string, part: TLayoutPart) => put(conv, { part });
 export const setLayoutBadge = (conv: string, badge: number) => put(conv, { badge });
 export const setPaneShows = (conv: string, shows: TPaneShows) => put(conv, { shows });
+
+/** «Макет» was put in front for this showing of the design. */
+export const setLayoutFronted = (conv: string) => put(conv, { fronted: true });
 
 /** The panel took the request. */
 export const clearLayoutAsk = (conv: string) => put(conv, { ask: null });

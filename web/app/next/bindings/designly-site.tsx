@@ -931,6 +931,8 @@ const DesignlySiteInner = ({
     },
     toolPane,
     owner: project?.design.owner?.name ?? null,
+    onPagesChanged: () => setAttempt((n) => n + 1),
+    hrefOf: (page) => designAddress(id, page) ?? '',
   });
   // The versions of the project and of its kit (HRN-903): «Версии» opens the side panel's tab, the kit's band over the view.
   const kitInfo = useProjectKit(machine, id);

@@ -28,7 +28,7 @@ import OverviewTab, {
   type IOverviewPerson,
 } from '@/next/features/designly/panel/overview-tab';
 import CommentsTab from '@/next/features/designly/panel/comments-tab';
-import PagesTab, { type IPanelPage } from '@/next/features/designly/panel/pages-tab';
+import PagesTab, { type IPageActions, type IPanelPage } from '@/next/features/designly/panel/pages-tab';
 import VersionsTab from '@/next/features/designly/panel/versions-tab';
 import CommentsLayer, {
   CommentsLayerInfo,
@@ -37,6 +37,8 @@ import CommentsLayer, {
 import { SiteCommentsContext, useSiteComments } from '@/next/features/designly/panel/use-site-comments';
 import { useSiteProps } from '@/next/features/designly/panel/use-site-props';
 import { whenOf } from '@/next/features/designly/panel/when';
+import { changeSitePages } from '@/next/features/designly/panel/api';
+import { toast } from '@/next/features/designly/sdk/toast';
 
 export interface IDesignSideOptions {
   machine: MachineId;
@@ -64,6 +66,10 @@ export interface IDesignSideOptions {
   toolPane: { open: boolean; onToggle: () => void } | null;
   /** The person who made the project, for «Создан» and the edits made on this machine. */
   owner: string | null;
+  /** The pages were made, renamed or removed: the project is read again. */
+  onPagesChanged?: () => void;
+  /** A page's own address, for «Открыть в новой вкладке». */
+  hrefOf?: (path: string) => string;
 }
 
 const peopleOf = (access: IProjectAccess | null): { people: IOverviewPerson[]; mention: IMentionable[] } => {
@@ -130,6 +136,11 @@ export const useDesignSide = (o: IDesignSideOptions) => {
     tab,
     open: (next) => {
       if (conv === null) return;
+      // The panel's own button opens and closes it on the tab it had: «Макет» first while the design is shown.
+      if (next === 'tools' && o.toolPane) {
+        o.toolPane.onToggle();
+        return;
+      }
       if (next === tab) {
         if (o.toolPane?.open) o.toolPane.onToggle();
         return;
@@ -171,8 +182,51 @@ export const useDesignSide = (o: IDesignSideOptions) => {
     url.searchParams.set('comment', thread);
     return url.toString();
   };
+  // The owner is the gateway's (who shares the project), not the name a copy of it carries on a machine (HRN-1764).
+  const owner =
+    o.access?.ownerName || (o.access?.owner ? o.access.owner.split('@')[0] : '') || o.owner || null;
+  const nameOf = (email: string): string | null => (o.access?.owner?.toLowerCase() === email ? owner : null);
   const openThreads = comments.threads.filter((th) => !th.root.resolved).length;
   const boardName = (path: string) => o.pages.find((p) => p.path === path)?.name ?? path;
+
+  // What «Страницы» does with the pages, for whoever may edit: the machine does it, the project is read again.
+  const pageActions: IPageActions | undefined = o.mayEdit
+    ? {
+        create: async () => {
+          const file = await changeSitePages(o.machine, o.id, {
+            action: 'create',
+            title: t('next.ds.pages.newTitle'),
+          });
+          o.onPagesChanged?.();
+          if (file) o.onPage(file);
+        },
+        duplicate: async (page) => {
+          const file = await changeSitePages(o.machine, o.id, { action: 'duplicate', page });
+          o.onPagesChanged?.();
+          if (file) o.onPage(file);
+        },
+        rename: async (page, title) => {
+          await changeSitePages(o.machine, o.id, { action: 'rename', page, title });
+          o.onPagesChanged?.();
+        },
+        remove: async (page) => {
+          if (page === o.board) {
+            const at = o.pages.findIndex((p) => p.path === page);
+            const next = o.pages[at + 1] ?? o.pages[at - 1];
+            if (next) o.onPage(next.path);
+          }
+          await changeSitePages(o.machine, o.id, { action: 'remove', page });
+          o.onPagesChanged?.();
+        },
+        failed: (error) =>
+          toast(
+            t('next.ds.pages.failed', { error: error instanceof Error ? error.message : String(error) }),
+            {
+              tone: 'error',
+            },
+          ),
+      }
+    : undefined;
 
   const render = (at: TLayoutPart): ReactNode => {
     switch (at) {
@@ -183,7 +237,8 @@ export const useDesignSide = (o: IDesignSideOptions) => {
             pages={o.pages.length}
             current={o.board ? boardName(o.board) : null}
             history={history.history}
-            owner={o.owner}
+            owner={owner}
+            nameOf={nameOf}
             kit={
               o.kit
                 ? {
@@ -221,7 +276,16 @@ export const useDesignSide = (o: IDesignSideOptions) => {
           />
         );
       case 'pages':
-        return <PagesTab pages={o.pages} current={o.board} changed={o.changed} onPick={o.onPage} />;
+        return (
+          <PagesTab
+            pages={o.pages}
+            current={o.board}
+            changed={o.changed}
+            onPick={o.onPage}
+            hrefOf={o.hrefOf}
+            actions={pageActions}
+          />
+        );
       case 'versions':
         return (
           <VersionsTab
@@ -231,7 +295,8 @@ export const useDesignSide = (o: IDesignSideOptions) => {
             page={o.board}
             mayEdit={o.mayEdit}
             history={history.history}
-            owner={o.owner}
+            owner={owner}
+            nameOf={nameOf}
             error={history.error}
             reload={history.reload}
             onRestored={o.onRestored}
