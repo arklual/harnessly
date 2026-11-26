@@ -390,6 +390,8 @@ const DesignlySiteInner = ({
       },
       { store: SNAPSHOT_WAIT_MS, machine: MACHINE_PATIENCE_MS },
       card,
+      // Only a design on its own address can take the key into it; a pane has none.
+      own ? (found) => !abort.signal.aborted && goTo({ ...own, card: found }, { replace: true }) : undefined,
     );
     // The reads end with another project, machine or attempt (start) or with the page (stop), not with a poll.
     // onMissing is the host's; a new one each render must not load the library again.
