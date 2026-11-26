@@ -255,28 +255,6 @@
   white-space: nowrap;
 }
 
-/* The bar of a text edited by hand: a strip over the page, which moves down for it. */
-.hx-textstrip {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  z-index: 8;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 52px;
-  pointer-events: none;
-}
-.hx-vparea {
-  transition: padding-top 220ms var(--hx-ease-out);
-}
-.hx-site[data-handing='true'] .hx-vparea {
-  padding-top: 56px;
-}
-.hx-site[data-handing='true'] .hx-vparea[data-dev='fill'] {
-  box-sizing: border-box;
-}
 /* The bar's buttons keep their size in a narrow pane: the board switcher gives the room. */
 .hx-browser__bar > :not(.hx-browser__addr) {
   flex: none;
