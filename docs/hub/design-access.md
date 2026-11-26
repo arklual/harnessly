@@ -35,7 +35,8 @@ its person has a role in and takes its writes only to those they may edit.
 A project the store holds but the hub has no row for (made before the hub kept access, or on a machine that never
 reported it) is closed on a new installation: the store gives it to no other machine, and the runtime leaves it only to
 the machine's own person (unless its owner file names someone else). A new folder may still be written, so a machine can
-start a project before the hub records it. An installation that had accounts before this default keeps such projects
+start a project before the hub records it; a folder that holds another person's revisions takes no new files from the
+others ([store](store.md#who-gets-which-project), HRN-1781). An installation that had accounts before this default keeps such projects
 open to everyone of the space until `HUB_DESIGN_UNRECORDED=closed` says otherwise; `open` or `closed` in the variable
 always wins over what the installation started with (HRN-1774).
 
@@ -66,7 +67,8 @@ A deployment where people bring their own machines and expect each project to st
 ## Guest links
 
 A link is `https://<HUB_DESIGN_SHARE_URL host>/s/<token>`. It shows the whole project or chosen pages (matched by page
-path) read-only. Revoking a link makes it answer `410` at once; restarting the hub or the machine changes nothing.
+path) read-only. With a library in the store the access dialog of any machine of the space lists, changes and revokes
+the project's links, whichever machine's page made them (HRN-1781). Revoking a link makes it answer `410` at once; restarting the hub or the machine changes nothing.
 
 The share host is a separate origin so a guest page never runs next to the hub's session. On it the hub serves only
 `/s/...`: no hub API, no machine paths. A guest's requests are limited per address (an IPv6 one by its /64);

@@ -3,11 +3,13 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/filestore"
+	"github.com/ly-solutions/harnessly/internal/filesync"
 	"github.com/ly-solutions/harnessly/internal/hub/hubtest"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
@@ -133,9 +135,9 @@ func TestMachineEventCannotTakeAFolderOthersFilled(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A file of one's own added to the folder changes nothing.
-	if _, err := r.client(t, theirs).Put(context.Background(), "old/planted.txt", []byte("x"), "mallory@example.com"); err != nil {
-		t.Fatal(err)
+	// Nobody adds a file of their own to a folder others filled (HRN-1781).
+	if _, err := r.client(t, theirs).Put(context.Background(), "old/planted.txt", []byte("x"), "mallory@example.com"); !errors.Is(err, filesync.ErrRefused) {
+		t.Fatalf("a planted file: %v", err)
 	}
 	designEvent(theirs, "design.created", "old", "mallory@example.com")
 	designEvent(theirs, "design.claim", "claimed", "mallory@example.com")
@@ -161,10 +163,12 @@ func TestMachineEventCannotTakeAFolderOthersFilled(t *testing.T) {
 	// them, or another one of the same person, it still records the project.
 	second := r.machine(t, r.owner)
 	designEvent(second, "design.created", "own", "owner@example.com")
-	designEvent(second, "design.claim", "old", "owner@example.com") // a stranger's file is in it: left to the registration
+	designEvent(second, "design.claim", "old", "owner@example.com")
 	r.settle(t, second, "m2")
-	if got := r.owners(t, "own"); len(got) != 1 || got[0] != "owner@example.com" {
-		t.Fatalf("own: %v", got)
+	for _, id := range []string{"own", "old"} {
+		if got := r.owners(t, id); len(got) != 1 || got[0] != "owner@example.com" {
+			t.Fatalf("%s: %v", id, got)
+		}
 	}
 	designEvent(mine, "design.created", "claimed", "owner@example.com")
 	r.settle(t, mine, "m3")
