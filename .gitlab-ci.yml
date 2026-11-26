@@ -106,8 +106,9 @@ include:
       toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.47
       publish_bundle: false
       # Что попадает в образ hub: код хаба, рантайма и агента, вшитые навыки, установщик и страница.
-      # Чарт, документы и GitHub-воркфлоу выпуска не требуют.
-      runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml|tools/oss-public/)'
+      # Чарт, документы и GitHub-воркфлоу выпуска не требуют. Тесты (*_test.go, *.test.tsx, *.spec.ts) в образ не
+      # идут: коммит только с тестом — не изменение рантайма, и go-finalize не требует для него fix/feat (HRN-1752).
+      runtime_paths_regex: '^(?!.*(_test[.]go|[.](test|spec)[.][cm]?[jt]sx?)$)(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml|tools/oss-public/)'
       verify_script:
         # Код проверяют задачи проекта verify, test и golangci (runner-4); второй прогон тех же тестов здесь стоял
         # на пути образа кандидата и съедал шесть минут. Здесь — только отпечаток для бандла: отпечаток дерева
@@ -138,7 +139,7 @@ include:
       runner_tags: [ticksly-general-k8s]
       toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.48
       image_repository: registry.ticksly.ru/harnessly/harnessly/hub
-      runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml)'
+      runtime_paths_regex: '^(?!.*(_test[.]go|[.](test|spec)[.][cm]?[jt]sx?)$)(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml)'
       release_resource_group: harnessly-hub-semantic-release
       # HRN-1372: a direct push to main has no merge request; its own push pipeline built the candidate.
       allow_default_branch_push: true
