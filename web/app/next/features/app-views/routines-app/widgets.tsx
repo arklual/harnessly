@@ -24,8 +24,13 @@ import '@/next/styles/routines-app.css';
 type TSideView = 'results' | 'sources' | 'runs' | 'next' | 'memory';
 
 /** The app's side views in the order of its manifest, with their names and icons. */
-const SIDE_VIEWS = (BUILTIN_APPS.find((a) => a.id === 'harnessly.routines')?.views ?? []).filter(
-  (v): v is typeof v & { id: TSideView } => (v.targets as readonly string[]).includes('side'),
+const isSideView = (id: string): id is TSideView =>
+  id === 'results' || id === 'sources' || id === 'runs' || id === 'next' || id === 'memory';
+
+const SIDE_VIEWS: readonly { id: TSideView; icon: string }[] = (
+  BUILTIN_APPS.find((a) => a.id === 'harnessly.routines')?.views ?? []
+).flatMap((v: { id: string; icon: string; targets: readonly string[] }) =>
+  v.targets.includes('side') && isSideView(v.id) ? [{ id: v.id, icon: v.icon }] : [],
 );
 
 const FOLD_KEY = 'hx-rtw-folded';
