@@ -1967,9 +1967,23 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
           found.push(target);
         }
     }
-    // A block whose child is in the list says less than the child: the innermost ones first.
-    const inner = found.filter((el) => !found.some((other) => other !== el && el.contains(other)));
-    const rest = found.filter((el) => !inner.includes(el));
+    // A block whose child is in the list says less than the child: the innermost ones first, the one the rectangle
+    // covers most of first among them (a ring drawn round a button names the button, not the field it grazes).
+    const overlap = (el: any) => {
+      const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+      if (!r) return 0;
+      const ix = Math.max(0, Math.min(x + w, r.right) - Math.max(x, r.left));
+      const iy = Math.max(0, Math.min(y + h, r.bottom) - Math.max(y, r.top));
+      const area = Math.max(1, r.width * r.height);
+      return (ix * iy) / area;
+    };
+    const byOverlap = (list: any[]) =>
+      list
+        .map((el) => ({ el, k: overlap(el) }))
+        .sort((p, q) => q.k - p.k)
+        .map((v) => v.el);
+    const inner = byOverlap(found.filter((el) => !found.some((other) => other !== el && el.contains(other))));
+    const rest = byOverlap(found.filter((el) => !inner.includes(el)));
     const items = [...inner, ...rest].slice(0, 12).map((el) => {
       try {
         return { ...core.pickedMessage(el, win, doc, core), pick: remember(el) };
