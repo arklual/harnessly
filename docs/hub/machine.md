@@ -513,6 +513,28 @@ log (`machine_owner_changed`). The machine stays as trusted as it was: on a hub 
 rule «an administrator connected it» is asked of who connected it (`machines.connected_by`), not of the new owner. The
 machine answers `ownerId` in `GET /api/machines/{id}`.
 
+### Whose keys
+
+A transfer changes the owner, not the keys: whoever connected the machine may still hold them. So a person's own data
+reaches a machine only while its owner is the person whose registration code gave it the keys it holds
+(`machines.keys_by`, else who connected it) and their account is on. Otherwise the hub's safe, the memory, the history
+copy (read and write), routines and automation runs, app tokens, heavy jobs, the person's rooms of the store (Claude
+profile, app set, resume, their design access), messages and sites sent in their name and their own environment items
+are off; the safe, memory, history, routines, app token and job requests answer `403 machine_relink_required` (or
+`owner_disabled`). The machine stays online and can be opened.
+
+The new owner registers it again: a code of their own and the install command with `--re-register` on the machine
+([below](#upgrade-move-and-remove)). It keeps its id, name and chats; what waited in the machine's history queue is
+copied then. A code of anybody else, an administrator's included, leaves personal data off. Where members do not connect
+machines, a member who owns such a machine may still ask for a code, which registers only that machine again.
+
+Removing a person from a space (or their leaving) revokes the machines they own and the machines whose keys they hold:
+one given to another member stays only after that member has registered it again.
+
+**After an upgrade** every machine that was transferred before, and not registered since with its owner's code, has
+personal data off until its owner does that (the hub cannot tell whose code an earlier re-registration used, so a
+transferred machine is asked even if its owner has re-registered it already).
+
 ### Git author on personal machines
 
 When setup is allowed, a compatible agent receives the machine owner's Git author on its authenticated Hub link. The Hub uses the account display name and its primary email only when a sign-in provider has verified that address for this owner alone. On transfer the link reconnects and receives the new owner's defaults. If the Hub cannot verify the current owner, the agent clears the previous defaults. Turning setup off also clears them. An observe link follows the local setup opt-in.

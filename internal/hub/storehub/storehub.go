@@ -43,6 +43,7 @@ const machineCache = 30 * time.Second
 type Machines interface {
 	MachineByID(ctx context.Context, id string) (store.Machine, error)
 	SpaceBySlug(ctx context.Context, slug string) (store.Space, error)
+	MachinePerson(ctx context.Context, m store.Machine) (store.PersonState, error)
 }
 
 // Admit checks a machine's signed request for a session (link.Dialer.AdmitStore).
@@ -473,6 +474,12 @@ func (s *Store) sessionMachine(r *http.Request) (store.Machine, error) {
 	}
 	if m.RevokedAt != nil || m.DisabledAt != nil || m.SpaceID != spaceID {
 		return store.Machine{}, filestore.ErrUnauthorized
+	}
+	// The person's rooms and grants only while the machine's keys may act for them (store.MachinePerson).
+	if st, err := s.db.MachinePerson(r.Context(), m); err != nil {
+		return store.Machine{}, err
+	} else if st != store.PersonOK {
+		m.CreatedBy = ""
 	}
 	return m, nil
 }

@@ -5708,6 +5708,10 @@
         {
           "name": "connected_by",
           "type": "TEXT"
+        },
+        {
+          "name": "keys_by",
+          "type": "TEXT"
         }
       ],
       "primaryKey": [

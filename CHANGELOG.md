@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- A machine's keys reach its owner's own data (safe, memory, history, routines and automation runs, app tokens, Claude
+  profile and the person's rooms of the store) only while the owner is the person whose code registered those keys, and
+  their account is on (HRN-1785). A machine transferred to another member, before this release too, has them off until
+  the new owner registers it again with their own code (`--re-register`). Leaving a space also revokes the machines
+  whose keys the leaver still holds.
+- `vault:` references of the hub's safe are per organization: `HUB_SECRETS_ORG_REF_PREFIXES`; on a hub with several
+  organizations `HUB_SECRETS_REF_PREFIXES` applies to the oldest one only (HRN-1785).
+
 ### Added
 
 - «Что нового» as slides (HRN-713): one card per feature, leafed to the right by a swipe, the arrows or the arrow keys,
