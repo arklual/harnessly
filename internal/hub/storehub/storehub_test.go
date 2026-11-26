@@ -42,6 +42,13 @@ type fakeDesign struct {
 	recorded []string
 	metas    []string
 	closed   bool
+	shelves  map[string][]string // machine → names of its people's layout files
+}
+
+func (d *fakeDesign) ShelfKeys(_ context.Context, m store.Machine) ([]string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.shelves[m.ID], nil
 }
 
 func (d *fakeDesign) ClosedUnrecorded() bool {

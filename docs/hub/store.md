@@ -22,6 +22,11 @@ Every space has its own collections; a machine reaches only the ones of the spac
 | `apps` | the files of a space's apps: their storage areas under `storage/` (HRN-898, docs/apps.md); a machine sees only its own person's user and chat areas; the team's apps (`team/`), the guest links (`guests/<person>/`) and their packages (`bundles/`) |
 | `projects`, `systems`, `videos`, `decks` | the records of a library's entities (HRN-1419): one small JSON file `<project id>.json` per project (`projects`: a site or anything not named below), design system, video or deck, `{id, title, kind, preview, kit, machine, at}`. They follow the access of the project they name: a person's machine sees and writes only the records of projects open to them. With the switch `hub-design-owner` the hub also takes each committed record into the project's row (`design_projects`: title, kind, preview, kit, working-copy machine) unless the hub has a newer edit of its own. The files of the entity stay in `design`. The runtime keeps the same records in its own store, with or without a hub (see «Who owns a design entity») |
 
+A shelf (`.folders/<person>.json`) names a person's projects and folders, so it is not shared with the space: it
+reaches the machines of that person and the machines whose access names them, by person or team. A shared machine that
+does not name them keeps a shelf only while the latest revision is its own. A machine open to the whole space has its
+maker's shelf and the ones it wrote.
+
 `design` takes only the files of a library (no executables, no tool configuration). The others take any relative path.
 A collection is a room of the store named `<collection>-<space id>`.
 
