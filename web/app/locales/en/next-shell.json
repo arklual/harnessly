@@ -542,7 +542,7 @@
   "next.designly.emptyMine": "The mockups you start will show up here",
   "next.designly.emptyShared": "No mockups from teammates yet",
   "next.designly.createFailed": "Could not start the mockup",
-  "next.designly.started": "Drawing “{title}”…",
+  "next.designly.creating": "Creating the project…",
   "next.sidebar.designly": "{design}",
   "next.site.pages": "Pages of the mockup",
   "next.site.back": "Back",
