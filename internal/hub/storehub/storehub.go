@@ -605,8 +605,8 @@ func (s *Store) appsFilter(ctx context.Context, m store.Machine, acc *filestore.
 
 // filter limits a machine to the design projects its person has a role in (HRN-880): the files of another person's
 // project never reach a machine that has nothing to do with it, and a write to a project the person may not edit is
-// refused. A person's shelf (.folders/) reaches only the machines it concerns (shelves.go). Other paths outside a
-// project folder and projects the hub has no row for are open;
+// refused. A person's shelf (.folders/) reaches only the machines it concerns (shelves.go). Any other path outside a
+// project folder is refused, not open (GitHub #188). Projects the hub has no row for are open;
 // with closed unrecorded projects (GitHub #83) the files of a project without a row reach no machine, but a machine may
 // still write into its folder: that is how a new project starts, its owner file records it.
 func (s *Store) filter(ctx context.Context, m store.Machine, acc *filestore.Access) error {
@@ -626,7 +626,9 @@ func (s *Store) filter(ctx context.Context, m store.Machine, acc *filestore.Acce
 		}
 		id, ok := projectOf(p)
 		if !ok {
-			return true
+			// Closed by construction (GitHub #188): a path that is neither a shelf nor in a project folder has no owner
+			// whose rule could let it through, so it reaches no machine and takes no write.
+			return false
 		}
 		g, known := view[id]
 		if !known {
@@ -643,7 +645,9 @@ func (s *Store) filter(ctx context.Context, m store.Machine, acc *filestore.Acce
 		}
 		id, ok := projectOf(p)
 		if !ok {
-			return true
+			// Closed by construction (GitHub #188): a path that is neither a shelf nor in a project folder has no owner
+			// whose rule could let it through, so it reaches no machine and takes no write.
+			return false
 		}
 		g, known := view[id]
 		if !known {
