@@ -791,6 +791,14 @@ func (s *Service) Kick(spaceID, userID string) {
 	}
 }
 
+// dropAssertion takes the gateway's sign-in assertion (config.ProxyJWT) off a request that goes on to a machine: it
+// signs its bearer in to the hub, so it ends here, like the cookie.
+func (s *Service) dropAssertion(h http.Header) {
+	if s.cfg.ProxyJWT.On() {
+		h.Del(s.cfg.ProxyJWT.Header)
+	}
+}
+
 // runtimeCookie is the cookie header the runtime takes for a signed-in person.
 func runtimeCookie(g hubproto.SessionGrant) string { return g.CookieName + "=" + g.Token }
 
@@ -859,6 +867,7 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, 
 			h := pr.Out.Header
 			h.Del("Authorization")
 			h.Del("Proxy-Authorization")
+			s.dropAssertion(h)
 			h.Set("Cookie", runtimeCookie(g))
 			// The person's settings a runtime works by are the hub's word, never the browser's.
 			h.Del(wire.PersonHeader)

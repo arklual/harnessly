@@ -161,7 +161,8 @@ When the hub stands behind a proxy that has already signed the person in with it
 pass the provider's signed token in a header and the person needs no hub sign-in. It is off unless
 `HUB_PROXY_JWT_JWKS_URL` is set.
 
-- The token is believed only on a connection from `HUB_TRUSTED_PROXIES`; from any other peer the header is ignored.
+- The token is read only on requests whose `Host` is `HUB_PROXY_JWT_HOST`, whatever the peer's address. The hub takes
+  the header off every request it forwards to a machine or a preview.
 - It is checked on every request: the signature (RS256 or ES256) against the provider's key set at
   `HUB_PROXY_JWT_JWKS_URL` (kept for an hour; an unknown `kid` refetches it, at most once in 30 seconds), `exp` and `nbf`
   with a small leeway, `aud` against `HUB_PROXY_JWT_AUDIENCE` and, when set, `iss` against `HUB_PROXY_JWT_ISSUER`. A
@@ -1000,8 +1001,8 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_PROXY_JWT_JWKS_URL` | | the identity provider's key set; setting it turns [proxy sign-in](#proxy-sign-in) on |
 | `HUB_PROXY_JWT_AUDIENCE` | | required with the key set: the `aud` the token must carry |
 | `HUB_PROXY_JWT_ISSUER` | | when set, the `iss` the token must carry |
-| `HUB_PROXY_JWT_HEADER` | `X-Forwarded-Access-Token` | the header the proxy passes the token in (`Authorization` takes `Bearer <token>`) |
-| `HUB_PROXY_JWT_EMAIL_CLAIM` | `email` | the claim that holds the person's email |
+| `HUB_PROXY_JWT_HEADER` | `Teleport-Jwt-Assertion` | the header the proxy passes the token in (`Authorization` takes `Bearer <token>`); the hub takes it off what it forwards to machines and previews |
+| `HUB_PROXY_JWT_EMAIL_CLAIM` | `sub` | the claim that holds the person's email |
 | `HUB_PEERS` | `off` | `on`: the hub carries messages between the agents of its machines ([peers.md](peers.md)); `off`: `/agent/peers/*` answer 404 |
 | `HUB_BUILDERS` | `on` | `off`: no pool of builder machines and no heavy jobs: `/agent/jobs/*`, `/api/spaces/{id}/builders`, `/api/spaces/{id}/jobs` and `PUT /api/machines/{id}/builder` answer 404 ([builders.md](builders.md)) |
 | `HUB_MIN_AGENT_VERSION` | | refuse older agents (426 / 4012) |
