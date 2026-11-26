@@ -79,6 +79,7 @@ import '@/next/styles/design-side.css';
 import '@/next/styles/site-comments.css';
 import '@/next/styles/side-chat.css';
 import '@/next/styles/widgets.css';
+import '@/next/styles/routines-app.css';
 import '@/next/styles/chatgpt.css';
 import '@/next/styles/voice-live.css';
 import '@/next/styles/voice-quick.css';
