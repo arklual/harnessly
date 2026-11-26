@@ -1789,5 +1789,6 @@
   "next.pictures.strip": "All pictures in order",
   "next.pictures.close": "Close",
   "next.pictures.carousel": "gallery",
-  "next.site.boardOpen": "open"
+  "next.site.boardOpen": "open",
+  "next.site.zoomLocked": "Fit to window keeps the zoom at 100%. Pick a device to change it"
 }

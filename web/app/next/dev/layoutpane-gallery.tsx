@@ -20,6 +20,8 @@ import { readSiteComment, threadsOf, type ISiteComment } from '@/next/features/d
 import type { ITweak } from '@/next/features/designly/page-bridge';
 import type { IProjectHistory } from '@/next/features/designly/versions/versions-api';
 import PagePicker, { PICKER_PLACE } from '@/next/features/designly/page-picker';
+import DeviceMenu from '@/next/features/designly/device-menu';
+import { deviceOf } from '@/next/features/designly/devices';
 
 const now = Date.now();
 const HISTORY: IProjectHistory = {
@@ -146,6 +148,32 @@ const LayoutPaneGallery = () => {
   pinLocale(query.lang === 'en' ? 'en' : 'ru');
   const [part, setPart] = useState<TLayoutPart>((query.part as TLayoutPart) || 'info');
   const [tab, setTab] = useState<string>(LAYOUT_TAB);
+  if (query.size === '1')
+    return (
+      <div style={{ padding: 24 }}>
+        <div style={{ position: 'relative', width: 300, marginLeft: 280, height: 8 }}>
+          <DeviceMenu
+            state="open"
+            device={deviceOf('fill')}
+            size={{ w: 1280, h: 720 }}
+            zoom={{
+              pct: 100,
+              zoomed: false,
+              canIn: true,
+              canOut: true,
+              zoomIn: () => undefined,
+              zoomOut: () => undefined,
+              fit: () => undefined,
+              std: true,
+              zoomTo: () => undefined,
+              locked: false,
+            }}
+            onPick={() => undefined}
+            onSize={() => undefined}
+          />
+        </div>
+      </div>
+    );
   if (query.picker === '1')
     return (
       <div style={{ padding: 24, containerType: 'inline-size' }}>

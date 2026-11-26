@@ -1853,5 +1853,6 @@
   "next.pictures.strip": "Все картинки по порядку",
   "next.pictures.close": "Закрыть",
   "next.pictures.carousel": "галерея",
-  "next.site.boardOpen": "открыта"
+  "next.site.boardOpen": "открыта",
+  "next.site.zoomLocked": "По окну масштаб всегда 100%. Выберите устройство, чтобы менять"
 }
