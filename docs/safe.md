@@ -76,6 +76,11 @@ stops the plain command, not a hostile agent of the same Unix user (above).
 
 ## Keeping the safe on a server
 
+A secret's limits (projects and sites) lie on the server beside the value (the key `harnessly-limits`), so every machine
+of the person applies them (HRN-1786). Limits set earlier are sent the first time their machine uses the secret. With a
+hub older than the runtime, or a record kept under another key than `value`, they stay on the machine that set them. A
+`vault:` reference does not open a limited secret.
+
 By default the safe is the file above and needs nothing. A runtime can instead keep the values on a Vault-compatible
 server — [OpenBao](https://openbao.org) or HashiCorp Vault, the same API — so that they live where the organisation
 already audits and rotates secrets, survive the machine and are shared by the person's machines.
