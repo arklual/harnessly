@@ -2517,6 +2517,17 @@
   background: var(--hx-bg-raised);
   box-shadow: var(--hx-shadow-overlay);
 }
+/* Not moved by the person, it stands in the bottom LEFT corner (HRN-1764): the page meets the panel's edge, and a page's
+   own floating buttons («Спросить…», a chat's bubble) live in its bottom right corner. */
+.hx-vpzoom:not([data-placed='true']) {
+  right: auto;
+  left: 12px;
+}
+.hx-vpzoom:not([data-placed='true']) .hx-zoompill__menu {
+  right: auto;
+  left: 0;
+  transform-origin: 20px 100%;
+}
 /* A narrow canvas (a phone): the field's pill «Ask the agent» takes the bottom's middle, the zoom goes to the top. */
 @container (max-width: 560px) {
   .hx-vpzoom:not([data-placed='true']) {

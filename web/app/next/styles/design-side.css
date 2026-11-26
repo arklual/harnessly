@@ -1,77 +1,34 @@
 /* The tools' panel beside an open design (HRN-1764): «Инструменты» (the chat's launcher) and «Макет» — the design's
    overview, its boards' settings, the people's threads, the pages and the versions. It takes the place and the exit of
    the apps' panel (.hx-sinopia__panel, sinopia.css). */
-.hx-ds.hx-sinopia__panel {
-  width: min(400px, 46%);
-}
-.hx-ds__head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 52px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--hx-border);
-}
-.hx-ds__tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--hx-bg-app);
-}
-.hx-ds__tab {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--hx-fg-3);
-  font: inherit;
-  font-size: var(--hx-text-sm);
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background 160ms,
-    color 160ms;
-}
-.hx-ds__tab--icon {
-  width: 34px;
-  padding: 0;
-  justify-content: center;
-}
-.hx-ds__tab:hover {
-  color: var(--hx-fg-1);
-}
-.hx-ds__tab[aria-selected='true'] {
-  background: var(--hx-bg-hover);
-  color: var(--hx-fg-1);
-}
-.hx-ds__body {
+/* The place the tools panel gives «Макет» (right-pane.tsx): it scrolls; the parts' strip stays on top. */
+.hx-ds-pane {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  container-type: inline-size;
+}
+.hx-ds__body {
   padding: 12px 14px 16px;
 }
-.hx-ds__body--tools {
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
 .hx-ds__sub {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
   margin: 0 0 10px;
   padding: 3px;
   gap: 2px;
   border-radius: 10px;
   background: var(--hx-bg-app);
 }
+.hx-ds__sub::-webkit-scrollbar {
+  display: none;
+}
 .hx-ds__sub button {
-  flex: 1;
+  flex: 1 0 auto;
   height: 28px;
   padding: 0 6px;
   border: 0;
@@ -133,19 +90,25 @@
   border-bottom: 0;
 }
 .hx-ds-row__label {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
   color: var(--hx-fg-2);
+  white-space: nowrap;
+}
+.hx-ds-row__value {
+  flex: 1;
+  min-width: 0;
+  font-weight: 400;
+  color: var(--hx-fg-1);
+  text-align: right;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.hx-ds-row__value {
-  font-weight: 400;
-  color: var(--hx-fg-1);
-  text-align: right;
+.hx-ds-row > :last-child:not(.hx-ds-row__label) {
+  min-width: 0;
 }
 .hx-ds-changed {
   flex: none;
@@ -423,7 +386,13 @@
   color: var(--hx-fg-3);
   font-size: var(--hx-text-xs);
 }
+.hx-ds-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .hx-ds-link {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -756,4 +725,34 @@ button.hx-ds-line {
 }
 .hx-ds-people__note {
   margin-left: 8px;
+}
+.hx-ds-people__note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A narrow panel: the parts' names close up so all five fit; narrower still, the strip scrolls and fades at its end. */
+@container (max-width: 400px) {
+  .hx-ds__body {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .hx-ds__sub {
+    gap: 0;
+    padding: 2px;
+  }
+  .hx-ds__sub button {
+    padding: 0 3px;
+    font-size: 11px;
+  }
+  .hx-ds__sub small {
+    display: none;
+  }
+}
+@container (max-width: 300px) {
+  .hx-ds__sub {
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+  }
 }

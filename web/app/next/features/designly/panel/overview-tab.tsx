@@ -8,7 +8,7 @@ import type { ConvId } from '@/next/protocol/v2';
 import type { IProjectHistory } from '@/next/features/designly/versions/versions-api';
 import { copyText } from '@/next/features/designly/access/copy-link';
 import { toast } from '@/next/features/designly/sdk/toast';
-import { whenOf } from '@/next/features/designly/panel/when';
+import { whenOf, whoOf } from '@/next/features/designly/panel/when';
 import Avatar from '@/next/features/designly/panel/avatar';
 
 export interface IOverviewPerson {
@@ -29,6 +29,8 @@ export interface IOverviewTabProps {
   /** The page on screen, by its name. */
   current: string | null;
   history: IProjectHistory | null;
+  /** The project's owner: the person behind this machine's own edits. */
+  owner: string | null;
   /** The design system the project is drawn with; null when none. */
   kit: { name: string; href: string | null; onOpen?: () => void } | null;
   /** The chats that changed the project: started from it, then the others that wrote its files. */
@@ -82,32 +84,30 @@ const OverviewTab = (p: IOverviewTabProps) => {
       </div>
       {oldest && (
         <Row label={t('next.ds.overview.created')}>
-          {whenOf(oldest.at)} · {oldest.who}
+          {whenOf(oldest.at)} · {whoOf(oldest.who, oldest.agent, p.owner)}
         </Row>
       )}
       {newest && (
         <Row label={t('next.ds.overview.changed')}>
-          {whenOf(newest.at)} · {newest.agent ? t('next.ds.overview.agent') : newest.who}
+          {whenOf(newest.at)} · {whoOf(newest.who, newest.agent, p.owner)}
         </Row>
       )}
-      <div className="hx-ds-row">
-        <span className="hx-ds-row__label">{t('next.ds.overview.kit')}</span>
-        {p.kit ? (
-          p.kit.href ? (
+      {p.kit && (
+        <div className="hx-ds-row">
+          <span className="hx-ds-row__label">{t('next.ds.overview.kit')}</span>
+          {p.kit.href ? (
             <a className="hx-ds-link" href={p.kit.href} target="_blank" rel="noreferrer">
-              {p.kit.name}
+              <span>{p.kit.name}</span>
               <Icon name="external-link" size="sm" />
             </a>
           ) : (
             <button type="button" className="hx-ds-link" onClick={p.kit.onOpen}>
-              {p.kit.name}
+              <span>{p.kit.name}</span>
               <Icon name="external-link" size="sm" />
             </button>
-          )
-        ) : (
-          <b className="hx-ds-row__value">{t('next.ds.overview.noKit')}</b>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {p.chats.length > 0 && (
         <>
