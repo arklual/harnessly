@@ -305,6 +305,10 @@ type Config struct {
 	AutomationsGitLabURL   string
 	AutomationsGitLabToken string
 	AutomationsMRProjects  []string
+	// AutomationsOperators (HUB_AUTOMATIONS_OPERATORS, lower-cased addresses) are the people who, besides the instance
+	// administrators, act for the deployment: their rules take the events of the shared /hook, and their decision merges
+	// or closes a merge request with the hub's GitLab token. An address counts once its holder has proved it.
+	AutomationsOperators []string
 	// Quotas are the ceilings on what one person or one space may create.
 	Quotas Quotas
 	// ResourceAccess (HUB_RESOURCE_ACCESS=on) puts access to documents on the shared model of access to a resource
@@ -982,6 +986,11 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	for _, p := range strings.Split(get("HUB_AUTOMATIONS_MR_PROJECTS"), ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			c.AutomationsMRProjects = append(c.AutomationsMRProjects, p)
+		}
+	}
+	for _, e := range strings.Split(get("HUB_AUTOMATIONS_OPERATORS"), ",") {
+		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
+			c.AutomationsOperators = append(c.AutomationsOperators, e)
 		}
 	}
 	for _, u := range []struct{ name, v string }{{"HUB_AUTOMATIONS_NOTIFY_URL", c.AutomationsNotifyURL}, {"HUB_AUTOMATIONS_GITLAB_URL", c.AutomationsGitLabURL}} {
