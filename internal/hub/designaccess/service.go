@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -86,6 +87,8 @@ type Deps struct {
 	// OwnerOn says whether the hub owns the design facts (the rollout switch hub-design-owner, HRN-1419): off, the
 	// library is what the store's files say, as before. nil is off.
 	OwnerOn func(ctx context.Context, email, machineID string) bool
+	// TrustedProxies are the peers whose X-Forwarded-For names the guest (HUB_TRUSTED_PROXIES).
+	TrustedProxies []netip.Prefix
 }
 
 type Service struct {
@@ -131,6 +134,7 @@ type Service struct {
 	events   map[string]*dayCount
 	tokens   map[string]cachedToken
 	budget   *budget
+	trusted  []netip.Prefix
 }
 
 type dayCount struct {
@@ -143,7 +147,7 @@ func New(d Deps) *Service {
 		db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, hubURL: strings.TrimRight(d.HubURL, "/"), platformAPI: d.PlatformAPI,
 		staticGuests: d.StaticGuests && d.ShareURL == "", transport: d.Transport, seal: newSealer(d.LinkKey), files: newFileKeyer(d.LinkKey), notice: d.Notice, bell: d.Bell, shared: d.Shared, opens: d.Opens, homeOn: d.HomeOn, ownerOn: d.OwnerOn, view: d.View, kits: d.Kits,
 		serving: map[string]bool{}, prefixes: map[string]string{}, timers: map[string]*time.Timer{},
-		events: map[string]*dayCount{}, tokens: map[string]cachedToken{}, budget: newBudget(),
+		events: map[string]*dayCount{}, tokens: map[string]cachedToken{}, budget: newBudget(), trusted: d.TrustedProxies,
 		teamLevel: roleEdit, closed: d.ClosedUnrecorded, sheets: newSheetCache(sheetCacheMax),
 	}
 	if l := strings.ToLower(strings.TrimSpace(d.TeamLevel)); teamLevelOK(l) {

@@ -69,7 +69,9 @@ A link is `https://<HUB_DESIGN_SHARE_URL host>/s/<token>`. It shows the whole pr
 path) read-only. Revoking a link makes it answer `410` at once; restarting the hub or the machine changes nothing.
 
 The share host is a separate origin so a guest page never runs next to the hub's session. On it the hub serves only
-`/s/...`: no hub API, no machine paths.
+`/s/...`: no hub API, no machine paths. A guest's requests are limited per address (an IPv6 one by its /64);
+`X-Forwarded-For` names it only when the connection comes from `HUB_TRUSTED_PROXIES`, so the proxy in front of the share
+host belongs in that list, or all guests share its limits.
 
 A link lives while its maker may share the project: when they are removed from the project's space or their account is
 switched off, the link answers `410` as a revoked one, even if the project still names them its owner (HRN-1784). It

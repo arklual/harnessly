@@ -10,7 +10,6 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 	"html"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -20,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/storerev"
@@ -367,20 +368,6 @@ func guestJSON(w http.ResponseWriter, status int, v any) {
 	writeJSON(w, status, v)
 }
 
-func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.Split(xff, ",")
-		if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
-			return ip
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
-
 // Public serves the guest links on the share host.
 func (s *Service) Public() http.Handler {
 	return http.HandlerFunc(s.serveGuest)
@@ -432,7 +419,7 @@ func (s *Service) serveGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	ip := clientIP(r)
+	ip := ratelimit.IPKey(httpx.ClientIP(r, s.trusted))
 	if !s.budget.take("ip\x00"+ip, ipPerMinute, now) {
 		w.Header().Set("Retry-After", "60")
 		s.guestFail(w, g, gTooMany)
