@@ -8,7 +8,8 @@ export const designAddress = (id: string, page: string | null, card?: string) =>
   const machineBound = /^\/m\/[^/]+(?:\/|$)/.test(basePath);
   const base = machineBound ? '/agents' : basePath;
   return new URL(
-    base.replace(/\/$/, '') + routePath({ kind: ROUTE.site, id, ...(page ? { page } : {}), ...(card ? { card } : {}) }),
+    base.replace(/\/$/, '') +
+      routePath({ kind: ROUTE.site, id, ...(page ? { page } : {}), ...(card ? { card } : {}) }),
     machineBound && hubUrl ? hubUrl : window.location.origin,
   ).href;
 };
