@@ -223,8 +223,8 @@
   background: var(--hx-bg-active);
 }
 .hx-pgpick__row:focus-visible {
-  outline: 2px solid var(--hx-focus);
-  outline-offset: -2px;
+  outline: none;
+  background: var(--hx-bg-hover);
 }
 .hx-pgpick__ic {
   flex: none;

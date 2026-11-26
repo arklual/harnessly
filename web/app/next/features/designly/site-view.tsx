@@ -1737,6 +1737,22 @@ const SiteView = ({
               </button>
             )}
             {mode && !compact && <ModeButton mode={{ ...mode, versions: undefined }} icons />}
+            {/* «Обновить макет» (HRN-1764): the board loads again, its settings and place kept as a reload keeps them;
+                the icon turns while it loads. It stays on a narrow bar, the board's field gives the room; a phone has it in «⋯». */}
+            {!compact && (
+              <button
+                type="button"
+                className="hx-head-btn hx-tipped hx-browser__reload"
+                aria-label={t('next.site.reloadBoard')}
+                aria-busy={loading}
+                onClick={() => onReload(false)}
+              >
+                <Icon name="rotate-cw" />
+                <span className="hx-tip" data-pos="below" data-align="start">
+                  {t('next.site.reloadBoard')}
+                </span>
+              </button>
+            )}
             <div className="hx-browser__addr">
               <button
                 type="button"

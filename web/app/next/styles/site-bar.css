@@ -373,9 +373,10 @@
   gap: 8px;
   border-radius: 6px;
 }
-.hx-site-menu .hx-option:focus-visible {
-  outline: 2px solid var(--hx-focus);
-  outline-offset: -2px;
+/* A lit item (the arrows, the keyboard) is the hover's ground, never a ring: a menu opened by the mouse lights none. */
+.hx-site-menu :is(.hx-option, .hx-more__item, .hx-pgpick__row, .hx-devopt, [role='menuitem']):focus-visible {
+  outline: none;
+  background: var(--hx-bg-hover);
 }
 .hx-site-menu .hx-option[aria-checked='true'] {
   background: var(--hx-bg-active);
@@ -394,4 +395,23 @@
 .hx-site-menu .hx-devopt__size,
 .hx-site-menu .hx-more__kbd {
   color: var(--hx-fg-2);
+}
+
+/* «Обновить макет» left of the board's field (HRN-1764): never squeezed out, its icon turns while the board loads. */
+.hx-browser__reload {
+  flex: none;
+}
+.hx-browser__reload[aria-busy='true'] .hx-icon {
+  animation: hx-reload-turn 900ms linear infinite;
+}
+@keyframes hx-reload-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-browser__reload[aria-busy='true'] .hx-icon {
+    animation: none;
+    opacity: 0.6;
+  }
 }
