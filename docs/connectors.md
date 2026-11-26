@@ -219,7 +219,8 @@ said on the page (the source's error), never the token. Without a token the addr
 **The address and where the body is.** `https://<hub>/api/platform/automations/hook/m/<machine>/<connection>` (with
 `/<secret>` when the secret is in the address): the hub's automation hook, next to `/hook`, not a second receiver of
 its own. The hub keeps nothing of the request and does not know the secret: it checks the shape of the address,
-limits the size (1 MiB, else 413) and the rate (60 a minute per address, 30 at once, else 429), and passes the body
+limits the size (1 MiB, else 413) and the rate (600 a minute from one sender's IP, 300 at once; 60 a minute per
+address of a machine the hub has, 30 at once; else 429), reads nothing for an unknown machine (503), and passes the body
 and the headers the presets read over the machine's link (`connectors.webhook`, served while the machine lets the hub
 reach the runtime for automations). The body lives in the hub's memory for the time of that call only and is never
 logged; the machine away is 503, and the sender tries again. On the machine the runtime checks the proof by the secret
