@@ -162,11 +162,20 @@ const NoteTools = ({ picked, look, edit, onEdit, hand, open, onOpen, gone }: INo
 
   return (
     // A press on the row keeps the words selected on the board and the caret where it is.
-    <div className="hx-ann__hand" onMouseDown={(event) => event.target instanceof HTMLInputElement || event.preventDefault()}>
+    <div
+      className="hx-ann__hand"
+      onMouseDown={(event) => event.target instanceof HTMLInputElement || event.preventDefault()}
+    >
       <div className="hx-ann__tools" role="toolbar" aria-label={t('next.notes.tools')}>
         {typed && (
           <>
-            {mark('bold', 'bold', bold, () => set('weight', bold ? 400 : 700), <b>{t('next.site.text.boldMark')}</b>)}
+            {mark(
+              'bold',
+              'bold',
+              bold,
+              () => set('weight', bold ? 400 : 700),
+              <b>{t('next.site.text.boldMark')}</b>,
+            )}
             {mark(
               'italic',
               'italic',
