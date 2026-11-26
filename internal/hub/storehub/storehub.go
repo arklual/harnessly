@@ -382,7 +382,7 @@ func (s *Store) authorize(r *http.Request, coll string) (filestore.Access, error
 	if err != nil {
 		return filestore.Access{}, err
 	}
-	acc := filestore.Access{Member: memberName(m), Room: s.Room(m.SpaceID, coll)}
+	acc := filestore.Access{Member: memberName(m), Holder: m.ID, Room: s.Room(m.SpaceID, coll)}
 	if coll == filestore.KindProfile {
 		room, err := s.ProfileRoom(r.Context(), m.CreatedBy)
 		if err != nil {

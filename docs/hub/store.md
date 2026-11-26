@@ -73,6 +73,11 @@ someone with no role in it. A project the hub has no row for (made before access
   runtimes of several people share (`RUNTIME_DESIGN_SHARED_DIR`) is synced by each of them with its own person's
   projects (a lock of its own per runtime): the folder holds what any of the machine's people has a role in.
 
+A hash is not a right (HRN-1774). A machine that sees only some paths of a room gets contents, or names them in a
+commit, only when a revision of a path it sees has them, or after it has sent those contents itself within a day. To
+anyone else the store answers as if it did not hold them (`404`, listed as missing, `428` on a commit), so knowing a
+hash from a log or from access since revoked neither reads a file nor copies it into another project.
+
 ## Transfer
 
 Contents travel eight at a time (HRN-1767): a machine fetches the blobs of up to 64 revisions ahead into its tmp folder
