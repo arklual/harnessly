@@ -678,6 +678,14 @@ func (t *txn) machinesOfProject() (string, []any) {
 	return `machine_id = ?`, []any{t.m.ID}
 }
 
+// linkScope is the condition on the links of one project and its arguments: the link id when given, then the machines
+// of machinesOfProject, then the project. A link is the project's, whichever machine's page made it (HRN-1781); its
+// own machine_id stays the one a guest is served from.
+func (t *txn) linkScope(project string, first ...any) (string, []any) {
+	in, args := t.machinesOfProject()
+	return in + ` AND project_id = ?`, append(append(first, args...), project)
+}
+
 // revokeAll takes back the people, the teams' grants, the team level and every link; requests stay to be decided.
 func (t *txn) revokeAll(id, actor string) error {
 	if _, err := t.lockProject(id); err != nil {
