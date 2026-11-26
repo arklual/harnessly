@@ -24,9 +24,7 @@
   gap: 2px;
   border-radius: var(--hx-radius-sm, 8px);
   /* The token is a tint: the pane's own colour under it, so the list scrolling beneath does not show through. */
-  background:
-    linear-gradient(var(--hx-bg-active), var(--hx-bg-active)),
-    var(--hx-bg-pane);
+  background: linear-gradient(var(--hx-bg-active), var(--hx-bg-active)), var(--hx-bg-pane);
   box-shadow: 0 0 0 6px var(--hx-bg-pane);
 }
 .hx-ds__sub::-webkit-scrollbar {
