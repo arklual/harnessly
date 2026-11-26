@@ -291,6 +291,7 @@ var Routes = all(
 		"GET /dl/web.json",
 		"GET /dl/web.tar.gz",
 		"GET /dl/{name}",
+		"GET /dl/obsidian/{file}",
 	),
 	guarded("internal/hub/dist", Install, "the instance administrator",
 		"GET /api/admin/network",
