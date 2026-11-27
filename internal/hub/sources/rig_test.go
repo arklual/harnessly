@@ -427,7 +427,12 @@ func (r *rig) state(source string) hubproto.SourceState {
 // eventually waits longer than the stack's own Eventually: a poll, a frame and a commit each take a tick.
 func (r *rig) eventually(what string, cond func() bool) {
 	r.t.Helper()
-	deadline := time.Now().Add(90 * time.Second) // a loaded runner with Postgres is slow
+	r.eventuallyFor(90*time.Second, what, cond) // a loaded runner with Postgres is slow
+}
+
+func (r *rig) eventuallyFor(d time.Duration, what string, cond func() bool) {
+	r.t.Helper()
+	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return
@@ -435,4 +440,22 @@ func (r *rig) eventually(what string, cond func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	r.t.Fatalf("timed out waiting for %s", what)
+}
+
+// freshBeat makes the machine beat until the hub holds a beat whose attempt of the source is at or after at.
+func (r *rig) freshBeat(mc *machine, source string, at time.Time) {
+	r.t.Helper()
+	r.eventually("a fresh beat in the hub", func() bool {
+		mc.beat()
+		var raw string
+		_ = r.s.DB.QueryRow(context.Background(), `SELECT beat FROM executor_beats WHERE machine_id = ?`, mc.ag.MachineID).Scan(&raw)
+		var b hubproto.Beat
+		_ = json.Unmarshal([]byte(raw), &b)
+		for _, s := range b.Sources {
+			if s.Source == source && s.LastAttempt >= at.UnixMilli() {
+				return true
+			}
+		}
+		return false
+	})
 }

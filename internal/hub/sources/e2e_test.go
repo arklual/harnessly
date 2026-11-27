@@ -301,14 +301,14 @@ func TestStalledWorkerWithALiveLinkMoves(t *testing.T) {
 func TestServiceDownDoesNotMoveButAlerts(t *testing.T) {
 	r := newRig(t)
 	name, f := newFeed(t)
-	c, _ := r.connection(name)
+	c, src := r.connection(name)
 	a := r.machine("")
 	before := r.bound(c, a)
 	_ = r.machine("")
 	f.set(func(f *feed) { f.fail = errors.New("503 from the service") })
 	r.s.Clock.Advance(4 * time.Minute)
-	time.Sleep(100 * time.Millisecond) // polls try again on the new clock
-	a.beat()
+	// The hub must hold a beat with an attempt on the new clock: the worker tries, the service fails.
+	r.freshBeat(a, src.ID, r.s.Clock.Now())
 	r.tick()
 	if got := r.binding(c.ID); got.Machine != a.ag.MachineID || got.Epoch != before.Epoch {
 		t.Fatalf("binding %+v, want it kept on a", got)
@@ -341,7 +341,8 @@ func TestBurstOf200CommitsLetsTheBeatThrough(t *testing.T) {
 	_ = r.s.DB.QueryRow(context.Background(), `SELECT at FROM executor_beats WHERE machine_id = ?`, a.ag.MachineID).Scan(&beatAt)
 	r.s.Clock.Advance(2 * time.Minute)
 	a.hub.setDown(false)
-	r.eventually("the chain drained", func() bool { n, _, _ := a.m.Chain(src.ID); return n == 0 })
+	// 200 frames, one in flight: 200 requests in a row, slow on a loaded Postgres.
+	r.eventuallyFor(5*time.Minute, "the chain drained", func() bool { n, _, _ := a.m.Chain(src.ID); return n == 0 })
 	a.beat()
 	var after int64
 	_ = r.s.DB.QueryRow(context.Background(), `SELECT at FROM executor_beats WHERE machine_id = ?`, a.ag.MachineID).Scan(&after)
