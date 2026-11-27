@@ -93,6 +93,9 @@ type Store struct {
 	mu       sync.Mutex
 	machines map[string]cachedMachine
 	views    map[string]cachedView
+
+	// observers hear every write the store takes (Observe): the search index, the bus's revision.committed.
+	observers []func(spaceID, kind, path string, deleted bool)
 	// nudges are closed when a space's roles change (AccessChanged): the held changes requests of its machines look
 	// at their scope again.
 	nudges map[string]chan struct{}

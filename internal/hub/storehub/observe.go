@@ -12,13 +12,27 @@ import (
 // Observe makes fn hear of every write the store takes, with the space and the kind of the collection it is in and the
 // path inside it (HRN-1420: the search index keeps itself up to date from it). fn must not block. Call it before the
 // store serves.
+// Several observers hear in the order they were added (HRN-1796: the bus's revision.committed is one).
 func (s *Store) Observe(fn func(spaceID, kind, path string, deleted bool)) {
 	if fn == nil {
-		s.srv.ObserveRooms(nil)
+		return
+	}
+	s.mu.Lock()
+	s.observers = append(s.observers, fn)
+	first := len(s.observers) == 1
+	s.mu.Unlock()
+	if !first {
 		return
 	}
 	s.srv.ObserveRooms(func(room, path string, deleted bool) {
-		if space, kind, ok := s.splitRoom(room); ok {
+		space, kind, ok := s.splitRoom(room)
+		if !ok {
+			return
+		}
+		s.mu.Lock()
+		obs := s.observers
+		s.mu.Unlock()
+		for _, fn := range obs {
 			fn(space, kind, path, deleted)
 		}
 	})

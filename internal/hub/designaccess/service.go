@@ -129,6 +129,8 @@ type Service struct {
 	// cover is the count of the recorded projects the store has (coverage.go).
 	cover     coverage
 	warm      warmState
+	sigMu     sync.Mutex
+	bus       Signaler // where the changes of access are said (UseBus, HRN-1796); nil without the hub's bus
 	kits      *resaccess.Service
 	teamLevel string
 	closed    bool
@@ -307,6 +309,7 @@ func (s *Service) takesFolder(ctx context.Context, m store.Machine, project stri
 // kickSpace sends the new snapshot to the machine, and with a shared library to every machine of its space: the
 // project's rows count on each of them.
 func (s *Service) kickSpace(ctx context.Context, m store.Machine) {
+	s.AccessChanged(m.SpaceID, "", "")
 	if m.SpaceID != "" {
 		s.spaces.wake(m.SpaceID)
 	}
@@ -417,6 +420,9 @@ func (s *Service) Run(ctx context.Context) {
 		}
 		for _, id := range ids {
 			s.kick(id)
+			if s.onBus() {
+				s.AccessChanged(s.spaceOf(ctx, id), "", "")
+			}
 		}
 		s.budget.sweep(s.now())
 		s.dropTokens()

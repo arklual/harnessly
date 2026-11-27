@@ -126,6 +126,9 @@ type Options struct {
 
 // Hub is the assembled hub.
 type Hub struct {
+	// rolesChanged wakes a space's machines and pages on this replica and the others (Sinopia's OnAccessChanged); nil
+	// without a store.
+	rolesChanged func(spaceID string)
 	// search keeps the hub's search index up to date from the store's writes (HRN-1420); nil without a store.
 	search  *searchsync.Sync
 	Handler http.Handler
@@ -285,6 +288,7 @@ func New(o Options) (*Hub, error) {
 	h.Spaces = spaces.New(spaces.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Mailer: o.Mailer, Events: h.Events, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnMemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
+		OnAccess:     h.accessChanged,
 		OnMachineGone: func(m store.Machine) {
 			if h.Machines != nil {
 				h.Machines.Revoked(m)
@@ -330,7 +334,7 @@ func New(o Options) (*Hub, error) {
 	if h.appTokens != nil && o.Now != nil {
 		h.appTokens.signer.SetClock(o.Now)
 	}
-	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Rollout: h.Switches, Events: h.OrgEvents, PeopleChanged: h.Fleet.TouchUser,
+	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Rollout: h.Switches, Events: h.OrgEvents, PeopleChanged: h.Fleet.TouchUser, AccessChanged: h.accessChanged,
 		MemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
 		MachineGone: func(m store.Machine) {
 			if h.Machines != nil {
@@ -477,6 +481,8 @@ func New(o Options) (*Hub, error) {
 	}})
 	if cfg.EventBus {
 		h.Bus = eventbus.New(db, log, o.Now)
+		// HRN-1796: Sinopia says its changes of access on the bus; the pages' polls of a space wake on them on every replica.
+		h.Design.UseBus(h.Bus)
 		h.Bus.Retention = cfg.EventBusRetention
 	}
 	// Who may give a machine tasks, as the proxy decides it: a member of its space the access list lets that far.
@@ -638,11 +644,15 @@ func New(o Options) (*Hub, error) {
 		// GitHub #193: a role given in a space reaches its machines at once, on every replica, not after the long poll
 		// and the views' cache ran out.
 		changed := func(spaceID string) { h.Store.AccessChanged(spaceID); h.Design.SpaceChanged(spaceID) }
+		h.rolesChanged = changed
 		if h.relay != nil {
 			send := h.relay.Access(changed)
-			h.Design.OnAccessChanged(func(spaceID string) { changed(spaceID); send(spaceID) })
-		} else {
-			h.Design.OnAccessChanged(changed)
+			h.rolesChanged = func(spaceID string) { changed(spaceID); send(spaceID) }
+		}
+		h.Design.OnAccessChanged(h.rolesChanged)
+		if h.Bus != nil {
+			// HRN-1796: the store journals its writes (revision.committed) and wakes its machines on access.changed.
+			h.Store.UseBus(h.Bus)
 		}
 		// HRN-1790: a machine that is off answers for the apps' checks by the verdict it left in the project's record.
 		h.Design.UseVerdicts(h.Store.Record, func(ctx context.Context, email, machineID string) bool {
@@ -997,7 +1007,17 @@ func (h *Hub) Run(ctx context.Context) {
 		if _, err := h.Bus.Subscribe(ctx, eventbus.Subscription{Owner: "", Consumer: "modes", Name: "catalog"}, eventbus.FromEnd); err != nil {
 			h.log.Warn("event bus: the subscription of trigger modes not made", "error", err)
 		}
+		// HRN-1796: the leader's worker sends the new access snapshot to a space's machines whichever part of the hub
+		// changed it; every replica follows the signals for its own held polls.
+		h.Bus.Consume(designaccess.SignalConsumer, func(ctx context.Context, _ eventbus.Subscription, e eventbus.Event) error {
+			return h.Design.HandleSignal(ctx, e)
+		})
+		if _, err := h.Bus.Subscribe(ctx, eventbus.Subscription{Owner: "", Consumer: designaccess.SignalConsumer, Name: "access",
+			Filter: eventbus.Filter{Types: []string{eventbus.TypeAccessChanged}}}, eventbus.FromEnd); err != nil {
+			h.log.Warn("event bus: the subscription of the access snapshots not made", "error", err)
+		}
 		safego.Go("event bus", func() { h.lead.Lead(ctx, "event bus", h.Bus.Run) })
+		safego.Go("event bus tail", func() { h.Bus.Tail(ctx) })
 	}
 	if h.Ext != nil {
 		safego.Go("extensions", func() { h.Ext.Run(ctx, ext.CheckEvery) })
@@ -1311,4 +1331,20 @@ func isLoopbackHost(hostport string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// accessChanged hears that the members, teams or roles of a space changed outside Sinopia (HRN-1796): with the bus it is
+// said there as access.changed (the space's machines get their new snapshot and scope, its pages read the library
+// again, on every replica); without it the space's machines and pages are woken over the relay.
+func (h *Hub) accessChanged(spaceID, userID string) {
+	if spaceID == "" {
+		return
+	}
+	if h.Bus != nil && h.Design != nil {
+		h.Design.AccessChanged(spaceID, "", userID)
+		return
+	}
+	if h.rolesChanged != nil {
+		h.rolesChanged(spaceID)
+	}
 }
