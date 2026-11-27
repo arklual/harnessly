@@ -89,12 +89,12 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 				return err
 			}
 			for i, a := range got {
-				res.Outcomes[i] = a.Outcome
-				switch a.Outcome {
-				case eventbus.OutcomeInvalid:
+				res.Outcomes[i] = a.State
+				switch a.State {
+				case eventbus.StateInvalid:
 					skips++
 					s.log.Info("an event of a commit skipped", "source", c.Source, "type", evs[i].Type, "error", a.Err)
-				case eventbus.OutcomeOK:
+				case eventbus.StateOK:
 					journaled = true
 				}
 			}

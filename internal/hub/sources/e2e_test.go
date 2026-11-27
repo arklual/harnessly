@@ -329,6 +329,10 @@ func TestBurstOf200CommitsLetsTheBeatThrough(t *testing.T) {
 	f.set(func(f *feed) { f.perPoll = 1 })
 	c, src := r.connection(name)
 	a := r.machine("")
+	// 200 polls go fast: the burst is of commits, not of the wait between polls.
+	a.crash()
+	a.every = time.Millisecond
+	a.start(a.dir)
 	r.bound(c, a)
 	a.hub.setDown(true)
 	r.eventually("200 frames wait", func() bool { n, _, _ := a.m.Chain(src.ID); return n >= 200 })

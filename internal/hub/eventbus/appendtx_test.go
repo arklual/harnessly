@@ -28,7 +28,7 @@ func TestAppendTxGivesEachEventItsOutcome(t *testing.T) {
 	off.Type = "feed.off"
 	bad := txEvent("x-bad")
 	bad.Type = "Not A Type"
-	var got []Appended
+	var got []Outcome
 	err := db.TxRetry(ctx, func(s store.Store) error {
 		var err error
 		got, err = b.AppendTx(ctx, s.Q(), []Event{txEvent("new"), txEvent("had"), off, bad, txEvent("new")})
@@ -38,10 +38,10 @@ func TestAppendTxGivesEachEventItsOutcome(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Committed()
-	want := []string{OutcomeOK, OutcomeDup, OutcomeOff, OutcomeInvalid, OutcomeDup}
+	want := []string{StateOK, StateDup, StateOff, StateInvalid, StateDup}
 	for i, a := range got {
-		if a.Outcome != want[i] {
-			t.Fatalf("outcome %d: %s, want %s (%v)", i, a.Outcome, want[i], a.Err)
+		if a.State != want[i] {
+			t.Fatalf("outcome %d: %s, want %s (%v)", i, a.State, want[i], a.Err)
 		}
 	}
 	evs, err := b.List(ctx, Query{Owner: "u1"})
@@ -76,7 +76,7 @@ func TestAppendAndAppendTxOfOneFingerprintAtOnce(t *testing.T) {
 				defer wg.Done()
 				err := bdb.TxRetry(ctx, func(s store.Store) error {
 					got, err := busB.AppendTx(ctx, s.Q(), []Event{txEvent(ext), txEvent("own-" + strconv.Itoa(round) + "-" + strconv.Itoa(i))})
-					if err == nil && (got[0].Outcome == OutcomeInvalid || got[1].Outcome == OutcomeInvalid) {
+					if err == nil && (got[0].State == StateInvalid || got[1].State == StateInvalid) {
 						t.Errorf("outcomes %+v", got)
 					}
 					return err

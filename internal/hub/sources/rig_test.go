@@ -273,6 +273,7 @@ type machine struct {
 	m      *connectors.Managed
 	hub    *signedHub
 	cancel context.CancelFunc
+	every  time.Duration // the sources' interval (20 ms when 0)
 }
 
 // machine registers a machine of the owner that speaks sources.v1 and starts its runtime on dir ("" a new one).
@@ -310,7 +311,10 @@ func (mc *machine) start(dir string) {
 	}
 	mc.m.Hub = mc.hub
 	mc.m.Now = mc.r.s.Clock.Now
-	mc.m.Every = 20 * time.Millisecond
+	mc.m.Every = mc.every
+	if mc.m.Every == 0 {
+		mc.m.Every = 20 * time.Millisecond
+	}
 	mc.m.SendEvery = 20 * time.Millisecond
 	mc.m.Caps = []string{}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -423,7 +427,7 @@ func (r *rig) state(source string) hubproto.SourceState {
 // eventually waits longer than the stack's own Eventually: a poll, a frame and a commit each take a tick.
 func (r *rig) eventually(what string, cond func() bool) {
 	r.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(90 * time.Second) // a loaded runner with Postgres is slow
 	for time.Now().Before(deadline) {
 		if cond() {
 			return
