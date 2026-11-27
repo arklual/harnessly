@@ -33,7 +33,8 @@ import (
 // and the proxy agents reach them through. Who may call what:
 //
 //	GET|POST <platform>/mcp, POST <platform>/mcp/probe, POST <platform>/mcp/<id>/signin|check,
-//	PUT <platform>/mcp/<id>/header, PATCH|DELETE <platform>/mcp/<id>, POST <platform>/mcp/sync (the agents' servers)
+//	PUT <platform>/mcp/<id>/header, PATCH|DELETE <platform>/mcp/<id>, POST <platform>/mcp/sync (the agents' servers),
+//	GET|POST <platform>/mcp/<id>/triggers[/draft|/try] (routes_mcp_triggers.go)
 //	                                     the person's page: a page session, same origin
 //	GET <platform>/mcp/callback          the service's sign-in sends the person's browser back here (a top-level
 //	                                     navigation from another site): a page session, no same-origin check; the
@@ -325,6 +326,10 @@ func mcpRoutesOf(d deps, ms *mcpconn.Service, transport http.RoundTripper, confi
 			connJSON(w, http.StatusNotFound, map[string]string{"error": "not-found"})
 			return
 		}
+		if what == "triggers" || strings.HasPrefix(what, "triggers/") {
+			mcpTriggersRoute(w, r, d, ms, id, strings.TrimPrefix(strings.TrimPrefix(what, "triggers"), "/"), ctxOf)
+			return
+		}
 		switch what {
 		case "":
 			switch r.Method {
@@ -481,7 +486,7 @@ func mcpRoutesOf(d deps, ms *mcpconn.Service, transport http.RoundTripper, confi
 	}
 
 	px := &mcpProxy{d: d, ms: ms, client: mcpProxyClient(transport)}
-	hub := &mcpconn.Hub{S: ms, Results: filepath.Join(os.TempDir(), "harnessly-mcp-results"), Confirm: confirm}
+	hub := &mcpconn.Hub{S: ms, Results: filepath.Join(os.TempDir(), "harnessly-mcp-results"), Confirm: confirm, Triggers: triggerPlanner(d)}
 	return []gate.Route{
 		{Match: func(r *http.Request) bool { return pathIs(r, mcpHubPath) || pathIs(r, "/agents"+mcpHubPath) },
 			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

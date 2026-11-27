@@ -10,6 +10,7 @@ import {
   type IMcpAdded,
   type IMcpAuthStart,
   type IMcpList,
+  type IMcpServer,
   type IOwnServiceInput,
 } from '@/next/features/connections/mcp-api';
 import { ConnectForm, type TConnectMcp, type TProbeResult } from '@/next/features/connections/mcp-catalog';
@@ -20,6 +21,7 @@ import {
   openCatalog,
   takesToken,
 } from '@/next/features/connections/mcp-model';
+import type { ITriggerApi } from '@/next/features/connections/triggers-api';
 import OwnServiceBlock from '@/next/features/connections/own-service';
 import { useMcpSignIn } from '@/next/features/connections/mcp-signin';
 import type { IMcpActions, ITokenAsk } from '@/next/features/connections/service-manage';
@@ -54,6 +56,8 @@ export interface IMcpSectionProps extends IMcpActions {
   onSignIn: (id: string) => Promise<TSignInStart>;
   /** Reads the list again; its answer replaces the page's. */
   onRefresh: () => Promise<void>;
+  /** The triggers of a connected server (HRN-1816). */
+  triggers?: (server: IMcpServer) => ITriggerApi;
   /** Reads the agents' own configs again (HRN-1815); words of why it failed, or null. */
   onRescan?: () => Promise<string | null>;
 }
@@ -130,6 +134,7 @@ const McpSection = ({
   onSignIn,
   onRefresh,
   onRescan,
+  triggers,
   ...actions
 }: IMcpSectionProps) => {
   const servers = mcp === null ? null : mcp.servers;
@@ -190,6 +195,7 @@ const McpSection = ({
           onConnect={connect}
           ask={ask}
           onBack={() => onOpen(null)}
+          triggers={triggers}
         />
       )}
       {item !== null && service === null && (

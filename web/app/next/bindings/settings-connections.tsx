@@ -50,6 +50,8 @@ import {
   type IMcpList,
   type IMcpServer,
 } from '@/next/features/connections/mcp-api';
+import { triggerApi } from '@/next/features/connections/triggers-api';
+import { appConfig } from '@/platform/config';
 import { mcpReasonText, needsPerson, withServer } from '@/next/features/connections/mcp-model';
 import McpSection, { type TSignInStart } from '@/next/features/connections/mcp-section';
 import { reasonText, withConn, withPrimary } from '@/next/features/connections/model';
@@ -182,6 +184,7 @@ const McpPart = ({ machine, item }: { machine: MachineId; item: string | null })
       }}
       onSignIn={signIn}
       onRefresh={refresh}
+      triggers={(server) => triggerApi(machine, server.id, appConfig().hubLink)}
       onRescan={async () => {
         const got = mcpOutcome(await syncMcp(machine));
         if ('error' in got) return got.error;

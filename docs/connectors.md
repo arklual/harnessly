@@ -261,16 +261,49 @@ the loop.
 
 - **Connect.** Settings → Connections → Feeds → «MCP recipe»: the MCP server (a choice of the connected ones) and
   the recipe. The check is a dry run: the tool is called once and the form shows how many things it found and the
-  first one — what the events will look like.
+  first one — what the events will look like. The usual way now is the trigger form below, or trigger_add.
 - **Only reads.** A tool the server marks destructive never runs; one it does not mark read-only is refused unless
   the person allows it in the form.
 - **The answer** is the tool's `structuredContent`, else its first text content read as JSON; paths are dotted
   (`data.items`, `items.0.id`); a time is RFC 3339 or Unix seconds or milliseconds. `{{cursor}}` in a string argument
-  is the greatest value of the field `cursor` seen so far ("" on the first poll).
+  is the greatest value of the field `cursor` seen so far; an argument that is `"{{cursor}}"` alone is left out on the
+  first poll, and `"{{cursor:number}}"` passes it as a number (Mattermost's `since` in milliseconds). The list may be an
+  object of id → thing (Mattermost's `posts`): its values are the things. `filter` ({path: text}) keeps only things
+  whose field contains the text; `mode` (digest, notify, agent) is the trigger's mode the first time the hub sees it
+  (the fact `mode`, read by the hub and not journaled); `via` calls a tool behind a gateway server (below).
 - **Events.** `feed.item`, one per thing not seen before, its id `<trigger>:<thing's id>`, the facts `trigger` and
   `server`. The first poll gives none: it learns what is there, so connecting a service does not pour its past into
   the digest. Every `every` (1m–24h, 10m by default). They go to the hub's journal and the inbox (`feed`) like any
   connector's, and each recipe is a trigger of its own in the catalog (`/events` → «Триггеры»).
+
+### Which tools can be a trigger (HRN-1816)
+
+- **Classifier, no model** (`internal/mcpconn/triggers.go`): each tool gets a score and its reasons. For: `readOnlyHint`;
+  a name that lists (`list_`, `search_`) or is about what is new (`updates`, `history`, `recent`, `feed`, `unread`…);
+  an argument `since`/`updated_after`/`after`/`cursor` (the best one takes the cursor) or `page`/`limit`; an output
+  schema that is a list of things with an id and a time. Against, and excluded: `destructiveHint`; a name whose verb
+  changes something (`create`, `send`, `post_`, `delete`, `update`, `generate`, `upload`, `edit`, …). A person's name of
+  what it catches comes from the tool's name and description («Новые сообщения в канале»). The reasons go to the
+  developer mode's trace (`mcp:<slug>`, part `classify`).
+- **Gateways** (one MCP server in front of many, with `list_tools` / `call_tool`): unfolded through the list tool;
+  the candidate is the tool behind it, and its recipe has `via` — the call tool and its argument names. The guard
+  judges the tool behind the gateway by what the list says of it, never the call tool.
+- **Draft**: one call of the tool, only when asked, and its answer's shape guesses `items`, `id`
+  (`id`/`uuid`…), `at` (`created_at`/`create_at`/`ts`/`time`…), `title` (`message`/`title`/`name`/`text`…), `actor`
+  (`user_id`/`author`…), `url` (`permalink`/`url`…), `thread`, and the cursor.
+- **Routes** (the page's session): `GET <platform>/mcp/<id>/triggers` → candidates; `POST …/triggers/draft` → a draft
+  recipe and the newest things; `POST …/triggers/try` → the newest things as they will be events; `POST …/triggers` →
+  the trigger made, a connection of `mcp-recipe` (`cmd/runtime/routes_mcp_triggers.go`).
+- **The page**: on an MCP connection in Settings → Connections, chips «Может быть триггером: …»; «Сделать триггером»
+  opens the form (the tool's arguments, a draft from one call, the paths, how often, a filter, the mode), «Проверить»
+  shows three newest things as events, «Сохранить» makes it and links to the hub's `/events?tab=triggers`.
+- **Agents**: the hub's `trigger_add(connection, recipe)` — `candidates: true` lists the tools that fit; `dry_run` runs
+  the recipe once; then the person says yes on a card in the chat (as for `connection_add`), and only then the trigger
+  exists. The hub's guide (step 9) sends agents there instead of handing the person JSON.
+- **Mattermost** (`mattermost-mcp`, `@bryanberger/mattermost-mcp@0.5.0`): `get_channel_posts` is «New messages in a
+  channel»; its draft is `{"tool": "get_channel_posts", "args": {"channel_id": "<channel>", "since":
+  "{{cursor:number}}"}, "items": "posts", "id": "id", "at": "create_at", "actor": "user_id", "title": "message",
+  "thread": "root_id", "cursor": "create_at"}`.
 
 ## Folder (`internal/connectors/folder`)
 

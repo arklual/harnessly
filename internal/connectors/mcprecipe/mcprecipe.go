@@ -60,6 +60,12 @@ type Recipe struct {
 	Cursor string `json:"cursor,omitempty"`
 	// Every is how often to poll (Go duration, 1m to 24h; 10m by default).
 	Every string `json:"every,omitempty"`
+	// Via calls Tool through a gateway server's call tool (HRN-1816): Tool is the tool behind it.
+	Via *mcpconn.Gateway `json:"via,omitempty"`
+	// Filter keeps only the things whose field (a dotted path) contains the text, case aside; all must match.
+	Filter map[string]string `json:"filter,omitempty"`
+	// Mode is the trigger's mode the first time the hub sees it (digest, notify, agent); the person changes it on /events.
+	Mode string `json:"mode,omitempty"`
 }
 
 var triggerRe = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$`)
@@ -72,6 +78,10 @@ func (r Recipe) check() error {
 		return connectors.Sayf("The recipe names no tool")
 	case r.ID == "":
 		return connectors.Sayf("The recipe names no id field of a thing")
+	case r.Mode != "" && !slices.Contains([]string{"digest", "notify", "agent"}, r.Mode):
+		return connectors.Sayf("The recipe's mode: digest, notify or agent")
+	case r.Via != nil && (r.Via.Call == "" || r.Via.List == "" || r.Via.NameArg == "" || r.Via.ArgsArg == ""):
+		return connectors.Sayf("The recipe's via names the gateway's list and call tools and their arguments")
 	}
 	if r.Every != "" {
 		d, err := time.ParseDuration(r.Every)
@@ -161,11 +171,25 @@ func (conn) Discover(_ context.Context, _ connectors.Instance, field string) ([]
 	return out, nil
 }
 
-// guard refuses a tool that may change something: destructive always, not marked read-only unless allowed.
-func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool string) error {
-	specs, err := Service.ToolSpecs(ctx, srv.ID)
-	if err != nil {
-		return err
+// guard refuses a tool that may change something: destructive always, not marked read-only unless allowed. A tool
+// behind a gateway is judged by what the gateway's list says of it, not by the call tool (which may do anything).
+func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool string, via *mcpconn.Gateway) error {
+	var specs []mcpconn.ToolSpec
+	if via != nil {
+		raw, err := Service.CallTool(ctx, srv.ID, via.List, json.RawMessage("{}"))
+		if err != nil {
+			return connectors.Sayf("%s did not list the tools behind it", srv.Name)
+		}
+		for _, t := range mcpconn.ParseGatewayTools(raw) {
+			if via.Server == "" || t.Server == via.Server {
+				specs = append(specs, t.ToolSpec)
+			}
+		}
+	} else {
+		var err error
+		if specs, err = Service.ToolSpecs(ctx, srv.ID); err != nil {
+			return err
+		}
 	}
 	i := slices.IndexFunc(specs, func(t mcpconn.ToolSpec) bool { return t.Name == tool })
 	if i < 0 {
@@ -193,7 +217,7 @@ func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string) (
 	if err != nil {
 		return nil, err
 	}
-	if err := guard(ctx, in, srv, r.Tool); err != nil {
+	if err := guard(ctx, in, srv, r.Tool, r.Via); err != nil {
 		trace(in, connectors.TraceWarn, "guard refused "+r.Tool+": "+connectors.Say(err), map[string]any{"server": srv.Name, "tool": r.Tool, "reason": connectors.Say(err)})
 		return nil, err
 	}
@@ -202,7 +226,14 @@ func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string) (
 		return nil, err
 	}
 	began := time.Now()
-	raw, err := Service.CallTool(ctx, srv.ID, r.Tool, args)
+	callTool, callArgs := r.Tool, json.RawMessage(args)
+	if r.Via != nil {
+		callTool = r.Via.Call
+		if callArgs, err = r.Via.CallArgs(r.Tool, args); err != nil {
+			return nil, err
+		}
+	}
+	raw, err := Service.CallTool(ctx, srv.ID, callTool, callArgs)
 	took := time.Since(began)
 	if err != nil {
 		trace(in, connectors.TraceError, fmt.Sprintf("%s %s failed in %s: %v", srv.Name, r.Tool, took.Round(time.Millisecond), err),
@@ -222,7 +253,7 @@ func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string) (
 		trace(in, connectors.TraceInfo, fmt.Sprintf("%s %s: nothing at %q (%s)", srv.Name, r.Tool, r.Items, took.Round(time.Millisecond)), call)
 		return nil, nil // an empty answer: nothing there now
 	}
-	list, ok := got.([]any)
+	list, ok := listOf(got)
 	if !ok {
 		call["error"] = "no list at " + r.Items
 		trace(in, connectors.TraceError, fmt.Sprintf("%s %s: the answer has no list at %q", srv.Name, r.Tool, r.Items), call)
@@ -234,7 +265,7 @@ func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string) (
 	for _, v := range list {
 		t := thing{id: str(pick(v, r.ID)), actor: str(pick(v, r.Actor)), title: str(pick(v, r.Title)),
 			url: str(pick(v, r.URL)), thread: str(pick(v, r.Thread))}
-		if t.id == "" {
+		if t.id == "" || !r.passes(v) {
 			continue
 		}
 		if r.At != "" {
@@ -340,16 +371,58 @@ func when(v any) time.Time {
 }
 
 // withCursor puts the cursor where a string argument says {{cursor}}.
+// withCursor puts the cursor into the arguments. "{{cursor}}" alone is left out on the first poll (no cursor yet),
+// "{{cursor:number}}" passes it as a number (a time in milliseconds, an id) and is left out until there is one.
 func withCursor(args map[string]any, cursor string) map[string]any {
 	out := make(map[string]any, len(args))
 	for k, v := range args {
-		if s, ok := v.(string); ok {
-			out[k] = strings.ReplaceAll(s, "{{cursor}}", cursor)
-		} else {
+		s, ok := v.(string)
+		switch {
+		case !ok:
 			out[k] = v
+		case s == "{{cursor:number}}":
+			if n, err := strconv.ParseFloat(cursor, 64); err == nil {
+				out[k] = n
+			}
+		case s == "{{cursor}}" && cursor == "":
+		default:
+			out[k] = strings.ReplaceAll(s, "{{cursor}}", cursor)
 		}
 	}
 	return out
+}
+
+// listOf is the things of an answer: a list, or an object of id → thing (Mattermost's posts), its values in key order.
+func listOf(v any) ([]any, bool) {
+	switch x := v.(type) {
+	case []any:
+		return x, true
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k, e := range x {
+			if _, obj := e.(map[string]any); !obj {
+				return nil, false
+			}
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		out := make([]any, 0, len(keys))
+		for _, k := range keys {
+			out = append(out, x[k])
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+// passes says whether a thing matches the recipe's filter.
+func (r Recipe) passes(v any) bool {
+	for path, want := range r.Filter {
+		if !strings.Contains(strings.ToLower(str(pick(v, path))), strings.ToLower(want)) {
+			return false
+		}
+	}
+	return true
 }
 
 // Check is the dry run of the recipe when the person connects it: the tool is called, the answer mapped, and the form
@@ -418,8 +491,12 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 		if !m.Primed {
 			continue
 		}
+		facts := map[string]string{"trigger": r.Trigger, "server": in.Config["server"]}
+		if r.Mode != "" {
+			facts["mode"] = r.Mode // the trigger's first mode in the hub's catalog
+		}
 		events = append(events, connectors.Event{Type: EventItem, ID: r.Trigger + ":" + t.id, At: t.at, Actor: t.actor,
-			Title: t.title, URL: t.url, Thread: t.thread, Facts: map[string]string{"trigger": r.Trigger, "server": in.Config["server"]}})
+			Title: t.title, URL: t.url, Thread: t.thread, Facts: facts})
 	}
 	if connectors.Trace.On() {
 		fresh := make([]string, 0, len(events))
