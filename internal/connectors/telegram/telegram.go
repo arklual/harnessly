@@ -159,7 +159,8 @@ func (botConn) Spec() connectors.Spec {
 			{Name: "send", Summary: "write to a group the bot is in, after the person's yes",
 				Title: connectors.T("Write to the Telegram group", "Написать в группу Telegram"),
 				Args: []connectors.Arg{{Name: "chat", Required: true, Summary: "the group's id or title (read groups)"},
-					{Name: "text", Required: true, Summary: "markdown: **bold**, __italic__, `code`, [text](https://…), ||spoiler||, \"> \" quote, \">> \" quote that opens on a tap"}}},
+					{Name: "text", Required: true, Summary: "markdown: **bold**, __italic__, `code`, [text](https://…), ||spoiler||, \"> \" quote, \">> \" quote that opens on a tap"}},
+				Recipients: []string{"chat"}},
 		},
 	}
 }
