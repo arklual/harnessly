@@ -611,6 +611,36 @@ hub-db:
     # The store on Postgres: the revisions, the registry of rooms, the hub's tables beside it (docs/hub/store.md).
     - go test -count=1 -race ./internal/filestore/
 
+# The protocol of the connections the hub keeps (HRN-1822, docs/hub/sources.md) against a real Postgres, on every push
+# to main that touches it, not only in merge requests: the commits with CAS, the bindings, the bus's AppendTx beside
+# Append, two replicas on one database. Stage 1 of HRN-1822 is not done without it.
+hub-sources-pg:
+  extends: .hl-go
+  stage: verify
+  services:
+    - name: docker.io/library/postgres:17
+      alias: postgres
+      variables:
+        POSTGRES_PASSWORD: hubtest
+        POSTGRES_DB: hub
+  variables:
+    HUB_TEST_POSTGRES_URL: postgres://postgres:hubtest@localhost:5432/hub?sslmode=disable
+    FF_NETWORK_PER_BUILD: "0"
+  rules:
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
+      when: never
+    - if: *hl-direct-push
+      changes: &hub-sources-paths [internal/hub/sources/**/*, internal/hub/eventbus/**/*, internal/hub/store/**/*, internal/hub/link/**/*, internal/hub/machines/**/*, internal/hub/api/**/*, internal/hub/hubtest/**/*, internal/connectors/**/*, internal/hubproto/**/*, .gitlab-ci.yml, go.mod]
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: *hub-sources-paths
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  script:
+    - go mod download
+    - |
+      for i in $(seq 1 60); do (echo > /dev/tcp/localhost/5432) 2>/dev/null && break; sleep 1; done
+    - go test -count=1 -race ./internal/hub/sources/
+    - go test -count=1 -race -run 'AppendTx|OneFingerprint' ./internal/hub/eventbus/
+
 # The server safe's client against OpenBao and HashiCorp Vault in dev mode, as the public GitHub CI does (job
 # vault-compat): KV v1 and v2, a token, AppRole under a narrow policy. Only for a change of the safe.
 vault-compat:
