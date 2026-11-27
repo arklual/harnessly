@@ -71,10 +71,8 @@ func (s *Service) serveAgentQueue(w http.ResponseWriter, r *http.Request, u stor
 		return false
 	}
 	var c agentComment
-	raw := []byte{}
 	if r.Method == http.MethodPost {
-		var err error
-		raw, err = io.ReadAll(io.LimitReader(r.Body, 64<<10+1))
+		raw, err := io.ReadAll(io.LimitReader(r.Body, 64<<10+1))
 		if err != nil || len(raw) > 64<<10 || json.Unmarshal(raw, &c) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Нужны artifact, id и chat", "code": "bad_request"})
 			return true
