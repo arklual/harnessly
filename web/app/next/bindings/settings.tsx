@@ -41,6 +41,7 @@ import DevSection from '@/next/features/devmode/dev-section';
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE, type SettingsSection } from '@/next/routes/routes';
+import { TELEGRAM_BOTS_ID } from '@/next/stores/push-offer';
 import { useMachine } from '@/next/stores/machines';
 import usePendingList from '@/next/ui/use-pending-list';
 import { usePhone } from '@/next/ui/use-media';
@@ -111,7 +112,9 @@ const SettingsScreen = ({ machine, section, connect, item, name, onOpenDrawer }:
     body = (
       <>
         <NoticesPage />
-        <NotifyBotsPage machine={machine} />
+        <div id={TELEGRAM_BOTS_ID}>
+          <NotifyBotsPage machine={machine} />
+        </div>
         <AsksSettingsPage machine={machine} />
       </>
     );

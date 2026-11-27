@@ -12,6 +12,7 @@ import {
   requestPushEnable,
   snoozeOffer,
 } from '@/next/stores/push-offer';
+import PushTelegramLink from '@/next/bindings/push-telegram';
 import { Button } from '@/next/ui/button';
 import '@/next/styles/settings-changes.css';
 
@@ -33,6 +34,7 @@ export const PushOffer = ({ reason, why, forSend }: IPushOfferProps) => {
   const [snoozed, setSnoozed] = useState(offerSnoozed);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [telegram, setTelegram] = useState(false);
 
   if (state !== 'off' && state !== 'needs-install' && state !== 'denied') return null;
   if (hiddenFor === reason || (reason === '' && snoozed)) return null;
@@ -53,6 +55,7 @@ export const PushOffer = ({ reason, why, forSend }: IPushOfferProps) => {
       setBusy(false);
       if (result.state !== 'on' && result.state !== 'denied')
         setFailure(result.error ?? t('next.connectors.push.failed'));
+      setTelegram(result.telegram === true);
     });
   };
 
@@ -74,6 +77,7 @@ export const PushOffer = ({ reason, why, forSend }: IPushOfferProps) => {
           {failure}
         </p>
       )}
+      {failure && telegram && <PushTelegramLink />}
       <div className="hx-setask__acts">
         <Button size="sm" variant="ghost" disabled={busy} onClick={notNow}>
           {t('next.connectors.push.notNow')}

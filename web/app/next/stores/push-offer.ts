@@ -8,7 +8,12 @@ export type TPushOfferState = 'unknown' | 'unsupported' | 'needs-install' | 'den
 export interface IPushEnableResult {
   state: TPushOfferState;
   error?: string;
+  /** Push may not work on this device (Android whose push service did not answer): offer the Telegram bot. */
+  telegram?: boolean;
 }
+
+/** The id of the Telegram bots' part of Settings → Notifications, where a device without push is sent. */
+export const TELEGRAM_BOTS_ID = 'hx-notify-bots';
 
 export const PUSH_ENABLE_EVENT = 'hl:push-enable';
 

@@ -2,6 +2,7 @@
 // the system, asked when the person turns that switch on; «Показать пример» puts a sample on the smart notice's place,
 // ▶ plays a sound.
 import { useState } from 'react';
+import PushTelegramLink from '@/next/bindings/push-telegram';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import NoticesSection, { type TNoticeShow } from '@/next/features/settings/notices-section';
 import {
@@ -37,35 +38,49 @@ const showPatch = (show: TNoticeShow, on: boolean): Parameters<typeof setNotify>
 export const NoticesPage = () => {
   const settings = useNotify();
   const [permission, setPermission] = useState(systemPermission);
+  const [pushFailure, setPushFailure] = useState<{ text: string; telegram: boolean } | null>(null);
   const noticeKey = useKeyHint('global.notice');
   return (
-    <NoticesSection
-      settings={settings}
-      permission={permission}
-      noticeKey={noticeKey}
-      onShow={(show, on) => setNotify(showPatch(show, on))}
-      onSummary={(summary) => setNotify({ summary })}
-      onSound={(sound) => setNotify({ sound })}
-      onSoundOf={(sound, on) => setNotify({ sounds: { [sound]: on } })}
-      onListen={playSound}
-      onPlace={(place) => setNotify({ place })}
-      onSample={showSample}
-      onSystem={(on) => {
-        if (!on) {
-          setNotify({ system: false });
-          return;
-        }
-        // The same tap also subscribes this device to the machine's web push (HRN-1811): its subscribe() asks the
-        // permission itself, and without it a phone gets nothing while the page is closed.
-        const asked =
-          pushOfferState() === 'off'
-            ? requestPushEnable().then(() => systemPermission())
-            : askSystemPermission();
-        void asked.then((answer) => {
-          setPermission(answer);
-          setNotify({ system: answer === SYSTEM_PERMISSION.granted });
-        });
-      }}
-    />
+    <>
+      <NoticesSection
+        settings={settings}
+        permission={permission}
+        noticeKey={noticeKey}
+        onShow={(show, on) => setNotify(showPatch(show, on))}
+        onSummary={(summary) => setNotify({ summary })}
+        onSound={(sound) => setNotify({ sound })}
+        onSoundOf={(sound, on) => setNotify({ sounds: { [sound]: on } })}
+        onListen={playSound}
+        onPlace={(place) => setNotify({ place })}
+        onSample={showSample}
+        onSystem={(on) => {
+          if (!on) {
+            setNotify({ system: false });
+            return;
+          }
+          // The same tap also subscribes this device to the machine's web push (HRN-1811): its subscribe() asks the
+          // permission itself, and without it a phone gets nothing while the page is closed.
+          setPushFailure(null);
+          const asked =
+            pushOfferState() === 'off'
+              ? requestPushEnable().then((result) => {
+                  if (result.state !== 'on' && result.state !== 'denied' && result.error)
+                    setPushFailure({ text: result.error, telegram: result.telegram === true });
+                  return systemPermission();
+                })
+              : askSystemPermission();
+          void asked.then((answer) => {
+            setPermission(answer);
+            setNotify({ system: answer === SYSTEM_PERMISSION.granted });
+          });
+        }}
+      />
+      {pushFailure && (
+        <div className="hx-setask__fail" role="alert">
+          <p>{pushFailure.text}</p>
+          {pushFailure.telegram && <PushTelegramLink />}
+        </div>
+      )}
+    </>
   );
 };
