@@ -110,3 +110,26 @@ func TestExtProfileOfALocalModel(t *testing.T) {
 		t.Fatal("a provider of another template is no local model")
 	}
 }
+
+// The Codex profile of a local model (HRN-1805) is made beside the Claude Code one, at the server's /v1 and with its
+// models under their own names; a provider of another template has none.
+func TestLocalCodexProfile(t *testing.T) {
+	p := extproviders.Provider{ID: "ollama", Name: "Локальная модель · Ollama", BaseURL: "http://127.0.0.1:11434", API: extproviders.APIAnthropic,
+		Preset: extproviders.PresetLocal, Models: []extproviders.Model{{ID: "qwen3-coder:30b", Window: 65536}, {ID: "has space"}, {ID: "tiny"}}}
+	cp, ok := localCodexProfile(p)
+	if !ok || cp.ID != "x-ollama-codex" || cp.Via != wire.ProviderCodex || !cp.Local || cp.BaseURL != "http://127.0.0.1:11434/v1" || len(cp.Models) != 2 ||
+		cp.Models[0].ID != "qwen3-coder:30b" || cp.Models[1].Window != extproviders.LocalWindow {
+		t.Fatalf("profile: %+v", cp)
+	}
+	p.API, p.BaseURL = extproviders.APIOpenAI, "http://127.0.0.1:1234/v1/"
+	if op, ok := localCodexProfile(p); !ok || op.BaseURL != "http://127.0.0.1:1234/v1" {
+		t.Fatalf("an OpenAI-compatible server: %+v", op)
+	}
+	p.Preset = "custom"
+	if _, ok := localCodexProfile(p); ok {
+		t.Fatal("a provider of another template is no local model")
+	}
+	if id := localCodexProfileID("a-provider-with-a-very-long-id-0123456789-abcdefghijklmnop"); !wire.ValidProfileID(id) {
+		t.Fatalf("the id of a long provider: %q", id)
+	}
+}

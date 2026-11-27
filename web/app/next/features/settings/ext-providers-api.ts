@@ -245,6 +245,8 @@ export interface ILocalServer {
   baseUrl: string;
   api: TExtApi;
   models: readonly IExtModel[];
+  /** The context a loaded model runs with, in tokens; 0: the server did not say. */
+  context: number;
 }
 
 export interface ILocalFound {
@@ -261,6 +263,7 @@ const readServer = (v: unknown): ILocalServer => {
     baseUrl: str(o.baseUrl, 'baseUrl'),
     api: readApi(o.api),
     models: list(o.models, 'models', readModel),
+    context: typeof o.context === 'number' && o.context > 0 ? o.context : 0,
   };
 };
 

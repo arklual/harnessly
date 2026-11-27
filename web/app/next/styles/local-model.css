@@ -52,6 +52,11 @@
   color: var(--hx-fg-3);
   font-size: 12.5px;
 }
+.hx-local__warn {
+  color: var(--hx-warning);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
 .hx-local__on {
   flex: none;
   color: var(--hx-fg-3);

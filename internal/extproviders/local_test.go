@@ -2,6 +2,8 @@ package extproviders
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -104,5 +106,37 @@ func TestLocalAccountTakesNoKeyAndOnlyALocalAddress(t *testing.T) {
 	away := "https://api.openai.com/v1"
 	if _, err := svc.Update(view.ID, Patch{BaseURL: &away}); ReasonOf(err) != ReasonNotLocal {
 		t.Fatalf("a local model moved to a public address: %v", err)
+	}
+}
+
+// An Ollama says what its models run with: the window a chat is told is the loaded context, else the model's own limit
+// up to LocalWindow, and a loaded context is told to the person.
+func TestDiscoverTakesTheWindowsOfAnOllama(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"id":"loaded:1b"},{"id":"big:30b"},{"id":"small:1b"}]}`))
+	})
+	mux.HandleFunc("GET /api/ps", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"models":[{"name":"loaded:1b","context_length":4096}]}`))
+	})
+	mux.HandleFunc("POST /api/show", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Model string }
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		limit := map[string]int{"big:30b": 262144, "small:1b": 8192}[in.Model]
+		_, _ = fmt.Fprintf(w, `{"model_info":{"general.architecture":"x","x.context_length":%d}}`, limit)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	got, err := (&Discoverer{Targets: []LocalTarget{{Kind: "ollama", Name: "Ollama", Root: srv.URL}}}).Discover(context.Background(), "")
+	if err != nil || len(got.Servers) != 1 {
+		t.Fatalf("found: %+v, %v", got, err)
+	}
+	s := got.Servers[0]
+	windows := map[string]int{}
+	for _, m := range s.Models {
+		windows[m.ID] = m.Window
+	}
+	if windows["loaded:1b"] != 4096 || windows["big:30b"] != LocalWindow || windows["small:1b"] != 8192 || s.Context != 4096 {
+		t.Fatalf("windows %v, context %d", windows, s.Context)
 	}
 }

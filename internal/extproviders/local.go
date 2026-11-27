@@ -58,6 +58,9 @@ type LocalServer struct {
 	BaseURL string  `json:"baseUrl"`
 	API     API     `json:"api"`
 	Models  []Model `json:"models"`
+	// Context is the context a loaded model runs with (tokens), when the server says; 0: not known. A server may run a
+	// model with far less than the model can take (Ollama's default is 4096 without a big GPU).
+	Context int `json:"context,omitempty"`
 }
 
 // LocalFound is what a discovery found.
@@ -235,7 +238,69 @@ func (d *Discoverer) probe(ctx context.Context, t LocalTarget) *LocalServer {
 	if status, raw, err = d.do(ctx, http.MethodPost, t.Root+"/v1/messages", bytes.NewReader(body), h); err == nil && status != http.StatusUnauthorized && speaksAnthropic(raw) {
 		s.BaseURL, s.API = t.Root, APIAnthropic
 	}
+	d.windows(ctx, t.Root, s)
 	return s
+}
+
+// LocalWindow is the window a local model is given when the server does not say: Claude Code would assume a million
+// tokens for a model it does not know, and never compact a chat that a local model has long lost the start of.
+const LocalWindow = 32 << 10
+
+// maxShown bounds the models /api/show is asked about: a server with a long shelf is not asked a hundred times.
+const maxShown = 30
+
+// windows asks an Ollama for what it knows of its models' windows: the model's own limit (/api/show) and the context a
+// loaded one runs with (/api/ps). The window a chat is told is the context the model runs with, else its limit up to
+// LocalWindow. A server that is no Ollama has no such routes and keeps what /v1/models said.
+func (d *Discoverer) windows(ctx context.Context, root string, s *LocalServer) {
+	status, raw, err := d.do(ctx, http.MethodGet, root+"/api/ps", nil)
+	if err != nil || status != http.StatusOK {
+		return
+	}
+	var ps struct {
+		Models []struct {
+			Name    string `json:"name"`
+			Context int    `json:"context_length"`
+		} `json:"models"`
+	}
+	if json.Unmarshal(raw, &ps) != nil {
+		return
+	}
+	loaded := map[string]int{}
+	for _, m := range ps.Models {
+		if m.Context > 0 {
+			loaded[m.Name] = m.Context
+			if s.Context == 0 || m.Context < s.Context {
+				s.Context = m.Context
+			}
+		}
+	}
+	for i := range s.Models {
+		m := &s.Models[i]
+		if m.Window > 0 || i >= maxShown {
+			continue
+		}
+		if n := loaded[m.ID]; n > 0 {
+			m.Window = n
+			continue
+		}
+		body, _ := json.Marshal(map[string]string{"model": m.ID})
+		status, raw, err := d.do(ctx, http.MethodPost, root+"/api/show", bytes.NewReader(body), http.Header{"Content-Type": {"application/json"}})
+		if err != nil || status != http.StatusOK {
+			continue
+		}
+		var show struct {
+			Info map[string]any `json:"model_info"`
+		}
+		if json.Unmarshal(raw, &show) != nil {
+			continue
+		}
+		for k, v := range show.Info {
+			if n, ok := v.(float64); ok && n > 0 && strings.HasSuffix(k, ".context_length") {
+				m.Window = min(int(n), LocalWindow)
+			}
+		}
+	}
 }
 
 func (d *Discoverer) do(ctx context.Context, method, target string, body *bytes.Reader, extra ...http.Header) (int, []byte, error) {

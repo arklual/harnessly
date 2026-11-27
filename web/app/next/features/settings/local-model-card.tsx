@@ -14,6 +14,8 @@ import { plural, t } from '@/next/i18n';
 
 /** How many models of a server are named before «и ещё N». */
 const SHOWN_MODELS = 4;
+/** Under this many tokens of context an agent has no room for its own instructions: the card warns. */
+const MIN_CONTEXT = 16 << 10;
 
 export type TLocalState = { k: 'busy' } | { k: 'failed'; text: string } | { k: 'ready'; found: ILocalFound };
 
@@ -67,6 +69,11 @@ const ServerRow = ({
           <span className="hx-local__addr">{server.baseUrl.replace(/^https?:\/\//, '')}</span>
         </div>
         <div className="hx-local__models">{modelsLine(server)}</div>
+        {server.context > 0 && server.context < MIN_CONTEXT && (
+          <div className="hx-local__warn" role="note">
+            {t('next.localModel.smallContext', { n: server.context })}
+          </div>
+        )}
         {error && <FormError>{error}</FormError>}
       </div>
       {on ? (

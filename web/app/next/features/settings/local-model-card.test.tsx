@@ -22,6 +22,7 @@ const found = (): ILocalFound => {
         name: 'Ollama',
         baseUrl: 'http://127.0.0.1:11434',
         api: 'anthropic',
+        context: 4096,
         models: [{ id: 'qwen3-coder:30b' }, { id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }],
       },
       {
@@ -93,6 +94,9 @@ describe('the card of a local model', () => {
     expect(screen.getByText(/qwen3-coder:30b, a, b, c and 1 more/)).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Connect' })).toHaveLength(2);
     expect(screen.getByText(/30B or more/)).toBeTruthy();
+    // A server that runs its model with a context too small for an agent says so; one that says nothing does not.
+    expect(screen.getAllByRole('note')).toHaveLength(1);
+    expect(screen.getByRole('note').textContent).toMatch(/context of 4096 tokens/);
   });
 
   it('connects the server whose button was pressed, and shows one already connected as such', async () => {
