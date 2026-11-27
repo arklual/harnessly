@@ -88,7 +88,7 @@ describe('the card of a local model', () => {
   });
 
   it('connects the server whose button was pressed, and shows one already connected as such', async () => {
-    const onConnect = vi.fn(async () => null);
+    const onConnect = vi.fn(async (_server: unknown) => null);
     render(
       <LocalModelCard
         state={{ k: 'ready', found: found() }}
