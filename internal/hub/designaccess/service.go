@@ -92,6 +92,8 @@ type Deps struct {
 }
 
 type Service struct {
+	// accessChanged hears every change of a space's roles (OnAccessChanged); nil hears nothing.
+	accessChanged func(spaceID string)
 	db            *store.DB
 	reg           *link.Registry
 	log           *slog.Logger
@@ -303,6 +305,9 @@ func (s *Service) takesFolder(ctx context.Context, m store.Machine, project stri
 // kickSpace sends the new snapshot to the machine, and with a shared library to every machine of its space: the
 // project's rows count on each of them.
 func (s *Service) kickSpace(ctx context.Context, m store.Machine) {
+	if s.accessChanged != nil && m.SpaceID != "" {
+		s.accessChanged(m.SpaceID)
+	}
 	if !s.shared || m.SpaceID == "" {
 		s.kick(m.ID)
 		return
@@ -311,6 +316,10 @@ func (s *Service) kickSpace(ctx context.Context, m store.Machine) {
 		s.kick(id)
 	}
 }
+
+// OnAccessChanged sets who hears that a space's roles changed: the store wakes its machines with it (GitHub #193). It is
+// set once, before the hub serves.
+func (s *Service) OnAccessChanged(fn func(spaceID string)) { s.accessChanged = fn }
 
 // spaceMachines are the machines of a space that are not revoked.
 func (s *Service) spaceMachines(ctx context.Context, spaceID string) []string {

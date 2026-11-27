@@ -635,6 +635,15 @@ func New(o Options) (*Hub, error) {
 			appsView = AppsView(h.Store, cfg.DataDir, log)
 		}
 		h.newSearch(designV, appsView)
+		// GitHub #193: a role given in a space reaches its machines at once, on every replica, not after the long poll
+		// and the views' cache ran out.
+		changed := h.Store.AccessChanged
+		if h.relay != nil {
+			send := h.relay.Access(changed)
+			h.Design.OnAccessChanged(func(spaceID string) { changed(spaceID); send(spaceID) })
+		} else {
+			h.Design.OnAccessChanged(changed)
+		}
 		// HRN-1790: a machine that is off answers for the apps' checks by the verdict it left in the project's record.
 		h.Design.UseVerdicts(h.Store.Record, func(ctx context.Context, email, machineID string) bool {
 			return h.Switches != nil && h.Switches.On(ctx, designaccess.VerdictSwitch, email, machineID)
