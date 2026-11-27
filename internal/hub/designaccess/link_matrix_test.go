@@ -104,7 +104,7 @@ func TestLinkMakingMatrix(t *testing.T) {
 		{"live", "on", true, ok(""), "blocked"}, // a machine that answers is asked, not its old verdict
 		{"live", "blocked", true, no("share_blocked"), "ok"},
 		{"live", "off", false, ok(""), "none"}, // without the store there is no revision a verdict could speak for
-		{"live", "old", true, ok(""), "none"}, // a machine on the line is not answered for by a verdict it never wrote
+		{"live", "old", true, ok(""), "none"},  // a machine on the line is not answered for by a verdict it never wrote
 		{"pinned", "off", true, ok(storeHead), "ok"},
 		{"pinned", "off", true, no("share_blocked"), "blocked"},
 		{"pinned", "off", true, no("share_unchecked"), "stale"},
