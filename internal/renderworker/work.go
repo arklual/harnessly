@@ -205,6 +205,9 @@ func unpack(r io.Reader, dir, project string) error {
 			return errors.New("bundle: too big")
 		}
 		target := filepath.Join(dir, filepath.FromSlash(name))
+		if rel, err := filepath.Rel(dir, target); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+			return fmt.Errorf("bundle: a bad path %q", name)
+		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
