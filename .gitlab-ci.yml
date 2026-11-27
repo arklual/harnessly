@@ -617,7 +617,7 @@ hub-db:
 hub-sources-pg:
   extends: .hl-go
   stage: verify
-  timeout: 40m
+  timeout: 60m
   services:
     - name: docker.io/library/postgres:17
       alias: postgres
@@ -639,10 +639,12 @@ hub-sources-pg:
     - go mod download
     - |
       for i in $(seq 1 60); do (echo > /dev/tcp/localhost/5432) 2>/dev/null && break; sleep 1; done
-    # Without -race: every test migrates a fresh schema, and the race detector over a loaded Postgres took the package
-    # past ten minutes; the race-detected run of the same tests is on SQLite in `test`.
-    - go test -count=1 -timeout 30m ./internal/hub/sources/
-    - go test -count=1 -timeout 10m -run 'Append' ./internal/hub/eventbus/
+    # On a push without -race: every test migrates a fresh schema, and the race detector over a loaded Postgres took the
+    # package past ten minutes. The same tests run under -race on SQLite in `test` (go-test-rerun.sh) whenever the
+    # package is affected and every night, and here on Postgres every night.
+    - RACE=""; if [ "$CI_PIPELINE_SOURCE" = schedule ]; then RACE=-race; fi
+    - go test $RACE -count=1 -timeout 35m ./internal/hub/sources/
+    - go test $RACE -count=1 -timeout 15m -run 'Append' ./internal/hub/eventbus/
 
 # The server safe's client against OpenBao and HashiCorp Vault in dev mode, as the public GitHub CI does (job
 # vault-compat): KV v1 and v2, a token, AppRole under a narrow policy. Only for a change of the safe.
