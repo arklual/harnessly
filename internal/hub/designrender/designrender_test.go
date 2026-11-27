@@ -52,7 +52,7 @@ func (r *fakeRoom) Commit(_ context.Context, req filestore.CommitRequest, _ stri
 	return &e, false, nil
 }
 
-const token = "0123456789abcdef0123456789abcdef"
+const token = "0123456789abcdef0123456789abcdef" // gitleaks:allow (a test token, not a secret)
 
 func setup(t *testing.T) (*Service, *fakeRoom, http.Handler) {
 	t.Helper()
