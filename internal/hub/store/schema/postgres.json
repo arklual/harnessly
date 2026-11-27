@@ -2453,6 +2453,10 @@
         {
           "name": "result",
           "type": "text"
+        },
+        {
+          "name": "disposition",
+          "type": "text"
         }
       ],
       "primaryKey": [
