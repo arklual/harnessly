@@ -44,12 +44,14 @@ import {
   awayIsFinal,
   awayIsSilent,
   MACHINE_PATIENCE_MS,
+  MACHINE_SAID,
   PROJECT_FROM,
   createProjectReads,
   PROJECT_READ,
   readProject,
   useStorePush,
   type TAway,
+  type TMachineSaid,
 } from '@/next/features/designly/project-read';
 import { LIBRARY_PAGE_SLOT, LIBRARY_PANE_SLOT, slotLeases } from '@/next/features/pane/slot-lease';
 import type { IStageOptions } from '@/next/bindings/site-stage';
@@ -217,7 +219,8 @@ const DesignlySiteInner = ({
   });
   const [project, setProject] = useState<IProject | null>(start.project);
   /** The project is shown from the hub's last snapshot, not from its machine (HRN-1258): when it was made, ms. */
-  const [snapshot, setSnapshot] = useState<{ at: number } | null>(null);
+  // What the person's machine has said meanwhile (GitHub #193): an editor's project on its way, or the machine down.
+  const [snapshot, setSnapshot] = useState<{ at: number; machine: TMachineSaid } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The kit the project is made from (HRN-897): its chip on the bar, «Из кита» on a picked element, «Показать макет».
   const kitLink = useKitLink(machine, id);
@@ -385,7 +388,18 @@ const DesignlySiteInner = ({
         setAway(null);
         loaded.current = true;
         onSnapshot.current = fromHub;
-        setSnapshot(fromHub ? { at: read.design.updatedAt } : null);
+        // A machine found down stays so while the next look waits for it again: the words do not flicker meanwhile.
+        setSnapshot((was) =>
+          state.from === PROJECT_FROM.store
+            ? {
+                at: read.design.updatedAt,
+                machine:
+                  state.machine === MACHINE_SAID.waiting && was?.machine === MACHINE_SAID.down
+                    ? MACHINE_SAID.down
+                    : state.machine,
+              }
+            : null,
+        );
         setProject(read);
         const first = seedTabs(read.design.boards);
         if (!seeded.current && first.length > 0) {
@@ -557,11 +571,17 @@ const DesignlySiteInner = ({
   // hub's copy. That is no reason to ask for access: «Редактировать» stays, the machine is read again until the project
   // comes, and the editing mode asked for meanwhile opens by itself then.
   const arriving = snapshot !== null && gated !== null && roleEdits;
+  // Editing happens on the person's own machine, never on the owner's: when theirs is off (or there is none), the page
+  // says so plainly instead of promising the project is on its way, and still opens the editing mode once it answers.
+  const machineDown = arriving && snapshot?.machine === MACHINE_SAID.down;
+  // A machine still to answer is let finish its read (its wait ends in «down» at worst) before the next one starts.
+  const machineWaiting = snapshot?.machine === MACHINE_SAID.waiting;
   useEffect(() => {
-    if (!arriving) return;
-    const timer = setTimeout(() => setAttempt((n) => n + 1), asked ? ARRIVING_ASKED_MS : ARRIVING_MS);
+    if (!arriving || machineWaiting) return;
+    const wait = machineDown ? AWAY_POLL_MS : asked ? ARRIVING_ASKED_MS : ARRIVING_MS;
+    const timer = setTimeout(() => setAttempt((n) => n + 1), wait);
     return () => clearTimeout(timer);
-  }, [arriving, asked, attempt]);
+  }, [arriving, machineWaiting, machineDown, asked, attempt]);
   // A design is looked at unless the editing mode is asked for (and may be): the pane of a chat always edits, one
   // opened from a chat edits as that chat last had it (design-mode).
   const editing = snapshot === null && (pane !== undefined || (asked && mayEdit) || onMode === undefined);
@@ -1277,7 +1297,18 @@ const DesignlySiteInner = ({
       {packOut.dialog}
       {snapshot !== null && (
         <div className="hx-snapshot" role="status">
-          {t(arriving ? 'next.site.arriving' : 'next.site.snapshot', { time: snapshotTime(snapshot.at) })}
+          {t(
+            machineDown
+              ? 'next.site.editorOffline'
+              : arriving
+                ? 'next.site.arriving'
+                : snapshot.machine === MACHINE_SAID.absent
+                  ? 'next.site.snapshotView'
+                  : 'next.site.snapshot',
+            {
+              time: snapshotTime(snapshot.at),
+            },
+          )}
         </div>
       )}
       {snapshot === null && editLease !== null && (

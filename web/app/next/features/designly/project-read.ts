@@ -46,9 +46,14 @@ export const awayIsSilent = (why: TAway | null): boolean =>
 
 export const PROJECT_READ = { open: 'open', away: 'away' } as const;
 
+/** What the person's machine has said by the time the store's copy is shown (GitHub #193): nothing yet, that it has
+ *  not got the project (a role just given, its sync on the way), or nothing at all within its wait (off, hung, none). */
+export const MACHINE_SAID = { waiting: 'waiting', absent: 'absent', down: 'down' } as const;
+export type TMachineSaid = (typeof MACHINE_SAID)[keyof typeof MACHINE_SAID];
+
 export type TProjectRead =
   | { k: typeof PROJECT_READ.open; from: typeof PROJECT_FROM.machine; library: IDesignLibrary }
-  | { k: typeof PROJECT_READ.open; from: typeof PROJECT_FROM.store; design: IDesign }
+  | { k: typeof PROJECT_READ.open; from: typeof PROJECT_FROM.store; design: IDesign; machine: TMachineSaid }
   | {
       k: typeof PROJECT_READ.away;
       why: TAway;
@@ -84,7 +89,8 @@ export interface IProjectReadWaits {
 /**
  * Reads project `id`. `show` gets every state worth showing, in order: the store's copy while the machine is slow, the
  * machine's project when it comes (it replaces the copy), or «away» with its reason. The promise settles on the first.
- * Nothing is aborted by a wait running out: a machine that answers late still opens the project.
+ * Nothing is aborted by a wait running out: a machine that answers late still opens the project. The copy is shown
+ * again when the machine's word on it changes (it has not got the project, or it is down), so the page can say why.
  */
 export const readProject = (
   id: string,
@@ -104,9 +110,26 @@ export const readProject = (
     let patient = true;
     // The key of the one copy of this id shared with the person, for an address that names none.
     let sharedKey: string | undefined;
+    // The store's copy on screen and what the machine had said when it was shown.
+    let copyShown: { design: IDesign; said: TMachineSaid } | null = null;
     const put = (state: TProjectRead) => {
       show(state);
       resolve();
+    };
+    const machineSaid = (): TMachineSaid => {
+      if (machine === SIDE.absent) return MACHINE_SAID.absent;
+      if (machine === SIDE.pending && patient) return MACHINE_SAID.waiting;
+      return MACHINE_SAID.down;
+    };
+    const showCopy = (design: IDesign) => {
+      const said = machineSaid();
+      if (copyShown?.said === said) return;
+      copyShown = { design, said };
+      put({ k: PROJECT_READ.open, from: PROJECT_FROM.store, design, machine: said });
+    };
+    // The machine's word changed after the copy went on screen: the copy again, with it.
+    const resay = () => {
+      if (copyShown !== null && machine !== SIDE.has) showCopy(copyShown.design);
     };
     // Away is said once both sides have spoken, or the machine has been waited for long enough.
     const settle = () => {
@@ -144,7 +167,7 @@ export const readProject = (
           }
           store = design ? SIDE.has : SIDE.absent;
           // The machine's project, once shown, is never replaced by the copy.
-          if (design && machine !== SIDE.has) put({ k: PROJECT_READ.open, from: PROJECT_FROM.store, design });
+          if (design && machine !== SIDE.has) showCopy(design);
           settle();
         },
         (failure: unknown) => {
@@ -156,6 +179,7 @@ export const readProject = (
     const storeTimer = setTimeout(askStore, waits.store);
     const patience = setTimeout(() => {
       patient = false;
+      resay();
       settle();
     }, waits.machine);
     read.machine().then(
@@ -168,6 +192,7 @@ export const readProject = (
           return;
         }
         machine = SIDE.absent;
+        resay();
         askStore();
         settle();
       },
@@ -175,6 +200,7 @@ export const readProject = (
         clearTimeout(patience);
         machine = failure instanceof WordedError && failure.status === 403 ? SIDE.denied : SIDE.failed;
         machineError = failure instanceof Error ? failure.message : String(failure);
+        resay();
         askStore();
         settle();
       },
