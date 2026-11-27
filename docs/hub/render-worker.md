@@ -22,6 +22,12 @@ the single truth, and the viewer works without the machine).
 4. The hub checks the picture (a JPEG, under `filestore.MaxThumbBytes`) and commits it to the thumbs collection as
    author `render`. Every viewer gets it from the store from then on, machine on or off.
 
+The project's cover is drawn the same way. When the gallery asks for the picture of the project's first board (the
+board whose shot the machine's check keeps as the cover, `design.CoverFile`) and the cover in the store's covers
+collection is missing or older than the project (`designview.View.CoverWant`), the hub also queues a job of kind
+`cover` for that board. The worker draws it like any other picture, and the hub commits it at `filestore.CoverPath`,
+from which the library's cards take the cover.
+
 A job claimed by a worker that went quiet is given out again after 2 minutes; a job that failed 3 times is left; rows
 older than 24 hours are swept. Any number of workers can run: a claim is one conditional `UPDATE`.
 
@@ -42,4 +48,5 @@ before. Chrome is found as the design engine finds it (`RUNTIME_DESIGN_CHROME`, 
 
 ## Not here yet
 
-Only board pictures. Covers of projects, videos and exports still come from the machine.
+Board pictures and covers only. Page snapshots for guest links, exports (PDF, PPTX, PNG, MP4) and the board check still
+come from the machine.

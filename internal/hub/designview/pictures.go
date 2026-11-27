@@ -137,3 +137,40 @@ func (v *View) ThumbWant(ctx context.Context, spaceID, project, boardPath string
 	}
 	return head.Rev, w, h, cur == nil || cur.Deleted || cur.At < head.At, nil
 }
+
+// CoverWant tells whether the project's cover in the store is missing or older than the project's newest revision while
+// boardPath is the project's first board, whose picture the machine's check makes the cover (design.CoverFile): the
+// render worker then draws it as the cover too (HRN-1798). rev is that revision. A project the hub has not listed yet
+// has no first board known, and nothing is wanted.
+func (v *View) CoverWant(ctx context.Context, spaceID, project, boardPath string) (rev int64, want bool, err error) {
+	if v.o.Rooms == nil || v.o.Covers == nil || spaceID == "" || strings.ContainsAny(spaceID, "/\\.") {
+		return 0, false, nil
+	}
+	path := filestore.CoverPath(project)
+	if !(filestore.Covers{}).Synced(path) {
+		return 0, false, nil
+	}
+	v.mu.Lock()
+	kept, ok := v.listing[spaceID+"/"+project]
+	v.mu.Unlock()
+	if !ok || len(kept.item.Boards) == 0 || kept.item.Boards[0].Path != boardPath {
+		return 0, false, nil
+	}
+	room, err := v.o.Rooms(ctx, spaceID)
+	if err != nil {
+		return 0, false, err
+	}
+	es, err := room.HistoryUnder(ctx, project+"/", 1)
+	if err != nil || len(es) == 0 {
+		return 0, false, err
+	}
+	covers, err := v.o.Covers(ctx, spaceID)
+	if err != nil {
+		return 0, false, err
+	}
+	cur, err := covers.Current(ctx, path)
+	if err != nil {
+		return 0, false, err
+	}
+	return es[0].Rev, cur == nil || cur.Deleted || cur.At < es[0].At, nil
+}

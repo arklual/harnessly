@@ -36,6 +36,10 @@ const (
 // KindThumb is a board's gallery picture.
 const KindThumb = "thumb"
 
+// KindCover is a project's cover: its first board drawn like a picture and kept in the covers collection, as the
+// machine's check keeps the shot of the first board (design.CoverFile).
+const KindCover = "cover"
+
 const (
 	// claimWait is how long a claim waits for a job before it answers that there is none.
 	claimWait = 20 * time.Second
@@ -87,6 +91,7 @@ type Locate func(j Job) string
 type Service struct {
 	db     *store.DB
 	thumbs Rooms
+	covers Rooms
 	locate Locate
 	token  string
 	now    func() time.Time
@@ -111,6 +116,13 @@ func New(db *store.DB, thumbs Rooms, locate Locate, token string, now func() tim
 	return &Service{db: db, thumbs: thumbs, locate: locate, token: strings.TrimSpace(token), now: now, log: log, wake: make(chan struct{})}
 }
 
+// UseCovers gives the queue the spaces' covers collections: without them no cover is queued.
+func (s *Service) UseCovers(r Rooms) {
+	if s != nil {
+		s.covers = r
+	}
+}
+
 // On tells whether the hub has a worker to draw for it.
 func (s *Service) On() bool { return s != nil }
 
@@ -125,6 +137,9 @@ func (s *Service) Want(ctx context.Context, j Job) error {
 	}
 	if j.Kind == "" {
 		j.Kind = KindThumb
+	}
+	if j.Kind != KindThumb && (j.Kind != KindCover || s.covers == nil) {
+		return nil
 	}
 	now := s.now().UnixMilli()
 	res, err := s.db.Exec(ctx, `INSERT INTO design_render_jobs (id, space_id, project_id, board, kind, rev, machine_id, owner_id,
@@ -281,7 +296,11 @@ func (s *Service) ServeDone(w http.ResponseWriter, r *http.Request) error {
 	if len(data) == 0 || len(data) > filestore.MaxThumbBytes || !bytes.HasPrefix(data, []byte{0xff, 0xd8, 0xff}) {
 		return httpx.Invalid("body", "Нужна картинка JPEG до 1 МБ")
 	}
-	if err := s.putThumb(ctx, j, data); err != nil {
+	put := s.putThumb
+	if j.Kind == KindCover {
+		put = s.putCover
+	}
+	if err := put(ctx, j, data); err != nil {
 		return err
 	}
 	return s.finish(ctx, w, id, "done", "")
@@ -305,7 +324,21 @@ func (s *Service) putThumb(ctx context.Context, j Job, data []byte) error {
 	if !(filestore.Thumbs{}).Synced(path) {
 		return httpx.Invalid("board", "Такой доски нет")
 	}
-	room, err := s.thumbs(ctx, j.SpaceID)
+	return s.put(ctx, s.thumbs, j.SpaceID, path, data)
+}
+
+// putCover writes the picture of the project's first board into the space's covers collection, over the one there.
+func (s *Service) putCover(ctx context.Context, j Job, data []byte) error {
+	path := filestore.CoverPath(j.Project)
+	if s.covers == nil || !(filestore.Covers{}).Synced(path) {
+		return httpx.Invalid("project", "Обложку этого проекта не пишут")
+	}
+	return s.put(ctx, s.covers, j.SpaceID, path, data)
+}
+
+// put writes data at path of a space's collection, over the file there.
+func (s *Service) put(ctx context.Context, rooms Rooms, spaceID, path string, data []byte) error {
+	room, err := rooms(ctx, spaceID)
 	if err != nil {
 		return err
 	}

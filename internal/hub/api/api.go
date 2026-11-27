@@ -664,6 +664,9 @@ func New(o Options) (*Hub, error) {
 			}, func(j designrender.Job) string {
 				return h.Design.RenderLocation(j.MachineID, j.OwnerID, j.Prefix, j.Project, j.Board)
 			}, cfg.RenderToken, o.Now, log)
+			h.Render.UseCovers(func(ctx context.Context, spaceID string) (designrender.Room, error) {
+				return h.Store.CoversRoom(ctx, spaceID)
+			})
 			if h.Render != nil {
 				h.Design.UseRenderQueue(renderQueue{h.Render})
 			}
@@ -1369,6 +1372,11 @@ func (h *Hub) accessChanged(spaceID, userID string) {
 
 // renderQueue is the render worker's queue as the design access service asks it.
 type renderQueue struct{ s *designrender.Service }
+
+func (q renderQueue) WantCover(ctx context.Context, j designaccess.RenderJob) error {
+	return q.s.Want(ctx, designrender.Job{SpaceID: j.SpaceID, MachineID: j.MachineID, OwnerID: j.OwnerID, Prefix: j.Prefix,
+		Project: j.Project, Board: j.Board, Kind: designrender.KindCover, Rev: j.Rev, BoardW: j.BoardW, BoardH: j.BoardH})
+}
 
 func (q renderQueue) WantThumb(ctx context.Context, j designaccess.RenderJob) error {
 	return q.s.Want(ctx, designrender.Job{SpaceID: j.SpaceID, MachineID: j.MachineID, OwnerID: j.OwnerID, Prefix: j.Prefix,

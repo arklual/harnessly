@@ -43,6 +43,17 @@ type RenderQueue interface {
 	WantThumb(ctx context.Context, j RenderJob) error
 }
 
+// CoverWanter is the part of a Viewer that tells whether a project's cover in the store is missing or older than the
+// project while the board is its first one, whose picture is the cover (designview.View, HRN-1798).
+type CoverWanter interface {
+	CoverWant(ctx context.Context, spaceID, project, boardPath string) (rev int64, want bool, err error)
+}
+
+// CoverQueue is a RenderQueue that also draws a project's cover from its first board (designrender.Service).
+type CoverQueue interface {
+	WantCover(ctx context.Context, j RenderJob) error
+}
+
 // UseRenderQueue gives the service the hub's render queue.
 func (s *Service) UseRenderQueue(q RenderQueue) { s.render = q }
 
@@ -106,6 +117,19 @@ func (s *Service) wantRender(r *http.Request, m store.Machine, project, board st
 		}
 		if err != nil {
 			s.log.Warn("design: a board picture was not queued for drawing", "project", project, "error", err)
+		}
+		cw, okW := s.view.(CoverWanter)
+		cq, okQ := s.render.(CoverQueue)
+		if !okW || !okQ {
+			return
+		}
+		rev, want, err = cw.CoverWant(ctx, m.SpaceID, project, board)
+		if err == nil && want {
+			err = cq.WantCover(ctx, RenderJob{SpaceID: m.SpaceID, MachineID: m.ID, OwnerID: m.CreatedBy, Prefix: prefix,
+				Project: project, Board: board, Rev: rev, BoardW: bw, BoardH: bh})
+		}
+		if err != nil {
+			s.log.Warn("design: a project's cover was not queued for drawing", "project", project, "error", err)
 		}
 	})
 }

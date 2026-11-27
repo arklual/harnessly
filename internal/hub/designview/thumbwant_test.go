@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/filestore"
+	"github.com/ly-solutions/harnessly/internal/hub/designaccess"
 )
 
 // headAt is a room whose project changed last at a given moment.
@@ -42,5 +43,38 @@ func TestThumbWantFollowsTheProject(t *testing.T) {
 	}
 	if _, _, _, want, _ := v.ThumbWant(ctx, "../x", "shop", "Home.dc.html"); want {
 		t.Fatal("a bad space")
+	}
+}
+
+// HRN-1798: the first board is drawn as the cover too when the project's cover is missing or older than the project.
+func TestCoverWantFollowsTheFirstBoard(t *testing.T) {
+	ctx := context.Background()
+	room := headAt{newMemRoom(), time.Now().Add(-time.Hour).UnixMilli()}
+	v := New(Options{
+		Rooms:  func(context.Context, string) (Room, error) { return room, nil },
+		Covers: pictureRoom(t, filestore.KindCovers, map[string]string{filestore.CoverPath("shop"): "cover-shop"}),
+		Dir:    t.TempDir(),
+	})
+	if _, want, _ := v.CoverWant(ctx, "s1", "shop", "Home.dc.html"); want {
+		t.Fatal("a project not listed yet has no first board")
+	}
+	boards := []designaccess.LibraryBoard{{Path: "Home.dc.html"}, {Path: "About.dc.html"}}
+	v.mu.Lock()
+	v.listing = map[string]listedProject{}
+	v.listing["s1/shop"] = listedProject{item: designaccess.LibraryItem{Boards: boards}}
+	v.listing["s1/blog"] = listedProject{item: designaccess.LibraryItem{Boards: boards}}
+	v.mu.Unlock()
+	if rev, want, err := v.CoverWant(ctx, "s1", "shop", "Home.dc.html"); err != nil || want || rev != 9 {
+		t.Fatalf("a fresh cover: rev %d want %v %v", rev, want, err)
+	}
+	if _, want, _ := v.CoverWant(ctx, "s1", "blog", "Home.dc.html"); !want {
+		t.Fatal("a project with no cover gets none")
+	}
+	if _, want, _ := v.CoverWant(ctx, "s1", "blog", "About.dc.html"); want {
+		t.Fatal("a board other than the first is drawn as the cover")
+	}
+	room.at = time.Now().Add(time.Hour).UnixMilli()
+	if _, want, _ := v.CoverWant(ctx, "s1", "shop", "Home.dc.html"); !want {
+		t.Fatal("a cover older than the project's last change is not drawn again")
 	}
 }
