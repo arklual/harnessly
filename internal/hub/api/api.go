@@ -635,6 +635,10 @@ func New(o Options) (*Hub, error) {
 			appsView = AppsView(h.Store, cfg.DataDir, log)
 		}
 		h.newSearch(designV, appsView)
+		// HRN-1790: a machine that is off answers for the apps' checks by the verdict it left in the project's record.
+		h.Design.UseVerdicts(h.Store.Record, func(ctx context.Context, email, machineID string) bool {
+			return h.Switches != nil && h.Switches.On(ctx, designaccess.VerdictSwitch, email, machineID)
+		})
 	}
 
 	var page http.Handler

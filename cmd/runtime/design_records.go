@@ -65,9 +65,23 @@ var recordsLive atomic.Pointer[recordsSession]
 // startRecords writes all records once the store is there, then again a moment after the library changes (and every five
 // minutes, in case a change went unseen); it returns when ctx ends. The first push is followed by the check, whose result
 // goes to the journal.
-func startRecords(ctx context.Context, l *storelink.Link, source func() []filestore.Record, watch func(func()) func(), covers func(context.Context, *designrec.Syncer)) {
+//
+// blocked runs the apps' checks of the share trigger on a project (HRN-1790): with it, each record carries the verdict
+// of the checks at the project's revision in the store (share_verdicts.go); nil writes none.
+func startRecords(ctx context.Context, l *storelink.Link, library func() []filestore.Record, watch func(func()) func(), covers func(context.Context, *designrec.Syncer), blocked func(context.Context, string) bool) {
 	if err := l.Ready(ctx, 10*time.Minute); err != nil {
 		return
+	}
+	source := library
+	var verdicts *shareVerdicts
+	verdictKick := make(chan struct{}, 1)
+	if blocked != nil {
+		verdicts = newShareVerdicts(linkVerdicts{l: l}, blocked)
+		source = func() []filestore.Record {
+			recs := library()
+			verdicts.attach(recs)
+			return recs
+		}
 	}
 	sess := &recordsSession{s: &designrec.Syncer{Author: "runtime", Clients: func(kind string) designrec.Store { return l.Client(kind) }}, source: source}
 	recordsLive.Store(sess)
@@ -94,12 +108,19 @@ func startRecords(ctx context.Context, l *storelink.Link, source func() []filest
 		agent.Log("info", "design records: the store has what the machine has", agent.F{K: "entities", V: len(source())})
 	}
 	kick := make(chan struct{}, 1)
+	poke := func(c chan struct{}) {
+		select {
+		case c <- struct{}{}:
+		default:
+		}
+	}
+	if verdicts != nil {
+		go verdicts.run(ctx, library, verdictKick, func() { poke(kick) })
+	}
 	if watch != nil {
 		if stop := watch(func() {
-			select {
-			case kick <- struct{}{}:
-			default:
-			}
+			poke(kick)
+			poke(verdictKick)
 		}); stop != nil {
 			defer stop()
 		}

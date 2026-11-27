@@ -76,6 +76,19 @@ type Record struct {
 	Machine string `json:"machine,omitempty"`
 	// At is when the facts last changed on the machine that wrote the record (Unix ms).
 	At int64 `json:"at"`
+	// Share is what the apps' checks said of sharing the project as the store holds it (HRN-1790); nil when the
+	// machine has not checked it yet.
+	Share *ShareVerdict `json:"share,omitempty"`
+}
+
+// ShareVerdict is the answer of the apps' checks that may keep a project from being shared, at a revision of the design
+// collection (HRN-1790). The checks run on the machine that holds the working copy; the hub reads the verdict when that
+// machine is off, and believes it only while the project's newest revision is still Rev.
+type ShareVerdict struct {
+	// Rev is the project's newest revision in the design collection when the checks ran on the copy at it.
+	Rev int64 `json:"rev"`
+	// Blocked: a check keeps the project from being shared as it is.
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 // ParseRecord reads a record and checks it names the entity its path does.

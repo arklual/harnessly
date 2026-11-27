@@ -118,7 +118,10 @@ type Service struct {
 	appsCatalogOn func(ctx context.Context, email, machineID string) bool
 	view          Viewer
 	folders       Folders
-	sheets        *sheetCache // the store's stylesheets with their fonts inside, by revision (sheetcache.go)
+	// records and verdictOn read the apps' verdict a machine that is off left in a project's record (verdict.go).
+	records   RecordReader
+	verdictOn func(ctx context.Context, email, machineID string) bool
+	sheets    *sheetCache // the store's stylesheets with their fonts inside, by revision (sheetcache.go)
 	// cover is the count of the recorded projects the store has (coverage.go).
 	cover     coverage
 	warm      warmState

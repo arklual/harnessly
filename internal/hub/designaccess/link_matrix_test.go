@@ -14,6 +14,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/storerev"
@@ -70,41 +71,62 @@ func TestLinkMakingMatrix(t *testing.T) {
 		way, machine string
 		store        bool
 		want         want
+		// verdict is what the project's record holds of the apps' checks, with the switch hub-design-share-verdict on
+		// (HRN-1790): "ok" and "blocked" at the store's newest revision, "stale" at an older one, "none" no verdict.
+		verdict string
 	}{
-		{"live", "on", true, ok("")},
-		{"live", "off", true, ok("")},
-		{"live", "gvisor", true, ok("")}, // #187: guests read the store, the runtime's files never
-		{"live", "blocked", true, no("share_blocked")},
-		{"live", "on", false, ok("")},
-		{"live", "off", false, ok("")},
-		{"live", "gvisor", false, no("share_unsafe_runtime")},
-		{"live", "blocked", false, no("share_blocked")},
+		{"live", "on", true, ok(""), ""},
+		{"live", "off", true, ok(""), ""},
+		{"live", "gvisor", true, ok(""), ""}, // #187: guests read the store, the runtime's files never
+		{"live", "blocked", true, no("share_blocked"), ""},
+		{"live", "on", false, ok(""), ""},
+		{"live", "off", false, ok(""), ""},
+		{"live", "gvisor", false, no("share_unsafe_runtime"), ""},
+		{"live", "blocked", false, no("share_blocked"), ""},
 
-		{"pinned", "on", true, ok(storeHead)},
-		{"pinned", "off", true, ok(storeHead)},
-		{"pinned", "gvisor", true, ok(storeHead)},
-		{"pinned", "blocked", true, no("share_blocked")},
-		{"pinned", "on", false, ok(matrixRev)},
-		{"pinned", "off", false, no("unavailable")},
-		{"pinned", "gvisor", false, no("share_unsafe_runtime")},
-		{"pinned", "blocked", false, no("share_blocked")},
+		{"pinned", "on", true, ok(storeHead), ""},
+		{"pinned", "off", true, ok(storeHead), ""},
+		{"pinned", "gvisor", true, ok(storeHead), ""},
+		{"pinned", "blocked", true, no("share_blocked"), ""},
+		{"pinned", "on", false, ok(matrixRev), ""},
+		{"pinned", "off", false, no("unavailable"), ""},
+		{"pinned", "gvisor", false, no("share_unsafe_runtime"), ""},
+		{"pinned", "blocked", false, no("share_blocked"), ""},
+
+		// HRN-1790: with the stored verdicts a machine that is off no longer lets the link through unchecked.
+		{"live", "off", true, ok(""), "ok"},
+		{"live", "off", true, no("share_blocked"), "blocked"},
+		{"live", "off", true, no("share_unchecked"), "stale"},
+		{"live", "off", true, no("share_unchecked"), "none"},
+		{"live", "on", true, ok(""), "blocked"}, // a machine that answers is asked, not its old verdict
+		{"live", "blocked", true, no("share_blocked"), "ok"},
+		{"live", "off", false, ok(""), "none"}, // without the store there is no revision a verdict could speak for
+		{"pinned", "off", true, ok(storeHead), "ok"},
+		{"pinned", "off", true, no("share_blocked"), "blocked"},
+		{"pinned", "off", true, no("share_unchecked"), "stale"},
+		{"pinned", "off", true, no("share_unchecked"), "none"},
+		{"pinned", "on", true, ok(storeHead), "stale"},
 
 		// A snapshot of the pages is drawn by the owner's browser from git, with or without the store.
-		{"snapshot", "on", true, ok(matrixRev)},
-		{"snapshot", "off", true, no("unavailable")},
-		{"snapshot", "gvisor", true, no("share_unsafe_runtime")}, // #190
-		{"snapshot", "blocked", true, no("share_blocked")},
-		{"snapshot", "on", false, ok(matrixRev)},
-		{"snapshot", "off", false, no("unavailable")},
-		{"snapshot", "gvisor", false, no("share_unsafe_runtime")},
-		{"snapshot", "blocked", false, no("share_blocked")},
+		{"snapshot", "on", true, ok(matrixRev), ""},
+		{"snapshot", "off", true, no("unavailable"), ""},
+		{"snapshot", "gvisor", true, no("share_unsafe_runtime"), ""}, // #190
+		{"snapshot", "blocked", true, no("share_blocked"), ""},
+		{"snapshot", "on", false, ok(matrixRev), ""},
+		{"snapshot", "off", false, no("unavailable"), ""},
+		{"snapshot", "gvisor", false, no("share_unsafe_runtime"), ""},
+		{"snapshot", "blocked", false, no("share_blocked"), ""},
 	}
 	for _, c := range cases {
 		store := "no store"
 		if c.store {
 			store = "store"
 		}
-		t.Run(c.way+"/"+store+"/"+c.machine, func(t *testing.T) {
+		name := c.way + "/" + store + "/" + c.machine
+		if c.verdict != "" {
+			name += "/verdict-" + c.verdict
+		}
+		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			r := newSpaceRig(t, false)
 			if _, err := r.svc.registerCreated(ctx, r.owner, "site", r.ownerU.Email); err != nil {
@@ -117,6 +139,23 @@ func TestLinkMakingMatrix(t *testing.T) {
 			r.svc.transport = func(string) http.RoundTripper { return matrixMachine{c.machine} }
 			if c.store {
 				r.svc.UseView(fakeView{head: 7})
+			}
+			if c.verdict != "" {
+				r.svc.UseVerdicts(func(_ context.Context, spaceID, id string) (filestore.Record, bool, error) {
+					if spaceID != r.owner.SpaceID || id != "site" {
+						t.Errorf("record %s/%s", spaceID, id)
+					}
+					rec := filestore.Record{ID: id, Title: "Site", Kind: "project"}
+					switch c.verdict {
+					case "ok":
+						rec.Share = &filestore.ShareVerdict{Rev: 7}
+					case "blocked":
+						rec.Share = &filestore.ShareVerdict{Rev: 7, Blocked: true}
+					case "stale":
+						rec.Share = &filestore.ShareVerdict{Rev: 6}
+					}
+					return rec, true, nil
+				}, func(context.Context, string, string) bool { return true })
 			}
 			for _, req := range []hubproto.DesignPublicTokenRequest{
 				{Project: "site", Pin: true},
