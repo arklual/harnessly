@@ -251,7 +251,8 @@ The incoming webhook is for services with webhooks of their own (GitHub, GitLab,
 a queue consumer, a service inside a closed network — needs no connector and no machine: it sends an event straight to
 the hub, `POST <platform api>/events` with a token of the scope `events:emit` that the person issues on `/events` →
 «Триггеры» → «Свой триггер по API». The event is the token's person's, its source `api:<name>`, it carries facts (short
-strings) and no text; the same `id` twice is one event. The kind is a trigger of the catalog from its first event, an
+strings) and no text; the same `id` twice is one event; a request may carry an array of up to 500 events, and the
+rate is a bucket per token shared by the hub's replicas (`HUB_EVENTS_EMIT_RATE`, a token's own within `HUB_EVENTS_EMIT_MAX`). The kind is a trigger of the catalog from its first event, an
 optional JSON schema checks its facts, and the hub's automation rules take it by source and facts
 (`{"source": "api:ci", "filter": {"type": "deploy.finished", "facts": {"env": "prod"}}}`). It works the same on a
 hub of one's own, without any outside service. The machine's default rules (below) do not see these events: no

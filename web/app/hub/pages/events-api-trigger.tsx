@@ -14,6 +14,7 @@ import {
   apiSource,
   type BusEventType,
   curlExample,
+  type EmitLimits,
   type EmitToken,
   EVENTS_API,
   type FieldProblem,
@@ -42,6 +43,8 @@ export const ApiTrigger = () => {
   } | null>(null);
   const [token, setToken] = useState<EmitToken | null>(null);
   const [types, setTypes] = useState<BusEventType[]>([]);
+  const [rate, setRate] = useState('');
+  const [limits, setLimits] = useState<EmitLimits | null>(null);
 
   const load = useCallback(() => {
     api.events
@@ -50,12 +53,20 @@ export const ApiTrigger = () => {
       .catch(() => setTypes([]));
   }, [api]);
   useEffect(load, [load]);
+  useEffect(() => {
+    api.events
+      .limits()
+      .then(setLimits)
+      .catch(() => setLimits(null));
+  }, [api]);
 
   const source = apiSource(name);
   const schema = readSchema(schemaText);
   const nameOk = source.length > 'api:'.length;
   const typeOk = validType(type.trim());
-  const ready = nameOk && typeOk && !schema.error && !busy;
+  const rateNum = rate.trim() === '' ? 0 : Number(rate);
+  const rateOk = Number.isInteger(rateNum) && rateNum >= 0;
+  const ready = nameOk && typeOk && !schema.error && rateOk && !busy;
 
   const create = async () => {
     setBusy(true);
@@ -65,7 +76,7 @@ export const ApiTrigger = () => {
     try {
       const kind = { source, type: type.trim(), schema: schema.schema };
       await api.events.putType(kind);
-      setToken(await api.events.issueToken(name.trim()));
+      setToken(await api.events.issueToken(name.trim(), rateNum || undefined));
       setMade(kind);
       load();
     } catch (e) {
@@ -115,6 +126,23 @@ export const ApiTrigger = () => {
         value={schemaText}
         onChange={(e) => setSchemaText(e.target.value)}
       />
+      <TextField
+        label={t('events.api.rate')}
+        hint={
+          limits
+            ? t(limits.max ? 'events.api.rateHintAdmin' : 'events.api.rateHint', {
+                rate: limits.default.rate,
+                burst: limits.default.burst,
+                batch: limits.batch,
+                max: limits.max?.rate ?? 0,
+              })
+            : undefined
+        }
+        error={rateOk ? undefined : t('events.api.rateBad')}
+        inputMode="numeric"
+        value={rate}
+        onChange={(e) => setRate(e.target.value)}
+      />
       <div className="hub-row">
         <Button appearance="primary" disabled={!ready} onClick={() => void create()}>
           {t('events.api.create')}
@@ -139,6 +167,9 @@ export const ApiTrigger = () => {
           <Msg tone="success">{t('events.api.made', { source: made.source, type: made.type })}</Msg>
           <Note>{t('events.api.tokenOnce')}</Note>
           <CopyBox text={token.token} label={t('events.api.copyToken')} />
+          {token.limit && (
+            <Note>{t('events.api.gotLimit', { rate: token.limit.rate, burst: token.limit.burst })}</Note>
+          )}
           <Note>{t('events.api.curl')}</Note>
           <CopyBox
             wrap

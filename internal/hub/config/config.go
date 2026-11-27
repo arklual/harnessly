@@ -276,12 +276,17 @@ type Config struct {
 	// EventBus (HUB_EVENT_BUS=on) switches on the journal of events and its subscriptions (docs/hub/event-bus.md):
 	// what reaches the automations is written to the journal first, and the subscriptions read it. EventBusRetention
 	// (HUB_EVENT_BUS_RETENTION, default 720h) is how long the journal keeps an event.
-	EventBus            bool
-	EventBusRetention   time.Duration
-	Automations         bool
-	AutomationsSecret   string
-	AutomationsPortEnv  string
-	AutomationsTokenEnv string
+	EventBus          bool
+	EventBusRetention time.Duration
+	// EventsEmitRate (HUB_EVENTS_EMIT_RATE, "<events a second>:<burst>", default 100:1000) is the default rate of a
+	// token that sends events (POST /events, HRN-1818); EventsEmitMax (HUB_EVENTS_EMIT_MAX, default 1000:10000) is the
+	// ceiling a token's own rate may not pass. Zero fields: the built-in values.
+	EventsEmitRate, EventsEmitBurst       int
+	EventsEmitMaxRate, EventsEmitMaxBurst int
+	Automations                           bool
+	AutomationsSecret                     string
+	AutomationsPortEnv                    string
+	AutomationsTokenEnv                   string
 	// What follows is what a finished run does after its report (docs/hub/automations.md); each part is off while its
 	// address or token is empty. AutomationsNotifyURL (HUB_AUTOMATIONS_NOTIFY_URL) is the address the hub posts a
 	// finished run to so that a messenger bot can show it with the decision buttons, with AutomationsNotifyToken
@@ -960,6 +965,26 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		} else {
 			c.EventBusRetention = d
 		}
+	}
+	for _, v := range []struct {
+		name        string
+		rate, burst *int
+	}{{"HUB_EVENTS_EMIT_RATE", &c.EventsEmitRate, &c.EventsEmitBurst}, {"HUB_EVENTS_EMIT_MAX", &c.EventsEmitMaxRate, &c.EventsEmitMaxBurst}} {
+		raw := get(v.name)
+		if raw == "" {
+			continue
+		}
+		r, b, _ := strings.Cut(raw, ":")
+		rate, err1 := strconv.Atoi(strings.TrimSpace(r))
+		burst, err2 := rate*10, error(nil)
+		if b != "" {
+			burst, err2 = strconv.Atoi(strings.TrimSpace(b))
+		}
+		if err1 != nil || err2 != nil || rate < 1 || burst < 1 {
+			bad("%s must be <events a second>[:<burst>], e.g. 100:1000", v.name)
+			continue
+		}
+		*v.rate, *v.burst = rate, burst
 	}
 	switch strings.ToLower(def("HUB_AUTOMATIONS", "on")) {
 	case "on", "true", "1", "yes":

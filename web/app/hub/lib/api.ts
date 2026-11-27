@@ -8,6 +8,7 @@ import {
   type BusLevel,
   type BusSubscription,
   type BusTrigger,
+  type EmitLimits,
   type EmitToken,
   EVENTS_API,
 } from './events';
@@ -301,7 +302,9 @@ export const createApi = (fetcher: Fetcher = (input, init) => fetch(input, init)
         put<void>(EVENTS_API + '/types', t),
       dropType: (source: string, type: string) =>
         del(`${EVENTS_API}/types?source=${enc(source)}&type=${enc(type)}`),
-      issueToken: (name: string) => post<EmitToken>(EVENTS_API + '/tokens', { name }),
+      issueToken: (name: string, rate?: number) =>
+        post<EmitToken>(EVENTS_API + '/tokens', rate ? { name, rate } : { name }),
+      limits: () => get<EmitLimits>(EVENTS_API + '/limits'),
       subscriptions: (hub: boolean) =>
         get<{ subscriptions: BusSubscription[]; head: number }>(
           EVENTS_API + '/subscriptions',

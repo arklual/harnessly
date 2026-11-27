@@ -1117,6 +1117,43 @@
         "slug"
       ]
     },
+    "bus_emit_limits": {
+      "columns": [
+        {
+          "name": "token_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "rate",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "burst",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "level",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "token_id"
+      ]
+    },
     "bus_event_types": {
       "columns": [
         {

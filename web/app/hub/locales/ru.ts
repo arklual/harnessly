@@ -249,6 +249,13 @@ export const ru = {
   'events.api.withSchema': 'есть',
   'events.api.noSchema': 'нет',
   'events.api.drop': 'Забыть',
+  'events.api.rate': 'Событий в секунду для этого токена (необязательно)',
+  'events.api.rateHint':
+    'По умолчанию {rate} в секунду, всплеск {burst}; в одном запросе можно прислать массив до {batch} событий. Больше потолка установки не выдаётся.',
+  'events.api.rateHintAdmin':
+    'По умолчанию {rate} в секунду, всплеск {burst}; потолок установки — {max} в секунду; в одном запросе — до {batch} событий.',
+  'events.api.rateBad': 'Целое число',
+  'events.api.gotLimit': 'Токен шлёт до {rate} событий в секунду, всплеск {burst}.',
   'events.level.label': 'Уровень',
   'events.level.me': 'Мои события',
   'events.level.space': 'Пространство',

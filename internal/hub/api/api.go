@@ -485,6 +485,8 @@ func New(o Options) (*Hub, error) {
 		// HRN-1796: Sinopia says its changes of access on the bus; the pages' polls of a space wake on them on every replica.
 		h.Design.UseBus(h.Bus)
 		h.Bus.Retention = cfg.EventBusRetention
+		h.Bus.SetEmitLimits(eventbus.EmitLimit{Rate: cfg.EventsEmitRate, Burst: cfg.EventsEmitBurst},
+			eventbus.EmitLimit{Rate: cfg.EventsEmitMaxRate, Burst: cfg.EventsEmitMaxBurst})
 	}
 	// Who may give a machine tasks, as the proxy decides it: a member of its space the access list lets that far.
 	operates := &machaccess.Checker{Config: cfg, DB: db, Authz: h.Spaces.Authz, IsAdmin: h.Auth.IsInstanceAdmin, Log: log, Switches: h.Switches, Now: o.Now}

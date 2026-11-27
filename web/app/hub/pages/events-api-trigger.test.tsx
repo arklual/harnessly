@@ -20,7 +20,16 @@ beforeEach(() => {
     types: vi.fn().mockResolvedValue({ types: [] }),
     putType: vi.fn().mockResolvedValue(undefined),
     dropType: vi.fn().mockResolvedValue(undefined),
-    issueToken: vi.fn().mockResolvedValue({ token: 'hlp_secret', id: 't1', name: 'CI', expiresAt: '' }),
+    issueToken: vi
+      .fn()
+      .mockResolvedValue({
+        token: 'hlp_secret',
+        id: 't1',
+        name: 'CI',
+        expiresAt: '',
+        limit: { rate: 300, burst: 3000 },
+      }),
+    limits: vi.fn().mockResolvedValue({ default: { rate: 100, burst: 1000 }, batch: 500 }),
   };
 });
 afterEach(cleanup);
@@ -77,8 +86,19 @@ describe('ApiTrigger', () => {
       type: 'deploy.finished',
       schema: { required: ['env'], properties: { env: { enum: ['prod', 'stage'] } } },
     });
-    expect(state.events.issueToken).toHaveBeenCalledWith('CI');
+    expect(state.events.issueToken).toHaveBeenCalledWith('CI', undefined);
     expect(screen.getByText(/Bearer hlp_secret/).textContent).toContain('"env":"prod"');
+  });
+
+  it('asks for the token its own rate and says what it got', async () => {
+    render(<ApiTrigger />);
+    await screen.findByText(/100/);
+    type(/Система|System/, 'CI');
+    type(/Тип события|Event type/, 'deploy.finished');
+    type(/в секунду|a second/, '300');
+    fireEvent.click(screen.getByRole('button', { name: /Создать|Create/ }));
+    await screen.findByText(/300.*3000/);
+    expect(state.events.issueToken).toHaveBeenCalledWith('CI', 300);
   });
 
   it('keeps the button off for a bad type or a schema that is not JSON', () => {

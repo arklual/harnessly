@@ -132,12 +132,26 @@ export interface BusEventType {
   updated: string;
 }
 
-/** The token that only emits events, as the hub gives it once. */
+/** A rate of events: so many a second, so many at once. */
+export interface EmitLimit {
+  rate: number;
+  burst: number;
+}
+
+/** The installation's default rate of a token, the most events a request, and the ceiling for a hub admin only. */
+export interface EmitLimits {
+  default: EmitLimit;
+  batch: number;
+  max?: EmitLimit;
+}
+
+/** The token that only emits events, as the hub gives it once, with the rate it got. */
 export interface EmitToken {
   token: string;
   id: string;
   name: string;
   expiresAt: string;
+  limit?: EmitLimit;
 }
 
 /** One thing wrong with a sent event or a schema, as the hub lists them. */

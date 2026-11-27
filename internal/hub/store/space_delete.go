@@ -190,6 +190,7 @@ var keptOnSpaceDelete = map[string]string{
 	"users": "person", "identities": "person", "passkeys": "person", "person_settings": "person", "api_tokens": "person", "notice_items": "person", "notice_settings": "person",
 	"bus_subscriptions": "person", "bus_seq": "installation", "bus_triggers": "person: their catalog of triggers",
 	"bus_event_types":       "person: the kinds of events their own systems send by API",
+	"bus_emit_limits":       "person: the rate of their tokens that emit events",
 	"orgs":                  "the organization outlives its spaces",
 	"merged_mrs":            "merge requests are keyed by their address and name no machine",
 	"eff_pulse":             "a person's own weekly answers",

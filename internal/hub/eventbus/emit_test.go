@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -21,12 +22,13 @@ import (
 
 // emitEnv is the bus mounted with a real auth service: POST /events goes the way a system's request goes.
 type emitEnv struct {
-	t   *testing.T
-	b   *Bus
-	clk *clock
-	au  *auth.Service
-	mux http.Handler
-	ann *auth.Principal
+	t      *testing.T
+	b      *Bus
+	second *store.DB // the same database as another replica opens it
+	clk    *clock
+	au     *auth.Service
+	mux    http.Handler
+	ann    *auth.Principal
 }
 
 type allOn struct{}
@@ -35,7 +37,9 @@ func (allOn) On(context.Context, string, string, string) bool { return true }
 
 func newEmitEnv(t *testing.T) *emitEnv {
 	t.Helper()
-	b, clk := newBus(t)
+	db, second := openDB(t)
+	clk := &clock{t: time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)}
+	b := New(db, nil, clk.now)
 	cfg, err := config.Load(func(k string) (string, bool) {
 		v, ok := map[string]string{"HUB_PUBLIC_URL": "http://127.0.0.1:1", "HUB_DATA_DIR": t.TempDir(), "HUB_PASSKEY": "off"}[k]
 		return v, ok
@@ -56,7 +60,7 @@ func newEmitEnv(t *testing.T) *emitEnv {
 	}
 	mux := http.NewServeMux()
 	b.Mount(mux, "/api/platform", au)
-	return &emitEnv{t: t, b: b, clk: clk, au: au, mux: au.CSRF(mux), ann: &auth.Principal{User: store.User{ID: "ann", Name: "ann"}}}
+	return &emitEnv{t: t, b: b, second: second, clk: clk, au: au, mux: au.CSRF(mux), ann: &auth.Principal{User: store.User{ID: "ann", Name: "ann"}}}
 }
 
 // token issues an emit token for a person as the page /events does.
@@ -68,6 +72,17 @@ func (e *emitEnv) token(user string) string {
 		e.t.Fatal(err)
 	}
 	return tok
+}
+
+// tokenWithID is token and its id.
+func (e *emitEnv) tokenWithID(user string) (string, string) {
+	e.t.Helper()
+	r := httptest.NewRequest(http.MethodPost, "/api/platform/events/tokens", nil)
+	tok, t, err := e.au.IssueEmitToken(r, &auth.Principal{User: store.User{ID: user}}, "Деплой")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return tok, t.ID
 }
 
 // rawToken stores a personal token with other scopes, as an app's connection request would.
@@ -248,28 +263,129 @@ func TestEmitIdempotent(t *testing.T) {
 	}
 }
 
-// A token sends at most EmitPerMinute events a minute; then 429 with Retry-After, and the next minute it goes on.
-func TestEmitRate(t *testing.T) {
+// The rate is a token bucket in the database: two replicas take from the same bucket, a request over it is 429 with
+// Retry-After, and the bucket fills at the token's rate.
+func TestEmitRateSharedByReplicas(t *testing.T) {
 	e := newEmitEnv(t)
-	old := EmitPerMinute
-	EmitPerMinute = 3
-	t.Cleanup(func() { EmitPerMinute = old })
-	tok, other := e.token("ann"), e.token("ann")
-	for i := range 3 {
+	e.b.SetEmitLimits(EmitLimit{Rate: 2, Burst: 3}, EmitLimit{Rate: 10, Burst: 20})
+	other := New(e.second, nil, e.clk.now) // another replica on the same database
+	other.SetEmitLimits(EmitLimit{Rate: 2, Burst: 3}, EmitLimit{Rate: 10, Burst: 20})
+	tok, id := e.tokenWithID("ann")
+	ctx := context.Background()
+	for i := range 2 {
 		if code, out, _ := e.post(tok, deploy("same", nil)); code >= 300 {
 			t.Fatalf("%d: %d %v", i, code, out)
 		}
 	}
+	if ok, _, _, err := other.takeEmit(ctx, id, "ann", 1); !ok || err != nil {
+		t.Fatalf("the other replica: %v %v", ok, err)
+	}
 	code, _, h := e.post(tok, deploy("same", nil))
-	if code != http.StatusTooManyRequests || h.Get("Retry-After") == "" {
-		t.Fatalf("over the rate: %d %v", code, h)
+	if code != http.StatusTooManyRequests || h.Get("Retry-After") != "1" {
+		t.Fatalf("over the bucket: %d %v", code, h)
 	}
-	if code, _, _ := e.post(other, deploy("o1", nil)); code != http.StatusCreated {
-		t.Fatalf("another token has its own rate: %d", code)
+	if ok, wait, _, _ := other.takeEmit(ctx, id, "ann", 1); ok || wait != 500*time.Millisecond {
+		t.Fatalf("the other replica took from an empty bucket: %v %v", ok, wait)
 	}
-	e.clk.add(time.Minute + time.Second)
-	if code, _, _ := e.post(tok, deploy("later", nil)); code != http.StatusCreated {
-		t.Fatalf("a minute later: %d", code)
+	e.clk.add(time.Second) // two more events
+	if code, _, _ := e.post(tok, []any{deploy("b1", nil), deploy("b2", nil)}); code != http.StatusOK {
+		t.Fatalf("a second later: %d", code)
+	}
+	if ok, _, _, _ := other.takeEmit(ctx, id, "ann", 1); ok {
+		t.Fatal("the bucket filled twice")
+	}
+	// A batch above the burst never fits: it is refused as such, not asked to wait.
+	if code, out, _ := e.post(tok, []any{deploy("c1", nil), deploy("c2", nil), deploy("c3", nil), deploy("c4", nil)}); code != http.StatusBadRequest || out["error"] != "batch_too_big" {
+		t.Fatalf("a batch above the burst: %d %v", code, out)
+	}
+}
+
+// A token may get its own rate when it is issued, within the installation's ceiling; only a hub admin sees the
+// ceiling.
+func TestEmitTokenLimit(t *testing.T) {
+	e := newEmitEnv(t)
+	e.b.SetEmitLimits(EmitLimit{Rate: 100, Burst: 1000}, EmitLimit{Rate: 500, Burst: 5000})
+	issue := func(body string) map[string]any {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/api/platform/events/tokens", strings.NewReader(body))
+		if err := e.b.issueToken(e.au)(w, r, e.ann); err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]any{}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+	lim := func(out map[string]any) string {
+		l := out["limit"].(map[string]any)
+		return fmt.Sprintf("%v/%v", l["rate"], l["burst"])
+	}
+	if got := lim(issue(`{"name": "ci"}`)); got != "100/1000" {
+		t.Fatalf("default: %s", got)
+	}
+	if got := lim(issue(`{"name": "ci", "rate": 300}`)); got != "300/3000" {
+		t.Fatalf("own: %s", got)
+	}
+	out := issue(`{"name": "ci", "rate": 9000, "burst": 90000}`)
+	if got := lim(out); got != "500/5000" {
+		t.Fatalf("above the ceiling: %s", got)
+	}
+	if l, err := e.b.TokenLimit(context.Background(), out["id"].(string)); err != nil || l != (EmitLimit{500, 5000}) {
+		t.Fatalf("kept: %v %v", l, err)
+	}
+	see := func(admin bool) map[string]any {
+		w := httptest.NewRecorder()
+		if err := e.b.limits(w, httptest.NewRequest(http.MethodGet, "/", nil), &auth.Principal{User: e.ann.User, Admin: admin}); err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]any{}
+		_ = json.Unmarshal(w.Body.Bytes(), &m)
+		return m
+	}
+	if see(false)["max"] != nil || see(true)["max"] == nil {
+		t.Fatal("the ceiling is for a hub admin only")
+	}
+}
+
+// A batch is one request of many events: each gets its own outcome, a bad one fails nothing else, and the journal's
+// counter moves once for the batch.
+func TestEmitBatch(t *testing.T) {
+	e := newEmitEnv(t)
+	tok := e.token("ann")
+	ctx := context.Background()
+	if err := e.b.DeclareType(ctx, "ann", "ann", "api:ci", "deploy.failed", json.RawMessage(`{"required": ["env"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.b.SetMode(ctx, "ann", Trigger{Source: "api:ci", Type: "deploy.muted", Mode: ModeOff}); err != nil {
+		t.Fatal(err)
+	}
+	e.post(tok, deploy("old", nil))
+	head, _ := e.b.Head(ctx)
+	muted, failed, bad := deploy("m", nil), deploy("f", nil), deploy("x", nil)
+	muted["type"], failed["type"], bad["source"] = "deploy.muted", "deploy.failed", "connector:x"
+	code, out, _ := e.post(tok, []any{deploy("n1", nil), deploy("old", nil), deploy("n1", nil), muted, failed, bad, "nonsense", deploy("n2", nil)})
+	if code != http.StatusOK {
+		t.Fatalf("batch: %d %v", code, out)
+	}
+	states := []string{}
+	for _, r := range out["results"].([]any) {
+		states = append(states, r.(map[string]any)["state"].(string))
+	}
+	if strings.Join(states, ",") != "ok,dup,dup,off,invalid,invalid,invalid,ok" || out["ok"] != float64(2) || out["invalid"] != float64(3) {
+		t.Fatalf("outcomes: %v %v", states, out)
+	}
+	after, _ := e.b.Head(ctx)
+	evs, _ := e.b.List(ctx, Query{Owner: "ann", After: head})
+	// Five events reached the journal's transaction (n1, old, n1, muted, n2): one move of the counter by five; the
+	// duplicates and the one switched off are holes at the end of the range.
+	if after-head != 5 || len(evs) != 2 || evs[0].Ext != "n1" || evs[1].Ext != "n2" || evs[0].Seq != head+1 || evs[1].Seq != head+2 {
+		t.Fatalf("head %d→%d, events %+v", head, after, evs)
+	}
+	big := make([]any, EmitBatch+1)
+	for i := range big {
+		big[i] = deploy(fmt.Sprint("b", i), nil)
+	}
+	if code, _, _ := e.post(tok, big); code != http.StatusBadRequest {
+		t.Fatalf("a batch above %d: %d", EmitBatch, code)
 	}
 }
 

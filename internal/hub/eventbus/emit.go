@@ -28,10 +28,12 @@ import (
 
 // Limits of POST /events.
 var (
-	// EmitBody bounds the body of one event.
-	EmitBody int64 = 64 << 10
-	// EmitPerMinute is how many events one token may send in a minute; then 429 with Retry-After.
-	EmitPerMinute = 120
+	// EmitBody bounds a whole request: one event or a batch.
+	EmitBody int64 = 1 << 20
+	// EmitEvent bounds one event of it.
+	EmitEvent = 64 << 10
+	// EmitBatch is how many events one request may carry.
+	EmitBatch = 500
 )
 
 const emitIDMax = 200
@@ -82,11 +84,16 @@ func (b *Bus) emitter(a *auth.Service) http.Handler {
 		if !pr.Can(auth.ScopeEventsEmit) {
 			return errEmitScope
 		}
-		if ok, wait := b.lim.Allow("emit:"+pr.Token.ID, EmitPerMinute, time.Minute); !ok {
-			return httpx.RateLimited(ratelimit.RetrySeconds(wait))
-		}
 		return b.emit(w, r, pr)
 	})
+}
+
+// emitResult is what became of one event of a batch, as the sender reads it.
+type emitResult struct {
+	State  string       `json:"state"` // ok | dup | off | invalid
+	ID     string       `json:"id,omitempty"`
+	Seq    int64        `json:"seq,omitempty"`
+	Fields []FieldError `json:"fields,omitempty"`
 }
 
 func (b *Bus) emit(w http.ResponseWriter, r *http.Request, pr *auth.Principal) error {
@@ -95,48 +102,123 @@ func (b *Bus) emit(w http.ResponseWriter, r *http.Request, pr *auth.Principal) e
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			return httpx.New(http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("Событие больше %d КиБ", EmitBody>>10))
+			return httpx.New(http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("Запрос больше %d КиБ", EmitBody>>10))
 		}
 		return httpx.New(http.StatusBadRequest, "invalid_request", "Не удалось прочитать запрос")
 	}
-	var in emitBody
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil {
-		return invalidFields("invalid_request", "Событие не принято", []FieldError{{"body", jsonProblem(err)}})
+	// One event is an object; a batch is an array of them.
+	trimmed := bytes.TrimSpace(raw)
+	batch := len(trimmed) > 0 && trimmed[0] == '['
+	var items []json.RawMessage
+	if batch {
+		if err := json.Unmarshal(trimmed, &items); err != nil {
+			return invalidFields("invalid_request", "Пачка не принята", []FieldError{{"body", "массив событий: " + jsonProblem(err)}})
+		}
+		if len(items) == 0 || len(items) > EmitBatch {
+			return invalidFields("invalid_request", "Пачка не принята", []FieldError{{"body", fmt.Sprintf("от 1 до %d событий", EmitBatch)}})
+		}
+	} else {
+		if len(trimmed) > EmitEvent {
+			return httpx.New(http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("Событие больше %d КиБ", EmitEvent>>10))
+		}
+		items = []json.RawMessage{trimmed}
 	}
-	e, errs := in.event(pr.User.ID, b.now())
-	if len(errs) > 0 {
-		return invalidFields("invalid_request", "Событие не принято", errs)
-	}
-	schema, err := b.schemaOf(ctx, e.Owner, e.Source, e.Type)
+	ok, wait, lim, err := b.takeEmit(ctx, pr.Token.ID, pr.User.ID, len(items))
 	if err != nil {
 		return err
 	}
-	if errs := schema.Check(e.Facts); len(errs) > 0 {
-		return invalidFields("invalid_facts", "Факты не подходят под схему типа", errs)
+	if !ok {
+		if wait == 0 {
+			return httpx.New(http.StatusBadRequest, "batch_too_big", fmt.Sprintf("Пачка больше всплеска токена: не больше %d событий за раз", lim.Burst))
+		}
+		return httpx.RateLimited(ratelimit.RetrySeconds(wait))
 	}
-	got, dup, err := b.Append(ctx, e)
-	switch {
-	case errors.Is(err, ErrOff):
-		httpx.WriteJSON(w, http.StatusAccepted, map[string]any{"state": "off"})
-		return nil
-	case errors.Is(err, ErrInvalid):
-		return httpx.New(http.StatusBadRequest, "invalid_request", err.Error())
-	case err != nil:
+
+	// Each event is checked by itself: one bad event never fails the batch.
+	now := b.now()
+	results := make([]emitResult, len(items))
+	events := make([]Event, 0, len(items))
+	at := make([]int, 0, len(items)) // the place in results of each of events
+	schemas := map[[2]string]*FactSchema{}
+	bySchema := make([]bool, len(items)) // refused by the schema of its type, not by the envelope
+	for i, item := range items {
+		if len(item) > EmitEvent {
+			results[i] = emitResult{State: StateInvalid, Fields: []FieldError{{"body", fmt.Sprintf("событие больше %d КиБ", EmitEvent>>10)}}}
+			continue
+		}
+		var in emitBody
+		dec := json.NewDecoder(bytes.NewReader(item))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			results[i] = emitResult{State: StateInvalid, Fields: []FieldError{{"body", jsonProblem(err)}}}
+			continue
+		}
+		e, errs := in.event(pr.User.ID, now)
+		if len(errs) == 0 {
+			key := [2]string{e.Source, e.Type}
+			schema, seen := schemas[key]
+			if !seen {
+				if schema, err = b.schemaOf(ctx, e.Owner, e.Source, e.Type); err != nil {
+					return err
+				}
+				schemas[key] = schema
+			}
+			errs = schema.Check(e.Facts)
+			bySchema[i] = len(errs) > 0
+		}
+		if len(errs) > 0 {
+			results[i] = emitResult{State: StateInvalid, Fields: errs}
+			continue
+		}
+		events = append(events, e)
+		at = append(at, i)
+	}
+	outs, err := b.AppendBatch(ctx, events)
+	if err != nil {
 		return err
-	case dup:
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"state": "duplicate", "id": got.ID, "seq": got.Seq})
-		return nil
 	}
 	b.mu.RLock()
 	fn := b.emitted
 	b.mu.RUnlock()
-	matched := 0
-	if fn != nil {
-		matched = fn(ctx, got)
+	rules := 0
+	for j, o := range outs {
+		res := emitResult{State: o.State, ID: o.Event.ID, Seq: o.Event.Seq}
+		switch o.State {
+		case StateInvalid:
+			res = emitResult{State: StateInvalid, Fields: []FieldError{{"body", o.Err.Error()}}}
+		case StateOff:
+			res = emitResult{State: StateOff}
+		case StateOK:
+			if fn != nil {
+				rules += fn(ctx, o.Event)
+			}
+		}
+		results[at[j]] = res
 	}
-	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"state": "created", "id": got.ID, "seq": got.Seq, "rules": matched})
+	if batch {
+		count := map[string]int{StateOK: 0, StateDup: 0, StateOff: 0, StateInvalid: 0}
+		for _, x := range results {
+			count[x.State]++
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"results": results, "ok": count[StateOK], "dup": count[StateDup],
+			"off": count[StateOff], "invalid": count[StateInvalid], "rules": rules})
+		return nil
+	}
+	// One event keeps the answers of one: 201, 200 for a repeat, 202 when off, 400 with the fields.
+	switch x := results[0]; x.State {
+	case StateInvalid:
+		code, msg := "invalid_request", "Событие не принято"
+		if bySchema[0] {
+			code, msg = "invalid_facts", "Факты не подходят под схему типа"
+		}
+		return invalidFields(code, msg, x.Fields)
+	case StateOff:
+		httpx.WriteJSON(w, http.StatusAccepted, map[string]any{"state": "off"})
+	case StateDup:
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"state": "duplicate", "id": x.ID, "seq": x.Seq})
+	default:
+		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"state": "created", "id": x.ID, "seq": x.Seq, "rules": rules})
+	}
 	return nil
 }
 
@@ -221,19 +303,41 @@ func (b *Bus) issueToken(a *auth.Service) func(w http.ResponseWriter, r *http.Re
 			return httpx.RateLimited(ratelimit.RetrySeconds(wait))
 		}
 		var in struct {
-			Name string `json:"name"`
+			Name  string `json:"name"`
+			Rate  int    `json:"rate"`  // events a second; 0: the installation's default
+			Burst int    `json:"burst"` // events at once; 0: ten seconds of the rate, at least the default
 		}
 		if err := httpx.Decode(r, &in); err != nil {
 			return err
 		}
+		if in.Rate < 0 || in.Burst < 0 {
+			return httpx.Invalid("rate", "Частота и всплеск — положительные числа")
+		}
 		token, t, err := a.IssueEmitToken(r, pr, in.Name)
+		if err != nil {
+			return err
+		}
+		// Above the installation's ceiling the token gets the ceiling; the answer says what it got.
+		lim, err := b.SetTokenLimit(r.Context(), t.ID, pr.User.ID, EmitLimit{Rate: in.Rate, Burst: in.Burst})
 		if err != nil {
 			return err
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		httpx.WriteJSON(w, http.StatusCreated, map[string]any{
 			"token": token, "id": t.ID, "name": t.Client, "scopes": []string{auth.ScopeEventsEmit}, "expiresAt": httpx.Time(t.ExpiresAt),
+			"limit": lim,
 		})
 		return nil
 	}
+}
+
+// limits is GET /events/limits: the installation's default rate of a token, and its ceiling for a hub admin only.
+func (b *Bus) limits(w http.ResponseWriter, r *http.Request, pr *auth.Principal) error {
+	def, ceil := b.emitLimits()
+	out := map[string]any{"default": def, "batch": EmitBatch}
+	if pr.Admin && pr.Token == nil {
+		out["max"] = ceil
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+	return nil
 }

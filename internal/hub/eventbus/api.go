@@ -71,6 +71,7 @@ func (b *Bus) Mount(mux *http.ServeMux, prefix string, a *auth.Service) {
 	mux.Handle("PUT "+p+"/triggers", guard(b.putTrigger))
 	mux.Handle("POST "+p, b.emitter(a))
 	mux.Handle("POST "+p+"/tokens", guard(b.issueToken(a)))
+	mux.Handle("GET "+p+"/limits", guard(b.limits))
 	mux.Handle("GET "+p+"/types", guard(b.listTypes))
 	mux.Handle("PUT "+p+"/types", guard(b.putType))
 	mux.Handle("DELETE "+p+"/types", guard(b.dropType))

@@ -271,6 +271,13 @@ export const en: Record<Key, Entry> = {
   'events.api.withSchema': 'yes',
   'events.api.noSchema': 'no',
   'events.api.drop': 'Forget',
+  'events.api.rate': 'Events a second for this token (optional)',
+  'events.api.rateHint':
+    'By default {rate} a second, burst {burst}; one request may carry an array of up to {batch} events. Nothing above the installation ceiling is given.',
+  'events.api.rateHintAdmin':
+    'By default {rate} a second, burst {burst}; the installation ceiling is {max} a second; up to {batch} events a request.',
+  'events.api.rateBad': 'A whole number',
+  'events.api.gotLimit': 'The token sends up to {rate} events a second, burst {burst}.',
   'events.level.label': 'Level',
   'events.level.me': 'My events',
   'events.level.space': 'Space',

@@ -96,7 +96,7 @@ var DataKinds = []DataKind{
 	{Name: "notices of a person", Owner: OwnerHub, Tables: []string{"notice_items", "notice_settings"},
 		Keep:         "the notices the person did not take away; their switches no term",
 		OwnerDeletes: "the person reads or takes a notice away on any device: it leaves their list everywhere"},
-	{Name: "journal of events", Owner: OwnerHub, Tables: []string{"bus_events", "bus_subscriptions", "bus_seq", "bus_triggers", "bus_event_types"},
+	{Name: "journal of events", Owner: OwnerHub, Tables: []string{"bus_events", "bus_subscriptions", "bus_seq", "bus_triggers", "bus_event_types", "bus_emit_limits"},
 		Keep:         "an event 30 days (HUB_EVENT_BUS_RETENTION), then swept; a subscription until it is dropped; the counter no term",
 		OwnerDeletes: "an event carries no text, only that something happened and where to read it; the sweep removes it after its term, and dropping a subscription removes its row"},
 	{Name: "search index", Owner: OwnerHub, Tables: []string{"search_docs"},
