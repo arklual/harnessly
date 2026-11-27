@@ -36,10 +36,10 @@ func TestLocalPassOpensASessionOnLoopbackOnly(t *testing.T) {
 	}
 
 	// No session: no pass. A watcher's session: no pass either.
-	if w := serve(httptest.NewRequest(http.MethodGet, platformAPI+localPassPath, nil)); w.Code != http.StatusForbidden {
+	if w := serve(httptest.NewRequest(http.MethodGet, platformAPI+"/local-pass", nil)); w.Code != http.StatusForbidden {
 		t.Fatalf("pass without a session: %d", w.Code)
 	}
-	ask := httptest.NewRequest(http.MethodGet, platformAPI+localPassPath, nil)
+	ask := httptest.NewRequest(http.MethodGet, platformAPI+"/local-pass", nil)
 	ask.AddCookie(&http.Cookie{Name: "session-token", Value: agent.SignSession(secret, "owner@example.com", true, time.Hour)})
 	w := serve(ask)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"port":18022`) {

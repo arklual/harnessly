@@ -27,7 +27,6 @@ import (
 const (
 	localPassAudience = "local-pass"
 	localPassTTL      = 30 * 24 * time.Hour
-	localPassPath     = "/local-pass"
 	localEnterPath    = "/api/auth/local"
 )
 
@@ -165,7 +164,7 @@ func localRoutes(d deps, listen string) []gate.Route {
 	}
 
 	return []gate.Route{
-		{Match: func(r *http.Request) bool { return pathIs(r, platformAPI+localPassPath) }, Handler: http.HandlerFunc(pass)},
+		{Match: func(r *http.Request) bool { return pathIs(r, platformAPI+"/local-pass") }, Handler: http.HandlerFunc(pass)},
 		{Match: func(r *http.Request) bool { return pathIs(r, localEnterPath) }, Handler: http.HandlerFunc(enter)},
 	}
 }
