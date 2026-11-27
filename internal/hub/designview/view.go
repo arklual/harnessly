@@ -288,6 +288,7 @@ func (v *View) fill(s *snap, spaceID, project string, at int64) {
 	lib := design.New(design.Config{
 		LibraryDir: s.base,
 		DataDir:    filepath.Join(v.o.Dir, "data"),
+		KitsDir:    v.projectKits(ctx, spaceID, s.base, project),
 		Passive:    true,
 		// The folder is the hub's own, written from the store's contents only: no one else's links or files in it.
 		ShareProbe: func(string) design.ShareFSReport { return design.ShareFSReport{OK: true, At: time.Now()} },

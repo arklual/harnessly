@@ -291,6 +291,7 @@ func (v *View) listProject(ctx context.Context, room Room, spaceID, id string, e
 	lib := design.New(design.Config{
 		LibraryDir: root,
 		DataDir:    filepath.Join(v.o.Dir, "data"),
+		KitsDir:    v.projectKits(ctx, spaceID, root, id),
 		Passive:    true,
 		ShareProbe: func(string) design.ShareFSReport { return design.ShareFSReport{OK: true, At: time.Now()} },
 	})

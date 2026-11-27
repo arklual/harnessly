@@ -248,3 +248,22 @@ func (v *View) evictKitsLocked() {
 		})
 	}
 }
+
+// projectKits is the kits folder a project's library at base reads: its pinned kit laid out at the newest revision of the
+// kits collection, so a guest link, the render worker and the hub's library show a board on a kit with the kit's styles
+// while the machine is off (HRN-1799). "" for a project on no kit, or a kit the store cannot give now.
+func (v *View) projectKits(ctx context.Context, spaceID, base, project string) string {
+	if v.o.Kits == nil {
+		return ""
+	}
+	pin, ok := design.KitPinIn(base, project)
+	if !ok || !validKit(pin.ID) {
+		return ""
+	}
+	set, err := v.kitSet(ctx, spaceID, []string{pin.ID})
+	if err != nil {
+		v.o.Log.Warn("design view: the project's kit not read from the store", "space", spaceID, "project", project, "kit", pin.ID, "error", err)
+		return ""
+	}
+	return filepath.Join(set.dir, "kits")
+}
