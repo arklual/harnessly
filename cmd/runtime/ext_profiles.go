@@ -38,7 +38,7 @@ func extProfile(p extproviders.Provider) (providers.Preset, bool) {
 		return providers.Preset{}, false
 	}
 	out := providers.Preset{ID: extProfileID(p.ID), Label: p.Name, Vendor: wire.VendorOwn, Via: wire.ProviderClaude,
-		BaseURL: p.BaseURL, Host: p.Host(), KeyRef: p.KeyRef, Custom: true, Env: map[string]string{}, SecretEnv: map[string]string{}}
+		BaseURL: p.BaseURL, Host: p.Host(), KeyRef: p.KeyRef, Custom: true, Local: p.Preset == extproviders.PresetLocal, Env: map[string]string{}, SecretEnv: map[string]string{}}
 	name := func(id string) string { return id }
 	if p.Proxied() {
 		// The proxy holds the provider's key (through the runtime's relay): the profile names none.
