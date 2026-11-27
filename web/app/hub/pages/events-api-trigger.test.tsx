@@ -20,15 +20,13 @@ beforeEach(() => {
     types: vi.fn().mockResolvedValue({ types: [] }),
     putType: vi.fn().mockResolvedValue(undefined),
     dropType: vi.fn().mockResolvedValue(undefined),
-    issueToken: vi
-      .fn()
-      .mockResolvedValue({
-        token: 'hlp_secret',
-        id: 't1',
-        name: 'CI',
-        expiresAt: '',
-        limit: { rate: 300, burst: 3000 },
-      }),
+    issueToken: vi.fn().mockResolvedValue({
+      token: 'hlp_secret',
+      id: 't1',
+      name: 'CI',
+      expiresAt: '',
+      limit: { rate: 300, burst: 3000 },
+    }),
     limits: vi.fn().mockResolvedValue({ default: { rate: 100, burst: 1000 }, batch: 500 }),
   };
 });
