@@ -702,12 +702,12 @@ func (s *Service) createLink(r *http.Request, m store.Machine, email, project st
 	}
 	if s.staticGuests {
 		if in.Rights != roleView {
-			return nil, 0, fail("bad_request", "Static snapshots are read-only")
+			return nil, 0, fail("bad_request", "Снимок страниц можно только смотреть: комментарии по нему не оставить")
 		}
 		in.Static = true
 		in.Version = "pinned"
 		if in.TTL.none {
-			return nil, 0, fail("bad_request", "An expiry is required")
+			return nil, 0, fail("bad_request", "У снимка страниц должен быть срок: выберите, сколько он будет открываться")
 		}
 	}
 	var pages []staticPage
@@ -755,11 +755,11 @@ func (s *Service) changeLink(r *http.Request, m store.Machine, email, project st
 	if s.staticGuests {
 		for _, key := range []string{"rights", "version", "pages", "options"} {
 			if _, ok := b[key]; ok {
-				return nil, 0, fail("bad_request", "Publish a new snapshot to change its contents")
+				return nil, 0, fail("bad_request", "Снимок не меняется: чтобы показать другое, создайте новый")
 			}
 		}
 		if v, ok := b["ttl"]; ok && v == nil {
-			return nil, 0, fail("bad_request", "An expiry is required")
+			return nil, 0, fail("bad_request", "У снимка страниц должен быть срок: выберите, сколько он будет открываться")
 		}
 	}
 	var c shareChange
