@@ -170,6 +170,15 @@ func connectorRefusal(w http.ResponseWriter, err error) {
 
 func connectorRoutes(d deps, c *core) []gate.Route {
 	svc := connectorsFor(d)
+	// A proposal is a push to the person's devices with its buttons (HRN-1811).
+	var sender *push.Sender
+	if c != nil {
+		sender = c.push
+	}
+	approvalPushes := newApprovals(sender, svc, func(conv string) string { return secretIdentity(c, conv).Title })
+	if sender != nil {
+		svc.OnPropose = approvalPushes.propose
+	}
 	rulesCore.Store(c)
 	ruleEngine := rulesFor(d, svc)
 	telegram.SetHooks(telegramHooks(d, c))
@@ -341,7 +350,10 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 				after, _ := strconv.ParseUint(v, 10, 64)
 				svc.WaitRev(r.Context(), after, 25*time.Second)
 			}
-			secretJSON(w, http.StatusOK, map[string]any{"proposals": svc.Proposals(), "rev": strconv.FormatUint(svc.Rev(), 10)})
+			// pushAsk: the chats whose agent asks the person to turn notifications on; pushDevices: how many devices get
+			// them, so a chat with a card offers to turn them on when none does (HRN-1811).
+			secretJSON(w, http.StatusOK, map[string]any{"proposals": svc.Proposals(), "rev": strconv.FormatUint(svc.Rev(), 10),
+				"pushAsk": approvalPushes.asking(), "pushDevices": approvalPushes.deviceCount()})
 			return
 		}
 		id, verb, _ := strings.Cut(rest, "/")
@@ -529,15 +541,6 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 		}
 	}
 
-	// A proposal is a push to the person's devices with its buttons (HRN-1811).
-	var sender *push.Sender
-	if c != nil {
-		sender = c.push
-	}
-	approvalPushes := newApprovals(sender, svc, func(conv string) string { return secretIdentity(c, conv).Title })
-	if sender != nil {
-		svc.OnPropose = approvalPushes.propose
-	}
 	pushed := pushRoutes(d, approvalPushes, func(r *http.Request) string { conv, _ := callers.of(r); return conv })
 
 	return append(pushed, []gate.Route{

@@ -292,9 +292,21 @@ const readChoices = orRefusal((o) =>
     return { value: str(co.value, 'choice.value'), label: word(co.label, 'choice.label') };
   }),
 );
+/** The chats whose agent asks to turn notifications on (harnessly push ask), each with why. */
+const readPushAsk = (v: unknown): Readonly<Record<string, string>> => {
+  if (v === undefined || v === null) return {};
+  const o = obj(v, 'pushAsk');
+  const out: Record<string, string> = {};
+  for (const [conv, ask] of Object.entries(o)) out[conv] = optStr(obj(ask, 'pushAsk.item').why, 'why');
+  return out;
+};
+
 const readProposals = orRefusal((o) => ({
   proposals: list(o.proposals, 'proposals', readProposal),
   rev: optStr(o.rev, 'rev'),
+  pushAsk: readPushAsk(o.pushAsk),
+  /** How many devices get the machine's notifications; -1 when push is off there (or the runtime is older). */
+  pushDevices: typeof o.pushDevices === 'number' ? o.pushDevices : -1,
 }));
 const readAnswered = orRefusal((o) => readProposal(o.proposal));
 

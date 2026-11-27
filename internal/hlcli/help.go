@@ -218,6 +218,8 @@ NOTIFICATIONS (the person's phones and computers that get harnessly's push)
   harnessly devices                 id, name, phone or not, last used, which one was used last
   harnessly push send --title "…" [--body "…"] [--device id|last|mobile|all] [--url /path]
                                     a push of your own, when the person asked to be told (6 in 10 minutes)
+  harnessly push ask [--why "…"] [--wait N]
+                                    no device gets notifications: a card in this chat turns them on in one tap
 
 TRACKERS AND WIKIS (the person's Jira, Confluence, YouTrack, Linear, GitLab, GitHub…, connected in Settings → Connections)
   harnessly connections             what is connected: id, product, name, address, capabilities, state, primary

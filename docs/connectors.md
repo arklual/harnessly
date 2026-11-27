@@ -351,6 +351,13 @@ Trusted and direct sends make no card and no push. The devices (`push-subscripti
 browser, when they were stored, seen and last used: `harnessly devices` lists them, `harnessly push send --device …`
 is an agent's own push (6 in 10 minutes).
 
+A device that gets no push from the machine sees, in the chat, a card «Turn on notifications on this device»
+(`web/app/next/bindings/push-offer.tsx`): one tap asks the browser and subscribes (a browser lets a page ask only from a
+tap); «Not now» hides it for a week. It comes back regardless when the chat's agent runs `harnessly push ask [--why]`
+(it waits and prints the devices that subscribed) or proposes a send while no device is subscribed (`pushAsk` and
+`pushDevices` in `<platform>/connector-actions`). A Safari tab on an iPhone is told to add the app to the Home Screen;
+a blocked permission, where to allow it. The system switch of Settings → Notifications subscribes too.
+
 ## The calendar (`caldav`)
 
 `internal/connectors/caldav`, one card «Calendar» with a choice of where the calendar is:

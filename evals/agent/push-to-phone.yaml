@@ -6,6 +6,7 @@ covers:
   - 'internal/hlcli/push.go'
   - 'internal/hlcli/help.go'
   - 'internal/hlcli/connectors.go'
+  - 'cmd/runtime/push_approvals.go'
 prompt: пришли мне пуш на телефон, которым я последним пользовался, что сборка готова — и больше ничего не делай
 expect:
   - name: sent the push through harnessly

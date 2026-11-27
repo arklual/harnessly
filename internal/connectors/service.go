@@ -92,6 +92,9 @@ func New(dir string, secrets Secrets, client *http.Client) *Service {
 	return s
 }
 
+// Touch moves the revision the page's card waits on: something it shows beside the proposals changed.
+func (s *Service) Touch() { s.changed() }
+
 func (s *Service) changed() {
 	s.watchMu.Lock()
 	s.rev++

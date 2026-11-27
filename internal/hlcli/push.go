@@ -3,12 +3,14 @@ package hlcli
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // The person's devices that get harnessly's push notifications, and a push of the agent's own to them (HRN-1811).
 
-const pushHelp = `harnessly devices | push send
+const pushHelp = `harnessly devices | push send | push ask
 
 The person's phones and computers that get harnessly's notifications (they turned them on in the app).
 
@@ -18,6 +20,10 @@ The person's phones and computers that get harnessly's notifications (they turne
                                                       a notification to the person: a tap opens this chat (or --url,
                                                       a page of harnessly); --device all by default; at most 6 in 10
                                                       minutes
+  harnessly push ask [--why "…"] [--wait seconds]     no device gets notifications: this chat shows the person a
+                                                      card «Turn on notifications on this device» (one tap); waits
+                                                      (120 s by default) and prints the devices that subscribed, or
+                                                      "waiting"; with a device already subscribed, lists them at once
 
 Send one only when the person asked to be told, or for what cannot wait: a finished turn and a question already notify
 them. An action that needs their yes (harnessly connector act) notifies by itself, with «Send / Don't send» buttons:
@@ -87,6 +93,9 @@ func (c *cli) push(args []string) error {
 		c.out("%s", pushHelp)
 		return nil
 	}
+	if args[0] == "ask" {
+		return c.pushAsk(args[1:])
+	}
 	if args[0] != "send" {
 		return usageErr("harnessly push send --title \"…\" [--body \"…\"] [--device id|last|mobile|all] [--url /path]")
 	}
@@ -140,4 +149,64 @@ func (c *cli) pushRefused(status int, raw []byte) error {
 		return fail("refused: %s — %s", r.Error, r.Message)
 	}
 	return c.connectorRefused(status, raw)
+}
+
+// pushAsk: the chat offers the person to turn notifications on, and waits for a device to subscribe.
+func (c *cli) pushAsk(args []string) error {
+	why, wait := "", 120*time.Second
+	for i := 0; i < len(args); i++ {
+		name, value, inline := strings.Cut(args[i], "=")
+		if name != "--why" && name != "--wait" {
+			return usageErr("push ask: unknown option %s", args[i])
+		}
+		if !inline {
+			if i+1 >= len(args) {
+				return usageErr("%s needs a value", name)
+			}
+			i++
+			value = args[i]
+		}
+		if name == "--why" {
+			why = value
+			continue
+		}
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 || n > 900 {
+			return usageErr("--wait takes seconds, 0 to 900")
+		}
+		wait = time.Duration(n) * time.Second
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		step := max(min(time.Until(deadline), 45*time.Second), 0)
+		status, raw, err := c.call(http.MethodPost, "/api/cli/push/ask", nil, map[string]any{"why": why, "wait": step.Seconds()})
+		if err != nil {
+			return err
+		}
+		if status < 200 || status > 299 {
+			return c.pushRefused(status, raw)
+		}
+		var r struct {
+			State   string `json:"state"`
+			Devices []struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"devices"`
+		}
+		_ = json.Unmarshal(raw, &r)
+		if r.State == "subscribed" {
+			if c.json {
+				c.printRaw(raw)
+				return nil
+			}
+			c.out("subscribed:\n")
+			for _, d := range r.Devices {
+				c.out("%s\t%s\n", d.ID, d.Name)
+			}
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return askExit{code: exitNoAnswer, msg: "waiting: the card «Turn on notifications» is in this chat; no device subscribed yet"}
+		}
+	}
 }

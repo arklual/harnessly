@@ -14,10 +14,13 @@ import {
 import {
   OPEN_CONVERSATION_EVENT,
   PUSH_MESSAGE_EVENT,
+  enablePush,
   preparePush,
   refreshPushState,
   syncSubscription,
+  usePushStore,
 } from '@/hooks/use-web-push';
+import { PUSH_ENABLE_EVENT, setPushOfferState, type IPushEnableDetail } from '@/next/stores/push-offer';
 
 /** The server holds back push for a device it saw looking at the app: it is told when that changes. */
 const sendVisibility = (visible: boolean) => {
@@ -115,6 +118,21 @@ const usePushBridge = (): void => {
         timers.forEach((timer) => clearTimeout(timer));
       });
     }
+
+    // The current interface reads the push state and turns push on through these (next/stores/push-offer.ts).
+    setPushOfferState(usePushStore.getState().state);
+    cleanups.push(usePushStore.subscribe((s) => setPushOfferState(s.state)));
+    const onEnable = (event: Event) => {
+      const detail = (event as CustomEvent<IPushEnableDetail>).detail;
+      if (detail) detail.taken = true;
+      // Called inside the tap's dispatch: subscribe() is the first thing enablePush waits for.
+      void enablePush().then(
+        (result) => detail?.done(result),
+        () => detail?.done({ state: usePushStore.getState().state }),
+      );
+    };
+    window.addEventListener(PUSH_ENABLE_EVENT, onEnable);
+    cleanups.push(() => window.removeEventListener(PUSH_ENABLE_EVENT, onEnable));
 
     const stop = trackVisibility(createVisibilityReporter(sendVisibility), { window, document });
     // Another chat opened while the app is on screen: the server learns it at once, not at the next ping.

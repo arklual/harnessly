@@ -61,3 +61,25 @@ func TestPushLimiter(t *testing.T) {
 		t.Fatal("the window passed")
 	}
 }
+
+// An agent's ask to turn notifications on stands in its chat until it is taken back or runs out.
+func TestPushAskStandsUntilItRunsOut(t *testing.T) {
+	now := time.Unix(1000, 0)
+	a := &approvals{now: func() time.Time { return now }}
+	a.ask("tab-a", "чтобы подтверждать отправки", true)
+	if got := a.asking(); got["tab-a"].Why != "чтобы подтверждать отправки" {
+		t.Fatalf("%+v", got)
+	}
+	now = now.Add(pushAskTTL + time.Second)
+	if got := a.asking(); len(got) != 0 {
+		t.Fatalf("ran out: %+v", got)
+	}
+	a.ask("tab-b", "", true)
+	a.ask("tab-b", "", false)
+	if got := a.asking(); len(got) != 0 {
+		t.Fatalf("taken back: %+v", got)
+	}
+	if (&approvals{}).deviceCount() != -1 {
+		t.Fatal("push off counts -1")
+	}
+}

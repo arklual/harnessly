@@ -30,6 +30,8 @@ import (
 //	POST /api/push/act                 {proposal, verb: approve|decline, token} → {state, result}   (no session: the token)
 //	GET  /api/cli/push/devices         {devices}: the person's devices, the most recently used first
 //	POST /api/cli/push/send            {device, title, body, url} → {sent}: an agent's push (kind "agent"), rate-limited
+//	POST /api/cli/push/ask             {why, wait} → {state: subscribed|waiting, devices}: the agent's chat offers the
+//	                                   person to turn notifications on (a tap in the chat), until a device subscribes
 
 // approvalWait bounds how long a proposal is watched for its outcome: its time to live with room.
 const approvalWait = 31 * time.Minute
@@ -53,6 +55,60 @@ type approvals struct {
 
 	mu   sync.Mutex
 	sent map[string]*approvalSent
+	// asks are the chats whose agent asks the person to turn notifications on (harnessly push ask): why, and until.
+	asks map[string]pushAsk
+}
+
+type pushAsk struct {
+	Why   string    `json:"why"`
+	Until time.Time `json:"-"`
+}
+
+// pushAskTTL is how long a chat offers to turn notifications on after its agent asked.
+const pushAskTTL = 15 * time.Minute
+
+// ask makes the chat conv offer to turn notifications on; done takes it back.
+func (a *approvals) ask(conv, why string, on bool) {
+	a.mu.Lock()
+	if a.asks == nil {
+		a.asks = map[string]pushAsk{}
+	}
+	if on {
+		a.asks[conv] = pushAsk{Why: push.Clip(why, 200), Until: a.now().Add(pushAskTTL)}
+	} else {
+		delete(a.asks, conv)
+	}
+	a.mu.Unlock()
+	if a.svc != nil {
+		a.svc.Touch()
+	}
+}
+
+// asking are the chats that offer to turn notifications on now, with why.
+func (a *approvals) asking() map[string]pushAsk {
+	out := map[string]pushAsk{}
+	if a == nil {
+		return out
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	for conv, ask := range a.asks {
+		if now.After(ask.Until) {
+			delete(a.asks, conv)
+			continue
+		}
+		out[conv] = ask
+	}
+	return out
+}
+
+// deviceCount is how many devices get this runtime's notifications; -1 when push is off here.
+func (a *approvals) deviceCount() int {
+	if a == nil || a.sender == nil {
+		return -1
+	}
+	return len(a.sender.Store.Subscriptions())
 }
 
 func newApprovals(sender *push.Sender, svc *connectors.Service, titleOf func(string) string) *approvals {
@@ -385,6 +441,38 @@ func pushRoutes(d deps, a *approvals, convOf func(*http.Request) string) []gate.
 			n := a.sender.SendTo(subs, msg)
 			agent.Log("info", "push: an agent sent a push", agent.F{K: "conv", V: conv}, agent.F{K: "devices", V: n})
 			jsonOut(w, http.StatusOK, map[string]int{"sent": n})
+		case strings.HasSuffix(r.URL.Path, "/ask") && r.Method == http.MethodPost:
+			var b struct {
+				Why  string  `json:"why"`
+				Wait float64 `json:"wait"`
+			}
+			_ = readBody(r, &b)
+			before := len(a.sender.Store.Subscriptions())
+			if before > 0 {
+				jsonOut(w, http.StatusOK, map[string]any{"state": "subscribed", "devices": a.sender.Store.Devices()})
+				return
+			}
+			conv := convOf(r)
+			if conv == "" {
+				jsonOut(w, http.StatusBadRequest, map[string]string{"error": "no-chat", "message": "run it from a chat's agent: the card shows in that chat"})
+				return
+			}
+			a.ask(conv, b.Why, true)
+			wait := max(min(time.Duration(b.Wait*float64(time.Second)), 45*time.Second), 0)
+			deadline := time.Now().Add(wait)
+			for time.Now().Before(deadline) && len(a.sender.Store.Subscriptions()) == 0 {
+				select {
+				case <-r.Context().Done():
+					return
+				case <-time.After(time.Second):
+				}
+			}
+			if len(a.sender.Store.Subscriptions()) > 0 {
+				a.ask(conv, "", false)
+				jsonOut(w, http.StatusOK, map[string]any{"state": "subscribed", "devices": a.sender.Store.Devices()})
+				return
+			}
+			jsonOut(w, http.StatusOK, map[string]any{"state": "waiting", "devices": []push.Device{}})
 		default:
 			jsonOut(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 		}
@@ -392,7 +480,7 @@ func pushRoutes(d deps, a *approvals, convOf func(*http.Request) string) []gate.
 	return []gate.Route{
 		{Match: func(r *http.Request) bool { return pathIs(r, "/api/push/act") }, Handler: http.HandlerFunc(act)},
 		{Match: func(r *http.Request) bool {
-			return pathIs(r, "/api/cli/push/devices") || pathIs(r, "/api/cli/push/send")
+			return pathIs(r, "/api/cli/push/devices") || pathIs(r, "/api/cli/push/send") || pathIs(r, "/api/cli/push/ask")
 		}, Handler: http.HandlerFunc(cli)},
 	}
 }

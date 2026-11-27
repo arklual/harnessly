@@ -12,6 +12,7 @@ import {
 } from '@/next/features/notifications/ping';
 import { t } from '@/next/i18n';
 import { pushNotice, SAMPLE_CHAT, setNotify, useNotify } from '@/next/stores/notices';
+import { pushOfferState, requestPushEnable } from '@/next/stores/push-offer';
 
 const showSample = () => {
   const at = Date.now();
@@ -54,7 +55,13 @@ export const NoticesPage = () => {
           setNotify({ system: false });
           return;
         }
-        void askSystemPermission().then((answer) => {
+        // The same tap also subscribes this device to the machine's web push (HRN-1811): its subscribe() asks the
+        // permission itself, and without it a phone gets nothing while the page is closed.
+        const asked =
+          pushOfferState() === 'off'
+            ? requestPushEnable().then(() => systemPermission())
+            : askSystemPermission();
+        void asked.then((answer) => {
           setPermission(answer);
           setNotify({ system: answer === SYSTEM_PERMISSION.granted });
         });
