@@ -1,7 +1,7 @@
 // Browser push for agents that finished or wait for an answer: the subscription state, turning it on and off
 // (the runtime keeps subscriptions: /api/push/*), and the events the page raises when a push arrives or is clicked.
 import { create } from 'zustand';
-import { appFetch, prefixAppPath } from '@/lib/app-path';
+import { appFetch, currentMachineId, prefixAppPath } from '@/lib/app-path';
 import { getDeviceId, isMobileDevice } from '@/lib/push-device';
 import { t } from '@/lib/i18n';
 
@@ -93,7 +93,13 @@ const saveSubscription = async (sub: PushSubscription): Promise<boolean> => {
   const res = await appFetch('/api/push/subscribe', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON(), deviceId: getDeviceId(), mobile: isMobileDevice() }),
+    // machine: the hub drops ?machine= on its way; the runtime keeps it for the buttons of its notifications.
+    body: JSON.stringify({
+      subscription: sub.toJSON(),
+      deviceId: getDeviceId(),
+      mobile: isMobileDevice(),
+      machine: currentMachineId(),
+    }),
   });
   return res.ok;
 };

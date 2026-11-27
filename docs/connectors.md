@@ -337,6 +337,20 @@ field), the connected ones with «Check» and «Disconnect» and words only when
 a card over the field of the chat that asked (`web/app/next/bindings/connector-actions.tsx`), kept in step by a long
 wait on `<platform>/connector-actions?rev=`. A new connector needs nothing on the page: its `Spec` is enough.
 
+## The push to the person's phone (HRN-1811)
+
+Every proposal that waits for the person (`Service.OnPropose`) is also a web push (`cmd/runtime/push_approvals.go`):
+title «Send a message · Telegram: Misha?», then the subject, a preview of the text and why. It goes to the phone the
+person used most recently (else to every device), and to none while a device shows the chat with the card;
+`harnessly connector act … --notify <device id>|last|mobile|all|none` picks. The notification has «Send / Don't send»
+buttons where the browser shows them (Android, desktop Chrome; iOS shows none — a tap opens the chat with the card).
+A button posts `/api/push/act {proposal, verb, token}`: the token is random, made for that proposal only, kept in the
+runtime's memory, single-use, gone with the proposal; it is in no proposal JSON and no CLI or MCP answer, only in the
+encrypted push. Once the proposal is answered anywhere, a quiet notification with the outcome replaces it (same tag).
+Trusted and direct sends make no card and no push. The devices (`push-subscriptions.json`) carry a name from the
+browser, when they were stored, seen and last used: `harnessly devices` lists them, `harnessly push send --device …`
+is an agent's own push (6 in 10 minutes).
+
 ## The calendar (`caldav`)
 
 `internal/connectors/caldav`, one card «Calendar» with a choice of where the calendar is:

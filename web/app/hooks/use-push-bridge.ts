@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { homeFetch, prefixAppPath } from '@/lib/app-path';
 import { getDeviceId } from '@/lib/push-device';
+import { LOOKING_CHANGED_EVENT, getLookingAt } from '@/next/stores/looking-at';
 import { createVisibilityReporter, trackVisibility } from '@/lib/visibility-report';
 import {
   PUSH_NAV_CACHE,
@@ -23,7 +24,7 @@ const sendVisibility = (visible: boolean) => {
   void homeFetch('/api/push/visibility', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceId: getDeviceId(), visible }),
+    body: JSON.stringify({ deviceId: getDeviceId(), visible, conversation: visible ? getLookingAt() : null }),
     keepalive: true,
   }).catch(() => {});
 };
@@ -116,7 +117,13 @@ const usePushBridge = (): void => {
     }
 
     const stop = trackVisibility(createVisibilityReporter(sendVisibility), { window, document });
+    // Another chat opened while the app is on screen: the server learns it at once, not at the next ping.
+    const onLooking = () => {
+      if (document.visibilityState === 'visible' && document.hasFocus()) sendVisibility(true);
+    };
+    window.addEventListener(LOOKING_CHANGED_EVENT, onLooking);
     cleanups.push(() => {
+      window.removeEventListener(LOOKING_CHANGED_EVENT, onLooking);
       stop();
       sendVisibility(false);
     });

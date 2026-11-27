@@ -54,7 +54,16 @@ func (s *service) subscribe(r *http.Request, body any) (int, any, http.Header) {
 		if m, ok := getOr(body, "mobile").(bool); ok {
 			mobile = &m
 		}
-		if err := store.Add(endpoint, keys, deviceID, mobile); err != nil {
+		// The machine the page reached this runtime through: the hub drops ?machine= on its way, so the page names it.
+		via, _ := getOr(body, "machine").(string)
+		if via == "" {
+			via = r.URL.Query().Get("machine")
+		}
+		info := push.DeviceInfo{UserAgent: r.Header.Get("User-Agent"), Via: via}
+		if len(info.Via) > 128 {
+			info.Via = ""
+		}
+		if err := store.AddDevice(endpoint, keys, deviceID, mobile, info); err != nil {
 			s.log("error", "api handler failed", "path", r.URL.Path, "err", err.Error())
 			return textAnswer(500, "Internal Server Error")
 		}
