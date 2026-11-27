@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -50,6 +51,16 @@ func (r *fakeRoom) Commit(_ context.Context, req filestore.CommitRequest, _ stri
 	e := filestore.Entry{Path: req.Path, Rev: cur.Rev + 1, Sha: req.Sha, Size: req.Size}
 	r.entries[req.Path] = e
 	return &e, false, nil
+}
+
+func (r *fakeRoom) OpenBlob(_ context.Context, sha string) (io.ReadCloser, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, ok := r.blobs[sha]
+	if !ok {
+		return nil, errors.New("no blob")
+	}
+	return io.NopCloser(bytes.NewReader(b)), nil
 }
 
 const token = "0123456789abcdef0123456789abcdef" // gitleaks:allow (a test token, not a secret)
@@ -217,4 +228,117 @@ func TestCoverJobStoresTheCover(t *testing.T) {
 	if len(thumbs.entries) != 0 {
 		t.Fatalf("the cover went into the thumbs collection too: %v", thumbs.entries)
 	}
+}
+
+// HRN-1798: a page of a guest link's snapshot is drawn at its revision and handed to the hub that waits for it; it is
+// given out before the gallery's pictures, commits nothing, and fails at the first error.
+func TestPageIsDrawnForTheWaitingHub(t *testing.T) {
+	old := pagePoll
+	pagePoll = 10 * time.Millisecond
+	defer func() { pagePoll = old }()
+	s, room, h := setup(t)
+	s.locate = func(j Job) string { return "/at/" + j.Kind }
+	want(t, s, 7) // a gallery picture queued first
+	page := Job{SpaceID: "sp", MachineID: "m1", OwnerID: "u1", Prefix: "/api/x", Project: "p1", Board: "pages/home.html",
+		Rev: 5, BoardW: 390, BoardH: 844}
+	pic := append([]byte{0xff, 0xd8, 0xff, 0xe0}, bytes.Repeat([]byte{3}, 64)...)
+	got := make(chan []byte, 1)
+	failed := make(chan error, 1)
+	go func() {
+		b, err := s.Page(context.Background(), page)
+		if err != nil {
+			failed <- err
+			return
+		}
+		got <- b
+	}()
+	queued(t, s, 5)
+	var j Job
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		rec := call(h, ClaimPath, nil, token)
+		if rec.Code == http.StatusOK {
+			if err := json.Unmarshal(rec.Body.Bytes(), &j); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no job")
+		}
+	}
+	if j.Kind != KindPage || j.Rev != 5 || j.Path != "/at/page" {
+		t.Fatalf("the waited page is not given out first: %+v", j)
+	}
+	if rec := call(h, DonePath+"?id="+j.ID, pic, token); rec.Code != http.StatusNoContent {
+		t.Fatalf("done: %d %s", rec.Code, rec.Body)
+	}
+	select {
+	case b := <-got:
+		if !bytes.Equal(b, pic) {
+			t.Fatal("another picture")
+		}
+	case err := <-failed:
+		t.Fatal(err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the page did not reach the waiting hub")
+	}
+	if len(room.entries) != 0 {
+		t.Fatalf("a snapshot's page was committed: %v", room.entries)
+	}
+	// Asked again, the drawn page is given at once.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if b, err := s.Page(ctx, page); err != nil || !bytes.Equal(b, pic) {
+		t.Fatalf("again: %v", err)
+	}
+
+	// A page that does not draw cleanly fails at once, and the next ask tries it anew.
+	page.Rev = 6
+	go func() {
+		_, err := s.Page(context.Background(), page)
+		failed <- err
+	}()
+	queued(t, s, 6)
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		rec := call(h, ClaimPath, nil, token)
+		if rec.Code == http.StatusOK {
+			_ = json.Unmarshal(rec.Body.Bytes(), &j)
+			if j.Kind == KindPage {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no page job")
+		}
+	}
+	if rec := call(h, DonePath+"?id="+j.ID+"&error=dirty", nil, token); rec.Code != http.StatusNoContent {
+		t.Fatalf("fail: %d", rec.Code)
+	}
+	select {
+	case err := <-failed:
+		if !errors.Is(err, ErrPageFailed) {
+			t.Fatalf("want ErrPageFailed, got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the failure did not reach the waiting hub")
+	}
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel2()
+	_, _ = s.Page(ctx2, page)
+	if next, err := s.claim(context.Background()); err != nil || next == nil || next.Kind != KindPage || next.Rev != 6 {
+		t.Fatalf("a failed page is not tried again on the next ask: %+v %v", next, err)
+	}
+}
+
+// queued waits until the page at rev is in the queue.
+func queued(t *testing.T, s *Service, rev int64) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		var n int
+		if err := s.db.QueryRow(context.Background(), `SELECT COUNT(*) FROM design_render_jobs WHERE kind = 'page' AND rev = ?
+			AND state = 'queued'`, rev).Scan(&n); err == nil && n > 0 {
+			return
+		}
+	}
+	t.Fatalf("the page at %d was not queued", rev)
 }

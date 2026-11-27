@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +42,12 @@ type RenderJob struct {
 // pictures of a machine that is off are drawn again when the project changes, not only when the machine comes back.
 type RenderQueue interface {
 	WantThumb(ctx context.Context, j RenderJob) error
+}
+
+// PageDrawer is the part of a RenderQueue that draws a page of a guest link's snapshot at a pinned revision of the store
+// and waits for it (designrender.Service.Page): with it a snapshot does not need the owner's machine (HRN-1798).
+type PageDrawer interface {
+	DrawPage(ctx context.Context, j RenderJob) ([]byte, error)
 }
 
 // CoverWanter is the part of a Viewer that tells whether a project's cover in the store is missing or older than the
@@ -136,7 +143,7 @@ func (s *Service) wantRender(r *http.Request, m store.Machine, project, board st
 
 // RenderLocation is the address, relative to the hub, the render worker opens a board at: the board in the store
 // under a live key of the project's owner; "" without a key (the hub has no master key) or for a bad project.
-func (s *Service) RenderLocation(machineID, ownerID, prefix, project, board string) string {
+func (s *Service) RenderLocation(machineID, ownerID, prefix, project, board string, at int64) string {
 	if s == nil || s.files == nil || !projectIDRe.MatchString(project) || !strings.HasPrefix(prefix, "/api/") {
 		return ""
 	}
@@ -151,7 +158,12 @@ func (s *Service) RenderLocation(machineID, ownerID, prefix, project, board stri
 		}
 		segs[i] = url.PathEscape(seg)
 	}
-	return "/m/" + machineID + prefix + "/design/store/" + project + "/k/" + key + "/f/" + strings.Join(segs, "/")
+	ver := ""
+	if at > 0 {
+		// A pinned revision (a snapshot's page): the board as it was then, read only (team.go, v/<version>/f/...).
+		ver = "v/" + strconv.FormatInt(at, 10) + "/"
+	}
+	return "/m/" + machineID + prefix + "/design/store/" + project + "/k/" + key + "/" + ver + "f/" + strings.Join(segs, "/")
 }
 
 // thumbPath is the machine's route of a board's picture under a platform prefix.

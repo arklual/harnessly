@@ -40,6 +40,12 @@ const KindThumb = "thumb"
 // machine's check keeps the shot of the first board (design.CoverFile).
 const KindCover = "cover"
 
+// KindPage is a page of a guest link's snapshot: a board drawn at a pinned revision of the store, only when it drew
+// cleanly (loaded, no errors, nothing failed), as the machine draws one (design.pinnedRaster). The picture is not
+// committed anywhere: its blob goes into the thumbs collection and its sha into the job, and the hub that asked for the
+// snapshot (Page) takes it from there. Someone waits for it, so it is given out before the gallery's pictures.
+const KindPage = "page"
+
 const (
 	// claimWait is how long a claim waits for a job before it answers that there is none.
 	claimWait = 20 * time.Second
@@ -58,6 +64,7 @@ type Room interface {
 	Current(ctx context.Context, path string) (*filestore.Entry, error)
 	PutBlob(ctx context.Context, sha string, r io.Reader) error
 	Commit(ctx context.Context, req filestore.CommitRequest, machine string) (*filestore.Entry, bool, error)
+	OpenBlob(ctx context.Context, sha string) (io.ReadCloser, error)
 }
 
 // Rooms opens a space's thumbs collection.
@@ -138,7 +145,7 @@ func (s *Service) Want(ctx context.Context, j Job) error {
 	if j.Kind == "" {
 		j.Kind = KindThumb
 	}
-	if j.Kind != KindThumb && (j.Kind != KindCover || s.covers == nil) {
+	if j.Kind != KindThumb && j.Kind != KindPage && (j.Kind != KindCover || s.covers == nil) {
 		return nil
 	}
 	now := s.now().UnixMilli()
@@ -212,7 +219,7 @@ func (s *Service) claim(ctx context.Context) (*Job, error) {
 		var j Job
 		err := s.db.QueryRow(ctx, `SELECT id, space_id, project_id, board, kind, rev, machine_id, owner_id, prefix, board_w, board_h
 			FROM design_render_jobs WHERE (state = 'queued' OR (state = 'claimed' AND lease_ms < ?)) AND attempts < ?
-			ORDER BY created_ms LIMIT 1`, now.UnixMilli(), maxAttempts).
+			ORDER BY CASE kind WHEN 'page' THEN 0 ELSE 1 END, created_ms LIMIT 1`, now.UnixMilli(), maxAttempts).
 			Scan(&j.ID, &j.SpaceID, &j.Project, &j.Board, &j.Kind, &j.Rev, &j.MachineID, &j.OwnerID, &j.Prefix, &j.BoardW, &j.BoardH)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -283,7 +290,9 @@ func (s *Service) ServeDone(w http.ResponseWriter, r *http.Request) error {
 	}
 	if why := r.URL.Query().Get("error"); why != "" {
 		next := "queued"
-		if attempts >= maxAttempts {
+		// A page someone waits for is not drawn three times: a board that does not draw cleanly does not on the next try
+		// either, and the owner is told at once.
+		if attempts >= maxAttempts || j.Kind == KindPage {
 			next = "failed"
 		}
 		s.log.Warn("designrender: a picture was not drawn", "project", j.Project, "board", j.Board, "error", why)
@@ -296,6 +305,16 @@ func (s *Service) ServeDone(w http.ResponseWriter, r *http.Request) error {
 	if len(data) == 0 || len(data) > filestore.MaxThumbBytes || !bytes.HasPrefix(data, []byte{0xff, 0xd8, 0xff}) {
 		return httpx.Invalid("body", "Нужна картинка JPEG до 1 МБ")
 	}
+	if j.Kind == KindPage {
+		sha, err := s.putPage(ctx, j, data)
+		if err != nil {
+			return err
+		}
+		if _, err := s.db.Exec(ctx, `UPDATE design_render_jobs SET result = ? WHERE id = ?`, sha, id); err != nil {
+			return err
+		}
+		return s.finish(ctx, w, id, "done", "")
+	}
 	put := s.putThumb
 	if j.Kind == KindCover {
 		put = s.putCover
@@ -304,6 +323,111 @@ func (s *Service) ServeDone(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return s.finish(ctx, w, id, "done", "")
+}
+
+// putPage keeps a snapshot's page as a blob of the space's thumbs collection: the store's GC keeps a blob nothing
+// refers to for a day, far longer than the hub that waits for it needs.
+func (s *Service) putPage(ctx context.Context, j Job, data []byte) (string, error) {
+	room, err := s.thumbs(ctx, j.SpaceID)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	sha := hex.EncodeToString(sum[:])
+	return sha, room.PutBlob(ctx, sha, bytes.NewReader(data))
+}
+
+// pagePoll is how often a hub waiting for a snapshot's page looks at its job: the worker may answer another replica.
+var pagePoll = 300 * time.Millisecond
+
+// ErrPageFailed: the worker could not draw the page cleanly.
+var ErrPageFailed = errors.New("designrender: the page was not drawn")
+
+// Page asks the worker to draw a board at a revision as a page of a guest link's snapshot and waits for it (until ctx
+// ends): the JPEG, ErrPageFailed when the worker could not draw it cleanly. The same board at the same revision drawn
+// earlier is given at once; one that failed before is tried again.
+func (s *Service) Page(ctx context.Context, j Job) ([]byte, error) {
+	if s == nil {
+		return nil, errors.New("designrender: no render worker")
+	}
+	j.Kind = KindPage
+	if err := s.Want(ctx, j); err != nil {
+		return nil, err
+	}
+	// again queues the page anew when it is in state: a page that failed before this ask, or one whose blob is gone.
+	again := func(state string) error {
+		res, err := s.db.Exec(ctx, `UPDATE design_render_jobs SET state = 'queued', attempts = 0, error = '', result = NULL,
+			lease_ms = 0, updated_ms = ? WHERE space_id = ? AND project_id = ? AND board = ? AND kind = ? AND rev = ?
+			AND state = ?`, s.now().UnixMilli(), j.SpaceID, j.Project, j.Board, KindPage, j.Rev, state)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			s.nudge()
+		}
+		return nil
+	}
+	if err := again("failed"); err != nil {
+		return nil, err
+	}
+	redrawn := false
+	tick := time.NewTicker(pagePoll)
+	defer tick.Stop()
+	for {
+		var state string
+		var result sql.NullString
+		err := s.db.QueryRow(ctx, `SELECT state, result FROM design_render_jobs WHERE space_id = ? AND project_id = ?
+			AND board = ? AND kind = ? AND rev = ?`, j.SpaceID, j.Project, j.Board, KindPage, j.Rev).Scan(&state, &result)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			// Swept between the queueing and now: queued again.
+			if err := s.Want(ctx, j); err != nil {
+				return nil, err
+			}
+		case err != nil:
+			return nil, err
+		case state == "failed":
+			return nil, ErrPageFailed
+		case state == "done":
+			pic, err := s.pageBlob(ctx, j.SpaceID, result.String)
+			if err == nil {
+				return pic, nil
+			}
+			if redrawn {
+				return nil, err
+			}
+			// The blob of a page drawn long ago is gone: drawn again, once.
+			redrawn = true
+			if err := again("done"); err != nil {
+				return nil, err
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
+func (s *Service) pageBlob(ctx context.Context, spaceID, sha string) ([]byte, error) {
+	room, err := s.thumbs(ctx, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	rc, err := room.OpenBlob(ctx, sha)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, filestore.MaxThumbBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > filestore.MaxThumbBytes || !bytes.HasPrefix(data, []byte{0xff, 0xd8, 0xff}) {
+		return nil, errors.New("designrender: the page's blob is not a picture")
+	}
+	return data, nil
 }
 
 func (s *Service) finish(ctx context.Context, w http.ResponseWriter, id, state, why string) error {

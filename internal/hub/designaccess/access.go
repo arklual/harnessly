@@ -722,10 +722,7 @@ func (s *Service) createLink(r *http.Request, m store.Machine, email, project st
 	var pages []staticPage
 	switch {
 	case in.Static:
-		in.Rev, err = s.pinCapture(ctx, m, project)
-		if err == nil {
-			pages, err = s.captureStatic(ctx, m.ID, project, in)
-		}
+		in.Rev, pages, err = s.capture(ctx, m, project, in)
 	case in.Version == "pinned":
 		in.Rev, err = s.pin(ctx, m, project)
 	default:

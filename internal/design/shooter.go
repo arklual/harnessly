@@ -3,6 +3,7 @@ package design
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -44,6 +45,16 @@ func ThumbSize(boardPath string, w, h int) (width, height int, mobile bool) {
 // ShootThumb draws the board at url as its gallery picture (JPEG). A page with errors still gives a picture, as on the
 // machine; one that did not draw at all is an error.
 func (s *Shooter) ShootThumb(ctx context.Context, url, boardPath string, w, h int) ([]byte, error) {
+	return s.shootBoard(ctx, url, boardPath, w, h, false)
+}
+
+// ShootPage draws the board at url as a page of a guest link's snapshot: as the gallery picture, but only when the page
+// drew cleanly (loaded, no script errors, no file failed), as the machine's own snapshot asks (Library.pinnedRaster).
+func (s *Shooter) ShootPage(ctx context.Context, url, boardPath string, w, h int) ([]byte, error) {
+	return s.shootBoard(ctx, url, boardPath, w, h, true)
+}
+
+func (s *Shooter) shootBoard(ctx context.Context, url, boardPath string, w, h int, clean bool) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.br != nil {
@@ -93,6 +104,10 @@ func (s *Shooter) ShootThumb(ctx context.Context, url, boardPath string, w, h in
 	case res := <-done:
 		if !res.Saved {
 			return nil, errors.New("design: the board was not drawn")
+		}
+		if clean && (!res.Loaded || len(res.Errors) > 0 || len(res.Failed) > 0) {
+			return nil, fmt.Errorf("design: the board did not draw cleanly (loaded %v, %d errors, %d files failed)",
+				res.Loaded, len(res.Errors), len(res.Failed))
 		}
 		return os.ReadFile(file)
 	case <-ctx.Done():

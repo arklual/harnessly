@@ -661,7 +661,11 @@ func New(o Options) (*Hub, error) {
 			h.Render = designrender.New(h.db, func(ctx context.Context, spaceID string) (designrender.Room, error) {
 				return h.Store.ThumbsRoom(ctx, spaceID)
 			}, func(j designrender.Job) string {
-				return h.Design.RenderLocation(j.MachineID, j.OwnerID, j.Prefix, j.Project, j.Board)
+				at := int64(0)
+				if j.Kind == designrender.KindPage {
+					at = j.Rev
+				}
+				return h.Design.RenderLocation(j.MachineID, j.OwnerID, j.Prefix, j.Project, j.Board, at)
 			}, cfg.RenderToken, o.Now, log)
 			h.Render.UseCovers(func(ctx context.Context, spaceID string) (designrender.Room, error) {
 				return h.Store.CoversRoom(ctx, spaceID)
@@ -1377,6 +1381,11 @@ type renderQueue struct{ s *designrender.Service }
 func (q renderQueue) WantCover(ctx context.Context, j designaccess.RenderJob) error {
 	return q.s.Want(ctx, designrender.Job{SpaceID: j.SpaceID, MachineID: j.MachineID, OwnerID: j.OwnerID, Prefix: j.Prefix,
 		Project: j.Project, Board: j.Board, Kind: designrender.KindCover, Rev: j.Rev, BoardW: j.BoardW, BoardH: j.BoardH})
+}
+
+func (q renderQueue) DrawPage(ctx context.Context, j designaccess.RenderJob) ([]byte, error) {
+	return q.s.Page(ctx, designrender.Job{SpaceID: j.SpaceID, MachineID: j.MachineID, OwnerID: j.OwnerID, Prefix: j.Prefix,
+		Project: j.Project, Board: j.Board, Kind: designrender.KindPage, Rev: j.Rev, BoardW: j.BoardW, BoardH: j.BoardH})
 }
 
 func (q renderQueue) WantThumb(ctx context.Context, j designaccess.RenderJob) error {

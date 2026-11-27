@@ -28,6 +28,17 @@ collection is missing or older than the project (`designview.View.CoverWant`), t
 `cover` for that board. The worker draws it like any other picture, and the hub commits it at `filestore.CoverPath`,
 from which the library's cards take the cover.
 
+A page of a guest link's snapshot (kind `page`) is drawn the same way, with three differences. The hub pins the
+snapshot to the store's newest revision (with the apps' checks, or the verdict the machine left when it is off), lists
+the boards from the store at that revision, and asks the worker for each page at the pinned address
+`…/k/<key>/v/<revision>/f/<board>`, so a later change of the project does not leak into the snapshot. The worker
+draws it only when the page drew cleanly (loaded, no script errors, no file failed), as the machine does. The
+picture is put as a blob into the thumbs collection and its sha into the job (`result`): nothing is committed, and the
+hub that waits (`designrender.Service.Page`) reads the blob from there, whichever replica the worker answered. Page
+jobs are given out before the gallery's pictures, a failed page is not tried again until the owner asks again, and
+the whole snapshot waits at most 2 minutes. A hub without the worker, or a machine outside a space, still asks the
+owner's machine for the snapshot.
+
 A job claimed by a worker that went quiet is given out again after 2 minutes; a job that failed 3 times is left; rows
 older than 24 hours are swept. Any number of workers can run: a claim is one conditional `UPDATE`.
 
@@ -48,5 +59,4 @@ before. Chrome is found as the design engine finds it (`RUNTIME_DESIGN_CHROME`, 
 
 ## Not here yet
 
-Board pictures and covers only. Page snapshots for guest links, exports (PDF, PPTX, PNG, MP4) and the board check still
-come from the machine.
+Exports (PDF, PPTX, PNG, MP4) and the board check still come from the machine.

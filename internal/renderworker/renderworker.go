@@ -45,7 +45,11 @@ type job struct {
 // shooter draws a board (design.Shooter).
 type shooter interface {
 	ShootThumb(ctx context.Context, url, boardPath string, w, h int) ([]byte, error)
+	ShootPage(ctx context.Context, url, boardPath string, w, h int) ([]byte, error)
 }
+
+// kindPage is a page of a guest link's snapshot (designrender.KindPage): drawn only when it draws cleanly.
+const kindPage = "page"
 
 // Worker is one worker's loop.
 type Worker struct {
@@ -128,7 +132,11 @@ func (w *Worker) draw(ctx context.Context, j job) {
 		return
 	}
 	started := time.Now()
-	pic, err := w.Shoot.ShootThumb(ctx, w.Hub+j.Path, j.Board, j.BoardW, j.BoardH)
+	shoot := w.Shoot.ShootThumb
+	if j.Kind == kindPage {
+		shoot = w.Shoot.ShootPage
+	}
+	pic, err := shoot(ctx, w.Hub+j.Path, j.Board, j.BoardW, j.BoardH)
 	if err != nil {
 		w.Log.Warn("render-worker: a board was not drawn", "project", j.Project, "board", j.Board, "error", err)
 		w.done(ctx, j, nil, err.Error())

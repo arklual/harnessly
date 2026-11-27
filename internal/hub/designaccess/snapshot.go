@@ -111,11 +111,7 @@ func (s *Service) snapshotRoute(r *http.Request, m store.Machine, email, project
 	if err != nil {
 		return nil, 0, err
 	}
-	rev, err := s.pinCapture(ctx, m, project)
-	if err != nil {
-		return nil, 0, err
-	}
-	shots, err := s.captureStatic(ctx, m.ID, project, shareInput{Rev: rev, Pages: pages})
+	rev, shots, err := s.capture(ctx, m, project, shareInput{Pages: pages})
 	if err != nil {
 		return nil, 0, err
 	}

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"unicode"
 
@@ -57,6 +58,48 @@ func (f matrixMachine) RoundTrip(r *http.Request) (*http.Response, error) {
 		return answer(200, h, b.String())
 	}
 	return answer(200, h, `{"boards":[{"Path":"a.html","Title":"A"},{"Path":"b.html","Title":"B"}]}`)
+}
+
+// matrixView is the store holding the project's two boards at revision 7.
+type matrixView struct{ fakeView }
+
+func (v matrixView) Serve(w http.ResponseWriter, _ *http.Request, _, _ string, at int64, segs, _ []string, _ bool) error {
+	if at != 7 || segs != nil {
+		return errors.New("the snapshot read the store at another revision or a file")
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(w, `{"title":"Site","boards":[{"Path":"a.html","Title":"A","W":390,"H":844},{"Path":"b.html","Title":"B"}]}`)
+	return nil
+}
+
+// matrixDrawer is the hub's render worker: it draws every page it is asked for.
+type matrixDrawer struct {
+	mu   sync.Mutex
+	jobs []RenderJob
+}
+
+func (d *matrixDrawer) WantThumb(context.Context, RenderJob) error { return nil }
+
+func (d *matrixDrawer) DrawPage(_ context.Context, j RenderJob) ([]byte, error) {
+	d.mu.Lock()
+	d.jobs = append(d.jobs, j)
+	d.mu.Unlock()
+	var b bytes.Buffer
+	_ = jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil)
+	return b.Bytes(), nil
+}
+
+func (d *matrixDrawer) check(t *testing.T, machine string) {
+	t.Helper()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.jobs) != 2 {
+		t.Fatalf("the worker drew %d pages, want both boards", len(d.jobs))
+	}
+	a := d.jobs[0]
+	if a.Board != "a.html" || a.Rev != 7 || a.BoardW != 390 || a.BoardH != 844 || a.MachineID != machine || a.OwnerID == "" || a.Prefix == "" {
+		t.Fatalf("page job %+v", a)
+	}
 }
 
 // HRN-1787, GitHub #187, #190. Every way of making a link, on a hub with and without the store, against every state
@@ -120,6 +163,18 @@ func TestLinkMakingMatrix(t *testing.T) {
 		{"snapshot", "off", false, no("unavailable"), ""},
 		{"snapshot", "gvisor", false, no("share_unsafe_runtime"), ""},
 		{"snapshot", "blocked", false, no("share_blocked"), ""},
+
+		// HRN-1798: with the hub's render worker the snapshot is drawn from the store at its newest revision, and the
+		// owner's machine takes no part: it may be off or refuse guests' reads; its checks still stop the link.
+		{"snapshot-worker", "on", true, ok(storeHead), ""},
+		{"snapshot-worker", "off", true, ok(storeHead), "ok"},
+		{"snapshot-worker", "off", true, no("share_blocked"), "blocked"},
+		{"snapshot-worker", "off", true, no("share_unchecked"), "none"},
+		{"snapshot-worker", "gvisor", true, ok(storeHead), ""},
+		{"snapshot-worker", "blocked", true, no("share_blocked"), ""},
+		// A worker without the store has nothing to draw from: the machine draws, as before.
+		{"snapshot-worker", "on", false, ok(matrixRev), ""},
+		{"snapshot-worker", "off", false, no("unavailable"), ""},
 	}
 	for _, c := range cases {
 		store := "no store"
@@ -141,8 +196,13 @@ func TestLinkMakingMatrix(t *testing.T) {
 				r.svc.reg.Add(&link.Link{MachineID: r.owner.ID})
 			}
 			r.svc.transport = func(string) http.RoundTripper { return matrixMachine{c.machine} }
+			var drawer *matrixDrawer
+			if c.way == "snapshot-worker" {
+				drawer = &matrixDrawer{}
+				r.svc.UseRenderQueue(drawer)
+			}
 			if c.store {
-				r.svc.UseView(fakeView{head: 7})
+				r.svc.UseView(matrixView{fakeView{head: 7}})
 			}
 			if c.verdict != "" {
 				r.svc.UseVerdicts(func(_ context.Context, spaceID, id string) (filestore.Record, bool, error) {
@@ -176,7 +236,7 @@ func TestLinkMakingMatrix(t *testing.T) {
 				r.svc.shareURL = "https://share.example"
 			case "live":
 				r.svc.shareURL = "https://share.example"
-			case "snapshot":
+			case "snapshot", "snapshot-worker":
 				r.svc.staticGuests = true
 			}
 			req := httptest.NewRequest(http.MethodPost, "/m/"+r.owner.ID+"/api/platform/access/design/site/links", strings.NewReader(body))
@@ -204,6 +264,9 @@ func TestLinkMakingMatrix(t *testing.T) {
 				if rows[0].Rev != c.want.rev {
 					t.Fatalf("pinned to %q, want %q", rows[0].Rev, c.want.rev)
 				}
+				if drawer != nil && c.store {
+					drawer.check(t, r.owner.ID)
+				}
 				return
 			}
 			if got.Code != c.want.code {
@@ -215,7 +278,7 @@ func TestLinkMakingMatrix(t *testing.T) {
 			if !russian(got.Error) {
 				t.Fatalf("the owner reads %q", got.Error)
 			}
-			if c.way == "snapshot" && c.machine != "blocked" && !strings.Contains(got.Error, "Снимок") {
+			if strings.HasPrefix(c.way, "snapshot") && c.machine != "blocked" && c.verdict == "" && !strings.Contains(got.Error, "Снимок") {
 				t.Fatalf("a snapshot refused without saying the snapshot is what cannot be made: %q", got.Error)
 			}
 		})
