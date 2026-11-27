@@ -2,6 +2,7 @@
 // history, and the page on screen shown in a preview slot. The slot is opened once per load; switching pages inside it
 // only moves the frame to the page's plain address, which skips the ticket round trip and its redirect. Anyone taking
 // the slot meanwhile (another preview, another window) or its cookie nearing its end opens it anew on the next switch.
+import { othersLease, useEditLease } from '@/next/features/designly/use-edit-lease';
 import { preloadDesign } from '@/next/features/designly/offline-download';
 import { ReplyMachine } from '@/next/features/composer/reply-field';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -113,6 +114,10 @@ const ENTER_WAIT_MS = 6000;
 const RETRY_STEPS_MS = [500, 1000, 2000, 4000, 4000, 4000];
 /** How often a project not in the store yet is looked for while its card is shown. */
 const AWAY_POLL_MS = 15_000;
+/** How often an editor's machine is read again while the hub's copy stands in for the project (GitHub #193): sooner
+ *  once the editing mode is asked for. */
+const ARRIVING_MS = 5_000;
+const ARRIVING_ASKED_MS = 1_500;
 
 interface IProject {
   design: IDesign;
@@ -545,9 +550,18 @@ const DesignlySiteInner = ({
   const slotOrigin = opened?.origin ?? null;
   const slotError = opened?.error ?? null;
   const gated = gate.state.k === ACCESS.ready ? gate.state.access : null;
+  const roleEdits = gate.state.k === ACCESS.absent || (gated !== null && mayDo(gated, 'edit'));
   // The hub's snapshot is only looked at: a save goes to the machine, and the machine is not answering (HRN-1258).
-  const mayEdit =
-    snapshot === null && (gate.state.k === ACCESS.absent || (gated !== null && mayDo(gated, 'edit')));
+  const mayEdit = snapshot === null && roleEdits;
+  // An editor whose machine has not got the project yet (a role just given, its sync on the way: GitHub #193) sees the
+  // hub's copy. That is no reason to ask for access: «Редактировать» stays, the machine is read again until the project
+  // comes, and the editing mode asked for meanwhile opens by itself then.
+  const arriving = snapshot !== null && gated !== null && roleEdits;
+  useEffect(() => {
+    if (!arriving) return;
+    const timer = setTimeout(() => setAttempt((n) => n + 1), asked ? ARRIVING_ASKED_MS : ARRIVING_MS);
+    return () => clearTimeout(timer);
+  }, [arriving, asked, attempt]);
   // A design is looked at unless the editing mode is asked for (and may be): the pane of a chat always edits, one
   // opened from a chat edits as that chat last had it (design-mode).
   const editing = snapshot === null && (pane !== undefined || (asked && mayEdit) || onMode === undefined);
@@ -570,6 +584,10 @@ const DesignlySiteInner = ({
   // Editing asks the store too: its last revision is the board on screen while the machine opens the slot for editing.
   const storeAt = useStoreHead(machine, id, true);
   const storeRev = viewing && storeAt.k === STORE_AT.at ? storeAt.rev : null;
+  // Who edits the project now (HRN-1794): this page holds the lease while it edits, the others name the holder.
+  const editLease = othersLease(
+    useEditLease(id, editing, gated !== null && card === undefined && storeAt.k === STORE_AT.at),
+  );
   const offlineTitle = project?.design.kind === 'scene3d' ? undefined : project?.design.title;
   useEffect(() => {
     if (!granted || storeRev === null || offlineTitle === undefined || snapshot !== null) return;
@@ -1023,7 +1041,8 @@ const DesignlySiteInner = ({
     if (pane || !onMode) return undefined;
     const state = t(modeStateKey(modeKindOf(project?.design.kind), editing));
     if (editing) return { state, editing, versions, action: { onClick: () => setMode(false), ask: false } };
-    if (mayEdit) return { state, editing, versions, action: { onClick: () => setMode(true), ask: false } };
+    if (mayEdit || arriving)
+      return { state, editing, versions, action: { onClick: () => setMode(true), ask: false } };
     return {
       state,
       editing,
@@ -1258,7 +1277,15 @@ const DesignlySiteInner = ({
       {packOut.dialog}
       {snapshot !== null && (
         <div className="hx-snapshot" role="status">
-          {t('next.site.snapshot', { time: snapshotTime(snapshot.at) })}
+          {t(arriving ? 'next.site.arriving' : 'next.site.snapshot', { time: snapshotTime(snapshot.at) })}
+        </div>
+      )}
+      {snapshot === null && editLease !== null && (
+        <div className="hx-snapshot" role="status" data-lease="">
+          {t(editLease.machineName ? 'next.site.leaseOn' : 'next.site.lease', {
+            name: editLease.name,
+            machine: editLease.machineName,
+          })}
         </div>
       )}
       {gated !== null && (oneDialog !== null || onePending) && (

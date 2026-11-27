@@ -27,6 +27,7 @@ import (
 //	GET  versions       the project's history, newest first, as the versions panel reads it (versions.go; HRN-1797)
 //	GET  v/<version>/index.json | v/<version>/f/<path> | v/<version>/diff   the project at that revision, read only
 //	POST restore        {version, base?}: commit the files of that revision as new ones on the newest (edit)
+//	GET|POST|DELETE lease   who edits the project now, on which machine, until when (lease.go; HRN-1794)
 //
 // A write on a stale base is 409 with the file's revision now; the editor reads it again and decides.
 
@@ -106,6 +107,9 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 		return fail("not_found", "Проект не найден")
 	}
 	read := r.Method == http.MethodGet || r.Method == http.MethodHead
+	if section == "lease" && !foreign && file == "" {
+		return s.serveLease(w, r, u, m, project, f)
+	}
 	if foreign && section == "file" {
 		return fail("forbidden", "Проект другого пространства открыт только для просмотра")
 	}
