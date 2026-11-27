@@ -2,10 +2,12 @@ package designview
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/design"
+	"github.com/ly-solutions/harnessly/internal/hub/designaccess"
 	"github.com/ly-solutions/harnessly/internal/sitesclient"
 )
 
@@ -38,5 +40,9 @@ func (v *View) PublishFiles(ctx context.Context, spaceID, project string, at int
 			ShareProbe: func(string) design.ShareFSReport { return design.ShareFSReport{OK: true, At: time.Now()} },
 		})
 	}
-	return lib.PublishSnapshot(project, pages)
+	title, out, err := lib.PublishSnapshot(project, pages)
+	if errors.Is(err, design.ErrPublishEmpty) {
+		err = designaccess.ErrPublishEmpty
+	}
+	return title, out, err
 }

@@ -9,9 +9,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/sitesclient"
+	"github.com/ly-solutions/harnessly/internal/storerev"
 )
 
 // HRN-1799 (HRN-1790, stage 7). «Опубликовать как сайт» with the machine off: the hub makes the site's files from the
@@ -52,6 +52,10 @@ type SitePublisher interface {
 	PublishSite(ctx context.Context, m store.Machine, u store.User, p SitePublish) (PublishedSite, error)
 	FindSite(ctx context.Context, m store.Machine, origin string) (*PublishedSite, error)
 }
+
+// ErrPublishEmpty is what a PublishFiler answers when nothing of the project is left to publish (design.ErrPublishEmpty
+// on the machine: the hub's packages do not import internal/design, which imports internal/agent).
+var ErrPublishEmpty = errors.New("nothing to publish")
 
 // PublishFiler is a Viewer that makes a site's files from a revision of the store (designview.View.PublishFiles).
 type PublishFiler interface {
@@ -116,7 +120,7 @@ func (s *Service) servePublish(w http.ResponseWriter, r *http.Request, u store.U
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Нет доступа к проекту", "code": "no_access", "role": f.Role})
 		return true
 	}
-	origin := design.PublishOrigin(b.Project)
+	origin := "sinopia:" + b.Project // design.PublishOrigin: the hub does not import the machine's design package
 	if get {
 		site, err := s.sites.FindSite(ctx, m, origin)
 		if err != nil {
@@ -133,7 +137,7 @@ func (s *Service) servePublish(w http.ResponseWriter, r *http.Request, u store.U
 		return true
 	}
 	if b.Revision != "" {
-		rev, ok := design.StoreRevOf(b.Revision)
+		rev, ok := storerev.Of(b.Revision)
 		if !ok || rev <= 0 || rev > at {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Такой версии проекта нет"})
 			return true
@@ -155,7 +159,7 @@ func (s *Service) servePublish(w http.ResponseWriter, r *http.Request, u store.U
 	}
 	title, out, err := files.PublishFiles(ctx, m.SpaceID, b.Project, at, pages)
 	switch {
-	case errors.Is(err, design.ErrPublishEmpty):
+	case errors.Is(err, ErrPublishEmpty):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "Нет страниц для публикации"})
 		return true
 	case err != nil:
