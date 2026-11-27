@@ -19,10 +19,10 @@ export const designCopyKey = (machine: string, artifact: string): string =>
 
 /** The offline copy of a design; null when this device has none (or another person's shelf is here). */
 export async function readDesignCopy(machine: string, artifact: string): Promise<Copy | null> {
-  const person = owner(offlineBase);
+  const person = owner(offlineBase());
   if (!person) return null;
   try {
-    const db = await shelf(offlineBase, person);
+    const db = await shelf(offlineBase(), person);
     try {
       const req = db.transaction('copies').objectStore('copies').get(designCopyKey(machine, artifact));
       return await new Promise<Copy | null>((resolve, reject) => {
@@ -44,11 +44,11 @@ export function useKeptDesigns(when: boolean): ReadonlySet<string> | null {
     if (!when) return;
     let alive = true;
     void (async () => {
-      const person = owner(offlineBase);
+      const person = owner(offlineBase());
       const ids = new Set<string>();
       if (person) {
         try {
-          const db = await shelf(offlineBase, person);
+          const db = await shelf(offlineBase(), person);
           try {
             const req = db.transaction('copies').objectStore('copies').getAllKeys();
             const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {

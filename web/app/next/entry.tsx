@@ -18,7 +18,7 @@ const NextEntry = (props: IShellProps) => {
     void bootNext();
     if (import.meta.env.PROD && 'serviceWorker' in navigator)
       void navigator.serviceWorker
-        .register(offlineBase + 'sw.js', { scope: offlineBase })
+        .register(offlineBase() + 'sw.js', { scope: offlineBase() })
         .catch(() => undefined);
     return () => void shutdownNext();
   }, []);

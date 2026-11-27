@@ -36,7 +36,7 @@ const browserEnv = (): INetEnv => ({
     const cut = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS);
     try {
       // The query keeps the service worker out of it: only the network answers a probe.
-      await fetch(`${offlineBase}manifest.json?probe=${Date.now()}`, {
+      await fetch(`${offlineBase()}manifest.json?probe=${Date.now()}`, {
         cache: 'no-store',
         redirect: 'manual',
         credentials: 'same-origin',
