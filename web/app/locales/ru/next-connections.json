@@ -210,5 +210,10 @@
   "next.connections.own.can": "Что агент может с ним делать",
   "next.connections.own.steps": "Как получить ключ (шаги)",
   "next.connections.own.perLine": "По одному на строку",
-  "next.connections.own.draft": "Подключи мой собственный сервис к harnessly. Его адрес или документация (подойдёт файл OpenAPI): <вставьте ссылку>.\n\nРазберись, что это за сервис (MCP-сервер, API или локальный сервер), проверь его, опиши и заведи через connection_add. Если нужен ключ, попроси его карточкой сейфа (harnessly secret ask), а не в чате."
+  "next.connections.own.draft": "Подключи мой собственный сервис к harnessly. Его адрес или документация (подойдёт файл OpenAPI): <вставьте ссылку>.\n\nРазберись, что это за сервис (MCP-сервер, API или локальный сервер), проверь его, опиши и заведи через connection_add. Если нужен ключ, попроси его карточкой сейфа (harnessly secret ask), а не в чате.",
+  "next.connections.mcp.agent.direct": "есть у агента напрямую ({from})",
+  "next.connections.mcp.agent.gone": "пропал из конфига агента ({from})",
+  "next.connections.mcp.rescan": "Пересканировать",
+  "next.connections.mcp.rescan.busy": "Читаю…",
+  "next.connections.mcp.rescan.hint": "Серверы Claude Code, его плагинов и проектов и Codex забираются сюда сами."
 }

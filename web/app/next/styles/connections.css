@@ -600,3 +600,43 @@ html[data-theme='dark'] .hx-conn-glyph[data-mcp='posthog'] {
     animation: none;
   }
 }
+
+/* «Rescan» of the agents' own MCP servers (HRN-1815). */
+.hx-mcp-rescan {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 12px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+
+.hx-mcp-rescan__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.hx-mcp-rescan__btn {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-sm);
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  cursor: pointer;
+}
+
+.hx-mcp-rescan__btn:hover:not(:disabled) {
+  background: var(--hx-bg-hover);
+}
+
+.hx-mcp-rescan__btn:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: 1px;
+}
+
+.hx-mcp-rescan__btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

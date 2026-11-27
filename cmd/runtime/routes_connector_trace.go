@@ -27,7 +27,7 @@ const (
 	traceLimitMax     = 1000
 	// devModeTTL is how long the settings file's developerMode is trusted before it is read again.
 	devModeTTL = 2 * time.Second
-	// syncTraceEvery: the list of the machine's MCP connections is written to the trace at most this often.
+	// syncTraceEvery: the last sync of the agents' MCP servers is written to the trace again at most this often.
 	syncTraceEvery = time.Minute
 )
 
@@ -48,8 +48,8 @@ func devModeReader(store *settings.Store) func() bool {
 	}
 }
 
-// traceMCPSync writes what is in the machine's mcp-connections.json today: the synchronization of the agents' MCP
-// (HRN-1815) will write here what it found elsewhere, what it took and why it refused the rest.
+// traceMCPSync writes the last synchronization of the agents' MCP servers (HRN-1815) to the trace again, at most once
+// a minute: the developer mode may have been turned on after it ran.
 func traceMCPSync(d deps, last *time.Time, mu *sync.Mutex) {
 	if !connectors.Trace.On() {
 		return
@@ -61,23 +61,9 @@ func traceMCPSync(d deps, last *time.Time, mu *sync.Mutex) {
 	}
 	*last = time.Now()
 	mu.Unlock()
-	list, err := recipeMCP(d).List()
-	if err != nil {
-		connectors.Trace.Add(connectors.TraceSync, "sync", connectors.TraceError, "mcp-connections.json not read: "+err.Error(), nil)
-		return
+	if s := agentSyncerOf(d); s != nil {
+		s.Replay()
 	}
-	items := make([]connectors.SyncItem, 0, len(list))
-	for _, s := range list {
-		it := connectors.SyncItem{ID: s.ID, Name: s.Name, Kind: string(s.Transport), From: "mcp-connections.json", Taken: s.Enabled && s.Owner == ""}
-		switch {
-		case s.Owner != "":
-			it.Why = "an app's own sign-in"
-		case !s.Enabled:
-			it.Why = "turned off"
-		}
-		items = append(items, it)
-	}
-	connectors.TraceSyncSeen("mcp-connections.json", items)
 }
 
 func connectorTraceRoutes(d deps) []gate.Route {

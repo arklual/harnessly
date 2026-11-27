@@ -208,5 +208,10 @@
   "next.connections.own.can": "What an agent can do with it",
   "next.connections.own.steps": "How to get the key (steps)",
   "next.connections.own.perLine": "One per line",
-  "next.connections.own.draft": "Connect my own service to harnessly. Its address or documentation (an OpenAPI file will do): <paste the link here>.\n\nFind out what kind of service it is (an MCP server, an API, a local server), try it, describe it and add it with connection_add. If it needs a key, ask for it with a card of the safe (harnessly secret ask), not in the chat."
+  "next.connections.own.draft": "Connect my own service to harnessly. Its address or documentation (an OpenAPI file will do): <paste the link here>.\n\nFind out what kind of service it is (an MCP server, an API, a local server), try it, describe it and add it with connection_add. If it needs a key, ask for it with a card of the safe (harnessly secret ask), not in the chat.",
+  "next.connections.mcp.agent.direct": "the agent has it directly ({from})",
+  "next.connections.mcp.agent.gone": "gone from the agent's config ({from})",
+  "next.connections.mcp.rescan": "Rescan",
+  "next.connections.mcp.rescan.busy": "Reading…",
+  "next.connections.mcp.rescan.hint": "The servers of Claude Code, its plugins and projects, and Codex are taken here by themselves."
 }

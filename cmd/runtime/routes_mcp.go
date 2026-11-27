@@ -33,7 +33,7 @@ import (
 // and the proxy agents reach them through. Who may call what:
 //
 //	GET|POST <platform>/mcp, POST <platform>/mcp/probe, POST <platform>/mcp/<id>/signin|check,
-//	PUT <platform>/mcp/<id>/header, PATCH|DELETE <platform>/mcp/<id>
+//	PUT <platform>/mcp/<id>/header, PATCH|DELETE <platform>/mcp/<id>, POST <platform>/mcp/sync (the agents' servers)
 //	                                     the person's page: a page session, same origin
 //	GET <platform>/mcp/callback          the service's sign-in sends the person's browser back here (a top-level
 //	                                     navigation from another site): a page session, no same-origin check; the
@@ -81,6 +81,7 @@ func mcpFor(d deps) *mcpconn.Service {
 }
 
 func mcpRoutes(d deps, c *core) []gate.Route {
+	agentSyncFor(d) // the agents' own servers into the connections, from the start (HRN-1815)
 	return mcpRoutesOf(d, mcpFor(d), nil, ownServiceConfirmer(d, c))
 }
 
@@ -275,6 +276,25 @@ func mcpRoutesOf(d deps, ms *mcpconn.Service, transport http.RoundTripper, confi
 			return
 		case rest == "custom":
 			mcpCustomRoute(w, r, ms, ctxOf)
+			return
+		case rest == "sync":
+			// The page's «Rescan»: the agents' configs read again now (HRN-1815).
+			if r.Method != http.MethodPost {
+				notAllowed(w)
+				return
+			}
+			ctx, cancel := ctxOf(r)
+			defer cancel()
+			rep, err := agentSyncFor(d).Run(ctx, true)
+			if err != nil {
+				connJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed"})
+				return
+			}
+			outcomes := rep.Outcomes
+			if outcomes == nil {
+				outcomes = []mcpconn.SyncOutcome{}
+			}
+			connJSON(w, http.StatusOK, map[string]any{"outcomes": outcomes, "new": len(rep.New)})
 			return
 		case rest == "probe":
 			if r.Method != http.MethodPost {

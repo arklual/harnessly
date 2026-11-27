@@ -46,6 +46,7 @@ import {
   setMcpEnv,
   setMcpHeader,
   startMcpSignIn,
+  syncMcp,
   type IMcpList,
   type IMcpServer,
 } from '@/next/features/connections/mcp-api';
@@ -181,6 +182,12 @@ const McpPart = ({ machine, item }: { machine: MachineId; item: string | null })
       }}
       onSignIn={signIn}
       onRefresh={refresh}
+      onRescan={async () => {
+        const got = mcpOutcome(await syncMcp(machine));
+        if ('error' in got) return got.error;
+        await refresh();
+        return null;
+      }}
       onDescribe={(id, description) => replaced(describeOwnService(machine, id, description))}
       onHeader={(id, header) => replaced(setMcpHeader(machine, id, header))}
       onEnv={(id, env) => replaced(setMcpEnv(machine, id, env))}
