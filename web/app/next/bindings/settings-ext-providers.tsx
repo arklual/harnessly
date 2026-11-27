@@ -25,10 +25,7 @@ import ExtProvidersSection, {
   type IExtEdit,
   type TExtProvidersState,
 } from '@/next/features/settings/ext-providers-section';
-import LocalModelCard, {
-  connectedTo,
-  type TLocalState,
-} from '@/next/features/settings/local-model-card';
+import LocalModelCard, { connectedTo, type TLocalState } from '@/next/features/settings/local-model-card';
 import { isRefused } from '@/next/features/settings/platform-answer';
 import { loadSmart } from '@/next/features/settings/smart-api';
 import { t } from '@/next/i18n';
@@ -76,7 +73,10 @@ const LocalModel = ({
   onMade: (provider: IExtProvider) => void;
   onCheck: (id: string) => Promise<unknown>;
 }) => {
-  const [box, setBox] = useState<{ machine: MachineId; state: TLocalState }>({ machine, state: { k: 'busy' } });
+  const [box, setBox] = useState<{ machine: MachineId; state: TLocalState }>({
+    machine,
+    state: { k: 'busy' },
+  });
   const [attempt, setAttempt] = useState(0);
   const [address, setAddress] = useState('');
   // The servers are looked for again for each (machine, address, press of «Обновить»); an answer of an older one is dropped.

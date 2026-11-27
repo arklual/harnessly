@@ -45,7 +45,11 @@ const keepBuild = async () => {
   const cache = await caches.open(appCache);
   const older = [];
   for (const name of await caches.keys())
-    if (name !== appCache && name !== pageCache && (name.startsWith(cachePrefix) || name.startsWith('hx-reader:')))
+    if (
+      name !== appCache &&
+      name !== pageCache &&
+      (name.startsWith(cachePrefix) || name.startsWith('hx-reader:'))
+    )
       older.push(await caches.open(name));
   const usedStems = new Set();
   for (const old of older)

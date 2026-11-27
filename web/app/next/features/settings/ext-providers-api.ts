@@ -265,15 +265,16 @@ const readServer = (v: unknown): ILocalServer => {
 };
 
 /** GET <platform>/ext-providers/local: the servers that answered, and the typed address when there is one. */
-export const readLocalFound = answer(
-  (o): ILocalFound => ({
-    servers: list(o.servers, 'servers', readServer),
-    custom:
-      o.custom === undefined || o.custom === null
-        ? null
-        : { address: str(obj(o.custom, 'custom').address, 'address'), found: obj(o.custom, 'custom').found === true },
-  }),
-);
+export const readLocalFound = answer((o): ILocalFound => ({
+  servers: list(o.servers, 'servers', readServer),
+  custom:
+    o.custom === undefined || o.custom === null
+      ? null
+      : {
+          address: str(obj(o.custom, 'custom').address, 'address'),
+          found: obj(o.custom, 'custom').found === true,
+        },
+}));
 
 /** Looks for the local model servers of the machine, and at `address` when the person typed one. */
 export const discoverLocal = (machine: MachineId, address = '') =>

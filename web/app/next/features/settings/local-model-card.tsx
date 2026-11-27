@@ -15,10 +15,7 @@ import { plural, t } from '@/next/i18n';
 /** How many models of a server are named before «и ещё N». */
 const SHOWN_MODELS = 4;
 
-export type TLocalState =
-  | { k: 'busy' }
-  | { k: 'failed'; text: string }
-  | { k: 'ready'; found: ILocalFound };
+export type TLocalState = { k: 'busy' } | { k: 'failed'; text: string } | { k: 'ready'; found: ILocalFound };
 
 interface ILocalModelCardProps {
   state: TLocalState;
@@ -41,9 +38,7 @@ const modelsLine = (server: ILocalServer): string => {
   if (server.models.length === 0) return t('next.localModel.noModels');
   const shown = server.models.slice(0, SHOWN_MODELS).map((m) => m.id);
   const more = server.models.length - shown.length;
-  return more > 0
-    ? `${shown.join(', ')} ${plural(more, 'next.localModel.more')}`
-    : shown.join(', ');
+  return more > 0 ? `${shown.join(', ')} ${plural(more, 'next.localModel.more')}` : shown.join(', ');
 };
 
 const ServerRow = ({
@@ -77,7 +72,12 @@ const ServerRow = ({
       {on ? (
         <span className="hx-local__on">{t('next.localModel.connected')}</span>
       ) : (
-        <SetButton tone="primary" busy={busy} disabled={server.models.length === 0} onClick={() => void connect()}>
+        <SetButton
+          tone="primary"
+          busy={busy}
+          disabled={server.models.length === 0}
+          onClick={() => void connect()}
+        >
           {t('next.localModel.connect')}
         </SetButton>
       )}

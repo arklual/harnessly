@@ -24,7 +24,13 @@ const found = (): ILocalFound => {
         api: 'anthropic',
         models: [{ id: 'qwen3-coder:30b' }, { id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }],
       },
-      { kind: 'vllm', name: 'vLLM', baseUrl: 'http://127.0.0.1:8000/v1', api: 'openai', models: [{ id: 'm' }] },
+      {
+        kind: 'vllm',
+        name: 'vLLM',
+        baseUrl: 'http://127.0.0.1:8000/v1',
+        api: 'openai',
+        models: [{ id: 'm' }],
+      },
     ],
   });
   if (isRefused(read)) throw new Error('refused');
@@ -58,7 +64,9 @@ describe('the answer of the discovery', () => {
       ['vllm', 'openai', 1],
     ]);
     expect(found().custom).toBeNull();
-    expect(readLocalFound({ servers: null, custom: { address: 'http://10.0.0.5:8000', found: false } })).toEqual({
+    expect(
+      readLocalFound({ servers: null, custom: { address: 'http://10.0.0.5:8000', found: false } }),
+    ).toEqual({
       servers: [],
       custom: { address: 'http://10.0.0.5:8000', found: false },
     });
@@ -107,7 +115,10 @@ describe('the card of a local model', () => {
     const onScan = vi.fn();
     render(
       <LocalModelCard
-        state={{ k: 'ready', found: { servers: [], custom: { address: 'http://10.0.0.5:8000', found: false } } }}
+        state={{
+          k: 'ready',
+          found: { servers: [], custom: { address: 'http://10.0.0.5:8000', found: false } },
+        }}
         connected={[]}
         onScan={onScan}
         onConnect={vi.fn(async () => null)}
@@ -115,7 +126,9 @@ describe('the card of a local model', () => {
     );
     expect(screen.getByRole('status').textContent).toMatch(/No server found/);
     expect(screen.getByRole('alert').textContent).toMatch(/Nothing answers at http:\/\/10\.0\.0\.5:8000/);
-    fireEvent.change(screen.getByLabelText('Address of a server'), { target: { value: ' http://10.0.0.5:8000 ' } });
+    fireEvent.change(screen.getByLabelText('Address of a server'), {
+      target: { value: ' http://10.0.0.5:8000 ' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(onScan).toHaveBeenCalledWith('http://10.0.0.5:8000');
   });
