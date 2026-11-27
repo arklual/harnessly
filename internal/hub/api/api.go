@@ -4,7 +4,6 @@ package api
 
 import (
 	"context"
-	"io"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -12,6 +11,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hub/analytics"
 	"github.com/ly-solutions/harnessly/internal/hub/searchsync"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
