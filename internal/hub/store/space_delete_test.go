@@ -135,7 +135,8 @@ func deleteSpaceDataLeavesNoRow(t *testing.T, db *DB, schema Schema) {
 	refs := map[string]string{"machine_id": "machines-id", "team_id": "teams-id", "invite_id": "invites-id", "site_id": "sites-id",
 		"thread_id": "doc_threads-id", "comment_id": "doc_comments-id", "account_id": "accounts-id", "rule_id": "automation_rules-id",
 		"item_id": "catalog_items-id", "slug": "north-doc", "org_key": "space:" + gone.ID, "scope_kind": "tenant", "scope_id": gone.ID,
-		"layer": "tenant", "owner_layer": "tenant", "owner_scope": gone.ID, "scope": gone.ID, "space_id": gone.ID, "space": gone.Slug}
+		"layer": "tenant", "owner_layer": "tenant", "owner_scope": gone.ID, "scope": gone.ID, "space_id": gone.ID, "space": gone.Slug,
+		"connection_id": "connections-id", "source_id": "sources-id"}
 	value := func(table string, c Column) (any, bool) {
 		v, ok := named(table, c)
 		if !ok {

@@ -1754,6 +1754,161 @@
         }
       ]
     },
+    "connection_bindings": {
+      "columns": [
+        {
+          "name": "connection_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "epoch",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "bound_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "acked_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "prev_machine",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "rebound_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "waiting",
+          "type": "TEXT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "connection_id"
+      ],
+      "indexes": [
+        {
+          "name": "connection_bindings_machine",
+          "columns": [
+            "machine_id"
+          ]
+        }
+      ]
+    },
+    "connections": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "scope",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "org_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "config",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "auth",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "source_class",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "requires",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "origin",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "managed",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "connections_owner",
+          "columns": [
+            "owner_id"
+          ]
+        }
+      ]
+    },
     "currency_rates": {
       "columns": [
         {
@@ -4457,6 +4612,28 @@
       ],
       "primaryKey": [
         "key"
+      ]
+    },
+    "executor_beats": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "beat",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "machine_id"
       ]
     },
     "heavy_jobs": {
@@ -8267,6 +8444,156 @@
           "columns": [
             "space",
             "name"
+          ]
+        }
+      ]
+    },
+    "source_state": {
+      "columns": [
+        {
+          "name": "source_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "seq",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "last_commit_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "cursor",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "memo",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "skips",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "last_ok",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "last_error",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "source_id"
+      ]
+    },
+    "source_versions": {
+      "columns": [
+        {
+          "name": "source_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "hash",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "spec",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "read_tools",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "approved_by",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "approved_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "source_id",
+        "hash"
+      ]
+    },
+    "sources": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "connection_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "enabled",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "approved_version",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "start_mode",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "sources_connection",
+          "columns": [
+            "connection_id"
           ]
         }
       ]

@@ -22,6 +22,9 @@ var noSpace = map[string]string{
 	"bus_event_types":   "person: the kinds of events their own systems send by API (HRN-1818)",
 	"bus_emit_limits":   "person: the rate of their emit tokens (HRN-1818)",
 	"bus_seq":           "installation: the one counter of the journal",
+	// The connections the hub keeps (HRN-1822): the connection's row names its space.
+	"sources": "connection", "source_versions": "connection: a source's", "source_state": "connection: a source's", "connection_bindings": "connection",
+	"executor_beats": "machine",
 	// An organization, or a child of a row that names its space.
 	"orgs": "organization", "org_changes": "organization", "org_features": "organization", "org_signals": "organization",
 	"team_members": "team", "invite_team": "invite", "invite_uses": "invite", "limit_rules": "scope",
