@@ -13,7 +13,7 @@ import SiteView, {
 } from '@/next/features/designly/site-view';
 import { usePackExport } from '@/next/features/designly/pack-dialogs';
 import { ACCESS, useProjectAccess } from '@/next/features/designly/access/use-access';
-import { ROLE, claimOwnership, fetchAccess, isUnowned } from '@/next/features/designly/access/api';
+import { ROLE, claimOwnership, fetchAccess, isUnowned, mayDo } from '@/next/features/designly/access/api';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
 import { guestViewOf } from '@/next/features/designly/access/guest-view';
 import { LINK_KIND, type ILinkContext } from '@/next/features/designly/access/link-form';
@@ -548,8 +548,7 @@ const DesignlySiteInner = ({
   const mayEdit =
     snapshot === null &&
     (gate.state.k === ACCESS.absent ||
-      (gated !== null &&
-        (gated.role === ROLE.owner || gated.role === ROLE.manage || gated.role === ROLE.edit)));
+      (gated !== null && mayDo(gated, 'edit')));
   // A design is looked at unless the editing mode is asked for (and may be): the pane of a chat always edits, one
   // opened from a chat edits as that chat last had it (design-mode).
   const editing = snapshot === null && (pane !== undefined || (asked && mayEdit) || onMode === undefined);
