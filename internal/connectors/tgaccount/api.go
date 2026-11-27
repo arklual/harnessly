@@ -17,6 +17,7 @@ import (
 	"github.com/gotd/td/tg"
 
 	"github.com/ly-solutions/harnessly/internal/connectors"
+	"github.com/ly-solutions/harnessly/internal/notifybots"
 )
 
 func newManager(d tg.UpdateDispatcher, path string) *updates.Manager {
@@ -428,21 +429,25 @@ func (accountConn) Act(ctx context.Context, in connectors.Instance, action strin
 	return out, err
 }
 
-// styled turns the text into what Telegram sends: as it is, or, with format "html", Telegram HTML (<b>, <i>, <u>,
-// <s>, <code>, <pre>, <a href>, <tg-spoiler>, <blockquote expandable>) parsed into the message's entities.
+// styled turns the text into what Telegram sends. By default (format "markdown") it is the same markdown-ish text
+// the Telegram bot takes (notifybots.ToHTML: **bold**, __italic__, `code`, [links](…), ||spoilers||, "> " quotes,
+// ">> " quotes that open on a tap); "html" is Telegram HTML as written; "plain" sends it as it is.
 func styled(text, format string) (string, []tg.MessageEntityClass, error) {
 	switch strings.ToLower(strings.TrimSpace(format)) {
-	case "", "plain", "text":
+	case "plain", "text":
 		return text, nil, nil
+	case "", "markdown", "md":
+		text = notifybots.ToHTML(text)
 	case "html":
-		var eb entity.Builder
-		if err := html.HTML(strings.NewReader(text), &eb, html.Options{}); err != nil {
-			return "", nil, connectors.Sayf("text: not Telegram HTML: %v", err)
-		}
-		plain, ents := eb.Complete()
-		return plain, ents, nil
+	default:
+		return "", nil, connectors.Sayf("format: markdown (the default), html or plain")
 	}
-	return "", nil, connectors.Sayf("format: html, or empty for plain text")
+	var eb entity.Builder
+	if err := html.HTML(strings.NewReader(text), &eb, html.Options{}); err != nil {
+		return "", nil, connectors.Sayf("text: not Telegram HTML: %v", err)
+	}
+	plain, ents := eb.Complete()
+	return plain, ents, nil
 }
 
 // countNote keeps the hourly limit of notes to Saved Messages.

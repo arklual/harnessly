@@ -294,10 +294,13 @@ func TestStyledHTML(t *testing.T) {
 	if !bold || !quote {
 		t.Fatalf("entities = %#v", ents)
 	}
-	if text, ents, _ := styled("<b>как есть</b>", ""); text != "<b>как есть</b>" || ents != nil {
+	if text, ents, _ := styled("**как есть**", "plain"); text != "**как есть**" || ents != nil {
 		t.Fatalf("plain = %q %v", text, ents)
 	}
-	if _, _, err := styled("x", "markdown"); err == nil {
-		t.Fatal("markdown must be refused")
+	if text, ents, _ := styled("**Фильм**\n>> о чём он", ""); text != "Фильм\nо чём он" || len(ents) != 2 {
+		t.Fatalf("markdown = %q %#v", text, ents)
+	}
+	if _, _, err := styled("x", "rtf"); err == nil {
+		t.Fatal("an unknown format must be refused")
 	}
 }
