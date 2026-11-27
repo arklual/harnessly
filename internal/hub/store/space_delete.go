@@ -47,6 +47,8 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"resource_guest_links", bySpace},
 	{"bus_events", bySpace}, // a space's team events go with it; its members' own events without a space stay theirs
 	{"design_derived", bySpace},
+	{"design_edit_leases", bySpace},
+	{"design_render_jobs", bySpace},
 	{"search_docs", bySpace},
 	{"chat_shares", bySpace},
 	{"resource_access_log", bySpace},

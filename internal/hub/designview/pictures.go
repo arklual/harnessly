@@ -96,3 +96,44 @@ func (v *View) CoverVersions(ctx context.Context, spaceID string) (map[string]st
 		}
 	}
 }
+
+// ThumbWant tells whether a board's picture in the store is missing or older than the project's newest revision, for the
+// hub's render worker to draw it (HRN-1798): rev is that revision, w and h the board's own size when the project's
+// listing has it (0 otherwise).
+func (v *View) ThumbWant(ctx context.Context, spaceID, project, boardPath string) (rev int64, w, h int, want bool, err error) {
+	if v.o.Rooms == nil || v.o.Thumbs == nil || spaceID == "" || strings.ContainsAny(spaceID, "/\\.") {
+		return 0, 0, 0, false, nil
+	}
+	path := filestore.ThumbPath(project, boardPath)
+	if !(filestore.Thumbs{}).Synced(path) {
+		return 0, 0, 0, false, nil
+	}
+	room, err := v.o.Rooms(ctx, spaceID)
+	if err != nil {
+		return 0, 0, 0, false, err
+	}
+	es, err := room.HistoryUnder(ctx, project+"/", 1)
+	if err != nil || len(es) == 0 {
+		return 0, 0, 0, false, err
+	}
+	head := es[0]
+	pics, err := v.o.Thumbs(ctx, spaceID)
+	if err != nil {
+		return 0, 0, 0, false, err
+	}
+	cur, err := pics.Current(ctx, path)
+	if err != nil {
+		return 0, 0, 0, false, err
+	}
+	v.mu.Lock()
+	kept, ok := v.listing[spaceID+"/"+project]
+	v.mu.Unlock()
+	if ok {
+		for _, b := range kept.item.Boards {
+			if b.Path == boardPath {
+				w, h = b.W, b.H
+			}
+		}
+	}
+	return head.Rev, w, h, cur == nil || cur.Deleted || cur.At < head.At, nil
+}

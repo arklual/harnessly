@@ -36,6 +36,9 @@ type LibraryItem struct {
 type LibraryBoard struct {
 	Title string `json:"title"`
 	Path  string `json:"path"`
+	// W and H are the board's own size when the project says it: the render worker draws its picture at it (HRN-1798).
+	W int `json:"w,omitempty"`
+	H int `json:"h,omitempty"`
 }
 
 // Coverer is the part of a Viewer that gives the cover pictures kept in the store (designview.View, HRN-1419).

@@ -29,6 +29,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/buildinfo"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/designaccess"
+	"github.com/ly-solutions/harnessly/internal/hub/designrender"
 	"github.com/ly-solutions/harnessly/internal/hub/dist"
 	"github.com/ly-solutions/harnessly/internal/hub/docs"
 	"github.com/ly-solutions/harnessly/internal/hub/efficiency"
@@ -174,6 +175,8 @@ type Hub struct {
 	Bus *eventbus.Bus
 	// Design is who may see and change a machine's designs, and the guest links to them.
 	Design *designaccess.Service
+	// Render is the queue of the design pictures the hub's render worker draws (HRN-1798); nil without HUB_RENDER_TOKEN.
+	Render *designrender.Service
 	// Notices keeps the person's notices in the hub's database, behind the switch hub-notices (HRN-1421).
 	Notices *noticehub.Service
 	// TbotJoin gives the machines the join tokens of their Teleport identities once the person approved (HRN-1615).
@@ -654,6 +657,17 @@ func New(o Options) (*Hub, error) {
 			// HRN-1796: the store journals its writes (revision.committed) and wakes its machines on access.changed.
 			h.Store.UseBus(h.Bus)
 		}
+		// HRN-1798: the pictures of the boards of a machine that is off are drawn by the hub's render worker.
+		if designV != nil {
+			h.Render = designrender.New(h.db, func(ctx context.Context, spaceID string) (designrender.Room, error) {
+				return h.Store.ThumbsRoom(ctx, spaceID)
+			}, func(j designrender.Job) string {
+				return h.Design.RenderLocation(j.MachineID, j.OwnerID, j.Prefix, j.Project, j.Board)
+			}, cfg.RenderToken, o.Now, log)
+			if h.Render != nil {
+				h.Design.UseRenderQueue(renderQueue{h.Render})
+			}
+		}
 		// HRN-1790: a machine that is off answers for the apps' checks by the verdict it left in the project's record.
 		h.Design.UseVerdicts(h.Store.Record, func(ctx context.Context, email, machineID string) bool {
 			return h.Switches != nil && h.Switches.On(ctx, designaccess.VerdictSwitch, email, machineID)
@@ -734,6 +748,10 @@ func New(o Options) (*Hub, error) {
 	if h.Store != nil {
 		h.Store.Mount(mux)
 		h.Migration.Mount(mux)
+	}
+	if h.Render != nil {
+		mux.Handle("POST "+designrender.ClaimPath, httpx.Handler(h.Render.ServeClaim))
+		mux.Handle("POST "+designrender.DonePath, httpx.Handler(h.Render.ServeDone))
 	}
 	// Nothing under /internal/ is for the outside: the replicas' hop has a listener of its own (Internal).
 	mux.Handle("/internal/", http.NotFoundHandler())
@@ -1347,4 +1365,12 @@ func (h *Hub) accessChanged(spaceID, userID string) {
 	if h.rolesChanged != nil {
 		h.rolesChanged(spaceID)
 	}
+}
+
+// renderQueue is the render worker's queue as the design access service asks it.
+type renderQueue struct{ s *designrender.Service }
+
+func (q renderQueue) WantThumb(ctx context.Context, j designaccess.RenderJob) error {
+	return q.s.Want(ctx, designrender.Job{SpaceID: j.SpaceID, MachineID: j.MachineID, OwnerID: j.OwnerID, Prefix: j.Prefix,
+		Project: j.Project, Board: j.Board, Kind: designrender.KindThumb, Rev: j.Rev, BoardW: j.BoardW, BoardH: j.BoardH})
 }

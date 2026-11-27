@@ -121,6 +121,8 @@ type Service struct {
 	appKinds      AppKinder
 	appsCatalogOn func(ctx context.Context, email, machineID string) bool
 	view          Viewer
+	render        RenderQueue  // the hub's render worker's queue (thumbs.go, HRN-1798); nil without a worker
+	renderChecks  renderChecks // when each board's picture was last looked at for the queue
 	folders       Folders
 	// records and verdictOn read the apps' verdict a machine that is off left in a project's record (verdict.go).
 	records   RecordReader

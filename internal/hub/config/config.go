@@ -391,6 +391,9 @@ type Config struct {
 	// replica gives them without putting the project into a folder of its own (HRN-1320). Off: every replica lays the
 	// revision out, as before.
 	DesignDerived bool
+	// RenderToken (HUB_RENDER_TOKEN) is the bearer token of the hub's render worker (HRN-1798, docs/hub/render-worker.md):
+	// with it the hub queues the pictures of boards whose machine is off and the worker draws them. Empty: no queue.
+	RenderToken string
 	// AppsGuestURL (HUB_APPS_GUEST_URL) is the origin of the guest links to apps (docs/hub/apps-guest-host.md): it serves
 	// /apps/guest/<token>/ and nothing else, so a guest's view never runs next to the hub's session. Empty: the links
 	// are served on the hub's own origin only when the hub is on this machine (localhost, a loopback address: local
@@ -1124,6 +1127,10 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			bad("HUB_DESIGN_SHARE_URL must not be the hub's own origin")
 		}
 		c.DesignShareURL = strings.TrimRight(u, "/")
+	}
+	c.RenderToken = strings.TrimSpace(os.Getenv("HUB_RENDER_TOKEN"))
+	if c.RenderToken != "" && len(c.RenderToken) < 32 {
+		bad("HUB_RENDER_TOKEN must be at least 32 characters")
 	}
 	switch strings.ToLower(def("HUB_DESIGN_DERIVED", "off")) {
 	case "on", "true", "1", "yes":
