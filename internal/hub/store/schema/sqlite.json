@@ -2449,6 +2449,10 @@
           "name": "updated_ms",
           "type": "BIGINT",
           "notNull": true
+        },
+        {
+          "name": "result",
+          "type": "TEXT"
         }
       ],
       "primaryKey": [

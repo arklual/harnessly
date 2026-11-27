@@ -60,6 +60,7 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"board_bindings", bySpace},
 
 	// Designs are projects of the space's machines.
+	{"design_agent_comments", byMachine},
 	{"design_private_snapshot_pages", byMachine},
 	{"design_private_snapshots", byMachine},
 	{"design_static_pages", `link_id IN (SELECT id FROM design_share_links WHERE ` + byMachine + `)`},
