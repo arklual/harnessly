@@ -6,12 +6,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,8 +37,10 @@ type Conn struct {
 	Secrets []string `json:"secrets,omitempty"`
 	Account string   `json:"account,omitempty"`
 	// State of the last check or run: "ok" or "error", with Error in words.
-	State     string    `json:"state"`
-	Error     string    `json:"error,omitempty"`
+	State string `json:"state"`
+	Error string `json:"error,omitempty"`
+	// Warning is what its source said the person should know while it works (Instance.Warn).
+	Warning   string    `json:"warning,omitempty"`
 	CheckedAt time.Time `json:"checkedAt,omitzero"`
 	CreatedAt time.Time `json:"createdAt"`
 	// LastEventAt is when its source last gave an event.
@@ -533,6 +537,57 @@ func (s *Service) Connect(ctx context.Context, connector, name string, values ma
 	s.withNext(ctx, &conn)
 	conn.Shown = revealed(c, s.instance(conn, secret), secret)
 	return conn, nil
+}
+
+// Reconfigure gives a connection new values of its non-secret fields (a recipe's new version, HRN-1817): they are
+// checked against the service like a new connection's, and kept only when the check passes. Its source starts again
+// with the new values; its cursor and memo stay. Secret fields are not changed here.
+func (s *Service) Reconfigure(ctx context.Context, id string, values map[string]string) (Conn, error) {
+	conn, c, err := s.open(id)
+	if err != nil {
+		return Conn{}, err
+	}
+	sp := c.Spec()
+	merged := map[string]string{}
+	for k, v := range conn.Config {
+		merged[k] = v
+	}
+	// The secret fields stay in the safe: the form sees them as given, with a mark that is not a value.
+	const kept = "\x00kept"
+	for _, f := range sp.Fields {
+		if f.Secret || f.Generate {
+			merged[f.ID] = kept
+		}
+	}
+	for k, v := range values {
+		merged[k] = v
+	}
+	config, secret, err := form(sp, merged)
+	if err != nil {
+		return Conn{}, err
+	}
+	for id, v := range secret {
+		if v != kept && !slices.ContainsFunc(sp.Fields, func(f Field) bool { return f.ID == id && f.Generate }) {
+			return Conn{}, fmt.Errorf("%w: secret fields are not changed here", ErrBadArgs)
+		}
+	}
+	next := conn
+	next.Config = config
+	began := time.Now()
+	acc, err := c.Check(ctx, s.instance(next, nil))
+	traceCheck(id, acc, err, time.Since(began))
+	if err != nil {
+		return Conn{}, err
+	}
+	out, err := s.update(id, func(x *Conn) {
+		x.Config, x.Account, x.State, x.Error, x.CheckedAt = config, acc.Label, StateOK, "", s.now().UTC()
+	})
+	if err != nil {
+		return Conn{}, err
+	}
+	s.runner.start(out)
+	s.changed()
+	return out, nil
 }
 
 // Reissue makes new values of a connection's generated secrets (a webhook's key) and keeps the others: the old values

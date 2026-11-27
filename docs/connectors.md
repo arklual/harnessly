@@ -276,6 +276,31 @@ the loop.
   the digest. Every `every` (1m–24h, 10m by default). They go to the hub's journal and the inbox (`feed`) like any
   connector's, and each recipe is a trigger of its own in the catalog (`/events` → «Триггеры»).
 
+### Recipe v2 (HRN-1817)
+
+- **`watch`** (up to 8 dotted paths): a change of one of them on a thing already seen is an event `item.changed`, its
+  facts `changed` (the fields) and `<field>: "was → now"` — a generation's `status: "running → done"`. The memo keeps a
+  hash of each watched value; a short status-like value (letters, digits, `_ . : / -`, at most 32) is kept beside its
+  hash to say «was», a longer one only as its hash («… → now»).
+- **`facts`** (up to 8 paths): put into every event's facts, values clipped at 120 characters, for rules to filter by.
+- **`next`** `{path, arg}`: the next page's cursor in the answer and the argument (or query parameter) it goes in; at
+  most 5 pages a poll. More pages than that: a warning in the trace and on the connection (`warning`, shown in the
+  list), and the rest is read at the next poll — nothing is lost silently. The warning goes away when a poll reads all.
+- **Times** in the cursor compare as times (RFC 3339 of any precision and zone, `2006-01-02 15:04:05`, a date), not as
+  text; numbers as numbers.
+- **An API source**: `path` (and `query`) instead of `tool` — the recipe's connection is an API (transport `api`), the
+  runtime makes a GET to it with the person's keys (`mcpconn.Service.CallAPI`); `{{cursor}}` in the path or a query
+  value is the cursor. Only GET: a recipe never writes.
+- **`script`**: a JavaScript function `(answer, memo) => ({items, memo})` that reshapes each answer when paths are not
+  enough; `items` are then the things (mapped by `id`, `at`, … as usual) and `memo` comes back at the next poll. It runs
+  in `internal/scriptbox`: node under Landlock and seccomp (no sockets, nothing writable, only system and node folders
+  readable, empty environment, `--max-old-space-size=32`, killed after 5 s), the script in a fresh vm context without
+  require, process, timers, fetch or code from strings, with a 200 ms timeout. The runtime makes every call to the
+  service; the script only transforms. A machine without node or Landlock refuses a recipe with a script.
+- **Versions**: `version` counts a trigger's recipes. A change goes through the person: the trigger form, or
+  `trigger_add` with `replace: <connection id>`, whose card says «version N → N+1» and how the script changed (its
+  sha256), and keeps the trigger's cursor and memo (`connectors.Service.Reconfigure`).
+
 ### Which tools can be a trigger (HRN-1816)
 
 - **Classifier, no model** (`internal/mcpconn/triggers.go`): each tool gets a score and its reasons. For: `readOnlyHint`;

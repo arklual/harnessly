@@ -762,3 +762,8 @@ html[data-theme='dark'] .hx-conn-glyph[data-mcp='posthog'] {
   margin: 0;
   color: var(--hx-fg-1);
 }
+
+.hx-trg__script {
+  font-family: var(--hx-font-mono);
+  font-size: var(--hx-text-xs);
+}

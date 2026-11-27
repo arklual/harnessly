@@ -50,11 +50,11 @@ func Try(ctx context.Context, server string, r Recipe, unmarked bool) ([]Sample,
 	if err != nil {
 		return nil, err
 	}
-	things, err := run(ctx, in, r, "")
+	res, err := run(ctx, in, r, "", nil)
 	if err != nil {
 		return nil, err
 	}
-	return samples(things), nil
+	return samples(res.things), nil
 }
 
 func samples(things []thing) []Sample {

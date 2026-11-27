@@ -238,5 +238,13 @@
   "next.connections.trigger.samples": "The newest things as events",
   "next.connections.trigger.none": "Nothing there now: events come with the next new things.",
   "next.connections.trigger.saved": "The trigger «{name}» is made: every new thing becomes an event.",
-  "next.connections.trigger.events": "Events → Triggers"
+  "next.connections.trigger.events": "Events → Triggers",
+  "next.connections.trigger.apiPath": "GET path",
+  "next.connections.trigger.apiQuery": "Query, one name=value a line ({{cursor}} is the cursor)",
+  "next.connections.trigger.watch": "Watch fields (an event when they change)",
+  "next.connections.trigger.facts": "Facts for rules (up to 8 fields)",
+  "next.connections.trigger.nextPath": "Next page: its cursor in the answer",
+  "next.connections.trigger.nextArg": "Next page: the argument it goes in",
+  "next.connections.trigger.script": "Transform script (optional)",
+  "next.connections.trigger.scriptHint": "(answer, memo) => ({items, memo}); runs in a sandbox without network, files or timers, 200 ms. A changed script is a new version of the trigger."
 }

@@ -172,6 +172,9 @@ type Instance struct {
 	// Answer is the person's yes or no to a proposed action, given elsewhere than the page (a button in a bound chat);
 	// set only for a Relay. The connector must make sure the answer is the person's own.
 	Answer func(ctx context.Context, proposal string, approve bool) (Proposal, error)
+	// Warn says something the person should know while the source keeps working (a recipe that read its last allowed
+	// page with more left): kept on the connection and shown with it; "" takes it back. Nil in a check.
+	Warn func(msg string)
 	// Dir is the connection's own folder on the machine (<data>/connectors/data/<id>) for what the connector keeps
 	// beyond the cursor: a webhook's bodies, a folder's journal of changes. Made on first use by the connector, removed
 	// with the connection. Empty in a check before the connection is kept.

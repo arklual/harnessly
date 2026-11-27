@@ -9,10 +9,12 @@ package main
 //	GET  <platform>/mcp/<id>/triggers         {candidates}
 //	POST <platform>/mcp/<id>/triggers/draft   {tool, via, description, args, cursorArg, cursorNumber, unmarked} → {recipe, samples}
 //	POST <platform>/mcp/<id>/triggers/try     {recipe, unmarked} → {samples}
-//	POST <platform>/mcp/<id>/triggers         {recipe, unmarked, name} → {connection}
+//	POST <platform>/mcp/<id>/triggers         {recipe, unmarked, name, replace} → {connection} (replace: a new version)
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -24,8 +26,9 @@ import (
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
 )
 
-// saveTrigger makes the trigger: a connection of the connector mcp-recipe whose check runs the recipe once more.
-func saveTrigger(ctx context.Context, d deps, slug string, r mcprecipe.Recipe, unmarked bool, name string) (connectors.Conn, error) {
+// saveTrigger makes the trigger: a connection of the connector mcp-recipe whose check runs the recipe once more. With
+// replace it is a new version of that trigger: its recipe changes, its cursor and memo stay.
+func saveTrigger(ctx context.Context, d deps, slug string, r mcprecipe.Recipe, unmarked bool, name, replace string) (connectors.Conn, error) {
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return connectors.Conn{}, err
@@ -34,10 +37,55 @@ func saveTrigger(ctx context.Context, d deps, slug string, r mcprecipe.Recipe, u
 	if unmarked {
 		allow = "yes"
 	}
+	values := map[string]string{"server": slug, "recipe": string(raw), "unmarked": allow}
+	if replace != "" {
+		return connectorsFor(d).Reconfigure(ctx, replace, values)
+	}
 	if strings.TrimSpace(name) == "" {
 		name = slug + " · " + r.Trigger
 	}
-	return connectorsFor(d).Connect(ctx, mcprecipe.ID, name, map[string]string{"server": slug, "recipe": string(raw), "unmarked": allow})
+	return connectorsFor(d).Connect(ctx, mcprecipe.ID, name, values)
+}
+
+// nextVersion is the recipe as the new version of the trigger replace: its version one more than the kept one's, and
+// what changed for the card — the script above all, which only the person's yes lets run.
+func nextVersion(d deps, slug string, r mcprecipe.Recipe, replace string) (mcprecipe.Recipe, []mcpconn.Pair, error) {
+	if replace == "" {
+		if r.Version == 0 {
+			r.Version = 1
+		}
+		var pairs []mcpconn.Pair
+		if r.Script != "" {
+			pairs = append(pairs, mcpconn.Pair{Name: "Script", Value: fmt.Sprintf("%d bytes, %s", len(r.Script), scriptHash(r.Script))})
+		}
+		return r, pairs, nil
+	}
+	c, err := connectorsFor(d).Get(replace)
+	if err != nil || c.Connector != mcprecipe.ID {
+		return r, nil, fmt.Errorf("no trigger %q to replace", replace)
+	}
+	if c.Config["server"] != slug {
+		return r, nil, fmt.Errorf("the trigger %q polls %s, not %s", replace, c.Config["server"], slug)
+	}
+	var old mcprecipe.Recipe
+	_ = json.Unmarshal([]byte(c.Config["recipe"]), &old)
+	r.Version = max(old.Version, 1) + 1
+	pairs := []mcpconn.Pair{{Name: "Trigger replaced", Value: c.Name}, {Name: "Version", Value: fmt.Sprintf("%d → %d", max(old.Version, 1), r.Version)}}
+	switch {
+	case old.Script != r.Script && r.Script == "":
+		pairs = append(pairs, mcpconn.Pair{Name: "Script", Value: "removed"})
+	case old.Script != r.Script:
+		pairs = append(pairs, mcpconn.Pair{Name: "Script", Value: fmt.Sprintf("changed: %s → %s", scriptHash(old.Script), scriptHash(r.Script))})
+	}
+	return r, pairs, nil
+}
+
+func scriptHash(s string) string {
+	if s == "" {
+		return "none"
+	}
+	sum := sha256.Sum256([]byte(s))
+	return "sha256:" + hex.EncodeToString(sum[:6])
 }
 
 func samplesText(samples []mcprecipe.Sample) string {
@@ -64,10 +112,14 @@ func samplesText(samples []mcprecipe.Sample) string {
 
 // triggerPlanner is trigger_add's: the recipe is run once, the card says what will be made, the yes makes it.
 func triggerPlanner(d deps) mcpconn.TriggerPlanner {
-	return func(ctx context.Context, slug string, raw json.RawMessage, unmarked bool, name string) (mcpconn.TriggerPlan, error) {
+	return func(ctx context.Context, slug string, raw json.RawMessage, unmarked bool, name, replace string) (mcpconn.TriggerPlan, error) {
 		var r mcprecipe.Recipe
 		if err := json.Unmarshal(raw, &r); err != nil {
 			return mcpconn.TriggerPlan{}, fmt.Errorf("the recipe is not JSON of a recipe: %v", err)
+		}
+		r, versionPairs, err := nextVersion(d, slug, r, replace)
+		if err != nil {
+			return mcpconn.TriggerPlan{}, err
 		}
 		samples, err := mcprecipe.Try(ctx, slug, r, unmarked)
 		if err != nil {
@@ -85,6 +137,9 @@ func triggerPlanner(d deps) mcpconn.TriggerPlanner {
 		if r.Via != nil {
 			tool += " (through " + r.Via.Call + ")"
 		}
+		if r.Path != "" {
+			tool = "GET " + r.Path
+		}
 		if name == "" {
 			name = slug + " · " + r.Trigger
 		}
@@ -96,13 +151,20 @@ func triggerPlanner(d deps) mcpconn.TriggerPlanner {
 		if unmarked {
 			pairs = append(pairs, mcpconn.Pair{Name: "Not marked read-only", Value: "allowed"})
 		}
+		if len(r.Watch) > 0 {
+			pairs = append(pairs, mcpconn.Pair{Name: "Watch", Value: strings.Join(r.Watch, ", ")})
+		}
+		pairs = append(pairs, versionPairs...)
 		return mcpconn.TriggerPlan{Name: name, Pairs: pairs, Found: samplesText(samples),
 			Save: func(ctx context.Context) (string, error) {
-				c, err := saveTrigger(ctx, d, slug, r, unmarked, name)
+				c, err := saveTrigger(ctx, d, slug, r, unmarked, name, replace)
 				if err != nil {
 					return "", fmt.Errorf("%s", connectors.Say(err))
 				}
 				agent.Log("info", "mcp: a trigger made", agent.F{K: "connection", V: c.ID}, agent.F{K: "server", V: slug})
+				if replace != "" {
+					return fmt.Sprintf("The trigger %q (connection %s) runs version %d now.", c.Name, c.ID, r.Version), nil
+				}
 				return fmt.Sprintf("Made the trigger %q (connection %s): every new thing of %s is an event of the journal, mode %s; the person changes it on /events → Triggers.", name, c.ID, r.Tool, mode), nil
 			}}, nil
 	}
@@ -162,12 +224,19 @@ func mcpTriggersRoute(w http.ResponseWriter, r *http.Request, d deps, ms *mcpcon
 			Recipe   mcprecipe.Recipe `json:"recipe"`
 			Unmarked bool             `json:"unmarked"`
 			Name     string           `json:"name"`
+			// Replace makes it a new version of that trigger: the person's own form is the confirmation.
+			Replace string `json:"replace"`
 		}
 		if !readSecretBody(r, &b) {
 			connJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
-		c, err := saveTrigger(ctx, d, srv.Slug, b.Recipe, b.Unmarked, b.Name)
+		recipe, _, err := nextVersion(d, srv.Slug, b.Recipe, b.Replace)
+		if err != nil {
+			said(err)
+			return
+		}
+		c, err := saveTrigger(ctx, d, srv.Slug, recipe, b.Unmarked, b.Name, b.Replace)
 		if err != nil {
 			said(err)
 			return

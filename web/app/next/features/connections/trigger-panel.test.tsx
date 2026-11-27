@@ -108,4 +108,60 @@ describe('TriggerPanel', () => {
       'https://hub.example.com/events?tab=triggers',
     );
   });
+
+  it('sends the v2 fields: watch, facts, next page and the script', async () => {
+    const a = api();
+    render(<TriggerPanel api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Новые сообщения в канале' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /channel_id/ }), { target: { value: 'c1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Черновик/ }));
+    await screen.findByText('second');
+    fireEvent.change(screen.getByRole('textbox', { name: /Следить за полями/ }), {
+      target: { value: 'status, type' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /Факты для правил/ }), {
+      target: { value: 'status' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /её курсор в ответе/ }), {
+      target: { value: 'next_post_id' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /в какой аргумент/ }), {
+      target: { value: 'after' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /Скрипт/ }), {
+      target: { value: '(a, m) => ({ items: a.posts, memo: m })' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Сохранить/ }));
+    await screen.findByRole('status');
+    const [recipe] = (a.save as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(recipe).toMatchObject({
+      watch: ['status', 'type'],
+      facts: ['status'],
+      next: { path: 'next_post_id', arg: 'after' },
+      script: '(a, m) => ({ items: a.posts, memo: m })',
+    });
+  });
+
+  it('on an API connection asks a GET path and query, without the classifier', async () => {
+    const a = api();
+    render(<TriggerPanel api={a} isApi />);
+    expect(a.load).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Сделать триггером' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /Путь GET/ }), { target: { value: '/v1/jobs' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /Параметры/ }), {
+      target: { value: 'since={{cursor}}\nstatus=done' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'trigger' }), { target: { value: 'job.new' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'id' }), { target: { value: 'id' } });
+    fireEvent.click(screen.getByRole('button', { name: /Сохранить/ }));
+    await screen.findByRole('status');
+    const [recipe] = (a.save as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(recipe).toMatchObject({
+      trigger: 'job.new',
+      path: '/v1/jobs',
+      query: { since: '{{cursor}}', status: 'done' },
+      id: 'id',
+    });
+    expect(recipe.tool).toBeUndefined();
+  });
 });

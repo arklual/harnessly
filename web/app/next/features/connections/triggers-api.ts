@@ -57,6 +57,13 @@ export interface IRecipe {
   via?: IGateway;
   filter?: Record<string, string>;
   mode?: string;
+  watch?: string[];
+  facts?: string[];
+  next?: { path: string; arg: string };
+  path?: string;
+  query?: Record<string, string>;
+  script?: string;
+  version?: number;
 }
 
 export interface ISample {

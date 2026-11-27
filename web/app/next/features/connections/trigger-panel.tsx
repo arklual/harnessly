@@ -65,9 +65,38 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
   const [samples, setSamples] = useState<readonly ISample[] | null>(null);
   const [saved, setSaved] = useState(false);
   const [baseArgs, setBaseArgs] = useState<Record<string, unknown>>({});
+  // Recipe v2 (HRN-1817): watched fields, facts for rules, further pages, a transform script; an API's GET.
+  const [watch, setWatch] = useState('');
+  const [facts, setFacts] = useState('');
+  const [nextPath, setNextPath] = useState('');
+  const [nextArg, setNextArg] = useState('');
+  const [script, setScript] = useState('');
+  const [apiPath, setApiPath] = useState('');
+  const [apiQuery, setApiQuery] = useState('');
+  const isApi = candidate.tool === '';
 
   const recipe = (): IRecipe => {
     const out: IRecipe = { trigger, tool: candidate.tool, id: paths.id, every, mode };
+    const list = (v: string) =>
+      v
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean);
+    if (list(watch).length > 0) out.watch = list(watch);
+    if (list(facts).length > 0) out.facts = list(facts).slice(0, 8);
+    if (nextPath.trim() !== '' && nextArg.trim() !== '')
+      out.next = { path: nextPath.trim(), arg: nextArg.trim() };
+    if (script.trim() !== '') out.script = script;
+    if (isApi) {
+      delete (out as { tool?: string }).tool;
+      out.path = apiPath.trim();
+      const q: Record<string, string> = {};
+      for (const line of apiQuery.split('\n')) {
+        const [k, ...v] = line.split('=');
+        if (k.trim() !== '') q[k.trim()] = v.join('=').trim();
+      }
+      if (Object.keys(q).length > 0) out.query = q;
+    }
     const a: Record<string, unknown> = { ...baseArgs };
     for (const [k, v] of Object.entries(args)) if (v.trim() !== '') a[k] = v.trim();
     if (Object.keys(a).length > 0) out.args = a;
@@ -79,7 +108,7 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
   };
 
   const missing = candidate.args.filter((a) => a.required && !a.cursor && (args[a.name] ?? '').trim() === '');
-  const ready = trigger !== '' && paths.id !== '';
+  const ready = trigger !== '' && paths.id !== '' && (!isApi || apiPath.trim().startsWith('/'));
 
   const draft = async () => {
     setBusy('draft');
@@ -153,7 +182,30 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
       aria-label={t('next.connections.trigger.form')}
       onSubmit={(e) => e.preventDefault()}
     >
-      <p className="hx-trg__tool">
+      {isApi && (
+        <>
+          <label className="hx-trg__field">
+            <span className="hx-conn-form__label">{t('next.connections.trigger.apiPath')}</span>
+            <input
+              className="hx-set__input"
+              value={apiPath}
+              onChange={(e) => setApiPath(e.target.value)}
+              placeholder="/v1/items"
+            />
+          </label>
+          <label className="hx-trg__field">
+            <span className="hx-conn-form__label">{t('next.connections.trigger.apiQuery')}</span>
+            <textarea
+              className="hx-set__input"
+              rows={2}
+              value={apiQuery}
+              onChange={(e) => setApiQuery(e.target.value)}
+              placeholder={'since={{cursor}}\nstatus=done'}
+            />
+          </label>
+        </>
+      )}
+      <p className="hx-trg__tool" hidden={isApi}>
         {t('next.connections.trigger.tool')}: <code>{candidate.tool}</code>
         {candidate.gateway && ` · ${t('next.connections.trigger.via', { call: candidate.gateway.call })}`}
       </p>
@@ -182,7 +234,7 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
           {t('next.connections.trigger.unmarked')}
         </label>
       )}
-      <div className="hx-svc-manage__buttons">
+      <div className="hx-svc-manage__buttons" hidden={isApi}>
         <SetButton
           tone="ghost"
           busy={busy === 'draft'}
@@ -243,6 +295,58 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
           />
         </label>
       </div>
+      <div className="hx-trg__filter">
+        <label className="hx-trg__field">
+          <span className="hx-conn-form__label">{t('next.connections.trigger.watch')}</span>
+          <input
+            className="hx-set__input"
+            value={watch}
+            onChange={(e) => setWatch(e.target.value)}
+            placeholder="status"
+          />
+        </label>
+        <label className="hx-trg__field">
+          <span className="hx-conn-form__label">{t('next.connections.trigger.facts')}</span>
+          <input
+            className="hx-set__input"
+            value={facts}
+            onChange={(e) => setFacts(e.target.value)}
+            placeholder="status, model"
+          />
+        </label>
+      </div>
+      <div className="hx-trg__filter">
+        <label className="hx-trg__field">
+          <span className="hx-conn-form__label">{t('next.connections.trigger.nextPath')}</span>
+          <input
+            className="hx-set__input"
+            value={nextPath}
+            onChange={(e) => setNextPath(e.target.value)}
+            placeholder="next_cursor"
+          />
+        </label>
+        <label className="hx-trg__field">
+          <span className="hx-conn-form__label">{t('next.connections.trigger.nextArg')}</span>
+          <input
+            className="hx-set__input"
+            value={nextArg}
+            onChange={(e) => setNextArg(e.target.value)}
+            placeholder="cursor"
+          />
+        </label>
+      </div>
+      <label className="hx-trg__field">
+        <span className="hx-conn-form__label">{t('next.connections.trigger.script')}</span>
+        <textarea
+          className="hx-set__input hx-trg__script"
+          rows={4}
+          spellCheck={false}
+          value={script}
+          onChange={(e) => setScript(e.target.value)}
+          placeholder="(answer, memo) => ({ items: answer.data, memo })"
+        />
+        <span className="hx-trg__note">{t('next.connections.trigger.scriptHint')}</span>
+      </label>
       <div className="hx-trg__modes" role="radiogroup" aria-labelledby={`${uid}-mode`}>
         <span id={`${uid}-mode`} className="hx-conn-form__label">
           {t('next.connections.trigger.mode')}
@@ -285,12 +389,29 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
   );
 };
 
-/** The chips of the tools that can be a trigger, and the form of the one chosen. */
-const TriggerPanel = ({ api }: { api: ITriggerApi }) => {
+/** An API connection's trigger has no tool: the form asks a GET path (HRN-1817). */
+export const API_CANDIDATE: ICandidate = {
+  tool: '',
+  gateway: null,
+  description: '',
+  score: 0,
+  fits: true,
+  excluded: false,
+  plus: [],
+  minus: [],
+  label: 'New things of the API',
+  labelRu: 'Новое в API',
+  readOnly: true,
+  args: [],
+};
+
+/** The chips of the tools that can be a trigger, and the form of the one chosen; an API's form at once. */
+const TriggerPanel = ({ api, isApi = false }: { api: ITriggerApi; isApi?: boolean }) => {
   const [cands, setCands] = useState<readonly ICandidate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
+    if (isApi) return;
     let live = true;
     void api.load().then((res) => {
       if (!live) return;
@@ -300,7 +421,19 @@ const TriggerPanel = ({ api }: { api: ITriggerApi }) => {
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, isApi]);
+  if (isApi)
+    return (
+      <section className="hx-svc-sec hx-trg" aria-label={t('next.connections.trigger.title')}>
+        {open === null ? (
+          <SetButton tone="primary" onClick={() => setOpen('api')}>
+            {t('next.connections.trigger.make')}
+          </SetButton>
+        ) : (
+          <TriggerForm candidate={API_CANDIDATE} api={api} onClose={() => setOpen(null)} />
+        )}
+      </section>
+    );
   if (error !== null || cands === null || cands.length === 0) return null;
   const chosen = cands.find((c) => c.tool === open) ?? null;
   return (

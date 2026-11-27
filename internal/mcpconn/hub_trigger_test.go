@@ -28,9 +28,11 @@ func TestTriggerAddAsksThePersonFirst(t *testing.T) {
 	made := 0
 	planned := 0
 	answer := "done"
+	lastReplace := ""
 	var asked ConfirmRequest
 	h := &Hub{S: s, ConfirmWait: time.Second,
-		Triggers: func(_ context.Context, slug string, recipe json.RawMessage, unmarked bool, name string) (TriggerPlan, error) {
+		Triggers: func(_ context.Context, slug string, recipe json.RawMessage, unmarked bool, name, replace string) (TriggerPlan, error) {
+			lastReplace = replace
 			planned++
 			if slug != "mattermost" || !strings.Contains(string(recipe), "get_channel_posts") {
 				t.Fatalf("plan of %s %s", slug, recipe)
@@ -71,6 +73,11 @@ func TestTriggerAddAsksThePersonFirst(t *testing.T) {
 	}
 	if text, isErr = call(`{"connection":"nope",` + recipe + `}`); !isErr || !strings.Contains(text, "no connection") {
 		t.Fatalf("unknown: %s", text)
+	}
+	// A new version of a trigger: the card says so, the planner gets the trigger it replaces.
+	answer = "done"
+	if text, isErr = call(`{"connection":"mattermost",` + recipe + `,"replace":"cx1"}`); isErr || lastReplace != "cx1" || asked.TitleRu != "Новая версия триггера" {
+		t.Fatalf("replace: %s %s %+v", text, lastReplace, asked)
 	}
 	// Without a planner the tool is not offered at all.
 	if names := toolNames((&Hub{S: s, Confirm: h.Confirm}).tools()); strings.Contains(names, "trigger_add") {

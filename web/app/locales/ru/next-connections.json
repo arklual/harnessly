@@ -240,5 +240,13 @@
   "next.connections.trigger.samples": "Последние вещи как события",
   "next.connections.trigger.none": "Сейчас пусто: события придут со следующими новыми вещами.",
   "next.connections.trigger.saved": "Триггер «{name}» создан: каждая новая вещь станет событием.",
-  "next.connections.trigger.events": "События → Триггеры"
+  "next.connections.trigger.events": "События → Триггеры",
+  "next.connections.trigger.apiPath": "Путь GET",
+  "next.connections.trigger.apiQuery": "Параметры, по name=value в строке ({{cursor}} — курсор)",
+  "next.connections.trigger.watch": "Следить за полями (событие при изменении)",
+  "next.connections.trigger.facts": "Факты для правил (до 8 полей)",
+  "next.connections.trigger.nextPath": "Следующая страница: её курсор в ответе",
+  "next.connections.trigger.nextArg": "Следующая страница: в какой аргумент",
+  "next.connections.trigger.script": "Скрипт-преобразование (необязательно)",
+  "next.connections.trigger.scriptHint": "(answer, memo) => ({items, memo}); работает в песочнице без сети, файлов и таймеров, 200 мс. Изменённый скрипт — новая версия триггера."
 }

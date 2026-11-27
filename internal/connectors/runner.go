@@ -153,6 +153,17 @@ func (r *runner) watch(ctx context.Context, c Conn, conn Connector, src Watcher)
 			return
 		}
 		in := r.s.instance(cur, nil)
+		in.Warn = func(msg string) {
+			got, err := r.s.Get(c.ID)
+			if err != nil || got.Warning == msg {
+				return
+			}
+			if msg != "" {
+				Trace.Add(c.ID, "source", TraceWarn, "warning: "+msg, nil)
+			}
+			_, _ = r.s.update(c.ID, func(x *Conn) { x.Warning = msg })
+			r.s.changed()
+		}
 		from := r.load(c.ID).Cursor
 		Trace.Add(c.ID, "source", TraceInfo, "source started", map[string]any{"connector": sp.ID, "cursor": from})
 		err = watchSafe(ctx, src, in, from, func(events []Event, next Cursor) error {

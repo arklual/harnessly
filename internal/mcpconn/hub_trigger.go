@@ -23,15 +23,17 @@ type TriggerPlan struct {
 
 // TriggerPlanner checks a recipe for a connection (its slug) and runs it once; unmarked allows a tool the server does
 // not mark read-only. The runtime gives it: the recipe connector lives beside the hub, not in it.
-type TriggerPlanner func(ctx context.Context, connection string, recipe json.RawMessage, unmarked bool, name string) (TriggerPlan, error)
+// replace names an existing trigger (its connection id) whose recipe becomes a new version (HRN-1817).
+type TriggerPlanner func(ctx context.Context, connection string, recipe json.RawMessage, unmarked bool, name, replace string) (TriggerPlan, error)
 
 var triggerAddTool = map[string]any{"name": "trigger_add",
 	"description": "Make a trigger of a connection: its read-only tool that lists things (messages, jobs, records) is polled by a recipe, and every new thing becomes an event of the person's journal and digest — or a notice, or a task for the agent. candidates true (with connection) lists the tools that can be a trigger, with reasons, and the arguments to fill. The recipe is run once first; then the person confirms on a card in this chat, and only then the trigger exists. dry_run only runs it and shows the newest things as they will be events. Never a tool that creates, sends or spends.",
 	"inputSchema": map[string]any{"type": "object", "properties": map[string]any{
 		"connection": map[string]any{"type": "string", "description": "the connection's slug, as connections lists it"},
 		"candidates": map[string]any{"type": "boolean", "description": "list the tools that can be a trigger (nothing is called)"},
-		"recipe": map[string]any{"type": "object", "description": "{trigger: \"message.new\", tool, args: {… \"{{cursor}}\" (or \"{{cursor:number}}\" for a number) where it takes since/after …}, items: dotted path to the list (an object of id → thing works too), id, at, title, actor, url, thread: dotted paths of a thing's fields, cursor: the time or id field, every: \"10m\", filter: {path: text it must contain}, mode: digest|notify|agent, via: the gateway object a candidate gives}",
-			"required": []string{"trigger", "tool", "id"}},
+		"recipe": map[string]any{"type": "object", "description": "{trigger: \"message.new\", tool, args: {… \"{{cursor}}\" (or \"{{cursor:number}}\" for a number) where it takes since/after …}, items: dotted path to the list (an object of id → thing works too), id, at, title, actor, url, thread: dotted paths of a thing's fields, cursor: the time or id field, every: \"10m\", filter: {path: text it must contain}, mode: digest|notify|agent, via: the gateway object a candidate gives, watch: [fields whose change on a thing seen is an event item.changed «was → now», e.g. status], facts: [up to 8 fields put into the event's facts for rules], next: {path: the next page's cursor in the answer, arg: the argument it goes in} (at most 5 pages a poll), path + query: an API connection's GET instead of a tool (\"{{cursor}}\" in them), script: a JS function (answer, memo) => ({items, memo}) that reshapes each answer in a sandbox with no network, files or timers (200 ms)}",
+			"required": []string{"trigger", "id"}},
+		"replace":  map[string]any{"type": "string", "description": "an existing trigger's connection id: the recipe becomes its new version (the person confirms it, a changed script above all)"},
 		"name":     map[string]any{"type": "string", "description": "the person's name for the trigger"},
 		"unmarked": map[string]any{"type": "boolean", "description": "the tool is not marked read-only but the person says it only reads"},
 		"why":      map[string]any{"type": "string", "description": "one line for the card: what the person asked for"},
@@ -51,6 +53,7 @@ func (h *Hub) triggerAdd(ctx context.Context, raw json.RawMessage) map[string]an
 		Why        string          `json:"why"`
 		DryRun     bool            `json:"dry_run"`
 		Proposal   string          `json:"proposal"`
+		Replace    string          `json:"replace"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return textResult("the arguments are not what trigger_add takes: "+err.Error(), true)
@@ -76,14 +79,18 @@ func (h *Hub) triggerAdd(ctx context.Context, raw json.RawMessage) map[string]an
 	if len(a.Recipe) == 0 {
 		return textResult("give recipe (trigger_add candidates true lists the tools that fit)", true)
 	}
-	plan, err := h.Triggers(ctx, srv.Slug, a.Recipe, a.Unmarked, a.Name)
+	plan, err := h.Triggers(ctx, srv.Slug, a.Recipe, a.Unmarked, a.Name, a.Replace)
 	if err != nil {
 		return textResult("the recipe does not run: "+err.Error(), true)
 	}
 	if a.DryRun {
 		return textResult("Would make (nothing was made):\n"+pairsText(plan.Pairs)+plan.Found, false)
 	}
-	req := ConfirmRequest{Title: "Make a trigger", TitleRu: "Сделать триггер", Name: plan.Name, Pairs: plan.Pairs, Why: a.Why, Run: plan.Save}
+	title, titleRu := "Make a trigger", "Сделать триггер"
+	if a.Replace != "" {
+		title, titleRu = "A new version of a trigger", "Новая версия триггера"
+	}
+	req := ConfirmRequest{Title: title, TitleRu: titleRu, Name: plan.Name, Pairs: plan.Pairs, Why: a.Why, Run: plan.Save}
 	ans, err := h.Confirm(ctx, req, h.confirmWait())
 	if err != nil {
 		return textResult("could not ask the person: "+err.Error(), true)
