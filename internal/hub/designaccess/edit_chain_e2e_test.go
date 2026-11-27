@@ -28,6 +28,9 @@ import (
 func TestEditChainTwoAccountsTwoMachines(t *testing.T) {
 	ctx := context.Background()
 	r := newSpaceRig(t, true)
+	// The hub reads projects from the store, as it does whenever the store is on: without a view the hub's own routes
+	// (the lease among them) answer «store_off».
+	r.svc.UseView(&versionsView{fakeLibrary: fakeLibrary{heads: map[string]int64{"plan-chain": 2}}})
 
 	dir := t.TempDir()
 	meta, err := filestore.OpenMetaStore(ctx, "sqlite://"+dir)
