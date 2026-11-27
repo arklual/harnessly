@@ -632,6 +632,9 @@ func (s *Service) Remove(id string) error {
 	for _, x := range f.Servers {
 		if x.ID == id && x.Agent != nil && x.Agent.Key != "" && !slices.Contains(f.Dismissed, x.Agent.Key) {
 			f.Dismissed = append(f.Dismissed, x.Agent.Key)
+			if x.Agent.Template != "" {
+				f.Dismissed = append(f.Dismissed, "tpl:"+x.Agent.Template)
+			}
 		}
 	}
 	f.Servers = slices.DeleteFunc(f.Servers, func(x Server) bool { return x.ID == id })

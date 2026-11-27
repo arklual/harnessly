@@ -246,7 +246,19 @@ button: one registry for agents, triggers and rules. The runtime only reads the 
   `.claude-plugin/plugin.json`) of each installed plugin at the version `~/.claude/plugins/installed_plugins.json`
   names (a plugin turned off in `~/.claude/settings.json` is passed over), and `[mcp_servers.*]` of
   `~/.codex/config.toml` (`$CODEX_HOME`). `${VAR}`, `${VAR:-default}` and `${CLAUDE_PLUGIN_ROOT}` in an address or a
-  command line are expanded; an address that needs a variable that is not set is skipped with that reason.
+  command line are expanded with **the agent's environment**: a pane starts `env -i <a few variables> $SHELL -l`, so the
+  runtime runs a login shell the same way and reads its `env` (`cmd/runtime/mcp_agent_env.go`, again when a login file
+  changes; the runtime's own environment only when that shell does not answer). A default is used only when the agent's
+  environment has no such variable, and the trace says so («expanded by default»). An address that needs a variable
+  that is not set is skipped with that reason.
+- **Local servers must answer**: an address on loopback is probed (initialize, 20 s); one where nothing answers MCP is
+  not taken — a default may point at an old process or at someone else's — and is tried again at the next minute. A
+  connection made before keeps its address while its server does not answer.
+- **Another value moves the connection**: the template (`agent.template`) is kept; when the agent's environment
+  expands it to another address, the next sync moves the connection made from it (outcome «moved»; same id, checked
+  again) — harnessly's own expansion, not the person's change. Two agents writing two ports for the same local server
+  (a plugin's `${PORT:-17380}`, Codex's literal `17380`) make one connection, at the address the template expands to;
+  the other port is noted in the trace.
 - **Not taken**: harnessly's own entries — the hub, the runtime's proxy (`/api/cli/…`), anything at the runtime's own
   address, its preview server, a `harnessly` command (`ownMCP` in `cmd/runtime/mcp_agent_sync.go`).
 - **What is made** (`SyncAgents`, `agentsync.go`): a connection per address or command line; the same server found in

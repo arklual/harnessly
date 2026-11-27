@@ -55,6 +55,9 @@ type agentSyncer struct {
 	d   deps
 	ms  *mcpconn.Service
 	ask func(mcpconn.AskKey)
+	env *agentEnv
+	// reach probes a loopback address; nil — mcpconn's probe.
+	reach func(ctx context.Context, url string) error
 
 	mu      sync.Mutex
 	files   string // the signature of the files the last sync read
@@ -77,7 +80,7 @@ func agentSyncFor(d deps) *agentSyncer {
 		return s
 	}
 	sf := safeFor(d)
-	s := &agentSyncer{d: d, ms: mcpFor(d), checked: map[string]bool{}, ask: func(k mcpconn.AskKey) {
+	s := &agentSyncer{d: d, ms: mcpFor(d), env: newAgentEnv(d.Home), checked: map[string]bool{}, ask: func(k mcpconn.AskKey) {
 		why := locale.Pick("The key of "+k.Server+" ("+k.Key+"): the agent's config refers to it, harnessly needs its value",
 			"Ключ "+k.Server+" ("+k.Key+"): в конфиге агента на него ссылка, harnessly нужно значение")
 		_, _, err := sf.asks.OpenScoped(secrets.Ask{Name: k.Secret, Why: why, Title: locale.Pick("Connections", "Подключения")})
@@ -107,7 +110,33 @@ func (s *agentSyncer) loop(ctx context.Context) {
 func (s *agentSyncer) scanOptions() mcpconn.ScanOptions {
 	own := filepath.Join(s.d.DataDir, "preview-mcp.json")
 	base, _, _ := runtimeMCPEndpoint(own)
-	return mcpconn.ScanOptions{Home: s.d.Home, Getenv: os.LookupEnv, Own: ownMCP(base, ownMCPConfigNames(own))}
+	getenv := os.LookupEnv
+	if s.env != nil {
+		getenv = s.env.Getenv
+	}
+	return mcpconn.ScanOptions{Home: s.d.Home, Getenv: getenv, Own: ownMCP(base, ownMCPConfigNames(own)), Reach: s.reachable}
+}
+
+// reachLimit is how long a loopback address has to answer MCP: a local bridge may start its upstream on the first call.
+const reachLimit = 20 * time.Second
+
+// reachable says why a server on this machine's loopback is not taken: nothing answers there, or not MCP — a port a
+// default pointed at may be an old process, or someone else's.
+func (s *agentSyncer) reachable(f mcpconn.Found) string {
+	ctx, cancel := context.WithTimeout(context.Background(), reachLimit)
+	defer cancel()
+	probe := s.reach
+	if probe == nil {
+		probe = func(ctx context.Context, u string) error { _, err := s.ms.Probe(ctx, u); return err }
+	}
+	if err := probe(ctx, f.URL); err != nil {
+		why := "nothing on this machine answers MCP at " + f.URL + " (" + mcpconn.Reason(err) + ")"
+		if len(f.Defaulted) > 0 {
+			why += "; the address was expanded by default: $" + strings.Join(f.Defaulted, ", $") + " is not in the agent's environment"
+		}
+		return why
+	}
+	return ""
 }
 
 // ownMCP says why a server is harnessly's own: the runtime's address, its proxy or hub, its own names and commands.
@@ -162,6 +191,9 @@ func (s *agentSyncer) Run(ctx context.Context, force bool) (mcpconn.SyncReport, 
 		return mcpconn.SyncReport{}, nil
 	}
 	sig := signature(s.d.Home)
+	if s.env != nil {
+		sig += s.env.signature() // the agent's environment may give a variable another value
+	}
 	s.mu.Lock()
 	waiting := s.awaitsKeys()
 	if !force && sig == s.files && !waiting {
@@ -170,6 +202,10 @@ func (s *agentSyncer) Run(ctx context.Context, force bool) (mcpconn.SyncReport, 
 		return rep, nil
 	}
 	found, skipped := mcpconn.ScanAgents(s.scanOptions())
+	// A local server that did not answer now is tried again at the next tick, not only when a file changes.
+	if slices.ContainsFunc(skipped, func(x mcpconn.Skipped) bool { return x.Key != "" }) {
+		sig = "retry"
+	}
 	rep, err := s.ms.SyncAgents(found, skipped)
 	if err != nil {
 		s.mu.Unlock()

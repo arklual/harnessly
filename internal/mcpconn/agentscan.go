@@ -7,6 +7,8 @@ package mcpconn
 
 import (
 	"encoding/json"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -29,6 +31,11 @@ type Found struct {
 	// Env and Headers are as the config writes them: a literal value, or a reference like ${VAR} or $VAR.
 	Env     map[string]string
 	Headers map[string]string
+	// Template is the address or command line as the config writes it, when it has variables: a sync that expands it
+	// to another value moves the connection it made, it does not make a second one.
+	Template string
+	// Defaulted are the variables the agent's environment does not have, whose ${VAR:-default} was used.
+	Defaulted []string
 }
 
 // Skipped is a server the scan did not take, and why.
@@ -36,6 +43,10 @@ type Skipped struct {
 	Name string `json:"name"`
 	From string `json:"from"`
 	Why  string `json:"why"`
+	// Key and Template are set for a server that was read but not reachable now: its connection, if any, is not marked
+	// gone for that.
+	Key      string `json:"-"`
+	Template string `json:"-"`
 }
 
 // ScanOptions say where the agents' files are and what is harnessly's own.
@@ -48,6 +59,8 @@ type ScanOptions struct {
 	Getenv func(string) (string, bool)
 	// Own says why a server is harnessly's own (the hub, the runtime's proxy, its preview server); "" — it is not.
 	Own func(f Found) string
+	// Reach says why a server on this machine's loopback does not answer MCP ("" — it does); nil — not asked.
+	Reach func(f Found) string
 }
 
 // ScanAgents reads the agents' configs. A file that is missing or unreadable is passed over; a server that cannot be
@@ -63,6 +76,12 @@ func ScanAgents(o ScanOptions) (found []Found, skipped []Skipped) {
 		if err != "" {
 			skipped = append(skipped, Skipped{Name: f.Name, From: f.From, Why: err})
 			return
+		}
+		if o.Reach != nil && f.URL != "" && loopback(f.URL) {
+			if why := o.Reach(f); why != "" {
+				skipped = append(skipped, Skipped{Name: f.Name, From: f.From, Why: why, Key: agentKey(f), Template: f.Template})
+				return
+			}
 		}
 		found = append(found, f)
 	}
@@ -247,18 +266,22 @@ func claudeServer(name, from string, raw json.RawMessage, pluginRoot string, get
 	switch {
 	case c.Command != "" && (c.Type == "" || c.Type == "stdio"):
 		f.Transport = Stdio
-		line, why := expandLine(append([]string{c.Command}, c.Args...), env)
+		raw := append([]string{c.Command}, c.Args...)
+		line, why, def := expandLine(raw, env)
 		if why != "" {
 			return f, why
 		}
-		f.Command, f.Env = line, c.Env
+		f.Command, f.Env, f.Defaulted = line, c.Env, def
+		if HasVarRef(strings.Join(raw, " ")) {
+			f.Template = strings.Join(raw, " ")
+		}
 		return f, ""
 	case c.URL != "":
 		f.Transport = HTTP
 		if c.Type == "sse" {
 			f.Transport = SSE
 		}
-		u, why := expandValue(c.URL, env)
+		u, why, def := expandValue(c.URL, env)
 		if why != "" {
 			return f, "the address " + why
 		}
@@ -266,7 +289,10 @@ func claudeServer(name, from string, raw json.RawMessage, pluginRoot string, get
 		if err != nil {
 			return f, "the address is not http(s)"
 		}
-		f.URL, f.Headers = canon, c.Headers
+		f.URL, f.Headers, f.Defaulted = canon, c.Headers, def
+		if HasVarRef(c.URL) {
+			f.Template = c.URL
+		}
 		return f, ""
 	}
 	return f, "no command and no address"
@@ -316,21 +342,28 @@ func codexServers(path string, getenv func(string) (string, bool)) []codexFound 
 		switch {
 		case s.Command != "":
 			f.Transport = Stdio
-			line, why := expandLine(append([]string{s.Command}, s.Args...), getenv)
+			raw := append([]string{s.Command}, s.Args...)
+			line, why, def := expandLine(raw, getenv)
 			if why != "" {
 				out = append(out, codexFound{f, why})
 				continue
 			}
-			f.Command, f.Env = line, s.Env
+			f.Command, f.Env, f.Defaulted = line, s.Env, def
+			if HasVarRef(strings.Join(raw, " ")) {
+				f.Template = strings.Join(raw, " ")
+			}
 		case s.URL != "":
 			f.Transport = HTTP
-			u, why := expandValue(s.URL, getenv)
+			u, why, def := expandValue(s.URL, getenv)
 			canon, _, err := canonical(u)
 			if why != "" || err != nil {
 				out = append(out, codexFound{f, "the address is not usable"})
 				continue
 			}
-			f.URL = canon
+			f.URL, f.Defaulted = canon, def
+			if HasVarRef(s.URL) {
+				f.Template = s.URL
+			}
 			f.Headers = map[string]string{}
 			for k, v := range s.Headers {
 				f.Headers[k] = v
@@ -374,9 +407,11 @@ func VarRefs(v string) []string {
 	return out
 }
 
-// expandValue puts the variables' values in, a default where one is written; why names a variable that is not set.
-func expandValue(v string, getenv func(string) (string, bool)) (string, string) {
+// expandValue puts the variables' values in, a default where one is written; why names a variable that is not set;
+// defaulted are the variables whose default was used.
+func expandValue(v string, getenv func(string) (string, bool)) (string, string, []string) {
 	why := ""
+	var defaulted []string
 	out := varRe.ReplaceAllStringFunc(v, func(m string) string {
 		sm := varRe.FindStringSubmatch(m)
 		name, def, hasDef := sm[1], sm[3], sm[2] != ""
@@ -387,6 +422,9 @@ func expandValue(v string, getenv func(string) (string, bool)) (string, string) 
 			return val
 		}
 		if hasDef {
+			if !slices.Contains(defaulted, name) {
+				defaulted = append(defaulted, name)
+			}
 			return def
 		}
 		if why == "" {
@@ -394,17 +432,37 @@ func expandValue(v string, getenv func(string) (string, bool)) (string, string) 
 		}
 		return m
 	})
-	return out, why
+	return out, why, defaulted
 }
 
-func expandLine(line []string, getenv func(string) (string, bool)) ([]string, string) {
+func expandLine(line []string, getenv func(string) (string, bool)) ([]string, string, []string) {
 	out := make([]string, 0, len(line))
+	var defaulted []string
 	for _, a := range line {
-		v, why := expandValue(a, getenv)
+		v, why, def := expandValue(a, getenv)
 		if why != "" {
-			return nil, "the command " + why
+			return nil, "the command " + why, nil
+		}
+		for _, d := range def {
+			if !slices.Contains(defaulted, d) {
+				defaulted = append(defaulted, d)
+			}
 		}
 		out = append(out, v)
 	}
-	return out, ""
+	return out, "", defaulted
+}
+
+// loopback says whether an address is on this machine (127.0.0.0/8, ::1, localhost).
+func loopback(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	h := u.Hostname()
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }

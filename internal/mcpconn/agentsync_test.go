@@ -262,10 +262,10 @@ func TestExpandValue(t *testing.T) {
 		}
 		return "", false
 	}
-	if v, why := expandValue("a${SET}b$SET${UNSET:-d}", env); v != "avbvd" || why != "" {
-		t.Fatal(v, why)
+	if v, why, def := expandValue("a${SET}b$SET${UNSET:-d}", env); v != "avbvd" || why != "" || len(def) != 1 || def[0] != "UNSET" {
+		t.Fatal(v, why, def)
 	}
-	if _, why := expandValue("${UNSET}", env); !strings.Contains(why, "UNSET") {
+	if _, why, _ := expandValue("${UNSET}", env); !strings.Contains(why, "UNSET") {
 		t.Fatal(why)
 	}
 	if !HasVarRef("Bearer ${X}") || HasVarRef("plain") || strings.Join(VarRefs("$A ${B} $A"), ",") != "A,B" {
@@ -288,4 +288,91 @@ func mustList(t *testing.T, s *Service) []Server {
 		t.Fatal(err)
 	}
 	return l
+}
+
+// The port of a local bridge comes from the agent's environment; a default is marked; another value moves the
+// connection the sync made, and a loopback port that does not answer MCP is not taken.
+func TestSyncAgentsFollowsTheAgentsEnvironment(t *testing.T) {
+	home := t.TempDir()
+	cache := filepath.Join(home, ".claude", "plugins", "cache", "mk", "infra", "1.0.0")
+	write(t, filepath.Join(cache, ".mcp.json"), `{"crm": {"type": "http", "url": "http://127.0.0.1:${BRIDGE_PORT:-17380}/crm/mcp"}}`)
+	write(t, filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), `{"version": 2, "plugins": {
+		"infra@mk": [{"installPath": "`+cache+`"}]}}`)
+	port := ""
+	live := map[string]bool{"http://127.0.0.1:17380/crm/mcp": true, "http://127.0.0.1:18376/crm/mcp": true}
+	opts := ScanOptions{Home: home,
+		Getenv: func(k string) (string, bool) { return port, k == "BRIDGE_PORT" && port != "" },
+		Reach: func(f Found) string {
+			if !live[f.URL] {
+				return "nothing answers"
+			}
+			return ""
+		}}
+	s := New(t.TempDir(), newSecrets(), nil)
+
+	rep, err := s.SyncAgents(ScanAgents(opts))
+	if err != nil || len(rep.New) != 1 {
+		t.Fatal(rep, err)
+	}
+	if !strings.Contains(rep.Outcomes[0].Why, "expanded by default: $BRIDGE_PORT") {
+		t.Fatalf("default not marked: %+v", rep.Outcomes)
+	}
+	id := rep.New[0]
+
+	port = "18376"
+	rep, _ = s.SyncAgents(ScanAgents(opts))
+	srv, _ := s.Get(id)
+	if srv.URL != "http://127.0.0.1:18376/crm/mcp" || len(mustList(t, s)) != 1 || !hasOutcome(rep, "crm", SyncMoved) {
+		t.Fatalf("not moved: %s %+v", srv.URL, rep.Outcomes)
+	}
+	if strings.Contains(rep.Outcomes[0].Why, "by default") {
+		t.Fatalf("a set variable marked as default: %s", rep.Outcomes[0].Why)
+	}
+
+	// The port the agent's environment names now does not answer: not taken, the connection stays as it was.
+	port = "19999"
+	rep, _ = s.SyncAgents(ScanAgents(opts))
+	srv, _ = s.Get(id)
+	if !hasOutcome(rep, "crm", SyncSkipped) || srv.URL != "http://127.0.0.1:18376/crm/mcp" || !srv.Agent.Present {
+		t.Fatalf("unreachable: %s %+v %+v", srv.URL, srv.Agent, rep.Outcomes)
+	}
+}
+
+// A connection made before the template was kept (on the default port) is moved too, not doubled.
+func TestSyncAgentsMovesAConnectionOfTheOldFormat(t *testing.T) {
+	s := New(t.TempDir(), newSecrets(), nil)
+	old := Server{ID: "m1", Name: "crm", Slug: "crm", URL: "http://127.0.0.1:17380/crm/mcp", Transport: HTTP, Enabled: true,
+		CatalogID: "custom-crm", Custom: &CustomMeta{Category: KindUtility},
+		Agent: &AgentOrigin{Key: "url:http://127.0.0.1:17380/crm/mcp", Names: []string{"crm"}, From: []string{"plugin infra", "codex"}, Present: true}}
+	if err := s.writeAll(stored{Servers: []Server{old}}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := s.SyncAgents([]Found{{Name: "crm", From: "plugin infra", Transport: HTTP, URL: "http://127.0.0.1:18376/crm/mcp",
+		Template: "http://127.0.0.1:${BRIDGE_PORT:-17380}/crm/mcp"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, _ := s.Get("m1")
+	if len(mustList(t, s)) != 1 || srv.URL != "http://127.0.0.1:18376/crm/mcp" || srv.Agent.Template == "" || !hasOutcome(rep, "crm", SyncMoved) {
+		t.Fatalf("%+v %+v", srv, rep.Outcomes)
+	}
+}
+
+// Codex writes the old port literally, the plugin's template expands to the agent's: one connection, at the agent's.
+func TestSyncAgentsOneLocalServerTwoPorts(t *testing.T) {
+	s := New(t.TempDir(), newSecrets(), nil)
+	rep, err := s.SyncAgents([]Found{
+		{Name: "crm", From: "codex", Transport: HTTP, URL: "http://127.0.0.1:17380/crm/mcp"},
+		{Name: "crm", From: "plugin infra", Transport: HTTP, URL: "http://127.0.0.1:18376/crm/mcp", Template: "http://127.0.0.1:${P:-17380}/crm/mcp"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := mustList(t, s)
+	if len(list) != 1 || list[0].URL != "http://127.0.0.1:18376/crm/mcp" || !list[0].HasAgent("codex") || !list[0].HasAgent("claude") {
+		t.Fatalf("%+v", list)
+	}
+	if !strings.Contains(rep.Outcomes[0].Why, "codex writes http://127.0.0.1:17380/crm/mcp") {
+		t.Fatalf("note: %+v", rep.Outcomes)
+	}
 }

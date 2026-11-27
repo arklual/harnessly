@@ -10,6 +10,7 @@ package mcpconn
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"sort"
@@ -21,6 +22,9 @@ import (
 type AgentOrigin struct {
 	// Key is what the server is found again by: "url:<address>" or "cmd:<command line>".
 	Key string `json:"key"`
+	// Template is the address or command line with its variables as the config writes it ("" — none): when the agent's
+	// environment gives them another value, the next sync moves the connection to it.
+	Template string `json:"template,omitempty"`
 	// Names are the agent's names of it; From where it was found ("plugin example-infra", "codex", …).
 	Names []string `json:"names,omitempty"`
 	From  []string `json:"from"`
@@ -71,6 +75,9 @@ const (
 	SyncNeedsKey  = "needs-key"
 	SyncKeyFilled = "key-filled"
 	SyncGone      = "gone"
+	// SyncMoved: the agent's environment expands the address (or command line) to another value now; the connection
+	// follows it. This is harnessly's own expansion, not the person's change.
+	SyncMoved = "moved"
 )
 
 // SyncOutcome is what the sync did with one server.
@@ -106,20 +113,58 @@ func agentKey(f Found) string {
 type merged struct {
 	Found
 	names, from []string
+	// notes say what the merge left out: another port another agent writes for the same local server.
+	notes []string
+}
+
+// localKey is a server on this machine's loopback by its name and path, the port aside: two agents may write two ports
+// for one local bridge (one expanded from the agent's environment, one written literally long ago).
+func localKey(f Found) string {
+	if f.Transport == Stdio || !loopback(f.URL) {
+		return ""
+	}
+	u, err := url.Parse(f.URL)
+	if err != nil {
+		return ""
+	}
+	return "lo:" + f.Name + "|" + u.Hostname() + u.Path
 }
 
 func mergeFound(found []Found) []merged {
-	byKey := map[string]int{}
+	byKey, byLocal := map[string]int{}, map[string]int{}
 	var out []merged
 	for _, f := range found {
 		k := agentKey(f)
-		if i, ok := byKey[k]; ok {
+		i, ok := byKey[k]
+		if !ok && localKey(f) != "" {
+			if j, has := byLocal[localKey(f)]; has {
+				m := &out[j]
+				// The address expanded from the agent's environment wins over one written literally.
+				if f.Template != "" && m.Template == "" {
+					m.notes = append(m.notes, strings.Join(m.from, ", ")+" writes "+m.URL)
+					m.URL, m.Template, m.Defaulted = f.URL, f.Template, f.Defaulted
+					byKey[agentKey(m.Found)] = j
+				} else {
+					m.notes = append(m.notes, f.From+" writes "+f.URL+": another port, the one of "+strings.Join(m.from, ", ")+" is taken")
+				}
+				i, ok = j, true
+			}
+		}
+		if ok {
 			m := &out[i]
 			if !slices.Contains(m.names, f.Name) {
 				m.names = append(m.names, f.Name)
 			}
 			if !slices.Contains(m.from, f.From) {
 				m.from = append(m.from, f.From)
+			}
+			if m.Template == "" {
+				m.Template = f.Template
+			}
+			for _, d := range f.Defaulted {
+				if !slices.Contains(m.Defaulted, d) {
+					m.Defaulted = append(m.Defaulted, d)
+				}
 			}
 			for k, v := range f.Env {
 				if _, has := m.Env[k]; !has {
@@ -134,6 +179,9 @@ func mergeFound(found []Found) []merged {
 			continue
 		}
 		byKey[k] = len(out)
+		if lk := localKey(f); lk != "" {
+			byLocal[lk] = len(out)
+		}
 		out = append(out, merged{Found: f, names: []string{f.Name}, from: []string{f.From}})
 	}
 	return out
@@ -198,8 +246,16 @@ func askName(slug, key string) string {
 // safe since the last sync. skipped are the scan's own refusals, passed into the outcomes.
 func (s *Service) SyncAgents(found []Found, skipped []Skipped) (SyncReport, error) {
 	var rep SyncReport
+	// A server read but not reachable now keeps its connection as it is: not gone, not moved.
+	seen, seenTpl := map[string]bool{}, map[string]bool{}
 	for _, sk := range skipped {
 		rep.Outcomes = append(rep.Outcomes, SyncOutcome{Name: sk.Name, From: sk.From, Outcome: SyncSkipped, Why: sk.Why})
+		if sk.Key != "" {
+			seen[sk.Key] = true
+		}
+		if sk.Template != "" {
+			seenTpl[sk.Template] = true
+		}
 	}
 	type credWrite struct {
 		id string
@@ -215,12 +271,14 @@ func (s *Service) SyncAgents(found []Found, skipped []Skipped) (SyncReport, erro
 		return rep, err
 	}
 	before, _ := json.Marshal(f)
-	seen := map[string]bool{}
 	for _, m := range mergeFound(found) {
 		key := agentKey(m.Found)
 		seen[key] = true
+		if m.Template != "" {
+			seenTpl[m.Template] = true
+		}
 		from := strings.Join(m.from, ", ")
-		if slices.Contains(f.Dismissed, key) {
+		if slices.Contains(f.Dismissed, key) || m.Template != "" && slices.Contains(f.Dismissed, "tpl:"+m.Template) {
 			rep.Outcomes = append(rep.Outcomes, SyncOutcome{Name: m.Name, From: from, Outcome: SyncSkipped, Why: "the person removed this connection"})
 			continue
 		}
@@ -230,7 +288,28 @@ func (s *Service) SyncAgents(found []Found, skipped []Skipped) (SyncReport, erro
 				srv.Agent.SeenAt, srv.Agent.GoneAt = now, time.Time{}
 			}
 			srv.Agent.Names, srv.Agent.From, srv.Agent.Present = m.names, m.from, true
-			rep.Outcomes = append(rep.Outcomes, SyncOutcome{Name: m.Name, From: from, ID: srv.ID, Outcome: SyncAlready, Why: "connected before"})
+			if m.Template != "" {
+				srv.Agent.Template = m.Template
+			}
+			rep.Outcomes = append(rep.Outcomes, SyncOutcome{Name: m.Name, From: from, ID: srv.ID, Outcome: SyncAlready, Why: "connected before" + defaultedNote(m.Found) + mergeNote(m)})
+			continue
+		}
+		if i := slices.IndexFunc(f.Servers, func(x Server) bool { return x.Owner == "" && x.Agent != nil && sameTemplate(x, m) }); i >= 0 {
+			srv := &f.Servers[i]
+			was := srv.URL
+			if srv.Transport == Stdio {
+				was = strings.Join(srv.Command, " ")
+				srv.Command = slices.Clone(m.Command)
+			} else {
+				srv.URL = m.URL
+			}
+			to := strings.TrimPrefix(strings.TrimPrefix(key, "url:"), "cmd:")
+			srv.Agent.Key, srv.Agent.Template, srv.Agent.Names, srv.Agent.From, srv.Agent.Present = key, m.Template, m.names, m.from, true
+			srv.Agent.GoneAt = time.Time{}
+			srv.State, srv.Tools, srv.CheckedAt = StateUnreachable, nil, time.Time{}
+			rep.New = append(rep.New, srv.ID) // checked again at its new address
+			rep.Outcomes = append(rep.Outcomes, SyncOutcome{Name: m.Name, From: from, ID: srv.ID, Outcome: SyncMoved,
+				Why: "the agent's environment expands " + m.Template + " to " + to + " (was " + was + ")" + defaultedNote(m.Found) + mergeNote(m)})
 			continue
 		}
 		if i := slices.IndexFunc(f.Servers, func(x Server) bool { return x.Owner == "" && sameServer(x, m.Found) }); i >= 0 {
@@ -253,7 +332,7 @@ func (s *Service) SyncAgents(found []Found, skipped []Skipped) (SyncReport, erro
 	}
 	for i := range f.Servers {
 		srv := &f.Servers[i]
-		if srv.Agent == nil || seen[srv.Agent.Key] || !srv.Agent.Present {
+		if srv.Agent == nil || seen[srv.Agent.Key] || srv.Agent.Template != "" && seenTpl[srv.Agent.Template] || !srv.Agent.Present {
 			continue
 		}
 		srv.Agent.Present, srv.Agent.GoneAt = false, now
@@ -360,6 +439,8 @@ func (s *Service) fromAgent(m merged, list []Server, now time.Time) (Server, cre
 			srv.Agent.Note = "headers not taken: " + srv.Agent.Note
 		}
 	}
+	srv.Agent.Template = m.Template
+	out.Why += defaultedNote(m.Found) + mergeNote(m)
 	if len(srv.Agent.Missing) > 0 {
 		srv.State = StateSignIn
 		out.Outcome = SyncNeedsKey
@@ -424,4 +505,50 @@ func (s *Service) fillMissing() []SyncOutcome {
 			Why: fmt.Sprintf("took %s from the safe", strings.Join(filled, ", "))})
 	}
 	return out
+}
+
+// defaultedNote tells the trace that an address was expanded by its default: the agent's environment has no value.
+func defaultedNote(f Found) string {
+	if len(f.Defaulted) == 0 {
+		return ""
+	}
+	return "; expanded by default: $" + strings.Join(f.Defaulted, ", $") + " is not in the agent's environment"
+}
+
+// sameTemplate says whether a connection the sync made is the server found, expanded to another value now: the same
+// template, or — a connection made before templates were kept — the same agent's name and place, the same transport
+// and, for an address, the same path on the same loopback host.
+func sameTemplate(x Server, m merged) bool {
+	if m.Template == "" || x.Agent == nil {
+		return false
+	}
+	if x.Agent.Template != "" {
+		return x.Agent.Template == m.Template
+	}
+	if x.Transport != m.Transport || !overlap(x.Agent.Names, m.names) || !overlap(x.Agent.From, m.from) {
+		return false
+	}
+	if m.Transport == Stdio {
+		return len(x.Command) > 0 && len(m.Command) > 0 && x.Command[0] == m.Command[0]
+	}
+	a, errA := url.Parse(x.URL)
+	b, errB := url.Parse(m.URL)
+	return errA == nil && errB == nil && a.Hostname() == b.Hostname() && a.Path == b.Path && loopback(x.URL)
+}
+
+func overlap(a, b []string) bool {
+	for _, x := range a {
+		if slices.Contains(b, x) {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeNote tells the trace what another agent wrote for the same local server and was not taken.
+func mergeNote(m merged) string {
+	if len(m.notes) == 0 {
+		return ""
+	}
+	return "; " + strings.Join(m.notes, "; ")
 }
