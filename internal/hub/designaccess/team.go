@@ -9,7 +9,6 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
-	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/storerev"
 )
 
@@ -41,8 +40,10 @@ func (s *Service) serveStore(w http.ResponseWriter, r *http.Request, u store.Use
 }
 
 func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine, rest string) error {
-	if m.SpaceID == "" {
-		return fail("store_off", "Хранилище дизайнов не подключено")
+	// The store keeps a space's designs: a machine outside a space (the local one before an admin claims it) has none
+	// on the hub.
+	if !s.storeServes(m) {
+		return fail("not_found", "Проект не найден")
 	}
 	project, sub, _ := strings.Cut(strings.Trim(rest, "/"), "/")
 	if !projectIDRe.MatchString(project) {
@@ -66,23 +67,13 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 	ctx := r.Context()
 	// A card of a project another space shared with the person (foreign.go): read from that space's store, read-only.
 	foreign := false
-	if s.view != nil && card != "" {
+	if card != "" {
 		held, ok, err := s.foreignHolder(ctx, m, u, project, card)
 		if err != nil {
 			return err
 		}
 		if ok {
 			m, foreign = held, true
-		}
-	}
-	if s.view == nil {
-		if section != "f" && section != "index.json" && section != "snapshot" {
-			return fail("store_off", "Хранилище дизайнов не подключено")
-		}
-		var err error
-		m, err = s.scopedHolder(ctx, m, u, project, "", card)
-		if err != nil {
-			return err
 		}
 	}
 	t, err := s.read(ctx, m)
@@ -116,49 +107,6 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 	if section != "file" {
 		if !read && section != "restore" {
 			return fail("bad_request", "Метод не поддерживается")
-		}
-		if s.view == nil && section == "snapshot" {
-			return s.readSnapshot(w, r, m, project, file)
-		}
-		if s.view == nil {
-			var segs []string
-			if section == "f" {
-				var ok bool
-				segs, ok = segments(file)
-				if !ok || !servedSegment(segs[0]) {
-					return fail("not_found", "Файл не найден")
-				}
-				for _, seg := range segs {
-					if strings.Contains(seg, "/") {
-						return fail("not_found", "Файл не найден")
-					}
-				}
-				if !keyed && s.files != nil && storeNavigation(r) {
-					w.Header().Set("Cache-Control", "no-store")
-					w.Header().Set("Location", keyedLocation(segs, s.files.mintCard(u.ID, project, card, s.now()), withoutCard(r.URL.Query(), r.URL.RawQuery)))
-					w.WriteHeader(http.StatusFound)
-					return nil
-				}
-			} else if file != "" {
-				return fail("not_found", "Маршрут не найден")
-			}
-			if s.reg == nil {
-				return fail("unavailable", "Машина проекта недоступна")
-			}
-			// The record holder attested this project. Never select a runtime supplied by the caller.
-			res, err := s.machineFetch(ctx, m.ID, hubproto.DesignPublicTokenRequest{Project: project}, segs, r)
-			if err != nil {
-				return fail("unavailable", "Машина проекта недоступна")
-			}
-			if res.StatusCode != http.StatusOK {
-				res.Body.Close()
-				return fail("not_found", "Файл не найден")
-			}
-			h := w.Header()
-			h.Set("Cache-Control", "private, no-store")
-			h.Set("Content-Type", safeType(res.Header.Get("Content-Type")))
-			passEncoding(h, res)
-			return copyBody(isolated(w, r), res, maxFile, r.Method == http.MethodHead)
 		}
 		head, err := s.view.Head(ctx, m.SpaceID, project)
 		if err != nil {

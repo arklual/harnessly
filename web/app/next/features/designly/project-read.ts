@@ -7,12 +7,7 @@ import { useEffect, useRef } from 'react';
 import { platformPath } from '@/next/core/net/machine';
 import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import { WordedError } from '@/next/core/net/worded';
-import {
-  storeIsOff,
-  type IDesign,
-  type IDesignLibrary,
-  type IStoreLibrary,
-} from '@/next/features/designly/api';
+import { type IDesign, type IDesignLibrary, type IStoreLibrary } from '@/next/features/designly/api';
 import type { MachineId } from '@/next/protocol/v2';
 
 export const PROJECT_FROM = { machine: 'machine', store: 'store' } as const;
@@ -27,22 +22,17 @@ export const AWAY = {
   absentNoCopy: 'absentNoCopy',
   /** The machine answered without the project and the store could not be read. */
   absentUnreadable: 'absentUnreadable',
-  /** The machine did not answer and the hub keeps no store (HUB_STORE off): only the machine can give it. */
-  silentStoreOff: 'silentStoreOff',
-  /** The machine answered without the project and the hub keeps no store: nothing will bring it here (GitHub #82). */
-  absentStoreOff: 'absentStoreOff',
   /** The machine refused the person outright (403): the project is on a machine they may not open (GitHub #82). */
   machineDenied: 'machineDenied',
 } as const;
 export type TAway = (typeof AWAY)[keyof typeof AWAY];
 
 /** Reasons nothing on this page can change: the card stays as it is and the library is not read again. */
-export const awayIsFinal = (why: TAway | null): boolean =>
-  why === AWAY.absentStoreOff || why === AWAY.machineDenied;
+export const awayIsFinal = (why: TAway | null): boolean => why === AWAY.machineDenied;
 
 /** Reasons the machine is the one awaited: it has been waited for already, the next look leaves it the same time. */
 export const awayIsSilent = (why: TAway | null): boolean =>
-  why === AWAY.silentNoCopy || why === AWAY.silentUnreadable || why === AWAY.silentStoreOff;
+  why === AWAY.silentNoCopy || why === AWAY.silentUnreadable;
 
 export const PROJECT_READ = { open: 'open', away: 'away' } as const;
 
@@ -69,14 +59,13 @@ const SIDE = {
   has: 'has',
   absent: 'absent',
   failed: 'failed',
-  off: 'off',
   denied: 'denied',
 } as const;
 type TSide = (typeof SIDE)[keyof typeof SIDE];
 
-const WHY: Record<'silent' | 'absent', Record<'absent' | 'failed' | 'off', TAway>> = {
-  silent: { absent: AWAY.silentNoCopy, failed: AWAY.silentUnreadable, off: AWAY.silentStoreOff },
-  absent: { absent: AWAY.absentNoCopy, failed: AWAY.absentUnreadable, off: AWAY.absentStoreOff },
+const WHY: Record<'silent' | 'absent', Record<'absent' | 'failed', TAway>> = {
+  silent: { absent: AWAY.silentNoCopy, failed: AWAY.silentUnreadable },
+  absent: { absent: AWAY.absentNoCopy, failed: AWAY.absentUnreadable },
 };
 
 export interface IProjectReadWaits {
@@ -147,7 +136,7 @@ export const readProject = (
         return;
       }
       const machineSaid = machine === SIDE.absent ? 'absent' : 'silent';
-      const storeSaid = store === SIDE.off ? 'off' : store === SIDE.absent ? 'absent' : 'failed';
+      const storeSaid = store === SIDE.absent ? 'absent' : 'failed';
       put({ k: PROJECT_READ.away, why: WHY[machineSaid][storeSaid], machineError });
     };
     const askStore = () => {
@@ -155,8 +144,9 @@ export const readProject = (
       storeAsked = true;
       read.store().then(
         (copy) => {
+          // The grants index alone: the store did not give the library itself.
           if (copy.metadataOnly) {
-            store = SIDE.off;
+            store = SIDE.failed;
             settle();
             return;
           }
@@ -170,8 +160,8 @@ export const readProject = (
           if (design && machine !== SIDE.has) showCopy(design);
           settle();
         },
-        (failure: unknown) => {
-          store = storeIsOff(failure) ? SIDE.off : SIDE.failed;
+        () => {
+          store = SIDE.failed;
           settle();
         },
       );

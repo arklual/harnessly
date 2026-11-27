@@ -10,32 +10,18 @@ import (
 // HRN-1790, stage 2. The apps' checks that may keep a project from being shared run on the owner's machine, and a
 // machine that was off let every link through unchecked. The machine now runs them a moment after each change, at the
 // revision of the store its copy is at, and writes the verdict into the project's record (cmd/runtime/share_verdicts.go).
-// With the switch hub-design-share-verdict, a hub that cannot ask the machine reads that verdict instead: a verdict of
-// the project's newest revision decides; without one the link waits for the machine.
-
-// VerdictSwitch is the rollout switch of the stored verdicts.
-const VerdictSwitch = "hub-design-share-verdict"
+// A hub whose machine is off reads that verdict instead: a verdict of the project's newest revision decides; without one
+// the link waits for the machine. HRN-1795: for everyone, the switch hub-design-share-verdict is gone.
 
 // RecordReader reads an entity's record from the space's collections (storehub.Store.Record).
 type RecordReader func(ctx context.Context, spaceID, id string) (filestore.Record, bool, error)
 
-// UseVerdicts makes a machine that is off answer by the verdict in the project's record, for the people on is on for.
-// It is set once, before the hub serves.
-func (s *Service) UseVerdicts(records RecordReader, on func(ctx context.Context, email, machineID string) bool) {
-	s.records, s.verdictOn = records, on
-}
+// UseVerdicts makes a machine that is off answer by the verdict in the project's record. It is set once, before the hub
+// serves.
+func (s *Service) UseVerdicts(records RecordReader) { s.records = records }
 
 // verdictsOn: the hub reads the stored verdict for a machine that is off.
-func (s *Service) verdictsOn(ctx context.Context, m store.Machine) bool {
-	if s.records == nil || s.verdictOn == nil || !s.storeServes(m) {
-		return false
-	}
-	u, err := s.db.S().UserByID(ctx, m.CreatedBy)
-	if err != nil {
-		return false
-	}
-	return s.verdictOn(ctx, normEmail(u.Email), m.ID)
-}
+func (s *Service) verdictsOn(m store.Machine) bool { return s.records != nil && s.storeServes(m) }
 
 // storedVerdict decides a link by the verdict the machine left for the project's newest revision: nil may be shared,
 // blocked() may not, unchecked() is a revision no verdict speaks for.

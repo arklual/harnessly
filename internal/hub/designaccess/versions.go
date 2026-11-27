@@ -30,7 +30,7 @@ func (s *Service) storeVersions(w http.ResponseWriter, r *http.Request, u store.
 	head int64, f folded, foreign, keyed bool, card string) error {
 	vs, ok := s.view.(Versioner)
 	if !ok {
-		return fail("store_off", "Версии из хранилища недоступны")
+		return fail("not_found", "Версии из хранилища недоступны")
 	}
 	ctx := r.Context()
 	switch section {

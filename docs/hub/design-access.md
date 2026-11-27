@@ -105,10 +105,6 @@ in a page of its own, never as «the machine is unavailable»:
 | the project is not in the store yet (the machine's sync has not put it there) | `404` | «Проект ещё не опубликован» |
 | a link pinned to a version of git, made before the library moved to the store | `410` | «Ссылка устарела, попросите владельца поделиться заново» |
 | the store did not answer | `503` | «Попробуйте позже» |
-| the hub has no store (`HUB_STORE=off`) | `503` | «Просмотр по ссылке сейчас недоступен на этом хабе» |
-
-With no store configured guest links cannot be served at all: the owner can still make one (the machine is asked as
-before), but every guest read answers the last line of the table.
 
 Making a link: a live link is made even when the project is not in the store yet (it opens as soon as the machine's
 sync has put the project there); a pinned link needs the project in the store, since it pins one of its revisions, and

@@ -84,9 +84,6 @@ type Deps struct {
 	// machine: the rollout switch hub-design-home. Off, the hub answers 404 and the page asks part by part, as before;
 	// on, the request goes on to the machine. nil is off.
 	HomeOn func(ctx context.Context, email, machineID string) bool
-	// OwnerOn says whether the hub owns the design facts (the rollout switch hub-design-owner, HRN-1419): off, the
-	// library is what the store's files say, as before. nil is off.
-	OwnerOn func(ctx context.Context, email, machineID string) bool
 	// TrustedProxies are the peers whose X-Forwarded-For names the guest (HUB_TRUSTED_PROXIES).
 	TrustedProxies []netip.Prefix
 }
@@ -115,7 +112,6 @@ type Service struct {
 	spaces        spaceNudges
 	opens         func(ctx context.Context, userID string, m store.Machine) bool
 	homeOn        func(ctx context.Context, email, machineID string) bool
-	ownerOn       func(ctx context.Context, email, machineID string) bool
 	search        searchindex.Index
 	searchOn      func(ctx context.Context, email, machineID string) bool
 	appKinds      AppKinder
@@ -124,10 +120,9 @@ type Service struct {
 	render        RenderQueue  // the hub's render worker's queue (thumbs.go, HRN-1798); nil without a worker
 	renderChecks  renderChecks // when each board's picture was last looked at for the queue
 	folders       Folders
-	// records and verdictOn read the apps' verdict a machine that is off left in a project's record (verdict.go).
-	records   RecordReader
-	verdictOn func(ctx context.Context, email, machineID string) bool
-	sheets    *sheetCache // the store's stylesheets with their fonts inside, by revision (sheetcache.go)
+	// records reads the apps' verdict a machine that is off left in a project's record (verdict.go).
+	records RecordReader
+	sheets  *sheetCache // the store's stylesheets with their fonts inside, by revision (sheetcache.go)
 	// cover is the count of the recorded projects the store has (coverage.go).
 	cover     coverage
 	warm      warmState
@@ -156,7 +151,7 @@ type dayCount struct {
 func New(d Deps) *Service {
 	s := &Service{
 		db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, hubURL: strings.TrimRight(d.HubURL, "/"), platformAPI: d.PlatformAPI,
-		staticGuests: d.StaticGuests && d.ShareURL == "", transport: d.Transport, seal: newSealer(d.LinkKey), files: newFileKeyer(d.LinkKey), notice: d.Notice, bell: d.Bell, shared: d.Shared, opens: d.Opens, homeOn: d.HomeOn, ownerOn: d.OwnerOn, view: d.View, kits: d.Kits,
+		staticGuests: d.StaticGuests && d.ShareURL == "", transport: d.Transport, seal: newSealer(d.LinkKey), files: newFileKeyer(d.LinkKey), notice: d.Notice, bell: d.Bell, shared: d.Shared, opens: d.Opens, homeOn: d.HomeOn, view: d.View, kits: d.Kits,
 		serving: map[string]bool{}, prefixes: map[string]string{}, timers: map[string]*time.Timer{},
 		events: map[string]*dayCount{}, tokens: map[string]cachedToken{}, budget: newBudget(), trusted: d.TrustedProxies,
 		teamLevel: roleEdit, closed: d.ClosedUnrecorded, sheets: newSheetCache(sheetCacheMax),

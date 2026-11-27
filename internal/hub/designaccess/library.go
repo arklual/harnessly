@@ -88,7 +88,7 @@ type storeArtifact struct {
 	Role         string         `json:"role,omitempty"`
 	AccessSource string         `json:"accessSource,omitempty"`
 	AccessUntil  *time.Time     `json:"accessUntil,omitempty"`
-	// WorkMachine is the machine whose folder holds the working copy (hub-design-owner, HRN-1419).
+	// WorkMachine is the machine whose folder holds the working copy (HRN-1419).
 	WorkMachine string `json:"workMachine,omitempty"`
 }
 
@@ -138,8 +138,9 @@ func (s *Service) libraryRoute(w http.ResponseWriter, r *http.Request, u store.U
 // storeLibraryOf is the person's library and shelves as the hub's store has them (the store-library answer).
 func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Machine, keys bool) (storeLibrary, error) {
 	lister, ok := s.view.(Librarian)
+	// A machine outside a space (the local one before an admin claims it) keeps its library to itself.
 	if m.SpaceID == "" {
-		return storeLibrary{}, fail("store_off", "Хранилище дизайнов не подключено")
+		return storeLibrary{}, fail("not_found", "Библиотеки этой машины нет на хабе")
 	}
 	if !ok {
 		return s.grantedLibrary(ctx, u, m, keys)

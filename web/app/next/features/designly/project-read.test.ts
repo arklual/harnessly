@@ -128,7 +128,7 @@ describe('readProject (HRN-1308)', () => {
       () => after(100, { ...copy('p1'), metadataOnly: true }),
     );
     await vi.advanceTimersByTimeAsync(300);
-    expect(shown).toEqual([{ k: PROJECT_READ.away, why: AWAY.absentStoreOff, machineError: null }]);
+    expect(shown).toEqual([{ k: PROJECT_READ.away, why: AWAY.absentUnreadable, machineError: null }]);
   });
 
   it('a machine without the project sends the read to the store at once', async () => {
@@ -199,30 +199,24 @@ describe('readProject (HRN-1308)', () => {
     }
   });
 
-  // GitHub #82: a hub with no store and a machine closed to the person are not «on its way».
-  it('names a hub without a store and a machine that refuses the person', async () => {
-    const storeOff = () =>
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(Object.assign(new Error('off'), { body: { code: 'store_off' } })), 10),
-      );
+  // GitHub #82: a machine closed to the person is not «on its way».
+  it('names a machine that refuses the person', async () => {
+    const storeFails = () =>
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('down')), 10));
     const denied = () =>
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new WordedError('Forbidden', 'http', null, 403)), 10),
       );
     const cases = [
-      { machine: () => after(10, library()), store: storeOff, why: AWAY.absentStoreOff },
-      { machine: () => failAfter(10, 'off'), store: storeOff, why: AWAY.silentStoreOff },
       { machine: denied, store: () => after(10, copy()), why: AWAY.machineDenied },
-      { machine: denied, store: storeOff, why: AWAY.machineDenied },
+      { machine: denied, store: storeFails, why: AWAY.machineDenied },
     ];
     for (const c of cases) {
       const { shown } = run(c.machine, c.store);
       await vi.advanceTimersByTimeAsync(WAITS.machine + 100);
       expect(shown.map((s) => (s.k === PROJECT_READ.away ? s.why : s.k))).toEqual([c.why]);
     }
-    expect(awayIsFinal(AWAY.absentStoreOff)).toBe(true);
     expect(awayIsFinal(AWAY.machineDenied)).toBe(true);
-    expect(awayIsFinal(AWAY.silentStoreOff)).toBe(false);
     expect(awayIsFinal(AWAY.absentNoCopy)).toBe(false);
   });
 

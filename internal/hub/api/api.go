@@ -201,7 +201,7 @@ type Hub struct {
 	Safe *hubsafe.Broker
 	// appTokens signs the platform's token for apps' backends (apptoken.go); nil when HUB_APP_TOKEN=off.
 	appTokens *appTokens
-	// Store keeps the spaces' collections the machines sync with (docs/hub/store.md); nil when HUB_STORE=off.
+	// Store keeps the spaces' collections the machines sync with (docs/hub/store.md); nil only in tests that build the API without one.
 	Store *storehub.Store
 	// Migration is the journal of the move of the machines' data into the store (docs/migrations, HRN-883); nil with
 	// the store off.
@@ -456,15 +456,12 @@ func New(o Options) (*Hub, error) {
 		LinkKey: linkKey, Notice: notice,
 		Bell: func(ctx context.Context, machineID, to, key, title, text, link string) {
 			h.Notices.Ring(ctx, machineID, to, key, title, text, link)
-		}, Shared: !cfg.Store.Off, Kits: kitAccess(cfg, db, o),
+		}, Shared: true, Kits: kitAccess(cfg, db, o),
 		TeamLevel: cfg.DesignAccess.TeamLevel, ClosedUnrecorded: closedUnrecorded, TrustedProxies: cfg.TrustedProxies,
 		Opens: (&machaccess.Checker{Config: cfg, DB: db, Authz: h.Spaces.Authz, IsAdmin: h.Auth.IsInstanceAdmin, Log: log,
 			Switches: h.Switches, Now: o.Now}).Opens,
 		HomeOn: func(ctx context.Context, email, machineID string) bool {
 			return h.Switches != nil && h.Switches.On(ctx, designaccess.HomeSwitch, email, machineID)
-		},
-		OwnerOn: func(ctx context.Context, email, machineID string) bool {
-			return h.Switches != nil && h.Switches.On(ctx, designaccess.OwnerSwitch, email, machineID)
 		},
 	})
 	func() {
@@ -672,9 +669,7 @@ func New(o Options) (*Hub, error) {
 			}
 		}
 		// HRN-1790: a machine that is off answers for the apps' checks by the verdict it left in the project's record.
-		h.Design.UseVerdicts(h.Store.Record, func(ctx context.Context, email, machineID string) bool {
-			return h.Switches != nil && h.Switches.On(ctx, designaccess.VerdictSwitch, email, machineID)
-		})
+		h.Design.UseVerdicts(h.Store.Record)
 	}
 
 	var page http.Handler

@@ -12,7 +12,7 @@ import (
 // HRN-1790, stage 2. The apps' checks that may keep a project from being shared run on this machine, and the hub asks
 // them before it makes a link. With the machine off the hub used to make the link without them. Now the machine runs
 // the checks itself a moment after a project changes, at the revision of the store its copy is at, and puts the
-// verdict into the project's record; with the switch hub-design-share-verdict the hub reads it when the machine is
+// verdict into the project's record; the hub reads it when the machine is
 // off and believes it only while that revision is the project's newest.
 
 // verdictStore is the part of the store a verdict is pinned to: the push of a project's folder, the newest revision

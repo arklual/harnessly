@@ -21,8 +21,8 @@ import (
 
 // HRN-1419. The records of the library's entities (a project, a design system, a video, a deck) go into the store on
 // every change and once when the machine connects: under a hub it is the hub's copy that stays when this machine is off,
-// on a runtime of its own it is the embedded store. The hub's row of a project is filled from them under the switch
-// hub-design-owner; the runtime writes them whatever the switch says. GET <platform>/design/records-check answers
+// on a runtime of its own it is the embedded store. The hub's row of a project is filled from them (HRN-1795: for
+// everyone, no switch). GET <platform>/design/records-check answers
 // whether the store has as many as the machine (designrec.Report).
 
 // libraryRecords is what the machine's library says of each project, in the shape the store keeps it.
@@ -171,7 +171,7 @@ func designRecordsRoutes() []gate.Route {
 		w.Header().Set("Cache-Control", "no-store")
 		if sess == nil {
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"error":"store_off"}`))
+			_, _ = w.Write([]byte(`{"error":"records_not_started"}`))
 			return
 		}
 		rep, err := sess.s.Reconcile(r.Context(), sess.source())

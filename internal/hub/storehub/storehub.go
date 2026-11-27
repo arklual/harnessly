@@ -130,12 +130,9 @@ type Options struct {
 	Kits Kits
 }
 
-// Open opens the configured drivers. Nil, nil when the store is off.
+// Open opens the configured drivers.
 func Open(ctx context.Context, o Options) (*Store, error) {
 	cfg := o.Config
-	if cfg.Store.Off {
-		return nil, nil
-	}
 	if len(o.Key) < 16 {
 		return nil, errors.New("store: no session key")
 	}

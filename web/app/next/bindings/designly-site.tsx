@@ -991,18 +991,7 @@ const DesignlySiteInner = ({
     );
   }
   if (missing && project === null && granted && exhausted && away !== null) {
-    return (
-      <ProjectAway
-        key={`${id}:${away}`}
-        project={id}
-        card={card}
-        page={own?.page ?? null}
-        onPage={own ? (page) => goTo({ ...own, page }) : undefined}
-        why={away}
-        ownerName={gated?.ownerName ?? ''}
-        onBack={back}
-      />
-    );
+    return <ProjectAway key={`${id}:${away}`} why={away} ownerName={gated?.ownerName ?? ''} onBack={back} />;
   }
 
   // «Опубликовать как сайт» lives in «Поделиться» (HRN-675), where a manager edits a site design.

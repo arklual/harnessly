@@ -74,7 +74,7 @@ func TestLinkMakingMatrix(t *testing.T) {
 		way, machine string
 		store        bool
 		want         want
-		// verdict is what the project's record holds of the apps' checks, with the switch hub-design-share-verdict on
+		// verdict is what the project's record holds of the apps' checks,
 		// (HRN-1790): "ok" and "blocked" at the store's newest revision, "stale" at an older one, "none" no verdict.
 		verdict string
 	}{
@@ -159,7 +159,7 @@ func TestLinkMakingMatrix(t *testing.T) {
 						rec.Share = &filestore.ShareVerdict{Rev: 6}
 					}
 					return rec, true, nil
-				}, func(context.Context, string, string) bool { return true })
+				})
 			}
 			for _, req := range []hubproto.DesignPublicTokenRequest{
 				{Project: "site", Pin: true},

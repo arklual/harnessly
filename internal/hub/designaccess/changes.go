@@ -41,7 +41,7 @@ func (s *Service) libraryChanges(w http.ResponseWriter, r *http.Request, u store
 		since = 0
 	}
 	if m.SpaceID == "" || (stored && waiter == nil) {
-		s.writeError(w, fail("store_off", "Хранилище дизайнов не подключено"))
+		s.writeError(w, fail("not_found", "Библиотеки этой машины нет на хабе"))
 		return
 	}
 	s.watchView(w, r, u, m, waiter, since)
