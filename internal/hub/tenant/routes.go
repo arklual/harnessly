@@ -158,6 +158,7 @@ var Routes = all(
 	guarded("internal/hub/api", Agent, "the render worker's bearer token (HUB_RENDER_TOKEN, constant-time compare)",
 		"POST <designrender.ClaimPath>",
 		"POST <designrender.DonePath>",
+		"GET <designrender.BundlePath>",
 	),
 	guarded("internal/hub/api", Token, "the sites gateway: the session of the site",
 		"/sites/",

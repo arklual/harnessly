@@ -124,7 +124,7 @@ func TestQueueDrawsAndStoresThePicture(t *testing.T) {
 	// The duplicate was not queued: nothing else is given out (the claim waits, so it is asked under a short context).
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	if again, err := s.claim(ctx); err != nil || again != nil {
+	if again, err := s.claim(ctx, false); err != nil || again != nil {
 		t.Fatalf("a second job: %+v %v", again, err)
 	}
 	if rec := call(h, DonePath+"?id="+j.ID, []byte("not a jpeg"), token); rec.Code != http.StatusBadRequest {
@@ -143,7 +143,7 @@ func TestQueueDrawsAndStoresThePicture(t *testing.T) {
 	}
 	// A newer revision of the project is drawn again.
 	want(t, s, 8)
-	if next, err := s.claim(context.Background()); err != nil || next == nil || next.Rev != 8 {
+	if next, err := s.claim(context.Background(), false); err != nil || next == nil || next.Rev != 8 {
 		t.Fatalf("the newer revision: %+v %v", next, err)
 	}
 }
@@ -152,7 +152,7 @@ func TestFailedJobIsTriedAgainThenLeft(t *testing.T) {
 	s, _, h := setup(t)
 	want(t, s, 1)
 	for i := range maxAttempts {
-		j, err := s.claim(context.Background())
+		j, err := s.claim(context.Background(), false)
 		if err != nil || j == nil {
 			t.Fatalf("attempt %d: %+v %v", i+1, j, err)
 		}
@@ -160,7 +160,7 @@ func TestFailedJobIsTriedAgainThenLeft(t *testing.T) {
 			t.Fatalf("fail: %d", rec.Code)
 		}
 	}
-	if j, err := s.claim(context.Background()); err != nil || j != nil {
+	if j, err := s.claim(context.Background(), false); err != nil || j != nil {
 		t.Fatalf("a job failed %d times is given out again: %+v %v", maxAttempts, j, err)
 	}
 }
@@ -170,14 +170,14 @@ func TestQuietWorkersJobIsGivenOutAgain(t *testing.T) {
 	now := time.Now()
 	s.now = func() time.Time { return now }
 	want(t, s, 1)
-	if j, _ := s.claim(context.Background()); j == nil {
+	if j, _ := s.claim(context.Background(), false); j == nil {
 		t.Fatal("no job")
 	}
-	if j, _ := s.claim(context.Background()); j != nil {
+	if j, _ := s.claim(context.Background(), false); j != nil {
 		t.Fatal("a claimed job is given out while its lease runs")
 	}
 	now = now.Add(leaseFor + time.Second)
-	if j, _ := s.claim(context.Background()); j == nil {
+	if j, _ := s.claim(context.Background(), false); j == nil {
 		t.Fatal("the job of a worker that went quiet is not given out again")
 	}
 }
@@ -204,7 +204,7 @@ func TestCoverJobStoresTheCover(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	if j, err := s.claim(ctx); err != nil || j != nil {
+	if j, err := s.claim(ctx, false); err != nil || j != nil {
 		t.Fatalf("a cover queued without the covers collection: %+v %v", j, err)
 	}
 	covers := &fakeRoom{blobs: map[string][]byte{}, entries: map[string]filestore.Entry{}}
@@ -325,7 +325,7 @@ func TestPageIsDrawnForTheWaitingHub(t *testing.T) {
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel2()
 	_, _ = s.Page(ctx2, page)
-	if next, err := s.claim(context.Background()); err != nil || next == nil || next.Kind != KindPage || next.Rev != 6 {
+	if next, err := s.claim(context.Background(), false); err != nil || next == nil || next.Kind != KindPage || next.Rev != 6 {
 		t.Fatalf("a failed page is not tried again on the next ask: %+v %v", next, err)
 	}
 }

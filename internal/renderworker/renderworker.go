@@ -18,6 +18,8 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -90,11 +92,15 @@ func Main(args []string) error {
 	return nil
 }
 
-// Run claims and draws until ctx ends; a hub that does not answer is asked again after a pause.
+// Run claims and draws until ctx ends; a hub that does not answer is asked again after a pause. A check or an export
+// runs beside the pictures, one at a time: while it runs the worker asks for pictures only.
 func (w *Worker) Run(ctx context.Context) {
 	pause := time.Second
+	var busy atomic.Bool
+	var works sync.WaitGroup
+	defer works.Wait()
 	for ctx.Err() == nil {
-		j, err := w.claim(ctx)
+		j, err := w.claim(ctx, busy.Load())
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -112,13 +118,23 @@ func (w *Worker) Run(ctx context.Context) {
 		if j == nil {
 			continue
 		}
+		if isWork(j.Kind) {
+			busy.Store(true)
+			works.Add(1)
+			go func(j job) {
+				defer works.Done()
+				defer busy.Store(false)
+				w.work(ctx, j)
+			}(*j)
+			continue
+		}
 		w.draw(ctx, *j)
 	}
 }
 
 // Once claims one job and draws it; false when the hub had none.
 func (w *Worker) Once(ctx context.Context) (bool, error) {
-	j, err := w.claim(ctx)
+	j, err := w.claim(ctx, false)
 	if err != nil || j == nil {
 		return false, err
 	}
@@ -127,6 +143,10 @@ func (w *Worker) Once(ctx context.Context) (bool, error) {
 }
 
 func (w *Worker) draw(ctx context.Context, j job) {
+	if isWork(j.Kind) {
+		w.work(ctx, j)
+		return
+	}
 	if !strings.HasPrefix(j.Path, "/") || strings.HasPrefix(j.Path, "//") {
 		w.done(ctx, j, nil, "a bad address")
 		return
@@ -147,11 +167,15 @@ func (w *Worker) draw(ctx context.Context, j job) {
 		"ms", time.Since(started).Milliseconds())
 }
 
-func (w *Worker) claim(ctx context.Context) (*job, error) {
+func (w *Worker) claim(ctx context.Context, picturesOnly bool) (*job, error) {
 	// A claim waits on the hub for a job up to about 20 s.
 	cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(cctx, http.MethodPost, w.Hub+claimPath, nil)
+	target := w.Hub + claimPath
+	if picturesOnly {
+		target += "?pictures=1"
+	}
+	req, err := http.NewRequestWithContext(cctx, http.MethodPost, target, nil)
 	if err != nil {
 		return nil, err
 	}

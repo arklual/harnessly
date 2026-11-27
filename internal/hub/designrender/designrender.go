@@ -100,6 +100,7 @@ type Service struct {
 	thumbs Rooms
 	covers Rooms
 	locate Locate
+	bundle Bundle
 	token  string
 	now    func() time.Time
 	log    *slog.Logger
@@ -145,7 +146,7 @@ func (s *Service) Want(ctx context.Context, j Job) error {
 	if j.Kind == "" {
 		j.Kind = KindThumb
 	}
-	if j.Kind != KindThumb && j.Kind != KindPage && (j.Kind != KindCover || s.covers == nil) {
+	if j.Kind != KindThumb && j.Kind != KindPage && (j.Kind != KindCover || s.covers == nil) && (!isWork(j.Kind) || s.bundle == nil) {
 		return nil
 	}
 	now := s.now().UnixMilli()
@@ -191,7 +192,8 @@ func (s *Service) ServeClaim(w http.ResponseWriter, r *http.Request) error {
 	defer deadline.Stop()
 	for {
 		wake := s.waiter()
-		j, err := s.claim(ctx)
+		// A worker busy with a check or an export asks for pictures only (?pictures=1), which take a second.
+		j, err := s.claim(ctx, r.URL.Query().Get("pictures") == "1")
 		if err != nil {
 			return err
 		}
@@ -212,14 +214,18 @@ func (s *Service) ServeClaim(w http.ResponseWriter, r *http.Request) error {
 }
 
 // claim takes the oldest job that is queued or whose worker went quiet; nil when there is none.
-func (s *Service) claim(ctx context.Context) (*Job, error) {
+func (s *Service) claim(ctx context.Context, picturesOnly bool) (*Job, error) {
+	only := ""
+	if picturesOnly {
+		only = ` AND kind NOT IN ('` + KindCheck + `', '` + KindExport + `')`
+	}
 	now := s.now()
 	s.sweep(ctx, now)
 	for range 5 {
 		var j Job
 		err := s.db.QueryRow(ctx, `SELECT id, space_id, project_id, board, kind, rev, machine_id, owner_id, prefix, board_w, board_h
-			FROM design_render_jobs WHERE (state = 'queued' OR (state = 'claimed' AND lease_ms < ?)) AND attempts < ?
-			ORDER BY CASE kind WHEN 'page' THEN 0 ELSE 1 END, created_ms LIMIT 1`, now.UnixMilli(), maxAttempts).
+			FROM design_render_jobs WHERE (state = 'queued' OR (state = 'claimed' AND lease_ms < ?)) AND attempts < ?`+only+`
+			ORDER BY CASE kind WHEN 'page' THEN 0 WHEN 'check' THEN 1 WHEN 'export' THEN 1 ELSE 2 END, created_ms LIMIT 1`, now.UnixMilli(), maxAttempts).
 			Scan(&j.ID, &j.SpaceID, &j.Project, &j.Board, &j.Kind, &j.Rev, &j.MachineID, &j.OwnerID, &j.Prefix, &j.BoardW, &j.BoardH)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -227,8 +233,10 @@ func (s *Service) claim(ctx context.Context) (*Job, error) {
 		if err != nil {
 			return nil, err
 		}
-		j.Path = s.locate(j)
-		if j.Path == "" {
+		if !isWork(j.Kind) {
+			j.Path = s.locate(j)
+		}
+		if j.Path == "" && !isWork(j.Kind) {
 			// Nothing to open it at: the job is dropped rather than given out again and again.
 			if _, err := s.db.Exec(ctx, `UPDATE design_render_jobs SET state = 'failed', error = 'no address', updated_ms = ?
 				WHERE id = ?`, now.UnixMilli(), j.ID); err != nil {
@@ -238,7 +246,7 @@ func (s *Service) claim(ctx context.Context) (*Job, error) {
 		}
 		res, err := s.db.Exec(ctx, `UPDATE design_render_jobs SET state = 'claimed', attempts = attempts + 1, lease_ms = ?,
 			updated_ms = ? WHERE id = ? AND (state = 'queued' OR (state = 'claimed' AND lease_ms < ?))`,
-			now.Add(leaseFor).UnixMilli(), now.UnixMilli(), j.ID, now.UnixMilli())
+			now.Add(leaseOf(j.Kind)).UnixMilli(), now.UnixMilli(), j.ID, now.UnixMilli())
 		if err != nil {
 			return nil, err
 		}
@@ -291,12 +299,15 @@ func (s *Service) ServeDone(w http.ResponseWriter, r *http.Request) error {
 	if why := r.URL.Query().Get("error"); why != "" {
 		next := "queued"
 		// A page someone waits for is not drawn three times: a board that does not draw cleanly does not on the next try
-		// either, and the owner is told at once.
-		if attempts >= maxAttempts || j.Kind == KindPage {
+		// either, and the owner is told at once. Nor is a check or an export: the person who asked reads why.
+		if attempts >= maxAttempts || j.Kind == KindPage || isWork(j.Kind) {
 			next = "failed"
 		}
 		s.log.Warn("designrender: a picture was not drawn", "project", j.Project, "board", j.Board, "error", why)
 		return s.finish(ctx, w, id, next, why)
+	}
+	if isWork(j.Kind) {
+		return s.doneWork(ctx, w, r, id, j)
 	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, filestore.MaxThumbBytes+1))
 	if err != nil {

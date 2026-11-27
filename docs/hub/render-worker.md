@@ -57,6 +57,21 @@ HUB_URL=https://hub.example.com HUB_RENDER_TOKEN=... runtime render-worker
 `HUB_RENDER_TOKEN` must be at least 32 characters. A hub without it queues nothing and serves no worker routes, as
 before. Chrome is found as the design engine finds it (`RUNTIME_DESIGN_CHROME`, then the usual places).
 
-## Not here yet
+## Checks and exports (HRN-1798)
 
-Exports (PDF, PPTX, PNG, MP4) and the board check still come from the machine.
+With the owner's machine off, the board check and the exports (PDF, PPTX, PNG, HTML, ZIP, bundle, MP4) run on the
+worker too. The hub (`designaccess.serveWork`) answers the machine's own routes — `library/check`, `library/shot`,
+`deck/export`, `deck/export/file` — from the queue, so the page does not change; answers carry `X-Harnessly-From: store`.
+
+- A job is `kind=check` (`board` is `*` or the boards one per line) or `kind=export` (`board` is
+  `<format>\n<rec>\n<board>`), pinned to the store's head revision. A check leases for 20 minutes, an export for 45.
+- The worker takes the project's copy from `GET /agent/render/bundle?id=<job>` (its token; a gzipped tar of
+  `library/<project>/…` and `kits/…`), runs the machine's own check or export in a passive library of its own, and
+  posts the check's folder (gzipped tar) or the export's file to the done path, with `X-Render-Disposition`.
+  The hub keeps the result as a blob and the job's `disposition`.
+- A work job that errors is failed at once; asking again requeues the same job.
+- While a check or an export runs the worker claims with `?pictures=1`, so thumbs and snapshots do not wait.
+- An export file whose job id is the hub's (24 hex) is served by the hub even after the machine came back.
+
+Not from the store: publishing a PDF for guests (409 «включите машину») and an MP4's screen recordings (`.media` is
+not in the store).

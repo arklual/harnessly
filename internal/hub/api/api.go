@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"io"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -670,6 +671,12 @@ func New(o Options) (*Hub, error) {
 			h.Render.UseCovers(func(ctx context.Context, spaceID string) (designrender.Room, error) {
 				return h.Store.CoversRoom(ctx, spaceID)
 			})
+			// The board check and the exports of a machine that is off run on a copy of the project from the store.
+			if b, ok := designV.(interface {
+				Bundle(ctx context.Context, spaceID, project string, rev int64, w io.Writer) error
+			}); ok {
+				h.Render.UseBundles(b.Bundle)
+			}
 			if h.Render != nil {
 				h.Design.UseRenderQueue(renderQueue{h.Render})
 			}
@@ -760,6 +767,7 @@ func New(o Options) (*Hub, error) {
 	if h.Render != nil {
 		mux.Handle("POST "+designrender.ClaimPath, httpx.Handler(h.Render.ServeClaim))
 		mux.Handle("POST "+designrender.DonePath, httpx.Handler(h.Render.ServeDone))
+		mux.Handle("GET "+designrender.BundlePath, httpx.Handler(h.Render.ServeBundle))
 	}
 	// Nothing under /internal/ is for the outside: the replicas' hop has a listener of its own (Internal).
 	mux.Handle("/internal/", http.NotFoundHandler())
@@ -1386,6 +1394,33 @@ func (q renderQueue) WantCover(ctx context.Context, j designaccess.RenderJob) er
 func (q renderQueue) DrawPage(ctx context.Context, j designaccess.RenderJob) ([]byte, error) {
 	return q.s.Page(ctx, designrender.Job{SpaceID: j.SpaceID, MachineID: j.MachineID, OwnerID: j.OwnerID, Prefix: j.Prefix,
 		Project: j.Project, Board: j.Board, Kind: designrender.KindPage, Rev: j.Rev, BoardW: j.BoardW, BoardH: j.BoardH})
+}
+
+func (q renderQueue) Works() bool { return q.s.Works() }
+
+func (q renderQueue) RunWork(ctx context.Context, kind string, j designaccess.RenderJob) (designaccess.Work, error) {
+	wk, err := q.s.Run(ctx, designrender.Job{SpaceID: j.SpaceID, MachineID: j.MachineID, OwnerID: j.OwnerID, Prefix: j.Prefix,
+		Project: j.Project, Board: j.Board, Kind: kind, Rev: j.Rev})
+	return accessWork(wk), err
+}
+
+func (q renderQueue) LastWork(ctx context.Context, spaceID, project, kind string) (designaccess.Work, bool, error) {
+	wk, ok, err := q.s.Last(ctx, spaceID, project, kind)
+	return accessWork(wk), ok, err
+}
+
+func (q renderQueue) WorkOf(ctx context.Context, spaceID, project, kind, id string) (designaccess.Work, bool, error) {
+	wk, ok, err := q.s.WorkOf(ctx, spaceID, project, kind, id)
+	return accessWork(wk), ok, err
+}
+
+func (q renderQueue) OpenResult(ctx context.Context, spaceID, sha string) (io.ReadCloser, error) {
+	return q.s.OpenResult(ctx, spaceID, sha)
+}
+
+func accessWork(wk designrender.Work) designaccess.Work {
+	return designaccess.Work{ID: wk.ID, Args: wk.Board, State: wk.State, Error: wk.Error, Result: wk.Result,
+		Disposition: wk.Disposition, Created: wk.Created, Updated: wk.Updated}
 }
 
 func (q renderQueue) WantThumb(ctx context.Context, j designaccess.RenderJob) error {

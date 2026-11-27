@@ -463,7 +463,7 @@ const HomeSwitch = "hub-design-home"
 
 // ServeMachine answers the design access API of a machine the person may open; anything else goes to the machine.
 func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) bool {
-	if s.serveAgentQueue(w, r, u, m) || s.serveKits(w, r, u, m) || s.servePublish(w, r, u, m) {
+	if s.serveAgentQueue(w, r, u, m) || s.serveKits(w, r, u, m) || s.servePublish(w, r, u, m) || s.serveWork(w, r, u, m) {
 		return true
 	}
 	if s.serveEdit(w, r, u, m) {
