@@ -54,7 +54,6 @@ import (
 	"github.com/ly-solutions/harnessly/internal/connectors/webhook"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/locale"
-	"github.com/ly-solutions/harnessly/internal/mcpconn"
 	"github.com/ly-solutions/harnessly/internal/notifybots"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -82,8 +81,9 @@ func connectorsFor(d deps) *connectors.Service {
 		return "connector " + strings.TrimPrefix(name, "connector-")
 	}}
 	webhook.Base = func() string { return webhookBase(d.DataDir) }
-	// The MCP connections of this runtime, for poll recipes (HRN-1728).
-	mcprecipe.Service = mcpconn.New(d.DataDir, nil, nil)
+	// The MCP connections of this runtime, for poll recipes (HRN-1728): the runtime's one service with the safe, so a
+	// server signed in with a key or OAuth answers the poll, and token refreshes share its locks.
+	mcprecipe.Service = recipeMCP(d)
 	s := connectors.New(filepath.Join(d.DataDir, "connectors"), sec, connections.NewHTTP(nil).Client)
 	header := os.Getenv("RUNTIME_AGENT_TOKEN_HEADER")
 	s.Start(context.Background(),
@@ -548,3 +548,6 @@ func telegramHooks(d deps, c *core) telegram.Hooks {
 		Russian: func() bool { return locale.Pick("en", "ru") == "ru" },
 	}
 }
+
+// recipeMCP is what poll recipes call: the runtime's MCP service, credentials and all.
+func recipeMCP(d deps) mcprecipe.MCP { return mcpFor(d) }
