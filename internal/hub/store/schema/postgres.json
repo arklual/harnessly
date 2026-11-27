@@ -1117,6 +1117,50 @@
         "slug"
       ]
     },
+    "bus_event_types": {
+      "columns": [
+        {
+          "name": "owner_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "source",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "schema",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_by",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "owner_id",
+        "source",
+        "type"
+      ]
+    },
     "bus_events": {
       "columns": [
         {

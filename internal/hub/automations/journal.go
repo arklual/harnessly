@@ -127,3 +127,44 @@ func (s *Service) AgentForEvent(ctx context.Context, e eventbus.Event) error {
 	s.log.Info("trigger in the mode agent queued a run", "rule", rule.ID, "queued", out.Queued, "reason", out.Reason)
 	return nil
 }
+
+// APIEvent matches an event a person's own system sent by API (POST /events, HRN-1818) to the person's rules, after
+// the bus journaled it: a rule takes it by its source ("api:<name>") and a filter on its fields, the facts among them
+// ({"type": "deploy.finished", "facts": {"env": "prod"}}). The run's fingerprint is the event's id in the journal,
+// so the same event never queues a run twice. It gives how many rules queued a run.
+func (s *Service) APIEvent(ctx context.Context, e eventbus.Event) int {
+	if !s.Enabled() || e.Owner == "" {
+		return 0
+	}
+	event := map[string]any{"type": e.Type, "source": e.Source, "id": e.Ext, "at": e.At.Format(time.RFC3339)}
+	if e.URL != "" {
+		event["url"] = e.URL
+	}
+	if e.Actor != "" {
+		event["actor"] = e.Actor
+	}
+	if e.Thread != "" {
+		event["thread"] = e.Thread
+	}
+	facts := map[string]any{}
+	for k, v := range e.Facts {
+		facts[k] = v
+	}
+	event["facts"] = facts
+	raw, err := json.Marshal(event)
+	if err != nil {
+		return 0
+	}
+	results, _, err := s.take(ctx, e.Owner, e.Source, "bus:"+e.ID, event, raw)
+	if err != nil {
+		s.log.Warn("api event not taken by the rules", "source", e.Source, "type", e.Type, "error", err)
+		return 0
+	}
+	n := 0
+	for _, r := range results {
+		if q, _ := r["queued"].(bool); q {
+			n++
+		}
+	}
+	return n
+}

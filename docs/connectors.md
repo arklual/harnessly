@@ -245,6 +245,18 @@ name) stays on the machine: the hub drops it. A rule: `{"trigger": {"source": "w
 **Reads.** `harnessly connector read <connection> events [limit=20]` — the latest requests: when, kind, title, link
 and id; `… event id=<id>` — one whole, the body as the service sent it. Both come as untrusted data. No actions.
 
+## Events from your own code: `POST /events` (HRN-1818)
+
+The incoming webhook is for services with webhooks of their own (GitHub, GitLab, Grafana). Your own code — a script,
+a queue consumer, a service inside a closed network — needs no connector and no machine: it sends an event straight to
+the hub, `POST <platform api>/events` with a token of the scope `events:emit` that the person issues on `/events` →
+«Триггеры» → «Свой триггер по API». The event is the token's person's, its source `api:<name>`, it carries facts (short
+strings) and no text; the same `id` twice is one event. The kind is a trigger of the catalog from its first event, an
+optional JSON schema checks its facts, and the hub's automation rules take it by source and facts
+(`{"source": "api:ci", "filter": {"type": "deploy.finished", "facts": {"env": "prod"}}}`). It works the same on a
+hub of one's own, without any outside service. The machine's default rules (below) do not see these events: no
+machine is in their path. The whole contract: [hub/event-bus.md](hub/event-bus.md), «Свой триггер по API».
+
 ## MCP recipe (`internal/connectors/mcprecipe`, HRN-1728)
 
 A service connected through MCP that gives no events — only tools — becomes a source by a **recipe**: which

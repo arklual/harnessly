@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
@@ -26,6 +27,8 @@ type Bus struct {
 	handlers map[string]Handler
 	wake     chan struct{}
 	sig      signals // the hub's own signals and this replica's followers (signals.go)
+	lim      *ratelimit.Limiter
+	emitted  Emitted // told of events sent by API (emit.go)
 }
 
 // DefaultRetention is how long an event stays in the journal by default.
@@ -39,7 +42,7 @@ func New(db *store.DB, log *slog.Logger, now func() time.Time) *Bus {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Bus{db: db, log: log, now: now, handlers: map[string]Handler{}, wake: make(chan struct{}, 1)}
+	return &Bus{db: db, log: log, now: now, handlers: map[string]Handler{}, wake: make(chan struct{}, 1), lim: ratelimit.New().WithClock(now)}
 }
 
 const eventCols = `seq, id, owner_id, org_id, type, source, connection, ext, fingerprint, at, received_at, actor, url, thread, ref, mine, facts, via, machine_id, space_id, visibility`

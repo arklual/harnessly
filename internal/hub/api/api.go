@@ -732,6 +732,8 @@ func New(o Options) (*Hub, error) {
 			prefix = "/api/platform"
 		}
 		h.Bus.Mount(mux, prefix, h.Auth)
+		// An event a person's own system sends by API (POST /events) reaches the person's rules (HRN-1818).
+		h.Bus.OnEmit(h.Automations.APIEvent)
 	}
 	if h.SSH != nil {
 		h.SSH.Mount(h.Spaces.Sub())

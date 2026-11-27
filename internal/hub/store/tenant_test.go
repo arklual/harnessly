@@ -19,6 +19,7 @@ var noSpace = map[string]string{
 	"entry_tickets":     "person",
 	"bus_subscriptions": "person: their subscriptions to the journal; owner '' is the hub's own",
 	"bus_triggers":      "person: their catalog of triggers (HRN-1727)",
+	"bus_event_types":   "person: the kinds of events their own systems send by API (HRN-1818)",
 	"bus_seq":           "installation: the one counter of the journal",
 	// An organization, or a child of a row that names its space.
 	"orgs": "organization", "org_changes": "organization", "org_features": "organization", "org_signals": "organization",
