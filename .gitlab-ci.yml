@@ -205,6 +205,11 @@ include:
 # A bad release is undone with the manual `harnessly-hub-gitops-rollback` of the same pipeline.
 harnessly-hub-gitops-production:
   when: on_success
+  # HRN-1798: the bridge moves the render worker too (k8s-infra runs hub:<tag>-render), so the tag's render image first.
+  needs:
+    - job: harnessly-hub-gitops-stable-image-select
+      artifacts: true
+    - job: harnessly-hub-render-promote
   rules:
     - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
       when: on_success
@@ -940,6 +945,8 @@ harnessly-hub-semantic-release-tag:
   needs:
     - job: harnessly-hub-candidate-image-finalize
       optional: true
+    - job: harnessly-hub-render-image
+      optional: true
     - job: main-checks
       optional: true
 
@@ -1436,6 +1443,57 @@ harnessly-hub-candidate-image-build:
         "$real" "$CI_COMMIT_SHORT_SHA" "${HARNESSLY_TELEMETRY_URL:-}" "${HARNESSLY_TELEMETRY_KEY:-}" > "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
       chmod +x "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
       export PATH="$CI_PROJECT_DIR/.ci/shim:$PATH"
+
+# HRN-1798: the render worker's image. It is the runtime target of the Dockerfile (Chromium, ffmpeg and the runtime with
+# `render-worker`), built from the same public tree as the hub, beside the hub's candidate as hub:render-sha-<SHA>. The
+# hub's release tag X.Y.Z names it hub:X.Y.Z-render, and the worker in k8s-infra runs `<the hub's tag>-render`: the
+# worker and the hub it claims jobs from are always one version. No release in the commits: no image, like the candidate.
+harnessly-hub-render-image:
+  stage: candidate
+  image:
+    name: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox-buildkit:1.0.0-rc.47
+    entrypoint: [""]
+  tags: [ticksly-buildkit]
+  interruptible: true
+  needs:
+    - job: harnessly-hub-go-finalize
+      artifacts: true
+    - job: harnessly-hub-public-tree
+      artifacts: true
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+  rules:
+    - if: *hl-direct-push
+  script:
+    - |
+      set -eu
+      if [ ! -f .ci/bundle-descriptor.json ]; then echo "no release in these commits: no render image"; exit 0; fi
+      tar -xf .ci/public-tree.tar
+      while IFS= read -r f; do [ -n "$f" ] && rm -f "$f"; done < .ci/public-tree.deleted
+      mkdir -p "$HOME/.docker"
+      auth="$(printf '%s' "gitlab-ci-token:$CI_JOB_TOKEN" | base64 | tr -d '\n')"
+      printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$CI_REGISTRY" "$auth" > "$HOME/.docker/config.json"
+      trap 'rm -f "$HOME/.docker/config.json"' EXIT
+      ref="$CI_REGISTRY_IMAGE/hub:render-sha-$CI_COMMIT_SHA"
+      if crane digest "$ref" >/dev/null 2>&1; then echo "$ref is already built"; exit 0; fi
+      cache="$CI_REGISTRY_IMAGE/hub:buildcache-render"
+      buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. \
+        --opt filename=Dockerfile --opt target=runtime --opt build-arg:VERSION="dev-$CI_COMMIT_SHORT_SHA" \
+        --import-cache "type=registry,ref=$cache" \
+        --export-cache "type=registry,ref=$cache,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true" \
+        --output "type=image,name=$ref,push=true" --progress=plain
+
+# The hub's release tag names the render image of its commit (the tag waits for the image: semantic-release-tag needs it).
+harnessly-hub-render-promote:
+  stage: promote
+  image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.48
+  tags: [ticksly-general-k8s]
+  needs: []
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+  script:
+    - printf '%s' "$CI_JOB_TOKEN" | crane auth login "$CI_REGISTRY" -u gitlab-ci-token --password-stdin
+    - crane tag "$CI_REGISTRY_IMAGE/hub:render-sha-$CI_COMMIT_SHA" "$CI_COMMIT_TAG-render"
 
 # MR-only jobs of the shared components: a newer push to the merge request cancels the older run (TCK-3219). Only the
 # candidate of the SHA that is merged is ever used.
