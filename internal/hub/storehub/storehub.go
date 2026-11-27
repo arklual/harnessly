@@ -93,6 +93,9 @@ type Store struct {
 	mu       sync.Mutex
 	machines map[string]cachedMachine
 	views    map[string]cachedView
+	// records are the parsed records by the content they were read from (Record): a library read asks every
+	// project's, and a record changes far less often than it is read.
+	records map[string]filestore.Record
 
 	// observers hear every write the store takes (Observe): the search index, the bus's revision.committed.
 	observers []func(spaceID, kind, path string, deleted bool)

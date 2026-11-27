@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -20,7 +21,7 @@ import (
 // space). The projects are the ones the person has a role in, as design access has it, in the shape the machine's
 // v2 library gives them (wire.DesignArtifact); the shelves are the person's own layout file in `.folders/`. What only
 // the machine knows — the library server's port, the chats that drew a project, the agents and claims on it, its
-// checks, the pins — is not there, and `missing` names it.
+// pins — is not there, and `missing` names it; the checks and the format's release come from the records (HRN-1799).
 
 // LibraryItem is a project of a space's library as the store has it at its newest revision (Rev).
 type LibraryItem struct {
@@ -90,6 +91,10 @@ type storeArtifact struct {
 	AccessUntil  *time.Time     `json:"accessUntil,omitempty"`
 	// WorkMachine is the machine whose folder holds the working copy (HRN-1419).
 	WorkMachine string `json:"workMachine,omitempty"`
+	// Check and Release are what the working copy's machine last said of the project in its record (HRN-1799), in the
+	// machine's shape: the card shows them with the machine off.
+	Check   *filestore.RecordCheck   `json:"check,omitempty"`
+	Release *filestore.RecordRelease `json:"release,omitempty"`
 }
 
 type storeFolder struct {
@@ -112,8 +117,9 @@ type storeLibrary struct {
 	Missing []string `json:"missing"`
 }
 
-// libraryMissing: the library server (its port and the boards' pages), the chats, the agents and claims, the checks, the pins.
-var libraryMissing = []string{"server", "chats", "agents", "checks", "pins"}
+// libraryMissing: the library server (its port and the boards' pages), the chats, the agents and claims, the pins. The
+// checks and the format's release come from the projects' records (HRN-1799).
+var libraryMissing = []string{"server", "chats", "agents", "pins"}
 
 const storeLibraryPath = "/design/store-library"
 
@@ -259,6 +265,7 @@ func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Mach
 			out.Artifacts = append(out.Artifacts, a)
 		}
 	}
+	s.attachRecordFacts(ctx, spaceID, out.Artifacts)
 	// Projects other spaces shared with the person by name (foreign.go), for a page that reads card keys.
 	if keys {
 		far, err := s.foreignLibrary(ctx, u, m)
@@ -479,4 +486,22 @@ func (s *Service) mayOpen(ctx context.Context, u store.User, m store.Machine, id
 		return f.Role != "", nil
 	}
 	return false, nil
+}
+
+// attachRecordFacts gives each project the outcome of its last check and its format's release from the record its
+// machine keeps in the store (HRN-1799): a library read with the machine off shows the same badges as with it on.
+func (s *Service) attachRecordFacts(ctx context.Context, spaceID string, arts []storeArtifact) {
+	if s.records == nil {
+		return
+	}
+	for i := range arts {
+		if ctx.Err() != nil {
+			return
+		}
+		rec, ok, err := s.records(ctx, spaceID, arts[i].ID)
+		if err != nil || !ok {
+			continue
+		}
+		arts[i].Check, arts[i].Release = rec.Check, rec.Release
+	}
 }

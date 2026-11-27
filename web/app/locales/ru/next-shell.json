@@ -553,6 +553,8 @@
   "next.designly.retry": "Повторить",
   "next.designly.drawing": "Рисую макет",
   "next.designly.drawingShort": "Рисую…",
+  "next.designly.cardBroken": "{n} с ошибками",
+  "next.designly.cardUpgrade": "есть выпуск {release}",
   "next.designly.units.site": {
     "one": "{n} страница",
     "few": "{n} страницы",

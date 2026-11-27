@@ -79,6 +79,29 @@ type Record struct {
 	// Share is what the apps' checks said of sharing the project as the store holds it (HRN-1790); nil when the
 	// machine has not checked it yet.
 	Share *ShareVerdict `json:"share,omitempty"`
+	// Check is the outcome of the project's last check on the machine (HRN-1799): the library's card shows it with the
+	// machine off. Nil when the project was never checked.
+	Check *RecordCheck `json:"check,omitempty"`
+	// Release is the board format's release the project is on and the newer one it can move to (HRN-1799); nil when
+	// the machine does not use releases.
+	Release *RecordRelease `json:"release,omitempty"`
+}
+
+// RecordCheck is the library's summary of a check (design.CheckSummary), as the record keeps it.
+type RecordCheck struct {
+	FinishedAt *int64  `json:"finishedAt"`
+	Done       int     `json:"done"`
+	Total      int     `json:"total"`
+	Broken     int     `json:"broken"`
+	Warnings   int     `json:"warnings"`
+	Failure    *string `json:"failure"`
+}
+
+// RecordRelease is a project's board format release (design.ProjectRelease without the machine's folder of rules).
+type RecordRelease struct {
+	Current string  `json:"current"`
+	Pinned  bool    `json:"pinned"`
+	Upgrade *string `json:"upgrade"`
 }
 
 // ShareVerdict is the answer of the apps' checks that may keep a project from being shared, at a revision of the design

@@ -521,6 +521,8 @@
   "next.designly.retry": "Retry",
   "next.designly.drawing": "Drawing the mockup",
   "next.designly.drawingShort": "Drawing…",
+  "next.designly.cardBroken": "{n} with errors",
+  "next.designly.cardUpgrade": "release {release} available",
   "next.designly.units.site": {
     "one": "{n} page",
     "other": "{n} pages"

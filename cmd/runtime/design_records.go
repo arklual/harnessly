@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/storelink"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 // HRN-1419. The records of the library's entities (a project, a design system, a video, a deck) go into the store on
@@ -33,6 +34,7 @@ func libraryRecords(d deps) []filestore.Record {
 	// it under hub-apps-catalog, and without it they were sites to the hub (HRN-1420).
 	appDocs := apps.Open(d.DataDir).DocKinds()
 	arts := lib.ListArtifacts()
+	releases := lib.Releases()
 	out := make([]filestore.Record, 0, len(arts))
 	for _, a := range arts {
 		if a == nil || a.ID == "" {
@@ -49,9 +51,53 @@ func libraryRecords(d deps) []filestore.Record {
 				r.Preview = ""
 			}
 		}
+		// HRN-1799: the library's facts of the project that only this machine works out, for the hub to show with the
+		// machine off.
+		r.Check = recordCheck(lib.CheckSummaryOf(a.ID))
+		if releases != nil {
+			r.Release = recordRelease(lib.ProjectReleaseOf(a.ID, releases))
+		}
 		out = append(out, r)
 	}
 	return out
+}
+
+func recordCheck(c *design.CheckSummary) *filestore.RecordCheck {
+	if c == nil {
+		return nil
+	}
+	out := filestore.RecordCheck{FinishedAt: c.FinishedAt, Done: c.Done, Total: c.Total, Broken: c.Broken, Warnings: c.Warnings}
+	if c.Failure != nil {
+		f := *c.Failure
+		if r := []rune(f); len(r) > 500 {
+			f = string(r[:500])
+		}
+		out.Failure = &f
+	}
+	return &out
+}
+
+func recordRelease(p *design.ProjectRelease) *filestore.RecordRelease {
+	if p == nil {
+		return nil
+	}
+	return &filestore.RecordRelease{Current: p.Current, Pinned: p.Pinned, Upgrade: p.Upgrade}
+}
+
+// wireCheck and wireRelease give the library's card the same facts the records carry to the hub (HRN-1799).
+func wireCheck(c *filestore.RecordCheck) *wire.DesignCheck {
+	if c == nil {
+		return nil
+	}
+	return &wire.DesignCheck{FinishedAt: c.FinishedAt, Done: c.Done, Total: c.Total, Broken: c.Broken, Warnings: c.Warnings,
+		Failure: c.Failure}
+}
+
+func wireRelease(r *filestore.RecordRelease) *wire.DesignRelease {
+	if r == nil {
+		return nil
+	}
+	return &wire.DesignRelease{Current: r.Current, Pinned: r.Pinned, Upgrade: r.Upgrade}
 }
 
 // recordsSession is the running writer of the records, for the check's route.

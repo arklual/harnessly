@@ -51,6 +51,9 @@ func (s *Store) splitRoom(room string) (spaceID, kind string, ok bool) {
 	return "", "", false
 }
 
+// maxCachedRecords bounds the records Record keeps parsed; past it the cache starts again.
+const maxCachedRecords = 4096
+
 // ProjectOf is the project folder a path of the design collection is in.
 func ProjectOf(path string) (string, bool) { return projectOf(path) }
 
@@ -76,6 +79,13 @@ func (s *Store) Record(ctx context.Context, spaceID, id string) (filestore.Recor
 		if e == nil || e.Deleted || e.Size > filestore.MaxRecordBytes {
 			continue
 		}
+		key := e.Sha + "/" + id
+		s.mu.Lock()
+		rec, hit := s.records[key]
+		s.mu.Unlock()
+		if hit {
+			return rec, true, nil
+		}
 		rc, err := room.OpenBlob(ctx, e.Sha)
 		if err != nil {
 			return filestore.Record{}, false, err
@@ -85,10 +95,16 @@ func (s *Store) Record(ctx context.Context, spaceID, id string) (filestore.Recor
 		if err != nil {
 			return filestore.Record{}, false, err
 		}
-		rec, err := filestore.ParseRecord(raw, id)
+		rec, err = filestore.ParseRecord(raw, id)
 		if err != nil {
 			continue
 		}
+		s.mu.Lock()
+		if s.records == nil || len(s.records) >= maxCachedRecords {
+			s.records = map[string]filestore.Record{}
+		}
+		s.records[key] = rec
+		s.mu.Unlock()
 		return rec, true, nil
 	}
 	return filestore.Record{}, false, nil

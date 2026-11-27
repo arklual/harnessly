@@ -118,6 +118,10 @@ export interface IDesignCard extends Pick<
   appKind?: string;
   /** For a site that is a document of an app's type (made of Sinopia's site): the type's name, its label. */
   appLabel?: string;
+  /** Boards its last check found broken; absent when none or never checked (a fact the hub keeps, HRN-1799). */
+  broken?: number;
+  /** A newer stable release the project may move to. */
+  upgrade?: string;
 }
 
 /** What the field sends: the brief with what its kind adds. */
@@ -556,7 +560,11 @@ const cardSub = (card: IDesignCard, now: number): string => {
   if (card.drawing) return t('next.designly.drawingShort');
   if (card.kind === DESIGN_KIND.scene3d) return `${t('next.designly.kinds.scene3d')} · ${ago}`;
   const units = `${plural(card.boards, `next.designly.units.${card.kind}`)} · ${ago}`;
-  return card.appLabel ? `${card.appLabel} · ${units}` : units;
+  return [
+    card.appLabel ? `${card.appLabel} · ${units}` : units,
+    ...(card.broken ? [t('next.designly.cardBroken', { n: card.broken })] : []),
+    ...(card.upgrade ? [t('next.designly.cardUpgrade', { release: card.upgrade })] : []),
+  ].join(' · ');
 };
 
 interface IDesignCardProps {
