@@ -1,0 +1,255 @@
+package hubproto
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strconv"
+	"time"
+)
+
+// Connections and their sources kept by the hub (HRN-1822, docs/hub/sources.md): the hub owns the definition, the
+// state and the placement of a managed connection; a machine only runs it. The wire of the two halves:
+//
+//   - hub → machine, over the link: conn.bind (a binding with its epoch, the approved versions of its sources and their
+//     states), conn.unbind, conn.sync (the machine's whole versioned list of bindings, sent after hello);
+//   - machine → hub, signed HTTP POST /agent/sources (SourcesDomain, signed over the body): one request carries the
+//     beat, the acknowledgements of bindings and the commits of many sources. Its nonces are kept apart from every
+//     other request of the machine, so a burst of commits never starves the beat. The answer carries the outcome of
+//     each commit and, to a beat, the machine's list of bindings again.
+//
+// A machine without FeatureSources in hello works as before: nothing managed is ever bound to it.
+
+// FeatureSources is in `hello` when the agent and its runtime speak this protocol.
+const FeatureSources = "sources.v1"
+
+const (
+	// SourcesDomain is the first line of the message signed for a request to /agent/sources.
+	SourcesDomain = "harnessly-agent-sources-v1"
+	// SourcesPath is where the hub answers it.
+	SourcesPath = "/agent/sources"
+	// MaxSourcesBody bounds one request: the client splits a larger batch.
+	MaxSourcesBody = 8 << 20
+	// SourcesNonces is how many requests to /agent/sources one machine may sign within NonceMemory: its own limit,
+	// apart from the dial's and the other kinds'.
+	SourcesNonces = 2048
+)
+
+// Operations the hub asks of a machine's agent about managed connections.
+const (
+	// OpConnBind hands the machine a binding: Binding in, {ok} out. It takes effect when the machine acknowledges it in
+	// its next /agent/sources request.
+	OpConnBind = "conn.bind"
+	// OpConnUnbind takes a binding away: ConnUnbind in, {ok} out. The machine stops it when the epoch is its own.
+	OpConnUnbind = "conn.unbind"
+	// OpConnSync is the machine's whole list of bindings: BindingList in, {ok} out. Sent after hello.
+	OpConnSync = "conn.sync"
+)
+
+// The classes of a source: how it moves between machines.
+const (
+	ClassCursor    = "cursor"    // reading changes nothing at the source: moves by itself
+	ClassAck       = "ack"       // reading acknowledges: acknowledged only after the hub took the commit
+	ClassExclusive = "exclusive" // pinned to one machine, moved by hand
+)
+
+// Limits of the commit and of the chain of frames a machine keeps unacknowledged.
+const (
+	CommitEventsMax  = 50
+	ChainEventsMax   = 1000
+	ChainFramesMax   = 200
+	ChainBytesMax    = 16 << 20
+	ChainAgeMax      = 72 * time.Hour
+	MemoMax          = 64 << 10
+	EmptyCommitEvery = 5 * time.Minute
+)
+
+// Outcomes of a commit.
+const (
+	CommitOK        = "ok"
+	CommitDuplicate = "duplicate"
+	CommitConflict  = "conflict"
+	CommitNotHolder = "not_holder"
+	CommitInvalid   = "invalid"
+)
+
+// Outcomes of one event of a commit.
+const (
+	EventOK      = "ok"
+	EventDup     = "dup"     // the owner has it already
+	EventOff     = "off"     // its trigger is off: taken and dropped
+	EventInvalid = "invalid" // did not pass the envelope's checks: skipped
+)
+
+// Statuses of a source in the beat.
+const (
+	SourceRunning = "ok"
+	SourcePaused  = "paused" // its chain of frames is at the ceiling: the poll stands, nothing is dropped
+)
+
+// SourceState is the state of a source as the hub keeps it: Seq counts the commits it applied, Cursor is the source's
+// own semantic cursor (a since, a UID, a sync token), Memo the connector's small record.
+type SourceState struct {
+	Seq          int64  `json:"seq"`
+	LastCommitID string `json:"lastCommitId,omitempty"`
+	Cursor       string `json:"cursor"`
+	Memo         []byte `json:"memo,omitempty"`
+}
+
+// FrameState is the state a commit leaves: the cursor and the memo after its events.
+type FrameState struct {
+	Cursor string `json:"cursor"`
+	Memo   []byte `json:"memo,omitempty"`
+}
+
+// SourceEvent is one event of a commit: the envelope without text. Owner, Org, Space, Connection, Source and Machine
+// may come in a frame but are never taken from it: the hub sets them from the binding.
+type SourceEvent struct {
+	Type   string            `json:"type"`
+	Ext    string            `json:"ext"`
+	At     time.Time         `json:"at"`
+	Actor  string            `json:"actor,omitempty"`
+	URL    string            `json:"url,omitempty"`
+	Thread string            `json:"thread,omitempty"`
+	Ref    string            `json:"ref,omitempty"`
+	Mine   bool              `json:"mine,omitempty"`
+	Facts  map[string]string `json:"facts,omitempty"`
+
+	Owner      string `json:"owner,omitempty"`
+	Org        string `json:"org,omitempty"`
+	Space      string `json:"space,omitempty"`
+	Connection string `json:"connection,omitempty"`
+	Source     string `json:"source,omitempty"`
+	Machine    string `json:"machine,omitempty"`
+}
+
+// Commit is one frame of a source: its events and the state after them, on top of the hub's BaseSeq.
+type Commit struct {
+	Connection string        `json:"connection"`
+	Epoch      int64         `json:"epoch"`
+	Source     string        `json:"source"`
+	BaseSeq    int64         `json:"baseSeq"`
+	CommitID   string        `json:"commitId"`
+	Events     []SourceEvent `json:"events"`
+	State      FrameState    `json:"state"`
+	SpoolIDs   []string      `json:"spoolIds,omitempty"`
+}
+
+// CommitID is the id of a frame: the digest of its base and its content. The same frame sent again has the same id.
+func CommitID(baseSeq int64, events []SourceEvent, state FrameState) string {
+	if events == nil {
+		events = []SourceEvent{}
+	}
+	raw, _ := json.Marshal(struct {
+		E []SourceEvent `json:"e"`
+		S FrameState    `json:"s"`
+	}{events, state})
+	h := sha256.New()
+	h.Write([]byte(strconv.FormatInt(baseSeq, 10) + "\n"))
+	h.Write(raw)
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+// BeatSource is one source in the beat. Times are Unix milliseconds; 0 is never.
+type BeatSource struct {
+	Source      string `json:"source"`
+	Connection  string `json:"connection"`
+	Epoch       int64  `json:"epoch"`
+	LastAttempt int64  `json:"lastAttempt"`
+	LastOK      int64  `json:"lastOk"`
+	LastError   string `json:"lastError,omitempty"`
+	// Every is the source's interval between polls, in seconds.
+	Every int64 `json:"every"`
+	// Status is SourceRunning or SourcePaused; Chain the frames not acknowledged yet.
+	Status string `json:"status"`
+	Chain  int    `json:"chain"`
+}
+
+// Beat is the machine's pulse: once a minute, its managed sources.
+type Beat struct {
+	Sources []BeatSource `json:"sources"`
+	// Caps are what the machine can run (node, uvx...), for the requirements of connections.
+	Caps []string `json:"caps,omitempty"`
+}
+
+// BindAck acknowledges a binding the machine took.
+type BindAck struct {
+	Connection string `json:"connection"`
+	Epoch      int64  `json:"epoch"`
+}
+
+// SourcesBatch is the body of POST /agent/sources.
+type SourcesBatch struct {
+	Beat    *Beat     `json:"beat,omitempty"`
+	Bound   []BindAck `json:"bound,omitempty"`
+	Commits []Commit  `json:"commits,omitempty"`
+}
+
+// CommitResult is the hub's answer to one commit. Seq is the hub's seq of the source after it; State comes with a
+// conflict (what the hub has, to poll again from).
+type CommitResult struct {
+	Source   string       `json:"source"`
+	CommitID string       `json:"commitId"`
+	Result   string       `json:"result"`
+	Seq      int64        `json:"seq"`
+	Outcomes []string     `json:"outcomes,omitempty"`
+	State    *SourceState `json:"state,omitempty"`
+	Error    string       `json:"error,omitempty"`
+}
+
+// SourcesAnswer is the answer to POST /agent/sources. Bindings is set in the answer to a beat.
+type SourcesAnswer struct {
+	Commits  []CommitResult `json:"commits,omitempty"`
+	Bindings *BindingList   `json:"bindings,omitempty"`
+}
+
+// BoundSource is one source of a binding: its approved version, its spec and its state in the hub.
+type BoundSource struct {
+	ID        string          `json:"id"`
+	Version   string          `json:"version"`
+	Spec      json.RawMessage `json:"spec"`
+	ReadTools []string        `json:"readTools,omitempty"`
+	StartMode string          `json:"startMode,omitempty"`
+	State     SourceState     `json:"state"`
+}
+
+// Binding is one managed connection as its holder runs it.
+type Binding struct {
+	Connection  string            `json:"connection"`
+	Epoch       int64             `json:"epoch"`
+	Kind        string            `json:"kind"`
+	Name        string            `json:"name,omitempty"`
+	Config      map[string]string `json:"config,omitempty"`
+	SourceClass string            `json:"sourceClass"`
+	Sources     []BoundSource     `json:"sources"`
+}
+
+// BindingList is a machine's whole list of bindings among managed connections. Version is never empty in a valid
+// list: a missing or broken list is not an empty one, and the machine keeps what it runs until a valid one comes.
+type BindingList struct {
+	Version  string    `json:"version"`
+	Bindings []Binding `json:"bindings"`
+}
+
+// ConnUnbind is the body of conn.unbind.
+type ConnUnbind struct {
+	Connection string `json:"connection"`
+	Epoch      int64  `json:"epoch"`
+}
+
+// sourcesHost binds the signature to the body, as the safe's does.
+func sourcesHost(host string, body []byte) string {
+	sum := sha256.Sum256(body)
+	return host + "\n" + hex.EncodeToString(sum[:])
+}
+
+// SignSources makes the Authorization header value of a request to /agent/sources with this body.
+func SignSources(priv ed25519.PrivateKey, machineID string, now time.Time, host string, body []byte) (string, error) {
+	return signHeader(SourcesDomain, priv, machineID, now, sourcesHost(host, body))
+}
+
+// VerifySources is VerifyDial for the header SignSources made over body.
+func VerifySources(pub ed25519.PublicKey, a DialAuth, host string, now time.Time, body []byte) error {
+	return verifyHeader(SourcesDomain, pub, a, sourcesHost(host, body), now)
+}

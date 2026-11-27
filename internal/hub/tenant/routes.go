@@ -148,6 +148,7 @@ var Routes = all(
 		"GET /agent/v1",
 		"POST <hubproto.SecretsPath>",
 		"POST <hubproto.AppTokenPath>",
+		"POST <hubproto.SourcesPath>",
 		"DELETE /agent/v1",
 		"POST /agent/peers/send",
 		"POST /agent/peers/directory",

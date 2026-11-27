@@ -64,6 +64,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/relay"
 	"github.com/ly-solutions/harnessly/internal/hub/repl"
 	"github.com/ly-solutions/harnessly/internal/hub/rollout"
+	"github.com/ly-solutions/harnessly/internal/hub/sources"
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
 	"github.com/ly-solutions/harnessly/internal/hub/sshinstall"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -99,6 +100,8 @@ type Options struct {
 	// Workspace is the runtime's built page (web/dist): the fleet's workspace at /agents/ (internal/hub/proxy/workspace.go).
 	// nil leaves /agents/ to the hub's page.
 	Workspace fs.FS
+	// SourcesManual keeps the rebinder of managed connections from running by itself: a test ticks it.
+	SourcesManual bool
 	// SSHDial opens the connections of the SSH install way; nil uses the network. Tests move it.
 	SSHDial sshinstall.Dialer
 	// SSHOnlineWait shortens the last step of an SSH install (tests).
@@ -174,6 +177,9 @@ type Hub struct {
 	Automations *automations.Service
 	// Bus is the journal of events and its subscriptions (HUB_EVENT_BUS, docs/hub/event-bus.md); nil when off.
 	Bus *eventbus.Bus
+	// Sources keeps the managed connections and binds them to machines (HRN-1822); nil without the event bus.
+	Sources       *sources.Service
+	sourcesManual bool
 	// Design is who may see and change a machine's designs, and the guest links to them.
 	Design *designaccess.Service
 	// Render is the queue of the design pictures the hub's render worker draws (HRN-1798); nil without HUB_RENDER_TOKEN.
@@ -503,6 +509,12 @@ func New(o Options) (*Hub, error) {
 		Bell: func(ctx context.Context, userID, email, icon, key, title, text, link string) bool {
 			return h.Notices.RingAs(ctx, userID, email, icon, key, title, text, link)
 		}})
+	var sourcesSink machines.SourcesSink
+	if h.Bus != nil {
+		h.Sources = sources.New(sources.Deps{DB: db, Bus: h.Bus, Link: registryLink{h.Registry}, MasterKey: linkKey, Log: log, Now: o.Now})
+		sourcesSink = h.Sources
+		h.sourcesManual = o.SourcesManual
+	}
 	var historySink machines.HistorySink
 	if cfg.History {
 		h.History = history.New(history.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})
@@ -536,7 +548,7 @@ func New(o Options) (*Hub, error) {
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink, Budget: budgetSink, Env: envSink,
 		Provider: prov, Features: machineFeatures, Publisher: o.Publisher, Design: h.Design, Projects: &projreg.Service{DB: db, Log: log, Now: o.Now}, NoticeSlot: hubNoticeSlot{h}, Docs: h.Docs, Proposals: h.Env, TbotJoin: h.TbotJoin, Automations: h.Automations,
-		History: historySink, Switches: h.Switches, Notice: noticeOf(o.Mailer),
+		History: historySink, Sources: sourcesSink, Switches: h.Switches, Notice: noticeOf(o.Mailer),
 	})
 	if cfg.Builders {
 		h.Jobs = jobs.New(jobs.Deps{DB: db, Link: registryLink{h.Registry}, Offers: h.Machines.Offers, Dir: filepath.Join(cfg.DataDir, "jobs"), Log: log, Now: o.Now})
@@ -778,6 +790,9 @@ func New(o Options) (*Hub, error) {
 	mux.Handle("GET /agent/v1", h.Dialer)
 	mux.Handle("POST "+hubproto.SecretsPath, httpx.Handler(h.agentSecrets))
 	mux.Handle("POST "+hubproto.AppTokenPath, httpx.Handler(h.agentAppToken))
+	if h.Sources != nil {
+		mux.Handle("POST "+hubproto.SourcesPath, h.Sources.Handler(h.Dialer.AdmitSources))
+	}
 	mux.HandleFunc("GET "+apptoken.JWKSPath, h.jwks)
 	mux.HandleFunc("GET "+apptoken.DiscoveryPath, h.discovery)
 	mux.HandleFunc("DELETE /agent/v1", h.Dialer.ServeUnlink)
@@ -912,6 +927,9 @@ func (h *Hub) collectMetrics(w *metrics.Writer) {
 		usageLag, usageWaiting = h.Ingest.Lag()
 	}
 	w.Gauge("usage_lag_seconds", "Longest wait of a machine's spend the hub was told of and has not stored yet, in seconds.", usageLag.Seconds())
+	if h.Sources != nil {
+		h.Sources.Collect(w)
+	}
 	w.Gauge("usage_machines_waiting", "Machines whose spend the hub was told of and has not stored yet.", float64(usageWaiting))
 	// One measure of how far the hub's copy of each kind of a machine's data is behind: the batches' own, the old
 	// history frames' queue and the spend's pull.
@@ -1040,6 +1058,9 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	// queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
 	safego.Go("automations", func() { h.lead.Lead(ctx, "automations", h.Automations.Run) })
+	if h.Sources != nil && !h.sourcesManual {
+		safego.Go("sources", func() { h.lead.Lead(ctx, "sources", h.Sources.Run) })
+	}
 	if h.Bus != nil {
 		h.wireTriggerModes()
 		if _, err := h.Bus.Subscribe(ctx, eventbus.Subscription{Owner: "", Consumer: "modes", Name: "catalog"}, eventbus.FromEnd); err != nil {

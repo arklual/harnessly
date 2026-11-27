@@ -1,0 +1,73 @@
+package sources
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+
+	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hubproto"
+)
+
+// Admit checks a machine's signed request over its body (link.Dialer.AdmitSources).
+type Admit func(r *http.Request, body []byte) (store.Machine, error)
+
+// Handler is POST /agent/sources: a machine's batch of a beat, acknowledgements of bindings and commits. Any replica
+// answers it: the epoch in the database fences a stale holder, not the replica that holds the link.
+func (s *Service) Handler(admit Admit) http.Handler {
+	return httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		body, err := io.ReadAll(io.LimitReader(r.Body, hubproto.MaxSourcesBody+1))
+		if err != nil {
+			return httpx.Invalid("body", "Не удалось прочитать запрос")
+		}
+		if len(body) > hubproto.MaxSourcesBody {
+			return httpx.New(http.StatusRequestEntityTooLarge, "too_large", "Слишком большой запрос")
+		}
+		m, err := admit(r, body)
+		if err != nil {
+			return err
+		}
+		var batch hubproto.SourcesBatch
+		if err := json.Unmarshal(body, &batch); err != nil {
+			return httpx.Invalid("body", "Некорректный запрос")
+		}
+		ans, err := s.Serve(r, m.ID, batch)
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		httpx.WriteJSON(w, http.StatusOK, ans)
+		return nil
+	})
+}
+
+// Serve handles one batch of a machine: the acknowledgements first (a commit of a binding just taken counts on it),
+// then the commits in their order, then the beat, whose answer is the machine's list of bindings.
+func (s *Service) Serve(r *http.Request, machine string, batch hubproto.SourcesBatch) (hubproto.SourcesAnswer, error) {
+	ctx := r.Context()
+	var ans hubproto.SourcesAnswer
+	if err := s.ack(ctx, machine, batch.Bound); err != nil {
+		return ans, err
+	}
+	for _, c := range batch.Commits {
+		res, err := s.Commit(ctx, machine, c)
+		if err != nil {
+			// The rest of the batch is not lost: the machine sends every frame of it again.
+			s.log.Warn("commit failed", "machine", machine, "source", c.Source, "error", err)
+			res = hubproto.CommitResult{Source: c.Source, CommitID: c.CommitID, Result: "", Error: "try again"}
+		}
+		ans.Commits = append(ans.Commits, res)
+	}
+	if batch.Beat != nil {
+		if err := s.beat(ctx, machine, *batch.Beat); err != nil {
+			return ans, err
+		}
+		list, err := s.ListFor(ctx, machine)
+		if err != nil {
+			return ans, err
+		}
+		ans.Bindings = &list
+	}
+	return ans, nil
+}
