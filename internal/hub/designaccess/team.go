@@ -24,6 +24,9 @@ import (
 //	PUT  file/<path>    commit the body as the next revision of a file of the project's folder (edit; the owner file
 //	                    only by the owner); X-Store-Base: the file's revision the edit was made on, 0 for a new file
 //	DELETE file/<path>  commit the file's deletion (edit), with X-Store-Base too
+//	GET  versions       the project's history, newest first, as the versions panel reads it (versions.go; HRN-1797)
+//	GET  v/<version>/index.json | v/<version>/f/<path> | v/<version>/diff   the project at that revision, read only
+//	POST restore        {version, base?}: commit the files of that revision as new ones on the newest (edit)
 //
 // A write on a stale base is 409 with the file's revision now; the editor reads it again and decides.
 
@@ -52,11 +55,12 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 		key, after, _ := strings.Cut(file, "/")
 		inner, rest, _ := strings.Cut(after, "/")
 		held, ok := s.files.checkCard(key, u.ID, project, s.now())
-		if inner != "f" || !ok {
+		if inner != "f" && inner != "v" || !ok {
 			return fail("not_found", "Файл не найден")
 		}
-		// The holder rides in the key, so the files of a board come from the copy the board was opened from.
-		section, file, keyed, card = "f", rest, true, held
+		// The holder rides in the key, so the files of a board come from the copy the board was opened from; of a
+		// version of it (v/<version>/f/...), from the same copy at that version.
+		section, file, keyed, card = inner, rest, true, held
 	}
 	ctx := r.Context()
 	// A card of a project another space shared with the person (foreign.go): read from that space's store, read-only.
@@ -106,7 +110,7 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 		return fail("forbidden", "Проект другого пространства открыт только для просмотра")
 	}
 	if section != "file" {
-		if !read {
+		if !read && section != "restore" {
 			return fail("bad_request", "Метод не поддерживается")
 		}
 		if s.view == nil && section == "snapshot" {
@@ -218,6 +222,8 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 				return nil
 			}
 			return read(isolated(w, r), r, segs)
+		case "versions", "v", "restore":
+			return s.storeVersions(w, r, u, m, project, section, file, head, f, foreign, keyed, card)
 		}
 		return fail("not_found", "Маршрут не найден")
 	}

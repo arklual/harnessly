@@ -77,6 +77,7 @@ import {
   changeProjectKit,
   KIT_ACTION,
   KIT_DRAFT_VERSION,
+  versionsVia,
 } from '@/next/features/designly/versions/versions-api';
 import { useDesignSide } from '@/next/features/designly/panel/use-design-side';
 import DesignlyVideo from '@/next/bindings/designly-video';
@@ -921,6 +922,7 @@ const DesignlySiteInner = ({
     address: shareUrl,
     kit: kitLink,
     origin: slotOrigin,
+    versions: versionsVia({ storeRev, snapshot: snapshot !== null }, card),
     mayEdit,
     onPage: navigate,
     onShare: gated !== null ? () => setShareOpen(true) : undefined,
