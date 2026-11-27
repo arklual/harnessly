@@ -673,9 +673,6 @@ func New(o Options) (*Hub, error) {
 		// HRN-1790: a machine that is off answers for the apps' checks by the verdict it left in the project's record.
 		h.Design.UseVerdicts(h.Store.Record)
 		// HRN-1799: with the machine off the hub answers the kits' reads and publishing a site, and keeps comments for the agent.
-		h.Design.UseMachineOff(func(ctx context.Context, email, machineID string) bool {
-			return h.Switches != nil && h.Switches.On(ctx, designaccess.MachineOffSwitch, email, machineID)
-		})
 		if h.Sites != nil {
 			h.Design.UseSites(designSites{h})
 		}

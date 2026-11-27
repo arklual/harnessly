@@ -46,7 +46,7 @@ func (f *fakeSites) FindSite(context.Context, store.Machine, string) (*Published
 }
 
 // offRig is the owner's project «plan» with the owner's machine off: the mate may edit it, the stranger may only view it.
-func offRig(t *testing.T, switchOn bool) (*spaceRig, *offView, map[string]filestore.Record) {
+func offRig(t *testing.T) (*spaceRig, *offView, map[string]filestore.Record) {
 	t.Helper()
 	ctx := context.Background()
 	r := newSpaceRig(t, true)
@@ -75,12 +75,11 @@ func offRig(t *testing.T, switchOn bool) (*spaceRig, *offView, map[string]filest
 		rec, ok := records[id]
 		return rec, ok, nil
 	})
-	r.svc.UseMachineOff(func(context.Context, string, string) bool { return switchOn })
 	return r, view, records
 }
 
 func TestMachineOffPublishesASiteOnlyWithTheVerdict(t *testing.T) {
-	r, view, records := offRig(t, true)
+	r, view, records := offRig(t)
 	sites := &fakeSites{}
 	r.svc.UseSites(sites)
 	ask := func(u store.User, m store.Machine, method, path, body string) (*httptest.ResponseRecorder, bool) {
@@ -130,18 +129,11 @@ func TestMachineOffPublishesASiteOnlyWithTheVerdict(t *testing.T) {
 		t.Fatalf("taken: %d %s", w.Code, w.Body.String())
 	}
 
-	// With the switch off the hub leaves it to the machine (the proxy says it is off).
-	r2, _, _ := offRig(t, false)
-	r2.svc.UseSites(&fakeSites{})
-	req := httptest.NewRequest("POST", "/m/"+r2.owner.ID+"/api/platform/design/publish", strings.NewReader(body))
-	if r2.svc.ServeMachine(httptest.NewRecorder(), req, r2.ownerU, r2.owner) {
-		t.Fatal("the switch is off, yet the hub published")
-	}
 }
 
 func TestMachineOffKeepsACommentForTheAgent(t *testing.T) {
 	ctx := context.Background()
-	r, _, _ := offRig(t, true)
+	r, _, _ := offRig(t)
 	type call struct {
 		who, path, body string
 	}

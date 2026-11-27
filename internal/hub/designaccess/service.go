@@ -122,8 +122,6 @@ type Service struct {
 	folders       Folders
 	// records reads the apps' verdict a machine that is off left in a project's record (verdict.go).
 	records RecordReader
-	// machineOffOn turns on what the hub answers for a machine that is off (machineoff.go, HRN-1799).
-	machineOffOn func(ctx context.Context, email, machineID string) bool
 	// forward sends a request to a machine as a person, the proxy's way (UseForward); the queue of comments to the
 	// agent hands them on by it.
 	forward func(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine)
