@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -27,8 +28,28 @@ import (
 // agentSyncEvery is how often the agents' files are looked at.
 const agentSyncEvery = time.Minute
 
-// ownMCPNames are the names harnessly gives its own servers in an agent's config.
-var ownMCPNames = []string{mcpHubName, "ticksly-preview", "harnessly", "purplemux", "harnessly-preview"}
+// ownMCPNames are the names harnessly gives its own servers in an agent's config; the runtime's own MCP config
+// (preview-mcp.json) adds the names it gives there.
+var ownMCPNames = []string{mcpHubName, "harnessly", "harnessly-preview"}
+
+// ownMCPConfigNames are the server names of the runtime's own MCP config.
+func ownMCPConfigNames(path string) []string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var cfg struct {
+		Servers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil {
+		return nil
+	}
+	out := make([]string, 0, len(cfg.Servers))
+	for name := range cfg.Servers {
+		out = append(out, name)
+	}
+	return out
+}
 
 type agentSyncer struct {
 	d   deps
@@ -84,18 +105,20 @@ func (s *agentSyncer) loop(ctx context.Context) {
 }
 
 func (s *agentSyncer) scanOptions() mcpconn.ScanOptions {
-	base, _, _ := runtimeMCPEndpoint(filepath.Join(s.d.DataDir, "preview-mcp.json"))
-	return mcpconn.ScanOptions{Home: s.d.Home, Getenv: os.LookupEnv, Own: ownMCP(base)}
+	own := filepath.Join(s.d.DataDir, "preview-mcp.json")
+	base, _, _ := runtimeMCPEndpoint(own)
+	return mcpconn.ScanOptions{Home: s.d.Home, Getenv: os.LookupEnv, Own: ownMCP(base, ownMCPConfigNames(own))}
 }
 
 // ownMCP says why a server is harnessly's own: the runtime's address, its proxy or hub, its own names and commands.
-func ownMCP(runtimeBase string) func(mcpconn.Found) string {
+func ownMCP(runtimeBase string, names []string) func(mcpconn.Found) string {
+	names = append(slices.Clone(ownMCPNames), names...)
 	var host string
 	if u, err := url.Parse(runtimeBase); err == nil {
 		host = u.Host
 	}
 	return func(f mcpconn.Found) string {
-		if slices.Contains(ownMCPNames, f.Name) {
+		if slices.Contains(names, f.Name) {
 			return "harnessly's own server (" + f.Name + ")"
 		}
 		if f.URL != "" {
@@ -109,7 +132,7 @@ func ownMCP(runtimeBase string) func(mcpconn.Found) string {
 		}
 		if len(f.Command) > 0 {
 			switch filepath.Base(f.Command[0]) {
-			case "harnessly", "purplemux", "ticksly", "harnessly-runtime":
+			case "harnessly", "harnessly-runtime":
 				return "a harnessly command"
 			}
 		}

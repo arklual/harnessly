@@ -137,7 +137,7 @@ export interface IMcpServer {
 
 /** Where an agent's own config has the server, and whether it still does. */
 export interface IMcpAgent {
-  /** «plugin ticksly-infra», «project /path», «codex», «claude user». */
+  /** «plugin example-infra», «project /path», «codex», «claude user». */
   from: readonly string[];
   /** The agent has it in its config now and reaches it directly. */
   present: boolean;

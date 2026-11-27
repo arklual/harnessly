@@ -250,7 +250,7 @@ button: one registry for agents, triggers and rules. The runtime only reads the 
 - **Not taken**: harnessly's own entries — the hub, the runtime's proxy (`/api/cli/…`), anything at the runtime's own
   address, its preview server, a `harnessly` command (`ownMCP` in `cmd/runtime/mcp_agent_sync.go`).
 - **What is made** (`SyncAgents`, `agentsync.go`): a connection per address or command line; the same server found in
-  several places (a plugin and Codex) is one connection with all of them in `agent.from` («plugin ticksly-infra»,
+  several places (a plugin and Codex) is one connection with all of them in `agent.from` («plugin example-infra»,
   «project <path>», «codex», «claude user»). The same address as a catalog entry, or the same npx/uvx package as a
   local entry, gives its `catalogId`; anything else is a service of one's own (`custom-<slug>`). A server the person had
   connected already is only marked (`agent.adopted`). New connections are checked in the background.

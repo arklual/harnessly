@@ -21,7 +21,7 @@ import (
 type AgentOrigin struct {
 	// Key is what the server is found again by: "url:<address>" or "cmd:<command line>".
 	Key string `json:"key"`
-	// Names are the agent's names of it; From where it was found ("plugin ticksly-infra", "codex", …).
+	// Names are the agent's names of it; From where it was found ("plugin example-infra", "codex", …).
 	Names []string `json:"names,omitempty"`
 	From  []string `json:"from"`
 	// Present: the agent has it in its config now, so it reaches the server directly; harnessly does not hand it to
