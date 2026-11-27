@@ -98,6 +98,7 @@ func connectorsFor(d deps) *connectors.Service {
 		connectors.Inbox(func() (string, string, bool) { return inboxIngest(d) }, nil),
 		rulesFor(d, s).Destination(),
 	)
+	startManaged(d, s, header)
 	connectorsAll[d.DataDir] = s
 	return s
 }
@@ -552,6 +553,7 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 		{Match: func(r *http.Request) bool { return pathIs(r, sendsBase) }, Handler: http.HandlerFunc(sends)},
 		{Match: func(r *http.Request) bool { return pathIs(r, trustedBase) }, Handler: http.HandlerFunc(trusted)},
 		{Match: func(r *http.Request) bool { return pathIs(r, platformAPI+"/connector-webhook") }, Handler: http.HandlerFunc(incoming)},
+		managedRoutes(d)[0],
 		{Match: func(r *http.Request) bool { _, ok := under(r, cliBase); return pathIs(r, cliBase) || ok }, Handler: http.HandlerFunc(cli)},
 	}...)
 }

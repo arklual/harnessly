@@ -70,11 +70,15 @@ type runner struct {
 	restart time.Duration
 	// every is how often the outboxes are tried even when nothing kicked them.
 	every time.Duration
+	// managed runs the connections the hub keeps (managed.go); the local ones above never go through it.
+	managed *Managed
 }
 
 func newRunner(s *Service) *runner {
-	return &runner{s: s, log: slog.Default().With("part", "connectors"), running: map[string]context.CancelFunc{},
+	r := &runner{s: s, log: slog.Default().With("part", "connectors"), running: map[string]context.CancelFunc{},
 		kick: make(chan struct{}, 1), restart: time.Minute, every: 30 * time.Second}
+	r.managed = newManaged(r)
+	return r
 }
 
 func (r *runner) stateFile(id string) string { return filepath.Join(r.s.dir, "state", id+".json") }

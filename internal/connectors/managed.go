@@ -1,0 +1,970 @@
+package connectors
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/hubproto"
+)
+
+// The managed path (HRN-1822, docs/hub/sources.md): a connection the hub keeps and binds to this machine. The hub owns
+// its definition and its state; the runner here only polls its sources. Instead of the local state file and the
+// destinations, each source writes its batches as frames on disk (dir/managed/<source>.json) and commits them to the
+// hub one at a time, in order: a frame is written before it is sent and sent again unchanged until the hub answers, the
+// next poll goes on from the cursor of the last frame, and the cursor on this disk never runs ahead of the hub — it
+// lives only in frames. A connection that is not managed runs as before (runner.go), untouched by any of this.
+
+// HubSources sends a batch to the hub's /agent/sources (through the machine's agent, which signs it).
+type HubSources interface {
+	Send(ctx context.Context, b hubproto.SourcesBatch) (hubproto.SourcesAnswer, error)
+}
+
+// SourceSpec is the spec of a managed source's version: the connector that polls and its config, on top of the
+// connection's config.
+type SourceSpec struct {
+	Connector string            `json:"connector,omitempty"`
+	Config    map[string]string `json:"config,omitempty"`
+	Recipe    json.RawMessage   `json:"recipe,omitempty"`
+}
+
+// Materialize makes what a managed source runs with on this machine: the connector and its config. The default takes
+// the spec's connector (or the connection's config "connector") and the configs merged; the runtime sets its own to
+// make, for an MCP connection, the local MCP server its recipes call.
+type Materialize func(ctx context.Context, b hubproto.Binding, src hubproto.BoundSource) (connector string, config map[string]string, err error)
+
+// DefaultMaterialize is the Materialize of a connection of kind connector.
+func DefaultMaterialize(_ context.Context, b hubproto.Binding, src hubproto.BoundSource) (string, map[string]string, error) {
+	var spec SourceSpec
+	if len(src.Spec) > 0 {
+		if err := json.Unmarshal(src.Spec, &spec); err != nil {
+			return "", nil, fmt.Errorf("the spec of %s: %w", src.ID, err)
+		}
+	}
+	cfg := maps.Clone(b.Config)
+	if cfg == nil {
+		cfg = map[string]string{}
+	}
+	maps.Copy(cfg, spec.Config)
+	if len(spec.Recipe) > 0 {
+		cfg["recipe"] = string(spec.Recipe)
+	}
+	id := spec.Connector
+	if id == "" {
+		id = cfg["connector"]
+	}
+	delete(cfg, "connector")
+	if id == "" {
+		return "", nil, fmt.Errorf("the source %s names no connector", src.ID)
+	}
+	return id, cfg, nil
+}
+
+// Managed runs the managed connections of one runtime.
+type Managed struct {
+	r   *runner
+	log *slog.Logger
+	dir string
+
+	// Hub is where batches go; Materialize makes a source's connector (DefaultMaterialize when nil).
+	Hub         HubSources
+	Materialize Materialize
+	// Now is the clock (time.Now when nil). Timings may be changed before Start, for tests.
+	Now        func() time.Time
+	BeatEvery  time.Duration // the pulse
+	EmptyEvery time.Duration // the most often a frame without events goes to the hub
+	CheckEvery time.Duration // a rare poll still marks an attempt this often
+	SendEvery  time.Duration // the sender's tick
+	MinPoll    time.Duration // the shortest wait between two polls of a source
+	Every      time.Duration // when set, every source polls this often (tests)
+	// Caps are what this machine can run, for the hub's requirements; found on PATH when nil.
+	Caps []string
+
+	mu  sync.Mutex
+	ctx context.Context
+	// active says the hub speaks the protocol: it sent a binding or a list once (kept on disk). Before that the sender
+	// sends nothing, so a machine whose hub keeps no connections works exactly as before.
+	active   bool
+	conns    map[string]*mconn
+	acks     []hubproto.BindAck
+	version  string // of the last valid list of bindings
+	synced   bool   // false after a sleep until a valid list came
+	syncCh   chan struct{}
+	lastBeat time.Time
+	kick     chan struct{}
+	wg       sync.WaitGroup
+}
+
+type mconn struct {
+	b      hubproto.Binding
+	cancel context.CancelFunc
+	srcs   map[string]*msrc
+	done   sync.WaitGroup
+}
+
+// frame is one batch of a source on disk.
+type frame struct {
+	BaseSeq  int64                  `json:"baseSeq"`
+	CommitID string                 `json:"commitId"`
+	Events   []hubproto.SourceEvent `json:"events"`
+	State    hubproto.FrameState    `json:"state"`
+	Bytes    int                    `json:"bytes"`
+	At       time.Time              `json:"at"`
+	// Sent says it went to the hub: from then on it is in flight and never changes.
+	Sent bool `json:"sent,omitempty"`
+}
+
+// chain is a source's file: the hub's state it builds on (Seq, Cursor, Memo: what the hub applied last) and the frames
+// after it, not acknowledged yet.
+type chain struct {
+	Connection string  `json:"connection"`
+	Epoch      int64   `json:"epoch"`
+	Source     string  `json:"source"`
+	Seq        int64   `json:"seq"`
+	Cursor     string  `json:"cursor"`
+	Memo       []byte  `json:"memo,omitempty"`
+	Frames     []frame `json:"frames"`
+}
+
+func (c *chain) events() int {
+	n := 0
+	for _, f := range c.Frames {
+		n += len(f.Events)
+	}
+	return n
+}
+
+func (c *chain) bytes() int {
+	n := 0
+	for _, f := range c.Frames {
+		n += f.Bytes
+	}
+	return n
+}
+
+// full says the chain is at its ceiling: the poll stands until frames are acknowledged.
+func (c *chain) full(now time.Time) bool {
+	if len(c.Frames) == 0 {
+		return false
+	}
+	return len(c.Frames) >= hubproto.ChainFramesMax || c.events() >= hubproto.ChainEventsMax || c.bytes() >= hubproto.ChainBytesMax ||
+		now.Sub(c.Frames[0].At) >= hubproto.ChainAgeMax
+}
+
+// tip is the state the next poll starts from: the last frame's, or the hub's.
+func (c *chain) tip() (string, []byte) {
+	if n := len(c.Frames); n > 0 {
+		return c.Frames[n-1].State.Cursor, c.Frames[n-1].State.Memo
+	}
+	return c.Cursor, c.Memo
+}
+
+// applied drops the frames the hub applied up to its seq, moving the base to the last of them.
+func (c *chain) applied(seq int64) {
+	keep := c.Frames[:0]
+	for _, f := range c.Frames {
+		if f.BaseSeq < seq {
+			c.Cursor, c.Memo = f.State.Cursor, f.State.Memo
+			continue
+		}
+		keep = append(keep, f)
+	}
+	c.Frames = keep
+	if seq > c.Seq {
+		c.Seq = seq
+	}
+}
+
+type msrc struct {
+	id, conn string
+	epoch    int64
+	poller   Poller
+	in       Instance
+	sp       Spec
+
+	mu          sync.Mutex
+	ch          chain
+	memo        []byte
+	lastAttempt time.Time
+	lastOK      time.Time
+	lastErr     string
+	every       time.Duration
+	paused      bool
+	space       chan struct{} // closed when the chain shrinks
+	lastEmpty   time.Time     // when a frame without events last went
+	restart     chan hubproto.SourceState
+	// gen counts the resets of the chain: a poll begun before one does not append to the new chain.
+	gen int
+	// polls counts the polls begun.
+	polls int64
+}
+
+func newManaged(r *runner) *Managed {
+	return &Managed{r: r, log: r.log.With("path", "managed"), dir: filepath.Join(r.s.dir, "managed"), conns: map[string]*mconn{},
+		synced: true, syncCh: make(chan struct{}), kick: make(chan struct{}, 1)}
+}
+
+// Managed is the managed path of the service: set Hub (and Materialize) and Start it.
+func (s *Service) Managed() *Managed { return s.runner.managed }
+
+func (m *Managed) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+func dur(d, def time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return def
+}
+
+// Start runs the sender until ctx ends. Bindings come with Bind and Sync.
+func (m *Managed) Start(ctx context.Context) {
+	m.mu.Lock()
+	m.ctx = ctx
+	if _, err := os.Stat(filepath.Join(m.dir, "active")); err == nil {
+		m.active = true
+	}
+	if m.Caps == nil {
+		for _, c := range []string{"node", "uvx", "npx", "python3"} {
+			if _, err := exec.LookPath(c); err == nil {
+				m.Caps = append(m.Caps, c)
+			}
+		}
+	}
+	m.mu.Unlock()
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		m.sendLoop(ctx)
+	}()
+}
+
+// Wait waits, after the context given to Start is done, for the sender and every source.
+func (m *Managed) Wait() {
+	m.wg.Wait()
+	m.mu.Lock()
+	conns := slices.Collect(maps.Values(m.conns))
+	m.mu.Unlock()
+	for _, c := range conns {
+		c.done.Wait()
+	}
+}
+
+// Bind takes a binding the hub handed over (conn.bind): a newer epoch replaces what runs.
+func (m *Managed) Bind(b hubproto.Binding) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.activeLocked()
+	cur := m.conns[b.Connection]
+	if cur != nil && cur.b.Epoch > b.Epoch {
+		return
+	}
+	if cur != nil && cur.b.Epoch == b.Epoch && sameSources(cur.b, b) {
+		m.acks = append(m.acks, hubproto.BindAck{Connection: b.Connection, Epoch: b.Epoch})
+		m.kickLocked()
+		return
+	}
+	if cur != nil {
+		m.stopLocked(b.Connection, cur.b.Epoch != b.Epoch)
+	}
+	m.startLocked(b)
+}
+
+// Unbind stops a binding the hub took away, when the epoch is the one that runs.
+func (m *Managed) Unbind(u hubproto.ConnUnbind) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if cur := m.conns[u.Connection]; cur != nil && cur.b.Epoch == u.Epoch {
+		m.stopLocked(u.Connection, true)
+	}
+}
+
+// Sync takes the machine's whole list of bindings (conn.sync, the answer to a beat): what is not in it, or is there with
+// another epoch, stops; what is missing starts. A list without a version is not a list: nothing changes.
+func (m *Managed) Sync(l *hubproto.BindingList) {
+	if l == nil || l.Version == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.activeLocked()
+	want := map[string]hubproto.Binding{}
+	for _, b := range l.Bindings {
+		want[b.Connection] = b
+	}
+	for id, c := range m.conns {
+		w, ok := want[id]
+		if !ok || w.Epoch != c.b.Epoch {
+			m.stopLocked(id, true)
+			continue
+		}
+		if !sameSources(c.b, w) {
+			m.stopLocked(id, false)
+		}
+	}
+	for id, b := range want {
+		if m.conns[id] == nil {
+			m.startLocked(b)
+		}
+	}
+	m.version = l.Version
+	if !m.synced {
+		m.synced = true
+		close(m.syncCh)
+	}
+}
+
+// Woke says the machine slept (the wall clock ran ahead of the monotonic one): nothing is polled again until a beat
+// brought a valid list of bindings, so a holder that was replaced while it slept never reads as one.
+func (m *Managed) Woke() {
+	m.mu.Lock()
+	if m.synced {
+		m.synced = false
+		m.syncCh = make(chan struct{})
+	}
+	m.lastBeat = time.Time{}
+	m.kickLocked()
+	m.mu.Unlock()
+}
+
+func (m *Managed) activeLocked() {
+	if m.active {
+		return
+	}
+	m.active = true
+	if err := writeFile(filepath.Join(m.dir, "active"), []byte("sources.v1\n")); err != nil {
+		m.log.Warn("managed marker not written", "error", err)
+	}
+}
+
+func sameSources(a, b hubproto.Binding) bool {
+	if len(a.Sources) != len(b.Sources) {
+		return false
+	}
+	for i := range a.Sources {
+		if a.Sources[i].ID != b.Sources[i].ID || a.Sources[i].Version != b.Sources[i].Version {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *Managed) kickLocked() {
+	select {
+	case m.kick <- struct{}{}:
+	default:
+	}
+}
+
+func (m *Managed) chainFile(source string) string { return filepath.Join(m.dir, source+".json") }
+
+func (m *Managed) loadChain(source string) (chain, bool) {
+	var c chain
+	raw, err := os.ReadFile(m.chainFile(source))
+	if err != nil || json.Unmarshal(raw, &c) != nil {
+		return chain{}, false
+	}
+	return c, true
+}
+
+func (m *Managed) saveChain(c chain) error {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	return writeFile(m.chainFile(c.Source), raw)
+}
+
+// startLocked starts a binding's sources: each from the frames kept on disk for the same epoch, else from the hub's state.
+func (m *Managed) startLocked(b hubproto.Binding) {
+	if m.ctx == nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(m.ctx)
+	c := &mconn{b: b, cancel: cancel, srcs: map[string]*msrc{}}
+	m.conns[b.Connection] = c
+	m.acks = append(m.acks, hubproto.BindAck{Connection: b.Connection, Epoch: b.Epoch})
+	mat := m.Materialize
+	if mat == nil {
+		mat = DefaultMaterialize
+	}
+	for _, bs := range b.Sources {
+		src, err := m.newSource(ctx, b, bs, mat)
+		if err != nil {
+			m.log.Warn("managed source not started", "connection", b.Connection, "source", bs.ID, "error", err)
+			Trace.Add(b.Connection, "source", TraceError, "managed source not started: "+sayOf(err), map[string]any{"source": bs.ID})
+			continue
+		}
+		c.srcs[bs.ID] = src
+		c.done.Add(1)
+		go func() {
+			defer c.done.Done()
+			m.pollLoop(ctx, src)
+		}()
+	}
+	m.kickLocked()
+}
+
+// stopLocked stops a connection's sources; drop forgets their frames (the binding is gone, or another epoch runs).
+func (m *Managed) stopLocked(id string, drop bool) {
+	c := m.conns[id]
+	if c == nil {
+		return
+	}
+	delete(m.conns, id)
+	c.cancel()
+	if drop {
+		for sid := range c.srcs {
+			_ = os.Remove(m.chainFile(sid))
+		}
+		for _, bs := range c.b.Sources {
+			_ = os.Remove(m.chainFile(bs.ID))
+		}
+	}
+}
+
+func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto.BoundSource, mat Materialize) (*msrc, error) {
+	connector, cfg, err := mat(ctx, b, bs)
+	if err != nil {
+		return nil, err
+	}
+	conn, ok := Lookup(connector)
+	if !ok {
+		return nil, fmt.Errorf("no connector %q on this machine", connector)
+	}
+	p, ok := conn.(Poller)
+	if !ok {
+		return nil, fmt.Errorf("connector %q has no poll: a managed source polls", connector)
+	}
+	src := &msrc{id: bs.ID, conn: b.Connection, epoch: b.Epoch, poller: p, sp: conn.Spec(), space: make(chan struct{}), restart: make(chan hubproto.SourceState, 1)}
+	// The chain kept for this source: good only for the same connection and epoch, and only where it meets the hub.
+	ch, ok := m.loadChain(bs.ID)
+	hub := bs.State
+	if !ok || ch.Connection != b.Connection || ch.Epoch != b.Epoch {
+		ch = chain{Connection: b.Connection, Epoch: b.Epoch, Source: bs.ID, Seq: hub.Seq, Cursor: hub.Cursor, Memo: hub.Memo}
+	} else if hub.Seq > ch.Seq {
+		ch.applied(hub.Seq)
+		if len(ch.Frames) == 0 || ch.Frames[0].BaseSeq != hub.Seq {
+			ch = chain{Connection: b.Connection, Epoch: b.Epoch, Source: bs.ID, Seq: hub.Seq, Cursor: hub.Cursor, Memo: hub.Memo}
+		}
+	}
+	// A frame that was in flight when the runtime stopped is still in flight: it goes again unchanged.
+	if err := m.saveChain(ch); err != nil {
+		return nil, err
+	}
+	src.ch = ch
+	_, src.memo = ch.tip()
+	src.in = Instance{ID: b.Connection, Connector: connector, Name: b.Name, Config: cfg, HTTP: m.r.s.http,
+		Dir: filepath.Join(m.dir, "data", bs.ID),
+		Secret: func(string) (string, error) {
+			return "", errors.New("a managed connection without keys has no secrets")
+		},
+		Load: func(v any) error {
+			src.mu.Lock()
+			memo := src.memo
+			src.mu.Unlock()
+			if len(memo) == 0 {
+				return nil
+			}
+			return json.Unmarshal(memo, v)
+		},
+		Store: func(v any) error {
+			raw, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			if len(raw) > hubproto.MemoMax {
+				return fmt.Errorf("the record of a source is at most %d bytes", hubproto.MemoMax)
+			}
+			src.mu.Lock()
+			src.memo = raw
+			src.mu.Unlock()
+			return nil
+		},
+	}
+	src.every = max(p.Interval(src.in), dur(m.MinPoll, minPoll))
+	if m.Every > 0 {
+		src.every = m.Every
+	}
+	// A frame without events waits EmptyEvery from the start too: a hundred empty polls are one frame.
+	src.lastEmpty = m.now()
+	return src, nil
+}
+
+// pollLoop polls a source until ctx ends. An error of the service is kept and the poll tried again at its interval; a
+// hub that does not answer never stops it, and the poll is never restarted for the hub's sake: the frame is sent again.
+func (m *Managed) pollLoop(ctx context.Context, src *msrc) {
+	src.mu.Lock()
+	cur, _ := src.ch.tip()
+	src.mu.Unlock()
+	Trace.Add(src.conn, "source", TraceInfo, "managed source started", map[string]any{"source": src.id, "epoch": src.epoch, "cursor": cur})
+	for ctx.Err() == nil {
+		if !m.waitSynced(ctx) {
+			return
+		}
+		select {
+		case st := <-src.restart:
+			cur = st.Cursor
+		default:
+		}
+		src.mu.Lock()
+		src.lastAttempt = m.now()
+		src.polls++
+		gen := src.gen
+		src.mu.Unlock()
+		began := time.Now()
+		events, next, err := pollSafe(ctx, src.poller, src.in, Cursor(cur))
+		tracePoll(src.in, Cursor(cur), next, events, time.Since(began), err)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			src.mu.Lock()
+			src.lastErr = sayOf(err)
+			src.mu.Unlock()
+		} else {
+			src.mu.Lock()
+			src.lastOK, src.lastErr = m.now(), ""
+			memo := src.memo
+			_, tipMemo := src.ch.tip()
+			src.mu.Unlock()
+			if len(events) > 0 || string(next) != cur || string(memo) != string(tipMemo) {
+				if !m.appendFrames(ctx, src, gen, events, string(next), memo) {
+					return
+				}
+				cur = string(next)
+			}
+		}
+		if !m.sleep(ctx, src) {
+			return
+		}
+	}
+}
+
+// sleep waits the source's interval, marking an attempt every CheckEvery of a long one; false when ctx ended.
+func (m *Managed) sleep(ctx context.Context, src *msrc) bool {
+	left := src.every
+	check := dur(m.CheckEvery, 5*time.Minute)
+	for left > 0 {
+		d := min(left, check)
+		t := time.NewTimer(d)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return false
+		case <-t.C:
+		case st := <-src.restart:
+			t.Stop()
+			src.restart <- st
+			return true
+		}
+		left -= d
+		if left > 0 {
+			src.mu.Lock()
+			src.lastAttempt = m.now()
+			src.mu.Unlock()
+		}
+	}
+	return true
+}
+
+func (m *Managed) waitSynced(ctx context.Context) bool {
+	for {
+		m.mu.Lock()
+		ok, ch := m.synced, m.syncCh
+		m.mu.Unlock()
+		if ok {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-ch:
+		}
+	}
+}
+
+// appendFrames keeps a poll's batch as frames of at most CommitEventsMax events. A frame without events folds into the
+// last frame not sent yet, keeping its newer state. At the ceiling of the chain the poll stands (paused) until frames
+// are acknowledged: the cursor does not move and nothing is dropped. false when ctx ended first.
+func (m *Managed) appendFrames(ctx context.Context, src *msrc, gen int, events []Event, next string, memo []byte) bool {
+	now := m.now().UTC()
+	var envs []hubproto.SourceEvent
+	for _, ev := range events {
+		env, err := seal(src.sp, src.in, "", ev, now)
+		if err != nil {
+			Trace.Add(src.conn, "commit", TraceWarn, "event refused: "+err.Error(), map[string]any{"id": ev.ID, "type": ev.Type})
+			continue
+		}
+		envs = append(envs, hubproto.SourceEvent{Type: env.Type, Ext: env.ID, At: env.At, Actor: env.Actor, URL: env.URL,
+			Thread: env.Thread, Ref: env.Ref, Mine: env.Mine, Facts: env.Facts})
+	}
+	state := hubproto.FrameState{Cursor: next, Memo: memo}
+	batches := [][]hubproto.SourceEvent{}
+	for len(envs) > hubproto.CommitEventsMax {
+		batches = append(batches, envs[:hubproto.CommitEventsMax])
+		envs = envs[hubproto.CommitEventsMax:]
+	}
+	batches = append(batches, envs)
+	for i, evs := range batches {
+		for {
+			src.mu.Lock()
+			if src.gen != gen || ctx.Err() != nil {
+				// The chain was reset under this poll (or the source stops): the poll is not kept, the next one reads
+				// again from the state the chain has now.
+				src.mu.Unlock()
+				return ctx.Err() == nil
+			}
+			// Only the last frame of the poll carries its cursor: the ones before it keep the tip's, so a frame
+			// applied alone never moves the cursor past events still waiting.
+			st := state
+			if i < len(batches)-1 {
+				cur, mm := src.ch.tip()
+				st = hubproto.FrameState{Cursor: cur, Memo: mm}
+			}
+			if !src.ch.full(m.now()) {
+				src.paused = false
+				m.pushFrame(src, evs, st, now)
+				err := m.saveChain(src.ch)
+				src.mu.Unlock()
+				if err != nil {
+					m.log.Warn("managed frame not written", "source", src.id, "error", err)
+					return false
+				}
+				break
+			}
+			src.paused = true
+			wait := src.space
+			src.mu.Unlock()
+			m.mu.Lock()
+			m.kickLocked()
+			m.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return false
+			case <-wait:
+			}
+		}
+	}
+	m.mu.Lock()
+	m.kickLocked()
+	m.mu.Unlock()
+	return true
+}
+
+// pushFrame adds a frame to the chain under src.mu, folding into the tail when it is not sent yet and one of the two
+// has no events (the newer state stays).
+func (m *Managed) pushFrame(src *msrc, evs []hubproto.SourceEvent, st hubproto.FrameState, now time.Time) {
+	c := &src.ch
+	if n := len(c.Frames); n > 0 && !c.Frames[n-1].Sent && (len(evs) == 0 || len(c.Frames[n-1].Events) == 0) {
+		t := &c.Frames[n-1]
+		if len(evs) > 0 {
+			t.Events = evs
+		}
+		t.State = st
+		t.CommitID = hubproto.CommitID(t.BaseSeq, t.Events, t.State)
+		t.Bytes = frameBytes(t.Events, t.State)
+		return
+	}
+	base := c.Seq
+	if n := len(c.Frames); n > 0 {
+		base = c.Frames[n-1].BaseSeq + 1
+	}
+	if evs == nil {
+		evs = []hubproto.SourceEvent{}
+	}
+	c.Frames = append(c.Frames, frame{BaseSeq: base, CommitID: hubproto.CommitID(base, evs, st), Events: evs, State: st, Bytes: frameBytes(evs, st), At: now})
+}
+
+func frameBytes(evs []hubproto.SourceEvent, st hubproto.FrameState) int {
+	raw, _ := json.Marshal(struct {
+		E []hubproto.SourceEvent
+		S hubproto.FrameState
+	}{evs, st})
+	return len(raw)
+}
+
+func pollSafe(ctx context.Context, p Poller, in Instance, from Cursor) (events []Event, next Cursor, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("connector poll panicked: %v", r)
+		}
+	}()
+	return p.Poll(ctx, in, from)
+}
+
+// sendLoop sends batches while ctx lasts: on a kick, on its tick, and again after a failure with a growing wait.
+func (m *Managed) sendLoop(ctx context.Context) {
+	tick := time.NewTicker(dur(m.SendEvery, 2*time.Second))
+	defer tick.Stop()
+	backoff := time.Duration(0)
+	lastWall, lastMono := time.Now().Round(0), time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case <-m.kick:
+		}
+		// A machine that slept: the wall clock ran ahead of the monotonic one.
+		wall, mono := time.Now().Round(0), time.Now()
+		if wall.Sub(lastWall)-mono.Sub(lastMono) > 30*time.Second {
+			m.log.Info("the machine slept: managed sources wait for the hub's list")
+			m.Woke()
+		}
+		lastWall, lastMono = wall, mono
+		if backoff > 0 {
+			t := time.NewTimer(backoff)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-t.C:
+			}
+		}
+		for ctx.Err() == nil {
+			sent, err := m.SendOnce(ctx)
+			if err != nil {
+				backoff = min(max(2*backoff, time.Second), 30*time.Second)
+				m.log.Info("managed batch not taken by the hub, sent again later", "error", err, "in", backoff.String())
+				break
+			}
+			backoff = 0
+			if !sent {
+				break
+			}
+		}
+	}
+}
+
+// SendOnce sends one batch if there is anything to send and takes the answer; sent says a batch went. It is the
+// sender's step, for tests too.
+func (m *Managed) SendOnce(ctx context.Context) (bool, error) {
+	if m.Hub == nil {
+		return false, errors.New("no hub for managed connections")
+	}
+	batch, inflight := m.batch()
+	if batch.Beat == nil && len(batch.Bound) == 0 && len(batch.Commits) == 0 {
+		return false, nil
+	}
+	ans, err := m.Hub.Send(ctx, batch)
+	if err != nil {
+		return false, err
+	}
+	m.take(batch, inflight, ans)
+	// Another batch right away only when commits went and more frames may wait.
+	return len(batch.Commits) > 0, nil
+}
+
+// batch is what goes now: the beat when due, the acknowledgements, and the head frame of each source.
+func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
+	now := m.now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var b hubproto.SourcesBatch
+	if !m.active {
+		return b, nil
+	}
+	b.Bound = slices.Clone(m.acks)
+	inflight := map[string]*msrc{}
+	beatDue := m.lastBeat.IsZero() || now.Sub(m.lastBeat) >= dur(m.BeatEvery, time.Minute)
+	var beat hubproto.Beat
+	beat.Caps = m.Caps
+	beat.Sources = []hubproto.BeatSource{}
+	for _, c := range m.conns {
+		for _, src := range c.srcs {
+			src.mu.Lock()
+			status := hubproto.SourceRunning
+			if src.paused {
+				status = hubproto.SourcePaused
+			}
+			beat.Sources = append(beat.Sources, hubproto.BeatSource{Source: src.id, Connection: src.conn, Epoch: src.epoch,
+				LastAttempt: ms(src.lastAttempt), LastOK: ms(src.lastOK), LastError: src.lastErr, Every: int64(src.every / time.Second),
+				Status: status, Chain: len(src.ch.Frames)})
+			if len(src.ch.Frames) > 0 {
+				f := &src.ch.Frames[0]
+				due := f.Sent || len(f.Events) > 0 || len(src.ch.Frames) > 1 || now.Sub(src.lastEmpty) >= dur(m.EmptyEvery, hubproto.EmptyCommitEvery)
+				if due && len(b.Commits) < 200 {
+					if !f.Sent {
+						f.Sent = true
+						if len(f.Events) == 0 {
+							src.lastEmpty = now
+						}
+						if err := m.saveChain(src.ch); err != nil {
+							f.Sent = false
+							src.mu.Unlock()
+							continue
+						}
+					}
+					b.Commits = append(b.Commits, hubproto.Commit{Connection: src.conn, Epoch: src.epoch, Source: src.id, BaseSeq: f.BaseSeq,
+						CommitID: f.CommitID, Events: f.Events, State: f.State})
+					inflight[src.id] = src
+				}
+			}
+			src.mu.Unlock()
+		}
+	}
+	slices.SortFunc(beat.Sources, func(a, b hubproto.BeatSource) int { return cmpStr(a.Source, b.Source) })
+	if beatDue {
+		b.Beat = &beat
+	}
+	return b, inflight
+}
+
+// take applies the hub's answer to a batch.
+func (m *Managed) take(batch hubproto.SourcesBatch, inflight map[string]*msrc, ans hubproto.SourcesAnswer) {
+	m.mu.Lock()
+	if batch.Beat != nil {
+		m.lastBeat = m.now()
+	}
+	m.acks = slices.DeleteFunc(m.acks, func(a hubproto.BindAck) bool { return slices.Contains(batch.Bound, a) })
+	m.mu.Unlock()
+	for _, res := range ans.Commits {
+		src := inflight[res.Source]
+		if src == nil {
+			continue
+		}
+		m.result(src, res)
+	}
+	if ans.Bindings != nil {
+		m.Sync(ans.Bindings)
+	}
+}
+
+func (m *Managed) result(src *msrc, res hubproto.CommitResult) {
+	src.mu.Lock()
+	defer src.mu.Unlock()
+	shrunk := false
+	switch res.Result {
+	case hubproto.CommitOK, hubproto.CommitDuplicate:
+		before := len(src.ch.Frames)
+		src.ch.applied(res.Seq)
+		shrunk = len(src.ch.Frames) < before
+	case hubproto.CommitConflict:
+		before := len(src.ch.Frames)
+		src.ch.applied(res.Seq)
+		shrunk = len(src.ch.Frames) < before
+		if len(src.ch.Frames) > 0 && src.ch.Frames[0].BaseSeq != res.Seq && res.State != nil {
+			// The chain does not meet the hub: what the hub has is the truth, poll again from its cursor.
+			m.log.Warn("managed chain does not meet the hub, polled again from the hub's cursor", "source", src.id, "seq", res.Seq)
+			src.ch = chain{Connection: src.conn, Epoch: src.epoch, Source: src.id, Seq: res.State.Seq, Cursor: res.State.Cursor, Memo: res.State.Memo}
+			src.memo = res.State.Memo
+			src.gen++
+			shrunk = true
+			select {
+			case src.restart <- *res.State:
+			default:
+			}
+		}
+	case hubproto.CommitNotHolder:
+		// Another machine holds the connection, or another epoch: the chain goes, the state comes with a new binding.
+		m.log.Info("managed source no longer held here", "source", src.id, "connection", src.conn, "epoch", src.epoch)
+		src.ch.Frames = nil
+		src.gen++
+		_ = os.Remove(m.chainFile(src.id))
+		go func() {
+			m.mu.Lock()
+			if c := m.conns[src.conn]; c != nil && c.b.Epoch == src.epoch {
+				m.stopLocked(src.conn, true)
+			}
+			m.mu.Unlock()
+		}()
+		return
+	case hubproto.CommitInvalid:
+		// A frame the hub will never take: poll again from the state it has.
+		m.log.Warn("managed frame refused by the hub, polled again from the last applied state", "source", src.id, "error", res.Error)
+		src.ch.Frames = nil
+		src.memo = src.ch.Memo
+		src.gen++
+		shrunk = true
+		select {
+		case src.restart <- hubproto.SourceState{Seq: src.ch.Seq, Cursor: src.ch.Cursor, Memo: src.ch.Memo}:
+		default:
+		}
+	default:
+		return // try again
+	}
+	if err := m.saveChain(src.ch); err != nil {
+		m.log.Warn("managed chain not written", "source", src.id, "error", err)
+	}
+	if shrunk {
+		close(src.space)
+		src.space = make(chan struct{})
+	}
+}
+
+// Chain is how many frames of a source wait for the hub, and its hub seq, for tests and the page.
+func (m *Managed) Chain(source string) (frames int, seq int64, paused bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, c := range m.conns {
+		if src := c.srcs[source]; src != nil {
+			src.mu.Lock()
+			defer src.mu.Unlock()
+			return len(src.ch.Frames), src.ch.Seq, src.paused
+		}
+	}
+	return 0, 0, false
+}
+
+// SetCaps changes what this machine says it can run; the next beat carries it.
+func (m *Managed) SetCaps(caps []string) {
+	m.mu.Lock()
+	m.Caps = slices.Clone(caps)
+	m.mu.Unlock()
+}
+
+// Polls is how many polls a source running here began.
+func (m *Managed) Polls(source string) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, c := range m.conns {
+		if src := c.srcs[source]; src != nil {
+			src.mu.Lock()
+			defer src.mu.Unlock()
+			return src.polls
+		}
+	}
+	return 0
+}
+
+// Running lists the managed connections that run here with their epochs.
+func (m *Managed) Running() map[string]int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]int64{}
+	for id, c := range m.conns {
+		out[id] = c.b.Epoch
+	}
+	return out
+}
+
+func ms(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+func cmpStr(a, b string) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
