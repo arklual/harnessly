@@ -91,7 +91,7 @@ func agentSyncFor(d deps) *agentSyncer {
 }
 
 func (s *agentSyncer) loop(ctx context.Context) {
-	s.Run(ctx, false)
+	_, _ = s.Run(ctx, false) // a failure is logged and traced by Run
 	t := time.NewTicker(agentSyncEvery)
 	defer t.Stop()
 	for {
@@ -99,7 +99,7 @@ func (s *agentSyncer) loop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			s.Run(ctx, false)
+			_, _ = s.Run(ctx, false)
 		}
 	}
 }
