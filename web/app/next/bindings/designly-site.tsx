@@ -546,9 +546,7 @@ const DesignlySiteInner = ({
   const gated = gate.state.k === ACCESS.ready ? gate.state.access : null;
   // The hub's snapshot is only looked at: a save goes to the machine, and the machine is not answering (HRN-1258).
   const mayEdit =
-    snapshot === null &&
-    (gate.state.k === ACCESS.absent ||
-      (gated !== null && mayDo(gated, 'edit')));
+    snapshot === null && (gate.state.k === ACCESS.absent || (gated !== null && mayDo(gated, 'edit')));
   // A design is looked at unless the editing mode is asked for (and may be): the pane of a chat always edits, one
   // opened from a chat edits as that chat last had it (design-mode).
   const editing = snapshot === null && (pane !== undefined || (asked && mayEdit) || onMode === undefined);

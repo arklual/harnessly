@@ -105,7 +105,7 @@ describe('«Общий доступ»', () => {
     expect(onCopyLink).not.toHaveBeenCalled();
   });
 
-  it('shows an editor the owner lets share the setting, but not the switch: it is a manager\'s (can.go)', async () => {
+  it("shows an editor the owner lets share the setting, but not the switch: it is a manager's (can.go)", async () => {
     const editor: IResourceView = {
       ...owner,
       role: 'edit',
