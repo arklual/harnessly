@@ -329,6 +329,27 @@ date (`- [ ] … 📅 2026-12-01` or `due:: …`), facts `path`, `folder`, `vaul
 backlinks among shared notes), `search query=`, `tags`, `links path=`, `changes [since=24h] [limit=]`. No action:
 the agent does not write into the vault.
 
+## Developer mode (HRN-1814)
+
+Settings → Developer mode (`developerMode` in the machine's settings file, `PATCH /api/config`) turns on a trace of
+the connectors. Computer only: on a phone the section is left out of the list and the panel is never drawn.
+
+- **What is written** (`internal/connectors/trace.go`, a ring of the last 300 lines per connection, in memory): each
+  check (`Service.Check`, `Connect`) and poll (`polling.Watch`) with its time, how many events, their ids and the
+  cursor before and after; a source that stopped and why; each event's raw envelope and its destinations at commit;
+  what each destination (the hub's journal, the inbox, the rules) took at delivery. The MCP recipe adds the tool's
+  arguments, time and answer (clipped at 16 KB), how many things, the new ids, the cursor, and a refusal of its guard
+  with the reason. The key `mcp-sync` lists what is in `mcp-connections.json` (at most once a minute);
+  `connectors.TraceSyncSeen` is the hook the synchronization of the agents' MCP (HRN-1815) writes to.
+- **Nothing is written while the mode is off** (`Trace.On()` reads the settings file, cached for 2 s).
+- **The trace stays on the machine.** No destination reads it; the services' answers never reach the hub's journal.
+  Only the person's page session reads it (an agent's CLI token is refused):
+  `GET <platform>/connectors/trace[?conn=<id>&limit=N]` → `{on, entries, conns}`, and
+  `GET <platform>/connectors/trace/stream[?conn=<id>]` (SSE, one entry per `data:`).
+- **The page**: a folding panel at the bottom of Settings → Connections (`features/devmode/trace-panel.tsx`) with a
+  filter by connection; a line shows time, level, connection, part and message, and unfolds to its raw JSON. The
+  hub's `/events` page has no panel: it is the hub's, and the trace is a machine's that never goes to the hub.
+
 ## The page
 
 Settings → Connections has a part «Mail, calendars, feeds» drawn from the catalog (`GET <platform>/connectors`):

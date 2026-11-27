@@ -194,28 +194,42 @@ func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string) (
 		return nil, err
 	}
 	if err := guard(ctx, in, srv, r.Tool); err != nil {
+		trace(in, connectors.TraceWarn, "guard refused "+r.Tool+": "+connectors.Say(err), map[string]any{"server": srv.Name, "tool": r.Tool, "reason": connectors.Say(err)})
 		return nil, err
 	}
 	args, err := json.Marshal(withCursor(r.Args, cursor))
 	if err != nil {
 		return nil, err
 	}
+	began := time.Now()
 	raw, err := Service.CallTool(ctx, srv.ID, r.Tool, args)
+	took := time.Since(began)
 	if err != nil {
+		trace(in, connectors.TraceError, fmt.Sprintf("%s %s failed in %s: %v", srv.Name, r.Tool, took.Round(time.Millisecond), err),
+			map[string]any{"tool": r.Tool, "args": json.RawMessage(args), "ms": took.Milliseconds(), "error": err.Error()})
 		return nil, connectors.Sayf("%s did not answer the tool %q", srv.Name, r.Tool)
 	}
+	// The service's answer stays on the machine: the trace is the owner's, read by the page of this runtime only.
+	call := map[string]any{"tool": r.Tool, "args": json.RawMessage(args), "ms": took.Milliseconds(), "answer": json.RawMessage(raw)}
 	body, err := answer(raw)
 	if err != nil {
+		call["error"] = connectors.Say(err)
+		trace(in, connectors.TraceError, r.Tool+": "+connectors.Say(err), call)
 		return nil, err
 	}
 	got := pick(body, r.Items)
 	if got == nil {
+		trace(in, connectors.TraceInfo, fmt.Sprintf("%s %s: nothing at %q (%s)", srv.Name, r.Tool, r.Items, took.Round(time.Millisecond)), call)
 		return nil, nil // an empty answer: nothing there now
 	}
 	list, ok := got.([]any)
 	if !ok {
+		call["error"] = "no list at " + r.Items
+		trace(in, connectors.TraceError, fmt.Sprintf("%s %s: the answer has no list at %q", srv.Name, r.Tool, r.Items), call)
 		return nil, connectors.Sayf("The answer has no list at %q", r.Items)
 	}
+	call["items"] = len(list)
+	trace(in, connectors.TraceInfo, fmt.Sprintf("%s %s: %d items in %s", srv.Name, r.Tool, len(list), took.Round(time.Millisecond)), call)
 	var out []thing
 	for _, v := range list {
 		t := thing{id: str(pick(v, r.ID)), actor: str(pick(v, r.Actor)), title: str(pick(v, r.Title)),
@@ -382,6 +396,7 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 	if in.Load != nil {
 		_ = in.Load(&m)
 	}
+	before := m.Cursor
 	things, err := run(ctx, in, r, m.Cursor)
 	if err != nil {
 		return nil, from, err
@@ -405,6 +420,18 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 		}
 		events = append(events, connectors.Event{Type: EventItem, ID: r.Trigger + ":" + t.id, At: t.at, Actor: t.actor,
 			Title: t.title, URL: t.url, Thread: t.thread, Facts: map[string]string{"trigger": r.Trigger, "server": in.Config["server"]}})
+	}
+	if connectors.Trace.On() {
+		fresh := make([]string, 0, len(events))
+		for _, ev := range events {
+			fresh = append(fresh, ev.ID)
+		}
+		line := fmt.Sprintf("%d things, %d new", len(things), len(fresh))
+		if !m.Primed {
+			line = fmt.Sprintf("first poll learned %d things, no events", len(things))
+		}
+		trace(in, connectors.TraceInfo, line, map[string]any{"things": len(things), "new": fresh,
+			"cursorBefore": before, "cursorAfter": m.Cursor, "primed": m.Primed})
 	}
 	m.Primed = true
 	if len(m.Seen) > seenMax {
@@ -437,4 +464,9 @@ func clip(s string, n int) string {
 		return string(r)
 	}
 	return string(r[:n]) + "…"
+}
+
+// trace writes to the developer mode's trace of the connection (HRN-1814).
+func trace(in connectors.Instance, level, line string, data any) {
+	connectors.Trace.Add(in.ID, "recipe", level, line, data)
 }

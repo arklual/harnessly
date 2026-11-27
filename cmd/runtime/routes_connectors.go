@@ -22,6 +22,7 @@ package main
 //	POST   /api/cli/connectors/read                       {connection, tool, args} → {text}
 //	POST   <platform>/connector-webhook                    {connection, path, header, body}: a request the hub passed on
 //	                                                      from a webhook's address (the machine agent) → {status}
+//	GET    <platform>/connectors/trace[/stream]          the developer mode's trace (routes_connector_trace.go)
 //	POST   /api/cli/connectors/act                        {connection, action, args, why, wait, id} → {proposal}
 
 import (
@@ -543,6 +544,8 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 
 	pushed := pushRoutes(d, approvalPushes, func(r *http.Request) string { conv, _ := callers.of(r); return conv })
 
+	// The developer mode's trace first: its paths are under the connections' own.
+	pushed = append(connectorTraceRoutes(d), pushed...)
 	return append(pushed, []gate.Route{
 		{Match: func(r *http.Request) bool { _, ok := under(r, base); return pathIs(r, base) || ok }, Handler: http.HandlerFunc(page)},
 		{Match: func(r *http.Request) bool { _, ok := under(r, actionsBase); return pathIs(r, actionsBase) || ok }, Handler: http.HandlerFunc(actions)},

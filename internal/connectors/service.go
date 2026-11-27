@@ -492,7 +492,9 @@ func (s *Service) Connect(ctx context.Context, connector, name string, values ma
 		return Conn{}, err
 	}
 	conn := Conn{ID: newID("cx"), Connector: sp.ID, Kind: sp.Kind, Name: strings.TrimSpace(name), Config: config, CreatedAt: s.now().UTC()}
+	began := time.Now()
 	acc, err := c.Check(ctx, s.instance(conn, secret))
+	traceCheck(conn.ID, acc, err, time.Since(began))
 	if err != nil {
 		return Conn{}, err
 	}
@@ -598,7 +600,9 @@ func (s *Service) Check(ctx context.Context, id string) (Conn, error) {
 	if err != nil {
 		return Conn{}, err
 	}
+	began := time.Now()
 	acc, cerr := c.Check(ctx, s.instance(conn, nil))
+	traceCheck(id, acc, cerr, time.Since(began))
 	out, err := s.update(id, func(x *Conn) {
 		x.CheckedAt = s.now().UTC()
 		if cerr != nil {
@@ -631,6 +635,7 @@ func (s *Service) Rename(id, name string) (Conn, error) {
 // Remove stops a connection's source and forgets it, its secrets and its cursor. The journal of sends stays.
 func (s *Service) Remove(id string) error {
 	s.runner.stop(id)
+	Trace.Forget(id)
 	s.mu.Lock()
 	list, err := s.read()
 	if err != nil {
@@ -759,4 +764,18 @@ func (s *Service) Start(ctx context.Context, deliver ...Destination) {
 func (s *Service) WaitStopped() {
 	s.runner.sources.Wait()
 	s.runner.relays.Wait()
+}
+
+// traceCheck writes a check of a connection to the developer mode's trace.
+func traceCheck(id string, acc Account, err error, took time.Duration) {
+	if !Trace.On() {
+		return
+	}
+	data := map[string]any{"ms": took.Milliseconds(), "account": acc.Label}
+	if err != nil {
+		data["error"] = sayOf(err)
+		Trace.Add(id, "check", TraceError, "check failed: "+sayOf(err), data)
+		return
+	}
+	Trace.Add(id, "check", TraceInfo, "check ok: "+acc.Label, data)
 }
