@@ -262,6 +262,11 @@ func (s *Store) ThumbsRoom(ctx context.Context, spaceID string) (*filestore.Stor
 	return s.srv.Room(ctx, s.Room(spaceID, filestore.KindThumbs))
 }
 
+// KitsRoom is a space's kits collection as the hub reads it itself (HRN-1799): the kits' reads with the machine off.
+func (s *Store) KitsRoom(ctx context.Context, spaceID string) (*filestore.Store, error) {
+	return s.srv.Room(ctx, s.Room(spaceID, filestore.KindKits))
+}
+
 // AppsRoom is a space's apps collection as the hub reads it itself (HRN-898): the guest links it serves.
 func (s *Store) AppsRoom(ctx context.Context, spaceID string) (*filestore.Store, error) {
 	return s.srv.Room(ctx, s.Room(spaceID, filestore.KindApps))

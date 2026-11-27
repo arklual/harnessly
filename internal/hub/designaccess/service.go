@@ -122,7 +122,15 @@ type Service struct {
 	folders       Folders
 	// records reads the apps' verdict a machine that is off left in a project's record (verdict.go).
 	records RecordReader
-	sheets  *sheetCache // the store's stylesheets with their fonts inside, by revision (sheetcache.go)
+	// machineOffOn turns on what the hub answers for a machine that is off (machineoff.go, HRN-1799).
+	machineOffOn func(ctx context.Context, email, machineID string) bool
+	// forward sends a request to a machine as a person, the proxy's way (UseForward); the queue of comments to the
+	// agent hands them on by it.
+	forward func(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine)
+	agentQ  agentQueueState
+	// sites deploys a project published with the machine off (publish.go, HRN-1799).
+	sites  SitePublisher
+	sheets *sheetCache // the store's stylesheets with their fonts inside, by revision (sheetcache.go)
 	// cover is the count of the recorded projects the store has (coverage.go).
 	cover     coverage
 	warm      warmState
@@ -231,6 +239,8 @@ func (s *Service) Connected(m store.Machine, features []string) {
 	if on {
 		safego.Go("designaccess push", func() { s.push(context.Background(), m.ID) })
 	}
+	// The comments to the agent that waited for the machine go to it now (agentqueue.go).
+	s.drainAgentQueue(m.ID)
 }
 
 // Event is a project made, taken or deleted on the machine.
@@ -455,6 +465,9 @@ const HomeSwitch = "hub-design-home"
 
 // ServeMachine answers the design access API of a machine the person may open; anything else goes to the machine.
 func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) bool {
+	if s.serveAgentQueue(w, r, u, m) || s.serveKits(w, r, u, m) || s.servePublish(w, r, u, m) {
+		return true
+	}
 	if s.serveEdit(w, r, u, m) {
 		return true
 	}

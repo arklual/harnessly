@@ -357,7 +357,7 @@ func TestLibraryFromTheStoreShowsRecordFacts(t *testing.T) {
 		return filestore.Record{ID: id, Title: "Сайт", Kind: "project",
 			Check:   &filestore.RecordCheck{Done: 3, Total: 3, Broken: 1},
 			Release: &filestore.RecordRelease{Current: "r1", Pinned: true, Upgrade: &up}}, true, nil
-	}, nil)
+	})
 	lib := askLibrary(t, r, r.ownerU, r.owner)
 	if len(lib.Artifacts) != 1 {
 		t.Fatalf("library: %+v", lib.Artifacts)

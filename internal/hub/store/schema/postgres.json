@@ -1763,6 +1763,80 @@
         }
       ]
     },
+    "design_agent_comments": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "project_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "comment_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "chat",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "path",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_ms",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "claimed_ms",
+          "type": "bigint"
+        },
+        {
+          "name": "tries",
+          "type": "integer",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "design_agent_comments_machine",
+          "columns": [
+            "machine_id",
+            "created_ms"
+          ]
+        },
+        {
+          "name": "design_agent_comments_once",
+          "unique": true,
+          "columns": [
+            "machine_id",
+            "project_id",
+            "comment_id"
+          ]
+        }
+      ]
+    },
     "design_derived": {
       "columns": [
         {

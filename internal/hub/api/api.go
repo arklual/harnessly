@@ -565,6 +565,8 @@ func New(o Options) (*Hub, error) {
 		deliver = h.Notices.Relay(send)
 	}
 	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: noticehub.Chain{h.Notices, h.Design}, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet, Switches: h.Switches, SlotKey: slotKey, Rollout: h.Rollout.ServeState})
+	// HRN-1799: a comment to the agent kept while the machine was off goes on as its author once the machine is back.
+	h.Design.UseForward(px.ForwardAs)
 	// A person whose sessions were all ended at once holds nothing open: neither the live streams of their spaces nor
 	// what they had open on the machines.
 	h.Auth.OnSessionsEnded(func(userID string) {
@@ -670,6 +672,13 @@ func New(o Options) (*Hub, error) {
 		}
 		// HRN-1790: a machine that is off answers for the apps' checks by the verdict it left in the project's record.
 		h.Design.UseVerdicts(h.Store.Record)
+		// HRN-1799: with the machine off the hub answers the kits' reads and publishing a site, and keeps comments for the agent.
+		h.Design.UseMachineOff(func(ctx context.Context, email, machineID string) bool {
+			return h.Switches != nil && h.Switches.On(ctx, designaccess.MachineOffSwitch, email, machineID)
+		})
+		if h.Sites != nil {
+			h.Design.UseSites(designSites{h})
+		}
 	}
 
 	var page http.Handler
