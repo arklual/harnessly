@@ -53,7 +53,7 @@ func (f *srcMCP) page(token string) map[string]any {
 	}
 	i := 0
 	if token != "" {
-		fmt.Sscan(token, &i)
+		_, _ = fmt.Sscan(token, &i)
 	}
 	end := min(i+2, len(f.jobs))
 	out := map[string]any{"jobs": f.jobs[i:end]}
