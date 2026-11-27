@@ -7,7 +7,7 @@ func TestReadable(t *testing.T) {
 		"/": true, "/headers": true, "/assets/index.js": true, "/apps/harnessly.cashback": true,
 		"/api/layout": true, "/api/v2/hello": true, "/api/v2/conversations/tab-1/turns": true,
 		"/api/v2/conversations/tab-1/shot": true, "/api/uploads/ws/tab/a.png": true,
-		"/api/platform/bootstrap": true, "/api/ticksly/design/library/thumb": true, "/api/platform/subagents/a1": true,
+		"/api/platform/bootstrap": true, "/api/acme/design/library/thumb": true, "/api/platform/subagents/a1": true,
 
 		"/api/v2/conversations/tab-_home/download": false, "/api/v2/conversations/tab-1/file": false,
 		"/api/v2/conversations/tab-1/files": false, "/api/v2/conversations/tab-1/notebook": false,
