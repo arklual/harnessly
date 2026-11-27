@@ -73,7 +73,7 @@ func TestDiscoverTakesAnAddressOfThePersonOnlyWhenItIsLocal(t *testing.T) {
 	if _, err := d.Discover(context.Background(), "http://8.8.8.8"); ReasonOf(err) != ReasonNotLocal {
 		t.Errorf("reason: %v", err)
 	}
-	for _, ok := range []string{"http://localhost:11434", "http://192.168.1.20:8080", "http://10.0.0.5:8000/v1", "http://100.101.102.103:1234", "http://gpu-box:11434", "http://[::1]:8080"} {
+	for _, ok := range []string{"http://localhost:11434", "http://192.168.1.20:8080", "http://10.0.0.5:8000/v1", "http://100.100.10.7:1234", "http://gpu-box:11434", "http://[::1]:8080"} {
 		if _, err := CleanLocalURL(ok); err != nil {
 			t.Errorf("%s: %v", ok, err)
 		}
