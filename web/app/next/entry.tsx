@@ -6,6 +6,7 @@ import '@/next/styles/order';
 
 import { useEffect } from 'react';
 import { offlineBase } from '@/next/offline/client';
+import { startNet } from '@/next/offline/net';
 import Shell, { type IShellProps } from '@/next/bindings/shell';
 import { bootNext, shutdownNext } from '@/next/boot';
 import { installPhoneFocusGuard } from '@/next/ui/phone-focus-guard';
@@ -21,6 +22,8 @@ const NextEntry = (props: IShellProps) => {
         .catch(() => undefined);
     return () => void shutdownNext();
   }, []);
+  // Whether the device reaches the server: offline the page draws what it kept and says so (HRN-1803).
+  useEffect(() => startNet(), []);
   // A sheet on the phone never raises the keyboard by itself: only a tap on its field does.
   useEffect(() => installPhoneFocusGuard(), []);
   return <Shell {...props} />;

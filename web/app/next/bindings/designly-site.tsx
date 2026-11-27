@@ -4,6 +4,8 @@
 // the slot meanwhile (another preview, another window) or its cookie nearing its end opens it anew on the next switch.
 import { othersLease, useEditLease } from '@/next/features/designly/use-edit-lease';
 import { preloadDesign } from '@/next/features/designly/offline-download';
+import OfflineDesign from '@/next/features/designly/offline-design';
+import { useOffline } from '@/next/offline/net';
 import { ReplyMachine } from '@/next/features/composer/reply-field';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import SiteView, {
@@ -1375,7 +1377,19 @@ const useCardOf = (id: string): string | undefined => {
   return route.kind === ROUTE.site && route.id === id ? route.card : undefined;
 };
 
+/**
+ * Opened without a network, a design shows its offline copy (HRN-1803). A live design stays live when the network
+ * goes (what is drawn stays drawn); a copy gives way to the live design as soon as the network is back.
+ */
 const DesignlySiteBody = (props: IBodyProps) => {
+  const offline = useOffline();
+  const [fromCopy, setFromCopy] = useState(offline);
+  if (fromCopy && !offline) setFromCopy(false);
+  if (fromCopy) return <OfflineDesign machine={props.machine} id={props.id} onBack={props.pane?.onBack} />;
+  return <DesignlySiteLive {...props} />;
+};
+
+const DesignlySiteLive = (props: IBodyProps) => {
   const card = useCardOf(props.id);
   const gate = useProjectAccess(props.id, card);
   const ownerSource =

@@ -64,11 +64,5 @@ export function offlineDownload(machine: MachineId, artifact: string, title: str
       pick: () =>
         void save(machine, artifact, title).catch((e) => toast(String(e.message ?? e), { tone: 'error' })),
     },
-    {
-      id: 'offline-library',
-      icon: 'files',
-      label: t('next.offline.library'),
-      pick: () => window.open(offlineBase + 'offline.html', '_blank', 'noopener'),
-    },
   ];
 }

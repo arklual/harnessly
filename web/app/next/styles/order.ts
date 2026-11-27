@@ -104,6 +104,7 @@ import '@/next/styles/app-consent.css';
 import '@/next/styles/help.css';
 import '@/next/styles/menu.css';
 import '@/next/styles/sidebar.css';
+import '@/next/styles/offline.css';
 import '@/next/styles/tabs.css';
 import '@/next/styles/health.css';
 import '@/next/styles/row-card.css';

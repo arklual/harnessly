@@ -13,3 +13,15 @@ export function copyWriter() {
   return (key: string[], title: string, kind: Copy['kind'], body: Blob, revision?: number) =>
     saveCopy(offlineBase, person, { id: JSON.stringify(key), title, kind, body, revision, at: Date.now() });
 }
+
+/**
+ * Lets the page the service worker kept go (sw.js, HRN-1803): it carries the settings of the person's machine, and the
+ * next person on this browser must not open the app on them offline.
+ */
+export function forgetOfflinePage(): void {
+  try {
+    void caches.delete('hx-app:' + encodeURIComponent(offlineBase) + ':page').catch(() => undefined);
+  } catch {
+    // No Cache Storage (an insecure origin, an old browser): nothing was kept.
+  }
+}
