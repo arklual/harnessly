@@ -24,7 +24,10 @@ const CacheTTL = 5 * time.Second
 // «automation-triggers» is the schedule and the waiting of the automations and the routines (docs/hub/routines.md);
 // «hub-design-home» is Sinopia's home in one answer and the library's long poll (docs/hub/rollout-switches.md): it falls
 // back to the machine, or to the page's own reads, whenever the hub has no answer.
-var DefaultOn = map[string]bool{"automation-triggers": true, "hub-design-home": true}
+// «hub-design-owner» and «hub-design-share-verdict» are the hub as the one truth of the design projects (HRN-1790): the
+// library keeps a project whose machine is off, and a link of such a project is checked by the verdict it left.
+var DefaultOn = map[string]bool{"automation-triggers": true, "hub-design-home": true, "hub-design-owner": true,
+	"hub-design-share-verdict": true}
 
 // Gate answers whether a feature is on for a person on a machine.
 // The switches of the hub-first plan (HRN-1410): what the person's pages read from the hub instead of from a machine.

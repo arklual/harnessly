@@ -277,14 +277,17 @@ func blocked() *Error {
 }
 
 // askChecks asks only for the apps' checks: one the hub knows to be off is not waited for. A machine that does not
-// answer lets the link be made anyway (errMachineGone), unless the hub reads the verdict it left in the project's record
-// (HRN-1790, verdict.go): then that verdict, or share_unchecked when none speaks for the project's newest revision.
+// answer lets the link be made anyway (errMachineGone), unless it is off and the hub reads the verdict it left in the
+// project's record (HRN-1790, verdict.go): then that verdict, or share_unchecked when none speaks for the newest revision.
 func (s *Service) askChecks(ctx context.Context, m store.Machine, project string) error {
 	err := errMachineGone
-	if s.reg == nil || s.reg.Get(m.ID) != nil {
+	online := s.reg == nil || s.reg.Get(m.ID) != nil
+	if online {
 		_, err = s.askMachine(ctx, m, project, "__share")
 	}
-	if errors.Is(err, errMachineGone) && s.verdictsOn(ctx, m) {
+	// Only a machine that is off is answered for by its verdict: one that is on but answered otherwise (an older runtime
+	// without the probe, a timeout) lets the link through as before, or a person on an older runtime could share nothing.
+	if errors.Is(err, errMachineGone) && !online && s.verdictsOn(ctx, m) {
 		return s.storedVerdict(ctx, m, project)
 	}
 	return err
