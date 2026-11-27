@@ -111,6 +111,8 @@ type Service struct {
 	bell          Bell
 	shared        bool
 	revs          grantedRevs
+	// spaces wakes the library's long polls held on a space when its roles change (SpaceChanged), on any replica.
+	spaces        spaceNudges
 	opens         func(ctx context.Context, userID string, m store.Machine) bool
 	homeOn        func(ctx context.Context, email, machineID string) bool
 	ownerOn       func(ctx context.Context, email, machineID string) bool
@@ -305,6 +307,9 @@ func (s *Service) takesFolder(ctx context.Context, m store.Machine, project stri
 // kickSpace sends the new snapshot to the machine, and with a shared library to every machine of its space: the
 // project's rows count on each of them.
 func (s *Service) kickSpace(ctx context.Context, m store.Machine) {
+	if m.SpaceID != "" {
+		s.spaces.wake(m.SpaceID)
+	}
 	if s.accessChanged != nil && m.SpaceID != "" {
 		s.accessChanged(m.SpaceID)
 	}
@@ -316,6 +321,10 @@ func (s *Service) kickSpace(ctx context.Context, m store.Machine) {
 		s.kick(id)
 	}
 }
+
+// SpaceChanged wakes the library's long polls held on the space at once (HRN-1796): a grant made on any replica reaches
+// the pages without their waiting for the next look at the access tables.
+func (s *Service) SpaceChanged(spaceID string) { s.spaces.wake(spaceID) }
 
 // OnAccessChanged sets who hears that a space's roles changed: the store wakes its machines with it (GitHub #193). It is
 // set once, before the hub serves.

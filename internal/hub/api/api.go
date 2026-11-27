@@ -637,7 +637,7 @@ func New(o Options) (*Hub, error) {
 		h.newSearch(designV, appsView)
 		// GitHub #193: a role given in a space reaches its machines at once, on every replica, not after the long poll
 		// and the views' cache ran out.
-		changed := h.Store.AccessChanged
+		changed := func(spaceID string) { h.Store.AccessChanged(spaceID); h.Design.SpaceChanged(spaceID) }
 		if h.relay != nil {
 			send := h.relay.Access(changed)
 			h.Design.OnAccessChanged(func(spaceID string) { changed(spaceID); send(spaceID) })
