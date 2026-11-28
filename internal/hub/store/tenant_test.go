@@ -24,6 +24,8 @@ var noSpace = map[string]string{
 	"bus_seq":                   "installation: the one counter of the journal",
 	"connection_tools":          "connection: its catalog of tools (HRN-1822)",
 	"connection_calls":          "connection: the journal of calls through its holder (HRN-1822)",
+	"connection_oauth":          "connection: its OAuth client, tokens and refresh lease (HRN-1822)",
+	"connection_oauth_flows":    "connection: a sign-in waiting for its callback",
 	"trigger_template_versions": "trigger template: a template's (HRN-1819)",
 	"trigger_rollouts":          "trigger template: a template's, per member",
 	// The connections the hub keeps (HRN-1822): the connection's row names its space.

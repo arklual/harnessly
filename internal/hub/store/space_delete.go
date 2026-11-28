@@ -56,6 +56,8 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"sources", `connection_id IN (SELECT id FROM connections WHERE space_id = :id)`},
 	{"connection_tools", `connection_id IN (SELECT id FROM connections WHERE space_id = :id)`},
 	{"connection_calls", `connection_id IN (SELECT id FROM connections WHERE space_id = :id)`},
+	{"connection_oauth", `connection_id IN (SELECT id FROM connections WHERE space_id = :id)`},
+	{"connection_oauth_flows", `connection_id IN (SELECT id FROM connections WHERE space_id = :id)`},
 	{"connection_bindings", `connection_id IN (SELECT id FROM connections WHERE space_id = :id)`},
 	{"connections", bySpace},
 	{"executor_beats", byMachine},

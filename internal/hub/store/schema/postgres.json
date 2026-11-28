@@ -1890,6 +1890,173 @@
         }
       ]
     },
+    "connection_oauth": {
+      "columns": [
+        {
+          "name": "connection_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "authorize_endpoint",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "token_endpoint",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "register_endpoint",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "resource",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "client_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "client_secret",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "auth_method",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "access_token",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "access_expires",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "refresh_token",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "route",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "route_now",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "direct_checked_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "lease_epoch",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "lease_until",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "intent",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "applied_lease",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "last_error",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "refreshes",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "connection_id"
+      ]
+    },
+    "connection_oauth_flows": {
+      "columns": [
+        {
+          "name": "state",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "connection_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "verifier",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "redirect_uri",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "state"
+      ],
+      "indexes": [
+        {
+          "name": "connection_oauth_flows_created",
+          "columns": [
+            "created_at"
+          ]
+        }
+      ]
+    },
     "connection_tools": {
       "columns": [
         {

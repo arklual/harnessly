@@ -99,7 +99,7 @@ var DataKinds = []DataKind{
 	{Name: "journal of events", Owner: OwnerHub, Tables: []string{"bus_events", "bus_subscriptions", "bus_seq", "bus_triggers", "bus_event_types", "bus_emit_limits"},
 		Keep:         "an event 30 days (HUB_EVENT_BUS_RETENTION), then swept; a subscription until it is dropped; the counter no term",
 		OwnerDeletes: "an event carries no text, only that something happened and where to read it; the sweep removes it after its term, and dropping a subscription removes its row"},
-	{Name: "connections the hub keeps", Owner: OwnerHub, Tables: []string{"connections", "connection_bindings", "sources", "source_versions", "source_state", "executor_beats", "connection_tools", "connection_calls", "hook_spool", "hook_seen", "hook_aliases"},
+	{Name: "connections the hub keeps", Owner: OwnerHub, Tables: []string{"connections", "connection_bindings", "sources", "source_versions", "source_state", "executor_beats", "connection_tools", "connection_calls", "hook_spool", "hook_seen", "hook_aliases", "connection_oauth", "connection_oauth_flows"},
 		Keep:         "a connection, its sources and their state until the person removes them; a machine's beat until the machine goes; a webhook body until its holder consumes it, 72 h at most; a delivery's key 72 h",
 		OwnerDeletes: "removing a connection removes its sources, versions, state and binding; no text of an event is kept, the memo of a source and a webhook body waiting for its holder are sealed with a key of its owner; an organization may keep no bodies at all (hooks.nospool)"},
 	{Name: "trigger templates of organizations", Owner: OwnerHub, Tables: []string{"trigger_templates", "trigger_template_versions", "trigger_rollouts"},
