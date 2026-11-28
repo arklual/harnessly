@@ -53,6 +53,9 @@ var (
 		"/api/cli/ok", "/api/cli/api-guide", "/api/cli/open", "/api/cli/panel", "/api/cli/deliver",
 		"/api/cli/asks", "/api/cli/apps", "/api/cli/design",
 		"/api/cli/notify/send", "/api/cli/notify/bots",
+		// The person's devices and a push to them (harnessly devices | push send | push ask): a read, a rate-limited
+		// notification to the person and a card in this chat. The answer to an approval (/api/push/act) stays outside.
+		"/api/cli/push/devices", "/api/cli/push/send", "/api/cli/push/ask",
 		// The person's mail, calendars, folders (harnessly connector read | act): reads go through the runtime, which
 		// holds the tokens, and an act is only a proposal, sent after the person's yes on a card in the chat.
 		"/api/cli/connectors/read", "/api/cli/connectors/act",

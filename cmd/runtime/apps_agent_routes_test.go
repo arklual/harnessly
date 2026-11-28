@@ -40,6 +40,10 @@ func TestAgentTokenIsConfinedToItsList(t *testing.T) {
 		{"GET", "/api/cli/connectors", true},
 		{"POST", "/api/cli/connectors/read", true},
 		{"POST", "/api/cli/connectors/act", true},
+		{"GET", "/api/cli/push/devices", true},
+		{"POST", "/api/cli/push/send", true},
+		{"POST", "/api/cli/push/ask", true},
+		{"POST", "/api/push/act", false},
 		{"POST", "/api/cli/connectors", false},
 		{"POST", "/api/cli/connectors/c1/approve", false},
 		// What runs or reads outside the wall.
