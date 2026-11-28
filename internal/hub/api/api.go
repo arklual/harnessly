@@ -465,6 +465,14 @@ func New(o Options) (*Hub, error) {
 			return nil, fmt.Errorf("design access defaults: %w", err)
 		}
 	}
+	designPolicy := store.DesignPolicy{Placement: cfg.DesignAccess.Placement, Copies: cfg.DesignAccess.Copies}
+	if designPolicy.Placement == "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if designPolicy, err = db.S().DesignPolicyDefault(ctx); err != nil {
+			return nil, fmt.Errorf("design policy default: %w", err)
+		}
+	}
 	h.Design = designaccess.New(designaccess.Deps{
 		DB: db, Reg: h.Registry, Log: log, Now: o.Now, HubURL: cfg.PublicURL, ShareURL: cfg.DesignShareURL, StaticGuests: cfg.DesignSnapshotLinks,
 		ShareAliases: cfg.DesignShareAliases, PlatformAPI: cfg.DesignPlatformAPI, Transport: func(id string) http.RoundTripper { return px.Transport(id) },
@@ -472,7 +480,7 @@ func New(o Options) (*Hub, error) {
 		Bell: func(ctx context.Context, machineID, to, key, title, text, link string) {
 			h.Notices.Ring(ctx, machineID, to, key, title, text, link)
 		}, Shared: true, Kits: kitAccess(cfg, db, o),
-		TeamLevel: cfg.DesignAccess.TeamLevel, ClosedUnrecorded: closedUnrecorded, TrustedProxies: cfg.TrustedProxies,
+		TeamLevel: cfg.DesignAccess.TeamLevel, ClosedUnrecorded: closedUnrecorded, TrustedProxies: cfg.TrustedProxies, DesignPolicy: designPolicy,
 		Opens: (&machaccess.Checker{Config: cfg, DB: db, Authz: h.Spaces.Authz, IsAdmin: h.Auth.IsInstanceAdmin, Log: log,
 			Switches: h.Switches, Now: o.Now}).Opens,
 		HomeOn: func(ctx context.Context, email, machineID string) bool {

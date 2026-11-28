@@ -2348,6 +2348,48 @@
         }
       ]
     },
+    "design_copies": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "project_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "taken_by",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "taken_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "machine_id",
+        "project_id"
+      ],
+      "indexes": [
+        {
+          "name": "design_copies_space",
+          "columns": [
+            "space_id",
+            "project_id"
+          ]
+        }
+      ]
+    },
     "design_derived": {
       "columns": [
         {
@@ -2859,6 +2901,10 @@
         {
           "name": "meta_at",
           "type": "bigint"
+        },
+        {
+          "name": "placement",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -7413,6 +7459,10 @@
         },
         {
           "name": "member_machines",
+          "type": "text"
+        },
+        {
+          "name": "design_policy",
           "type": "text"
         }
       ],

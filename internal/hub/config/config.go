@@ -495,6 +495,10 @@ type DesignAccessConfig struct {
 	// database's own default holds: closed for an installation that started so, open for an older one (HRN-1774).
 	ClosedUnrecorded bool
 	UnrecordedSet    bool
+	// Placement and Copies are the installation's rule for design projects of an organization that names none
+	// (HUB_DESIGN_POLICY=<machine|hub>/<demand|auto>, HRN-1775); empty, a new installation keeps new projects on their
+	// owners' machines with copies on demand and an older one keeps every project in the hub, as before.
+	Placement, Copies string
 	// Register gives every project folder of the store's libraries that has no row an owner and the team level, at start:
 	// "" (off), dry-run (the report only) or apply (HUB_DESIGN_REGISTER).
 	Register string
@@ -1645,7 +1649,7 @@ func (c *Config) loadSafe(lookup func(string) (string, bool), bad func(string, .
 	}
 }
 
-// loadDesignAccess reads HUB_DESIGN_DEFAULT_TEAM_LEVEL, HUB_DESIGN_UNRECORDED and HUB_DESIGN_REGISTER.
+// loadDesignAccess reads HUB_DESIGN_DEFAULT_TEAM_LEVEL, HUB_DESIGN_UNRECORDED, HUB_DESIGN_POLICY and HUB_DESIGN_REGISTER.
 func (c *Config) loadDesignAccess(get func(string) string, bad func(string, ...any)) {
 	d := &c.DesignAccess
 	switch l := strings.ToLower(strings.TrimSpace(get("HUB_DESIGN_DEFAULT_TEAM_LEVEL"))); l {
@@ -1664,6 +1668,14 @@ func (c *Config) loadDesignAccess(get func(string) string, bad func(string, ...a
 		d.ClosedUnrecorded, d.UnrecordedSet = true, true
 	default:
 		bad("HUB_DESIGN_UNRECORDED must be open or closed")
+	}
+	if v := strings.ToLower(strings.TrimSpace(get("HUB_DESIGN_POLICY"))); v != "" {
+		placement, copies, _ := strings.Cut(v, "/")
+		if (placement == "machine" || placement == "hub") && (copies == "demand" || copies == "auto") {
+			d.Placement, d.Copies = placement, copies
+		} else {
+			bad("HUB_DESIGN_POLICY must be machine/demand, machine/auto, hub/demand or hub/auto")
+		}
 	}
 	switch v := strings.ToLower(strings.TrimSpace(get("HUB_DESIGN_REGISTER"))); v {
 	case "", "off":

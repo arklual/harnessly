@@ -122,6 +122,7 @@ var Flags = []Flag{
 	{Name: "HUB_DESIGN_IMPORT_SPACE", Owner: "design"},
 	{Name: "HUB_DESIGN_IMPORT_TEAMS", Owner: "design"},
 	{Name: "HUB_DESIGN_PLATFORM_API", Owner: "design"},
+	{Name: "HUB_DESIGN_POLICY", Owner: "design"},
 	{Name: "HUB_DESIGN_REGISTER", Owner: "design"},
 	{Name: "HUB_DESIGN_SHARE_ALIASES", Owner: "design"},
 	{Name: "HUB_DESIGN_SHARE_DOCS", Owner: "design"},

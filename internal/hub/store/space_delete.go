@@ -92,6 +92,7 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"design_members", byMachine},
 	{"design_requests", byMachine},
 	{"design_team_grants", byMachine},
+	{"design_copies", bySpace},
 	{"design_projects", byMachine},
 
 	// Sites carry the space's slug.
