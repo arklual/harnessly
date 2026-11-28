@@ -42,8 +42,8 @@ func (s *Service) Cutover(ctx context.Context, by Caller, in hubproto.Cutover) (
 	if in.Class == "" {
 		in.Class = hubproto.ClassCursor
 	}
-	if in.Class != hubproto.ClassCursor {
-		return ans, httpx.Invalid("class", "Переезжают только источники, чтение которых ничего не меняет (cursor)")
+	if in.Class != hubproto.ClassCursor && in.Class != hubproto.ClassAck && in.Class != hubproto.ClassExclusive {
+		return ans, httpx.Invalid("class", "Класс источника: cursor, ack или exclusive")
 	}
 	conns, err := s.OwnConnections(ctx, by.User)
 	if err != nil {
@@ -105,8 +105,9 @@ func (s *Service) Cutover(ctx context.Context, by Caller, in hubproto.Cutover) (
 		}
 		raw, _ := json.Marshal(cfg)
 		araw, _ := json.Marshal(auth)
-		if _, err := s.db.Exec(ctx, `UPDATE connections SET name = ?, config = ?, auth = ?, version = version + 1, updated_at = ? WHERE id = ?`,
-			in.Name, string(raw), string(araw), store.Ms(s.now()), c.ID); err != nil {
+		// The class comes with the move again; an exclusive connection is pinned to the machine it comes from now.
+		if _, err := s.db.Exec(ctx, `UPDATE connections SET name = ?, config = ?, auth = ?, source_class = ?, origin = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+			in.Name, string(raw), string(araw), in.Class, by.Machine, store.Ms(s.now()), c.ID); err != nil {
 			return ans, err
 		}
 	} else {

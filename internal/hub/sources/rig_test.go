@@ -147,6 +147,8 @@ type rig struct {
 	svc   *sources.Service
 	// prep sets up a machine's managed path before it starts (its caller of tools, its tools, its keys).
 	prep func(mc *machine)
+	// secrets is each machine's own safe (nil: none, as a machine without keys).
+	secrets func() connectors.Secrets
 	// oauthAllow is the machines' list of hosts for the hub's OAuth requests; oauthTLS their trust of the provider.
 	oauthAllow connectors.OAuthAllow
 	oauthTLS   *tls.Config
@@ -333,7 +335,11 @@ func (mc *machine) start(dir string) {
 		dir = mc.r.t.TempDir()
 	}
 	mc.dir = dir
-	mc.svc = connectors.New(dir, nil, http.DefaultClient)
+	var safe connectors.Secrets
+	if mc.r.secrets != nil {
+		safe = mc.r.secrets()
+	}
+	mc.svc = connectors.New(dir, safe, http.DefaultClient)
 	mc.m = mc.svc.Managed()
 	if mc.hub == nil {
 		mc.hub = &signedHub{r: mc.r, ag: mc.ag}
@@ -461,6 +467,26 @@ func (r *rig) events(connection string) []eventbus.Event {
 			if e.Connection == connection {
 				out = append(out, e)
 			}
+		}
+	}
+}
+
+// ownerEvents are all the owner's journaled events, whatever connection or path told them.
+func (r *rig) ownerEvents() []eventbus.Event {
+	r.t.Helper()
+	var out []eventbus.Event
+	after := int64(0)
+	for {
+		evs, err := r.s.Hub.Bus.List(context.Background(), eventbus.Query{Owner: r.owner.ID, After: after, Limit: 500})
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		if len(evs) == 0 {
+			return out
+		}
+		for _, e := range evs {
+			after = e.Seq
+			out = append(out, e)
 		}
 	}
 }

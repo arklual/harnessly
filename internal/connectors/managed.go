@@ -276,6 +276,11 @@ func (m *Managed) now() time.Time {
 	return time.Now()
 }
 
+func dirExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}
+
 func dur(d, def time.Duration) time.Duration {
 	if d > 0 {
 		return d
@@ -380,6 +385,20 @@ func (m *Managed) Sync(l *hubproto.BindingList) {
 	if !m.synced {
 		m.synced = true
 		close(m.syncCh)
+	}
+}
+
+// StopAndWait stops a managed connection running here, whatever its epoch, and waits until its sources have stopped:
+// the connection goes back to the machine's own path (FromHub), which must not read beside it (a bot's token).
+func (m *Managed) StopAndWait(connection string) {
+	m.mu.Lock()
+	c := m.conns[connection]
+	if c != nil {
+		m.stopLocked(connection, true)
+	}
+	m.mu.Unlock()
+	if c != nil {
+		c.done.Wait()
 	}
 }
 
@@ -595,6 +614,13 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 		src.class = hubproto.ClassExclusive
 	case acks(conn, src.in):
 		src.class = hubproto.ClassAck
+	}
+	if origin := b.Config[hubproto.ConfigOriginID]; b.SourceClass == hubproto.ClassExclusive && origin != "" {
+		// An exclusive connection that came over from this machine keeps its own folder here (an MTProto session, a
+		// vault's index, a folder's journal): it never leaves the machine, so the hub's path runs on it as it was.
+		if dir := m.r.s.dataDir(origin); dirExists(dir) {
+			src.in.Dir = dir
+		}
 	}
 	src.in.Alive = func() { src.alive(m.now()) }
 	src.in.Tried = func(err error) { src.tried(m.now(), err) }

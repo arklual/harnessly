@@ -192,3 +192,38 @@ func (m *Managed) watchEmit(ctx context.Context, src *msrc, gen int, events []Ev
 		}
 	}
 }
+
+// memoOf gives the record of a connection the hub runs here (its first source's memo): a connection that came over from
+// this machine keeps acting here (a bot's notices and the buttons of its offers), and its actions must read and write
+// the record its source commits, not a stale copy of the machine's own path. A write goes into the chain at once (a
+// frame without events folds into the last one not sent), so a restart does not lose it.
+func (m *Managed) memoOf(connection string) (load, store func(v any) error, ok bool) {
+	m.mu.Lock()
+	c := m.conns[connection]
+	var src *msrc
+	if c != nil {
+		for _, bs := range c.b.Sources {
+			if s := c.srcs[bs.ID]; s != nil {
+				src = s
+				break
+			}
+		}
+	}
+	ctx := m.ctx
+	m.mu.Unlock()
+	if src == nil || ctx == nil {
+		return nil, nil, false
+	}
+	store = func(v any) error {
+		if err := src.in.Store(v); err != nil {
+			return err
+		}
+		src.mu.Lock()
+		gen, memo := src.gen, src.memo
+		cur, _ := src.ch.tip()
+		src.mu.Unlock()
+		m.appendFrames(ctx, src, gen, nil, cur, memo)
+		return nil
+	}
+	return src.in.Load, store, true
+}

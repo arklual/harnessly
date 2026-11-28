@@ -250,8 +250,18 @@ func newID(prefix string) string {
 }
 
 // instance is a connection as its connector sees it. secret reads the safe unless values are given (a check before
-// the connection is kept).
+// the connection is kept). A connection the hub runs here reads and writes the record its managed source commits.
 func (s *Service) instance(c Conn, values map[string]string) Instance {
+	in := s.ownInstance(c, values)
+	if c.HubID != "" && s.runner != nil && s.runner.managed != nil {
+		if load, store, ok := s.runner.managed.memoOf(c.HubID); ok {
+			in.Load, in.Store = load, store
+		}
+	}
+	return in
+}
+
+func (s *Service) ownInstance(c Conn, values map[string]string) Instance {
 	var once sync.Once
 	var kept map[string]string
 	var keptErr error

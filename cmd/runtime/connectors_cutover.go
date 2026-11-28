@@ -167,9 +167,11 @@ func hubRefusal(w http.ResponseWriter, err error) {
 }
 
 // hubAuto hands a new connection to the hub when it may go without asking: a cursor source with no keys to move. One
-// with keys stays here until the owner agrees on the page (the switch's card).
+// with keys stays here until the owner agrees on the page (the switch's card); a bot (ack) or a session, a folder
+// (exclusive) moves only by the person's switch.
 func hubAuto(s *connectors.Service, c connectors.Conn) {
-	if s.Hub == nil || !connectors.Movable(c) || len(c.Secrets) > 0 || os.Getenv("RUNTIME_HUB_CUTOVER_NEW") == "off" {
+	if s.Hub == nil || !connectors.Movable(c) || connectors.ClassOf(c) != hubproto.ClassCursor || len(c.Secrets) > 0 ||
+		os.Getenv("RUNTIME_HUB_CUTOVER_NEW") == "off" {
 		return
 	}
 	go func() {

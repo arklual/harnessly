@@ -23,14 +23,20 @@ import (
 // connection pinned to its machine, and the liveness of a watcher in the beat.
 
 // fakeTelegram is the Bot API of one token: getUpdates hands the updates at or after its offset and forgets the ones
-// before it (the offset acknowledges them); a second reader while one waits gets 409, as Telegram answers.
+// before it (the offset acknowledges them). As Telegram does, a new getUpdates terminates the one still waiting (409 to
+// it); it is a conflict when that one's reader is still there — two readers of one token.
 type fakeTelegram struct {
 	mu        sync.Mutex
 	updates   []map[string]any
-	inflight  int
+	cur       *tgPoll
 	conflicts int
 	polls     int
 	acked     int64 // the highest offset seen: updates before it are acknowledged
+}
+
+type tgPoll struct {
+	ctx  context.Context
+	kill chan struct{}
 }
 
 func (f *fakeTelegram) add(ids ...int64) {
@@ -45,6 +51,10 @@ func (f *fakeTelegram) add(ids ...int64) {
 
 func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	if strings.HasSuffix(r.URL.Path, "/getMe") {
+		_, _ = io.WriteString(w, `{"ok":true,"result":{"id":42,"is_bot":true,"first_name":"Test","username":"testbot"}}`)
+		return
+	}
 	if !strings.HasSuffix(r.URL.Path, "/getUpdates") {
 		_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":1}}`)
 		return
@@ -53,21 +63,41 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Offset int64 `json:"offset"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&in)
+	p := &tgPoll{ctx: r.Context(), kill: make(chan struct{})}
 	f.mu.Lock()
 	f.polls++
-	if f.inflight > 0 {
-		f.conflicts++
-		f.mu.Unlock()
-		w.WriteHeader(http.StatusConflict)
-		_, _ = io.WriteString(w, `{"ok":false,"error_code":409,"description":"Conflict: terminated by other getUpdates request"}`)
-		return
+	if old := f.cur; old != nil {
+		close(old.kill)
+		go func() {
+			// A reader that went away a moment ago is no conflict; one still waiting is.
+			select {
+			case <-old.ctx.Done():
+			case <-time.After(300 * time.Millisecond):
+				f.mu.Lock()
+				f.conflicts++
+				f.mu.Unlock()
+			}
+		}()
 	}
-	f.inflight++
+	f.cur = p
 	f.acked = max(f.acked, in.Offset)
 	f.mu.Unlock()
-	defer func() { f.mu.Lock(); f.inflight--; f.mu.Unlock() }()
+	defer func() {
+		f.mu.Lock()
+		if f.cur == p {
+			f.cur = nil
+		}
+		f.mu.Unlock()
+	}()
 	deadline := time.Now().Add(150 * time.Millisecond)
 	for {
+		select {
+		case <-p.kill:
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, `{"ok":false,"error_code":409,"description":"Conflict: terminated by other getUpdates request"}`)
+			return
+		default:
+		}
 		f.mu.Lock()
 		var out []map[string]any
 		for _, u := range f.updates {
@@ -94,18 +124,25 @@ func (f *fakeTelegram) stats() (conflicts int, acked int64) {
 // botRig is a rig whose machines run the Telegram bot against fakeTelegram, its token from the hub's safe.
 func botRig(t *testing.T) (*rig, *fakeTelegram) {
 	t.Helper()
-	tg := &fakeTelegram{}
-	srv := httptest.NewServer(tg)
-	t.Cleanup(srv.Close)
-	old := telegram.API
-	telegram.API = srv.URL
-	t.Cleanup(func() { telegram.API = old })
+	tg := botTelegram(t)
 	r := newRig(t)
 	r.prep = func(mc *machine) {
 		mc.m.ConnField = func(context.Context, string, string) (string, error) { return "123:token", nil }
 		mc.m.Restart = 50 * time.Millisecond
 	}
 	return r, tg
+}
+
+// botTelegram serves the bot's API from a fakeTelegram for the test.
+func botTelegram(t *testing.T) *fakeTelegram {
+	t.Helper()
+	tg := &fakeTelegram{}
+	srv := httptest.NewServer(tg)
+	t.Cleanup(srv.Close)
+	old := telegram.API
+	telegram.API = srv.URL
+	t.Cleanup(func() { telegram.API = old })
+	return tg
 }
 
 // botConn makes the managed bot, already bound to the person's chat (as a cutover would bring its record).

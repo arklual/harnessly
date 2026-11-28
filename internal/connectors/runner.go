@@ -59,6 +59,8 @@ type runner struct {
 	ctx     context.Context
 	dests   []Destination
 	running map[string]context.CancelFunc
+	// ended is closed when the source of a connection stopped (its goroutine returned): a bot's long poll is over.
+	ended map[string]chan struct{}
 	// sources counts the sources' goroutines and the delivery loop still running, for WaitStopped: a stopped runtime
 	// must not hand an outbox to the hub beside the next one (the same envelope twice).
 	sources sync.WaitGroup
@@ -80,7 +82,7 @@ type runner struct {
 }
 
 func newRunner(s *Service) *runner {
-	r := &runner{s: s, log: slog.Default().With("part", "connectors"), running: map[string]context.CancelFunc{},
+	r := &runner{s: s, log: slog.Default().With("part", "connectors"), running: map[string]context.CancelFunc{}, ended: map[string]chan struct{}{},
 		kick: make(chan struct{}, 1), restart: time.Minute, every: 30 * time.Second, healthyAfter: 2 * time.Minute}
 	r.managed = newManaged(r)
 	return r
@@ -217,11 +219,36 @@ func (r *runner) start(c Conn) {
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
 	r.running[c.ID] = cancel
+	end := make(chan struct{})
+	r.ended[c.ID] = end
 	r.sources.Add(1)
 	go func() {
 		defer r.sources.Done()
+		defer close(end)
 		r.watch(ctx, c, conn, src)
 	}()
+}
+
+// stopWait stops the source of a connection and waits until it has stopped (HRN-1822 stage 5): a bot's getUpdates or a
+// session must be over on this machine before the hub's path starts it, or the two would read the same token. false
+// when it did not stop within ctx.
+func (r *runner) stopWait(ctx context.Context, id string) bool {
+	r.mu.Lock()
+	end := r.ended[id]
+	if stop := r.running[id]; stop != nil {
+		stop()
+		delete(r.running, id)
+	}
+	r.mu.Unlock()
+	if end == nil {
+		return true
+	}
+	select {
+	case <-end:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // drained waits until the outbox of the connection id is empty: every destination took what the source emitted. An

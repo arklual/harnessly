@@ -73,11 +73,16 @@ func (e *MergeOffer) Error() string {
 	return "the hub runs the same account already (from " + e.Proposal.MachineName + "): merge instead"
 }
 
-// ErrNotMovable: a connection whose source is not a cursor one, or has none, does not move to the hub.
-var ErrNotMovable = errors.New("only a connection whose reading changes nothing at the service moves to the hub (RSS, CalDAV, IMAP, a recipe)")
+// ErrNotMovable: a connection whose source the managed path does not run does not move to the hub.
+var ErrNotMovable = errors.New("only a connection whose source the hub can run moves to it (RSS, CalDAV, IMAP, a recipe, a Telegram bot, a Telegram account, a folder, Obsidian)")
 
-// MovableConnectors are the connectors whose sources are of the class cursor and run on the managed path.
-var MovableConnectors = []string{"rss", "caldav", "imap", "mcp-recipe"}
+// MovableConnectors are the connectors whose sources run on the managed path: cursor ones, the bot (ack, stage 5) and
+// the exclusive ones (pinned to this machine).
+var MovableConnectors = []string{"rss", "caldav", "imap", "mcp-recipe", "telegram-bot", "telegram-account", "folder", "obsidian"}
+
+// ExclusiveConnectors hold what lives on one machine only (an MTProto session, a folder of its disk): in the hub they are
+// pinned to the machine they came from and move by hand only.
+var ExclusiveConnectors = []string{"telegram-account", "folder", "obsidian"}
 
 // Movable says whether a connection may move to the hub.
 func Movable(c Conn) bool {
@@ -88,10 +93,21 @@ func Movable(c Conn) bool {
 	if !ok {
 		return false
 	}
-	if _, poll := conn.(Poller); !poll {
-		return false
+	_, poll := conn.(Poller)
+	_, watch := conn.(Watcher)
+	return poll || watch
+}
+
+// ClassOf is the class of a connection's source in the hub: exclusive for what lives on one machine, ack for a source
+// whose reading acknowledges (a bot's getUpdates, a recipe with ack), cursor otherwise.
+func ClassOf(c Conn) string {
+	if slices.Contains(ExclusiveConnectors, c.Connector) {
+		return hubproto.ClassExclusive
 	}
-	return !acks(conn, Instance{Config: c.Config})
+	if conn, ok := Lookup(c.Connector); ok && acks(conn, Instance{Config: c.Config}) {
+		return hubproto.ClassAck
+	}
+	return hubproto.ClassCursor
 }
 
 // hubState is the cutover's memory: the moves in flight, and the hub's catalog for the page.
@@ -144,11 +160,13 @@ func (s *Service) ToHub(ctx context.Context, id string, consent bool) (Conn, err
 		return c, errors.New("the connection is moving already")
 	}
 	defer s.setMoving(id, false)
-	// The source stops and its outbox goes out first: nothing the machine read is left behind.
-	s.runner.stop(id)
+	// The source stops — and is over: a bot's long poll ends here before the hub's path reads the token — and its outbox
+	// goes out first: nothing the machine read is left behind. A batch read and not yet kept was not acknowledged to the
+	// service (the offset moves with the next read only), so the hub's path reads it again.
 	restart := func() { s.runner.start(c) }
 	pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	pushed := s.runner.drained(pctx, id)
+	stopped := s.runner.stopWait(pctx, id)
+	pushed := stopped && s.runner.drained(pctx, id)
 	cancel()
 	if !pushed {
 		restart()
@@ -188,7 +206,7 @@ func (s *Service) cutoverOf(ctx context.Context, c Conn) (hubproto.Cutover, erro
 	if c.LastEventAt.After(c.CheckedAt) {
 		lastOK = c.LastEventAt.UnixMilli()
 	}
-	out := hubproto.Cutover{Origin: c.ID, Name: c.Name, Account: AccountDigest(c), FP: fpPrefix(c), Class: hubproto.ClassCursor,
+	out := hubproto.Cutover{Origin: c.ID, Name: c.Name, Account: AccountDigest(c), FP: fpPrefix(c), Class: ClassOf(c),
 		State: hubproto.SourceState{Cursor: string(st.Cursor), Memo: memo}, LastOK: lastOK, Config: map[string]string{}}
 	if len(c.Secrets) > 0 {
 		values := map[string]string{}
@@ -268,6 +286,8 @@ func (s *Service) FromHub(ctx context.Context, id string) (Conn, error) {
 	if err != nil {
 		return c, err
 	}
+	// The hub's path stops here before the machine's own starts: never two readers of a bot's token or a session.
+	s.runner.managed.StopAndWait(c.HubID)
 	s.runner.stateMu.Lock()
 	st := s.runner.load(id)
 	st.Cursor, st.Outbox = Cursor(rel.State.Cursor), nil
