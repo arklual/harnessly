@@ -440,9 +440,13 @@ func TestPollTellsWithheldChange(t *testing.T) {
 	pair(t, in)
 	start := clock
 	defer func() { clock = start }()
-	push(t, in, batchOf("b2", []upsert{n("Projects/Alpha.md", "# Alpha\nv2\n")}, nil, nil))
+	if _, err := push(t, in, batchOf("b2", []upsert{n("Projects/Alpha.md", "# Alpha\nv2\n")}, nil, nil)); err != nil {
+		t.Fatal(err)
+	}
 	clock = start.Add(5 * time.Minute)
-	push(t, in, batchOf("b3", []upsert{n("Projects/Alpha.md", "# Alpha\nv3\n")}, nil, nil))
+	if _, err := push(t, in, batchOf("b3", []upsert{n("Projects/Alpha.md", "# Alpha\nv3\n")}, nil, nil)); err != nil {
+		t.Fatal(err)
+	}
 	if evs, _, err := (vaultConn{}).Poll(context.Background(), in, ""); err != nil || len(evs) != 0 {
 		t.Fatalf("too early: %v %+v", err, evs)
 	}
