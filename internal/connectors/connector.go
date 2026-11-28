@@ -276,6 +276,13 @@ type Receiver interface {
 	Receive(ctx context.Context, in Instance, req Incoming) ([]Event, error)
 }
 
+// HubReceiver is a Receiver the hub may keep (HRN-1822, stage 4, docs/hub/sources.md «Вебхуки»): the hub receives its
+// requests, checks them and spools their bodies; the holder of the binding takes each body once by its id and makes its
+// events here, without checking it again. key names the delivery, the same for a body taken again.
+type HubReceiver interface {
+	Accept(ctx context.Context, in Instance, req Incoming, key string) ([]Event, error)
+}
+
 // Shown is a value the person sees once, after a connect or a reissue: a generated secret, the address with it.
 type Shown struct {
 	Label Text   `json:"label"`

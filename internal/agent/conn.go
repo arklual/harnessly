@@ -149,3 +149,10 @@ func (l LocalSafe) ConnSecret(_ context.Context, connection string) (map[string]
 	ans, err := l.call(hubproto.SecretsRequest{Op: hubproto.SecretsConn, Name: connection})
 	return ans.Data, err
 }
+
+// ConnField reads a field of a held connection kept in the owner's safe in the hub (a webhook's signing secret, a
+// token to register it): SecretsConn with the field as its path; the hub answers only the holder now.
+func (l LocalSafe) ConnField(_ context.Context, connection, field string) (string, error) {
+	ans, err := l.call(hubproto.SecretsRequest{Op: hubproto.SecretsConn, Name: connection, Path: field})
+	return ans.Data["value"], err
+}

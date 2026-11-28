@@ -94,6 +94,8 @@ type Managed struct {
 	Caller     Caller
 	ListTools  ToolLister
 	ConnSecret ConnSecret
+	// ConnField reads a field of a held connection kept in the owner's safe in the hub (a webhook's secret).
+	ConnField  ConnField
 	ToolsEvery time.Duration // how often a connection's tools are listed again (10 min when 0)
 
 	mu  sync.Mutex
@@ -110,6 +112,11 @@ type Managed struct {
 	kick     chan struct{}
 	wg       sync.WaitGroup
 	calls    map[string]*callMemo // by call id, CallMemory
+	// pending are the webhook bodies the hub's spool holds for sources here (id → source), not taken yet; taking the
+	// ones asked for; spoolWant asks the list again at the next send (a nudge of the hub).
+	pending   map[string]string
+	taking    map[string]bool
+	spoolWant bool
 }
 
 type mconn struct {
@@ -130,6 +137,9 @@ type frame struct {
 	At       time.Time              `json:"at"`
 	// Sent says it went to the hub: from then on it is in flight and never changes.
 	Sent bool `json:"sent,omitempty"`
+	// SpoolIDs are the webhook bodies of the hub's spool the frame consumes; Unparsed those that made no events.
+	SpoolIDs []string `json:"spoolIds,omitempty"`
+	Unparsed []string `json:"unparsed,omitempty"`
 }
 
 // chain is a source's file: the hub's state it builds on (Seq, Cursor, Memo: what the hub applied last) and the frames
@@ -167,6 +177,16 @@ func (c *chain) full(now time.Time) bool {
 	}
 	return len(c.Frames) >= hubproto.ChainFramesMax || c.events() >= hubproto.ChainEventsMax || c.bytes() >= hubproto.ChainBytesMax ||
 		now.Sub(c.Frames[0].At) >= hubproto.ChainAgeMax
+}
+
+// hasSpool says a frame of the chain consumes the body id already.
+func (c *chain) hasSpool(id string) bool {
+	for _, f := range c.Frames {
+		if slices.Contains(f.SpoolIDs, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // tip is the state the next poll starts from: the last frame's, or the hub's.
@@ -217,11 +237,16 @@ type msrc struct {
 	gen int
 	// polls counts the polls begun.
 	polls int64
+	// hook is the source's webhook receiver when the hub keeps its webhook (stage 4): bodies taken from the spool
+	// queue in bodies until the hook loop made frames of them.
+	hook   HubReceiver
+	bodies []hubproto.SpoolBody
+	wake   chan struct{}
 }
 
 func newManaged(r *runner) *Managed {
 	return &Managed{r: r, log: r.log.With("path", "managed"), dir: filepath.Join(r.s.dir, "managed"), conns: map[string]*mconn{},
-		synced: true, syncCh: make(chan struct{}), kick: make(chan struct{}, 1)}
+		pending: map[string]string{}, taking: map[string]bool{}, synced: true, syncCh: make(chan struct{}), kick: make(chan struct{}, 1)}
 }
 
 // Managed is the managed path of the service: set Hub (and Materialize) and Start it.
@@ -425,6 +450,14 @@ func (m *Managed) startLocked(b hubproto.Binding) {
 			defer c.done.Done()
 			m.pollLoop(ctx, src)
 		}()
+		if src.hook != nil {
+			c.done.Add(1)
+			go func() {
+				defer c.done.Done()
+				m.hookLoop(ctx, src)
+			}()
+			m.spoolWant = true
+		}
 	}
 	if m.ListTools != nil {
 		c.done.Add(1)
@@ -468,6 +501,11 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 		return nil, fmt.Errorf("connector %q has no poll: a managed source polls", connector)
 	}
 	src := &msrc{id: bs.ID, conn: b.Connection, epoch: b.Epoch, poller: p, sp: conn.Spec(), space: make(chan struct{}), restart: make(chan hubproto.SourceState, 1)}
+	if hr, ok := conn.(HubReceiver); ok && conn.Spec().Kind == Webhook {
+		// The hub keeps this webhook: its address names the source, and its requests come from the spool.
+		src.hook, src.wake = hr, make(chan struct{}, 1)
+		cfg["hookSource"] = bs.ID
+	}
 	// The chain kept for this source: good only for the same connection and epoch, and only where it meets the hub.
 	ch, ok := m.loadChain(bs.ID)
 	hub := bs.State
@@ -490,6 +528,9 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 	}
 	if b.Auth != nil && b.Auth.Kind != hubproto.AuthNone {
 		secret = m.secretOf(b.Connection)
+	}
+	if len(b.Secrets) > 0 {
+		secret = m.fieldSecret(b.Connection, b.Secrets, secret)
 	}
 	src.in = Instance{ID: b.Connection, Connector: connector, Name: b.Name, Config: cfg, HTTP: m.r.s.http,
 		Dir:    filepath.Join(m.dir, "data", bs.ID),
@@ -654,6 +695,11 @@ func (m *Managed) waitSynced(ctx context.Context) bool {
 // last frame not sent yet, keeping its newer state. At the ceiling of the chain the poll stands (paused) until frames
 // are acknowledged: the cursor does not move and nothing is dropped. false when ctx ended first.
 func (m *Managed) appendFrames(ctx context.Context, src *msrc, gen int, events []Event, next string, memo []byte) bool {
+	return m.appendSpool(ctx, src, gen, events, next, memo, nil, nil)
+}
+
+// appendSpool is appendFrames of a batch made of webhook bodies of the hub's spool: the last frame carries their ids.
+func (m *Managed) appendSpool(ctx context.Context, src *msrc, gen int, events []Event, next string, memo []byte, spool, unparsed []string) bool {
 	now := m.now().UTC()
 	var envs []hubproto.SourceEvent
 	for _, ev := range events {
@@ -690,7 +736,11 @@ func (m *Managed) appendFrames(ctx context.Context, src *msrc, gen int, events [
 			}
 			if !src.ch.full(m.now()) {
 				src.paused = false
-				m.pushFrame(src, evs, st, now)
+				var sp, un []string
+				if i == len(batches)-1 {
+					sp, un = spool, unparsed
+				}
+				m.pushFrame(src, evs, st, now, sp, un)
 				err := m.saveChain(src.ch)
 				src.mu.Unlock()
 				if err != nil {
@@ -720,15 +770,18 @@ func (m *Managed) appendFrames(ctx context.Context, src *msrc, gen int, events [
 
 // pushFrame adds a frame to the chain under src.mu, folding into the tail when it is not sent yet and one of the two
 // has no events (the newer state stays).
-func (m *Managed) pushFrame(src *msrc, evs []hubproto.SourceEvent, st hubproto.FrameState, now time.Time) {
+func (m *Managed) pushFrame(src *msrc, evs []hubproto.SourceEvent, st hubproto.FrameState, now time.Time, spool, unparsed []string) {
 	c := &src.ch
-	if n := len(c.Frames); n > 0 && !c.Frames[n-1].Sent && (len(evs) == 0 || len(c.Frames[n-1].Events) == 0) {
+	if n := len(c.Frames); n > 0 && !c.Frames[n-1].Sent && (len(evs) == 0 || len(c.Frames[n-1].Events) == 0) &&
+		len(c.Frames[n-1].SpoolIDs)+len(spool) <= hubproto.SpoolListMax {
 		t := &c.Frames[n-1]
 		if len(evs) > 0 {
 			t.Events = evs
 		}
 		t.State = st
-		t.CommitID = hubproto.CommitID(t.BaseSeq, t.Events, t.State)
+		t.SpoolIDs = append(t.SpoolIDs, spool...)
+		t.Unparsed = append(t.Unparsed, unparsed...)
+		t.CommitID = hubproto.CommitIDSpool(t.BaseSeq, t.Events, t.State, t.SpoolIDs, t.Unparsed)
 		t.Bytes = frameBytes(t.Events, t.State)
 		return
 	}
@@ -739,7 +792,8 @@ func (m *Managed) pushFrame(src *msrc, evs []hubproto.SourceEvent, st hubproto.F
 	if evs == nil {
 		evs = []hubproto.SourceEvent{}
 	}
-	c.Frames = append(c.Frames, frame{BaseSeq: base, CommitID: hubproto.CommitID(base, evs, st), Events: evs, State: st, Bytes: frameBytes(evs, st), At: now})
+	c.Frames = append(c.Frames, frame{BaseSeq: base, CommitID: hubproto.CommitIDSpool(base, evs, st, spool, unparsed), Events: evs, State: st,
+		Bytes: frameBytes(evs, st), At: now, SpoolIDs: spool, Unparsed: unparsed})
 }
 
 func frameBytes(evs []hubproto.SourceEvent, st hubproto.FrameState) int {
@@ -810,7 +864,7 @@ func (m *Managed) SendOnce(ctx context.Context) (bool, error) {
 		return false, errors.New("no hub for managed connections")
 	}
 	batch, inflight := m.batch()
-	if batch.Beat == nil && len(batch.Bound) == 0 && len(batch.Commits) == 0 && len(batch.Tools) == 0 {
+	if batch.Beat == nil && len(batch.Bound) == 0 && len(batch.Commits) == 0 && len(batch.Tools) == 0 && batch.Spool == nil {
 		return false, nil
 	}
 	ans, err := m.Hub.Send(ctx, batch)
@@ -818,8 +872,8 @@ func (m *Managed) SendOnce(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	m.take(batch, inflight, ans)
-	// Another batch right away only when commits went and more frames may wait.
-	return len(batch.Commits) > 0, nil
+	// Another batch right away only when commits went and more frames may wait, or bodies are to be taken.
+	return len(batch.Commits) > 0 || m.spoolDue(), nil
 }
 
 // batch is what goes now: the beat when due, the acknowledgements, and the head frame of each source.
@@ -850,7 +904,7 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 				Status: status, Chain: len(src.ch.Frames)})
 			if len(src.ch.Frames) > 0 {
 				f := &src.ch.Frames[0]
-				due := f.Sent || len(f.Events) > 0 || len(src.ch.Frames) > 1 || now.Sub(src.lastEmpty) >= dur(m.EmptyEvery, hubproto.EmptyCommitEvery)
+				due := f.Sent || len(f.Events) > 0 || len(f.SpoolIDs) > 0 || len(src.ch.Frames) > 1 || now.Sub(src.lastEmpty) >= dur(m.EmptyEvery, hubproto.EmptyCommitEvery)
 				if due && len(b.Commits) < 200 {
 					if !f.Sent {
 						f.Sent = true
@@ -864,7 +918,7 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 						}
 					}
 					b.Commits = append(b.Commits, hubproto.Commit{Connection: src.conn, Epoch: src.epoch, Source: src.id, BaseSeq: f.BaseSeq,
-						CommitID: f.CommitID, Events: f.Events, State: f.State})
+						CommitID: f.CommitID, Events: f.Events, State: f.State, SpoolIDs: f.SpoolIDs, Unparsed: f.Unparsed})
 					inflight[src.id] = src
 				}
 			}
@@ -875,6 +929,7 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 	if beatDue {
 		b.Beat = &beat
 	}
+	b.Spool = m.spoolAskLocked(beatDue)
 	return b, inflight
 }
 
@@ -897,6 +952,7 @@ func (m *Managed) take(batch hubproto.SourcesBatch, inflight map[string]*msrc, a
 	if ans.Bindings != nil {
 		m.Sync(ans.Bindings)
 	}
+	m.takeSpool(batch.Spool, ans.Spool)
 }
 
 func (m *Managed) result(src *msrc, res hubproto.CommitResult) {

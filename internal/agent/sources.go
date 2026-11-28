@@ -31,7 +31,7 @@ func (h *hub) sourcesServed(pol hubproto.Policy) bool {
 	return !h.observe && h.a.cfg.RuntimePort != 0 && h.a.cfg.Machine != nil && !h.policy.Disabled() && pol.RuntimeSession
 }
 
-// opSources passes conn.bind, conn.unbind and conn.sync on to the runtime.
+// opSources passes conn.bind, conn.unbind, conn.sync, conn.call, conn.hook and conn.spool on to the runtime.
 func (h *hub) opSources(op string, req map[string]json.RawMessage, pol hubproto.Policy) (any, func(), error) {
 	if !h.sourcesServed(pol) {
 		return nil, nil, h.allow(op, false, "connections the hub keeps")

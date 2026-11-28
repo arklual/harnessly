@@ -212,18 +212,28 @@ type Commit struct {
 	CommitID   string        `json:"commitId"`
 	Events     []SourceEvent `json:"events"`
 	State      FrameState    `json:"state"`
-	SpoolIDs   []string      `json:"spoolIds,omitempty"`
+	// SpoolIDs are the webhook bodies of the hub's spool this frame consumes: the hub deletes them in the commit's
+	// transaction. Unparsed are those of them the holder could not make events of (counted as skips).
+	SpoolIDs []string `json:"spoolIds,omitempty"`
+	Unparsed []string `json:"unparsed,omitempty"`
 }
 
 // CommitID is the id of a frame: the digest of its base and its content. The same frame sent again has the same id.
 func CommitID(baseSeq int64, events []SourceEvent, state FrameState) string {
+	return CommitIDSpool(baseSeq, events, state, nil, nil)
+}
+
+// CommitIDSpool is CommitID of a frame that consumes bodies of the spool; without them it is CommitID.
+func CommitIDSpool(baseSeq int64, events []SourceEvent, state FrameState, spool, unparsed []string) string {
 	if events == nil {
 		events = []SourceEvent{}
 	}
 	raw, _ := json.Marshal(struct {
 		E []SourceEvent `json:"e"`
 		S FrameState    `json:"s"`
-	}{events, state})
+		P []string      `json:"p,omitempty"`
+		U []string      `json:"u,omitempty"`
+	}{events, state, spool, unparsed})
 	h := sha256.New()
 	h.Write([]byte(strconv.FormatInt(baseSeq, 10) + "\n"))
 	h.Write(raw)
@@ -265,6 +275,8 @@ type SourcesBatch struct {
 	Commits []Commit  `json:"commits,omitempty"`
 	// Tools are the catalogs of the connections the machine holds, sent when one is new or changed.
 	Tools []ConnTools `json:"tools,omitempty"`
+	// Spool asks for the webhook bodies waiting for the sources the machine holds.
+	Spool *SpoolAsk `json:"spool,omitempty"`
 }
 
 // CommitResult is the hub's answer to one commit. Seq is the hub's seq of the source after it; State comes with a
@@ -283,6 +295,80 @@ type CommitResult struct {
 type SourcesAnswer struct {
 	Commits  []CommitResult `json:"commits,omitempty"`
 	Bindings *BindingList   `json:"bindings,omitempty"`
+	Spool    *SpoolAnswer   `json:"spool,omitempty"`
+}
+
+// Webhooks the hub keeps (stage 4, docs/hub/sources.md «Вебхуки»): the hub receives a managed webhook, checks it and
+// keeps its body in its spool (sealed per owner, SpoolTTL) before it answers 202. The holder lists what waits for its
+// sources and takes the bodies by id in /agent/sources, makes the events and consumes the bodies in the commit of the
+// frame (Commit.SpoolIDs). An organization that keeps no bodies has them passed to the holder over the link
+// (OpConnHook) while it is online, and 503 otherwise.
+const (
+	// OpConnHook passes one checked request to the holder at once: HookDelivery in, HookTaken out; the holder answers
+	// when the frame with its events is on its disk.
+	OpConnHook = "conn.hook"
+	// OpConnSpool tells the holder that bodies wait: SpoolNudge in, {ok} out.
+	OpConnSpool = "conn.spool"
+	// SpoolBodyMax bounds one body; SpoolTTL is how long a body waits for its holder.
+	SpoolBodyMax = 1 << 20
+	SpoolTTL     = 72 * time.Hour
+	// SpoolTakeBytes bounds the bodies of one answer; SpoolListMax the ids listed in one.
+	SpoolTakeBytes = 4 << 20
+	SpoolListMax   = 200
+)
+
+// SpoolAsk is what a machine asks of the spool: List the ids waiting for its sources, Take the bodies of these ids.
+type SpoolAsk struct {
+	List bool     `json:"list,omitempty"`
+	Take []string `json:"take,omitempty"`
+}
+
+// SpoolRef is a body waiting for a source.
+type SpoolRef struct {
+	ID     string `json:"id"`
+	Source string `json:"source"`
+}
+
+// SpoolBody is one body taken: the request as the hub checked it. Key names the delivery (32 hex): the events made of
+// it carry it, the same for a body taken again.
+type SpoolBody struct {
+	ID         string            `json:"id"`
+	Source     string            `json:"source"`
+	Connection string            `json:"connection"`
+	Key        string            `json:"key"`
+	Header     map[string]string `json:"header,omitempty"`
+	Body       []byte            `json:"body"`
+	At         time.Time         `json:"at"`
+}
+
+// SpoolAnswer is the spool's answer: the waiting ids, the bodies taken, and the ids asked for that are gone (consumed,
+// expired, or not of a source this machine holds).
+type SpoolAnswer struct {
+	Pending []SpoolRef  `json:"pending,omitempty"`
+	Bodies  []SpoolBody `json:"bodies,omitempty"`
+	Gone    []string    `json:"gone,omitempty"`
+}
+
+// SpoolNudge is the body of conn.spool.
+type SpoolNudge struct {
+	Connection string `json:"connection"`
+	Source     string `json:"source"`
+}
+
+// HookDelivery is the body of conn.hook: a checked request passed to the holder of its source's binding.
+type HookDelivery struct {
+	Connection string            `json:"connection"`
+	Epoch      int64             `json:"epoch"`
+	Source     string            `json:"source"`
+	Key        string            `json:"key"`
+	Header     map[string]string `json:"header,omitempty"`
+	Body       []byte            `json:"body"`
+}
+
+// HookTaken is the holder's answer to conn.hook.
+type HookTaken struct {
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
 }
 
 // BoundSource is one source of a binding: its approved version, its spec and its state in the hub.
@@ -304,7 +390,10 @@ type Binding struct {
 	Config      map[string]string `json:"config,omitempty"`
 	SourceClass string            `json:"sourceClass"`
 	// Auth says how the holder signs in; the value it reads from the hub's safe by the connection (SecretsConn).
-	Auth    *ConnAuth     `json:"auth,omitempty"`
+	Auth *ConnAuth `json:"auth,omitempty"`
+	// Secrets are the fields of the connection kept in the owner's safe (a webhook's signing secret, a token to register
+	// it): the holder reads each by its field (SecretsConn with Path = the field), never by the safe's name.
+	Secrets []string      `json:"secrets,omitempty"`
 	Sources []BoundSource `json:"sources"`
 }
 

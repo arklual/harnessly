@@ -33,6 +33,7 @@ func startManaged(d deps, s *connectors.Service, header string) {
 	m.Hub = agent.LocalSources{DataDir: d.DataDir, TokenHeader: header}
 	safe := agent.LocalSafe{DataDir: d.DataDir, TokenHeader: header}
 	m.ConnSecret = safe.ConnSecret
+	m.ConnField = safe.ConnField
 	m.Materialize = managedMaterialize(d, safe)
 	m.Caller = func(ctx context.Context, b hubproto.Binding, tool string, args json.RawMessage) (json.RawMessage, error) {
 		if b.Kind != "mcp" {
@@ -204,6 +205,16 @@ func managedRoutes(d deps) []gate.Route {
 			}
 			secretJSON(w, http.StatusOK, m.Call(r.Context(), c))
 			return
+		case hubproto.OpConnHook:
+			var hd hubproto.HookDelivery
+			if json.Unmarshal(in.Params, &hd) != nil || hd.Connection == "" {
+				secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-hook"})
+				return
+			}
+			secretJSON(w, http.StatusOK, m.Hook(r.Context(), hd))
+			return
+		case hubproto.OpConnSpool:
+			m.SpoolNudge()
 		case hubproto.OpConnSync:
 			var l hubproto.BindingList
 			if json.Unmarshal(in.Params, &l) != nil {
