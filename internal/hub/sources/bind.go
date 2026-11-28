@@ -207,7 +207,44 @@ func (s *Service) beat(ctx context.Context, machine string, b hubproto.Beat) err
 			acks = append(acks, hubproto.BindAck{Connection: src.Connection, Epoch: src.Epoch})
 		}
 	}
-	return s.ack(ctx, machine, acks)
+	if err := s.ack(ctx, machine, acks); err != nil {
+		return err
+	}
+	return s.takeClasses(ctx, machine, b.Sources, now)
+}
+
+// takeClasses keeps the class of a connection as its holder's connector says (HRN-1846): a poll that acknowledges is
+// ack, so its connection moves by the ack rule (AckClassGrace). Only from the holder of the current epoch, only between
+// cursor and ack: an exclusive connection is set by hand. A connection with an ack source is ack.
+func (s *Service) takeClasses(ctx context.Context, machine string, srcs []hubproto.BeatSource, now int64) error {
+	type ce struct {
+		conn  string
+		epoch int64
+	}
+	class := map[ce]string{}
+	for _, src := range srcs {
+		k := ce{src.Connection, src.Epoch}
+		switch src.Class {
+		case hubproto.ClassAck:
+			class[k] = hubproto.ClassAck
+		case hubproto.ClassCursor:
+			if class[k] == "" {
+				class[k] = hubproto.ClassCursor
+			}
+		}
+	}
+	for k, c := range class {
+		res, err := s.db.Exec(ctx, `UPDATE connections SET source_class = ?, updated_at = ? WHERE id = ? AND source_class IN (?, ?) AND source_class <> ?
+			AND id IN (SELECT connection_id FROM connection_bindings WHERE machine_id = ? AND epoch = ?)`,
+			c, now, k.conn, hubproto.ClassCursor, hubproto.ClassAck, c, machine, k.epoch)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			s.log.Info("connection class taken from its holder", "connection", k.conn, "class", c, "machine", machine)
+		}
+	}
+	return nil
 }
 
 // Connected is told of a fresh link after hello: a machine that speaks sources.v1 is an executor from now on, and gets

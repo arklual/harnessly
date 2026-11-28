@@ -276,6 +276,9 @@ type BeatSource struct {
 	// Status is SourceRunning or SourcePaused; Chain the frames not acknowledged yet.
 	Status string `json:"status"`
 	Chain  int    `json:"chain"`
+	// Class is the source's class as its connector says (ClassAck for a poll that acknowledges, ClassCursor otherwise):
+	// the hub takes it for the connection from the holder of the current epoch (HRN-1846).
+	Class string `json:"class,omitempty"`
 }
 
 // Beat is the machine's pulse: once a minute, its managed sources.

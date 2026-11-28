@@ -247,6 +247,8 @@ type msrc struct {
 	hook   HubReceiver
 	bodies []hubproto.SpoolBody
 	wake   chan struct{}
+	// class is the source's class by its connector: ack for a poll that acknowledges (AckPoller), else cursor.
+	class string
 }
 
 func newManaged(r *runner) *Managed {
@@ -564,6 +566,10 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 		},
 	}
 	src.acks = acks(p, src.in)
+	src.class = hubproto.ClassCursor
+	if acks(conn, src.in) {
+		src.class = hubproto.ClassAck
+	}
 	src.every = max(p.Interval(src.in), dur(m.MinPoll, minPoll))
 	if m.Every > 0 {
 		src.every = m.Every
@@ -907,7 +913,7 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 			}
 			beat.Sources = append(beat.Sources, hubproto.BeatSource{Source: src.id, Connection: src.conn, Epoch: src.epoch,
 				LastAttempt: ms(src.lastAttempt), LastOK: ms(src.lastOK), LastError: src.lastErr, Every: int64(src.every / time.Second),
-				Status: status, Chain: len(src.ch.Frames)})
+				Status: status, Chain: len(src.ch.Frames), Class: src.class})
 			if len(src.ch.Frames) > 0 {
 				f := &src.ch.Frames[0]
 				due := f.Sent || len(f.Events) > 0 || len(f.SpoolIDs) > 0 || len(src.ch.Frames) > 1 || now.Sub(src.lastEmpty) >= dur(m.EmptyEvery, hubproto.EmptyCommitEvery)
