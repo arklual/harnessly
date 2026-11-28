@@ -24,6 +24,7 @@ import {
   isConnectorRefusal,
   loadConnectors,
   mergeConnectorHub,
+  moveConnectorHub,
   setConnectorHub,
   signinConnectorHub,
   reissueConnector,
@@ -326,6 +327,13 @@ const ConnectorsPart = ({ machine }: { machine: MachineId }) => {
     if ('value' in list) setState({ k: 'ready', list: list.value });
     return null;
   };
+  const moveHub = async (connection: string) => {
+    const got = connectorOutcome(await moveConnectorHub(machine, connection));
+    if ('error' in got) return got.error;
+    const list = connectorOutcome(await loadConnectors(machine));
+    if ('value' in list) setState({ k: 'ready', list: list.value });
+    return null;
+  };
   const signinHub = async (id: string) => {
     const got = connectorOutcome(await signinConnectorHub(machine, id));
     return 'error' in got ? got.error : { url: got.value };
@@ -345,6 +353,8 @@ const ConnectorsPart = ({ machine }: { machine: MachineId }) => {
         onHub={setHub}
         onHubMerge={mergeHub}
         onHubSignin={signinHub}
+        hubWaiting={state.k === 'ready' ? state.list.hubWaiting : undefined}
+        onHubMove={moveHub}
         onRules={loadRules}
         onSetRule={setRule}
         catalog={state.k === 'ready' ? state.list.catalog : null}

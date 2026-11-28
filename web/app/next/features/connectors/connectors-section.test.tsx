@@ -496,5 +496,27 @@ describe('ConnectorsSection', () => {
       release(null);
       await waitFor(() => expect(sw.disabled).toBe(false));
     });
+    it('lists a connection waiting for its machine and moves it here', async () => {
+      const onHubMove = vi.fn(async () => null);
+      render(
+        <ConnectorsSection
+          {...hubProps({
+            hubWaiting: [
+              {
+                connection: 'conn_1',
+                name: 'My Telegram',
+                waiting: 'ждёт машину laptop',
+                machineName: 'laptop',
+              },
+            ],
+            onHubMove,
+          })}
+        />,
+      );
+      expect(screen.getByText('Waiting for a machine')).toBeTruthy();
+      expect(screen.getByText('ждёт машину laptop')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Move here' }));
+      await waitFor(() => expect(onHubMove).toHaveBeenCalledWith('conn_1'));
+    });
   });
 });

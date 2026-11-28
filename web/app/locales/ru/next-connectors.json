@@ -62,5 +62,8 @@
   "next.connectors.hub.newLogin": "Подключению нужен вход",
   "next.connectors.hub.relogin": "Ключ устарел: нужно войти заново",
   "next.connectors.hub.noPath": "Нет сетевого пути к провайдеру: ни хаб, ни ваши машины его не видят",
-  "next.connectors.hub.pending": "Обновление ключа ждёт ответа машины"
+  "next.connectors.hub.pending": "Обновление ключа ждёт ответа машины",
+  "next.connectors.waiting.title": "Ждут машину",
+  "next.connectors.waiting.hint": "Эти подключения хаб держит за одной машиной (сессия Telegram-аккаунта, папка), а она сейчас не на связи. Сам хаб их не переносит: перенесите сюда, если нужно, — на прежней машине подключение остановится.",
+  "next.connectors.waiting.here": "Перенести сюда"
 }

@@ -366,13 +366,38 @@ export interface IConnectorsList {
   ruled: readonly string[];
   /** This machine's hub keeps connections: the «Hub runs it» switch is shown. */
   hubAvailable: boolean;
+  /** The person's connections the hub keeps that wait for a machine (an exclusive one whose machine is away): this
+   * machine may take one by hand (HRN-1822, stage 5). */
+  hubWaiting: readonly IHubWaiting[];
 }
+
+/** A connection of another machine that waits for one. */
+export interface IHubWaiting {
+  connection: string;
+  name: string;
+  waiting: string;
+  machineName: string;
+}
+
+const readHubWaiting = (v: unknown): IHubWaiting => {
+  const o = obj(v, 'hubWaiting');
+  return {
+    connection: str(o.connection, 'hubWaiting.connection'),
+    name: optStr(o.name, 'hubWaiting.name'),
+    waiting: optStr(o.waiting, 'hubWaiting.waiting'),
+    machineName: optStr(o.machineName, 'hubWaiting.machineName'),
+  };
+};
 
 const readListing = orRefusal((o): IConnectorsList => ({
   catalog: list(o.catalog, 'catalog', readSpec),
   connections: list(o.connections, 'connections', readConnectorConn),
   ruled: o.ruled === undefined ? [] : list(o.ruled, 'ruled', (v) => str(v, 'ruled')),
   hubAvailable: o.hubAvailable === true,
+  hubWaiting:
+    o.hubWaiting === undefined || o.hubWaiting === null
+      ? []
+      : list(o.hubWaiting, 'hubWaiting', readHubWaiting),
 }));
 const readOne = orRefusal((o) => readConnectorConn(o.connection));
 const readDone = orRefusal(() => true as const);
@@ -513,6 +538,10 @@ export const setConnectorHub = (machine: MachineId, id: string, input: IConnecto
 /** Joins the connection with the one the hub already runs for the same account; the connection of this machine goes. */
 export const mergeConnectorHub = (machine: MachineId, id: string, connection: string) =>
   sendBody('POST', path(machine, one(id, '/hub/merge')), { connection }, readDone, CHECK_TIMEOUT_MS);
+
+/** Moves a connection the hub keeps (its id given) to this machine, by hand: an exclusive one waiting for its machine. */
+export const moveConnectorHub = (machine: MachineId, connection: string) =>
+  sendBody('POST', path(machine, one(connection, '/hub/move')), {}, readDone, CHECK_TIMEOUT_MS);
 
 /** The address where the person logs in to the provider through the hub. */
 export const signinConnectorHub = (machine: MachineId, id: string) =>

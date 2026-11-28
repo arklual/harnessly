@@ -62,5 +62,8 @@
   "next.connectors.hub.newLogin": "The connection needs a login",
   "next.connectors.hub.relogin": "The key is out of date: log in again",
   "next.connectors.hub.noPath": "No network path to the provider: neither the hub nor your machines can see it",
-  "next.connectors.hub.pending": "The key refresh waits for a machine to answer"
+  "next.connectors.hub.pending": "The key refresh waits for a machine to answer",
+  "next.connectors.waiting.title": "Waiting for a machine",
+  "next.connectors.waiting.hint": "The hub keeps these connections on one machine (a Telegram account's session, a folder), and it is away now. The hub does not move them by itself: move one here if you need it — it stops on the machine before.",
+  "next.connectors.waiting.here": "Move here"
 }

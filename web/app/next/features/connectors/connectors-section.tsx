@@ -21,6 +21,7 @@ import {
   type IConnectorSpec,
   type IDiscoverInput,
   type IHubExisting,
+  type IHubWaiting,
   type TConnectorKind,
   type THubStep,
   HUB_AUTH,
@@ -80,6 +81,9 @@ export interface IConnectorsSectionProps {
   onHubMerge?: (id: string, connection: string) => TDone;
   /** The address to log in to the provider through the hub, or the words of why not. */
   onHubSignin?: (id: string) => Promise<{ url: string } | string>;
+  /** The person's connections of other machines that wait for a machine (stage 5), and the move of one here. */
+  hubWaiting?: readonly IHubWaiting[];
+  onHubMove?: (connection: string) => TDone;
 }
 
 interface IHubIO {
@@ -843,6 +847,44 @@ const RowsSkeleton = () => (
   </Delayed>
 );
 
+const NO_WAITING: readonly IHubWaiting[] = [];
+
+/** «Waiting for a machine»: a connection the hub keeps pinned to a machine that is away (a Telegram account's session,
+ * a folder) moves only by hand; this machine takes it. */
+const WaitingRow = ({ w, onMove }: { w: IHubWaiting; onMove: (connection: string) => TDone }) => {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="hx-cx-hub hx-cx-waiting">
+      <div className="hx-cx-rule">
+        <span className="hx-cx-rule__text">
+          <span className="hx-cx-rule__title">{w.name}</span>
+          <span className="hx-cx-hub__status" data-warn>
+            <Icon name="triangle-alert" size="sm" />
+            {w.waiting}
+          </span>
+        </span>
+        <SetButton
+          tone="primary"
+          busy={busy}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            setError(null);
+            void onMove(w.connection).then((why) => {
+              setBusy(false);
+              setError(why);
+            });
+          }}
+        >
+          {t('next.connectors.waiting.here')}
+        </SetButton>
+      </div>
+      {error !== null && <FormError>{error}</FormError>}
+    </div>
+  );
+};
+
 const ConnectorsSection = ({
   catalog,
   connections,
@@ -859,6 +901,8 @@ const ConnectorsSection = ({
   onHub,
   onHubMerge,
   onHubSignin,
+  hubWaiting = NO_WAITING,
+  onHubMove,
 }: IConnectorsSectionProps) => {
   const [opened, setOpened] = useState<string | null>(null);
   const rulesIO = useMemo(
@@ -888,6 +932,13 @@ const ConnectorsSection = ({
   const kinds = CONNECTOR_KINDS.filter((kind) => catalog.some((spec) => spec.kind === kind));
   return (
     <>
+      {onHubMove !== undefined && hubWaiting.length > 0 && (
+        <Group title={t('next.connectors.waiting.title')} foot={t('next.connectors.waiting.hint')}>
+          {hubWaiting.map((w) => (
+            <WaitingRow key={w.connection} w={w} onMove={onHubMove} />
+          ))}
+        </Group>
+      )}
       {rows.length > 0 && (
         <Group title={t('next.connectors.connected')}>
           {rows.map(({ item, leaving }) => (
