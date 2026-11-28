@@ -3,12 +3,15 @@ package sources_test
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -144,6 +147,11 @@ type rig struct {
 	svc   *sources.Service
 	// prep sets up a machine's managed path before it starts (its caller of tools, its tools, its keys).
 	prep func(mc *machine)
+	// oauthAllow is the machines' list of hosts for the hub's OAuth requests; oauthTLS their trust of the provider.
+	oauthAllow connectors.OAuthAllow
+	oauthTLS   *tls.Config
+	// oauthHook, when set, runs a machine's oauth.refresh instead (a test that loses the answer).
+	oauthHook func(mc *machine, p hubproto.OAuthPost) (any, error)
 }
 
 func newRig(t *testing.T, opts ...hubtest.Option) *rig {
@@ -294,12 +302,21 @@ func (r *rig) machine(dir string) *machine { return r.machineVia(dir, "") }
 // machineVia is machine whose batches go to the replica at base ("" the stack's own).
 func (r *rig) machineVia(dir, base string) *machine {
 	r.t.Helper()
-	ag := r.s.NewAgent(nil)
+	var mc *machine
+	ag := r.s.NewAgent(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		// The machine's runtime as the tunnels reach it: the large answers of calls.
+		if strings.HasPrefix(req.URL.Path, hubproto.CallStreamPath+"/") && mc != nil {
+			mc.m.ServeStream(w, req)
+			return
+		}
+		http.NotFound(w, req)
+	}))
+	ag.Flow = true // a real agent keeps to a tunnel's window
 	ag.Hello.Features = append(append([]string{}, ag.Hello.Features...), hubproto.FeatureSources)
 	if res := ag.Register(r.owner.NewCode(r.space, "dir"), hubproto.ProfileDir, hubproto.ViaCommand); res.Code != http.StatusCreated {
 		r.t.Fatalf("register: %s", res)
 	}
-	mc := &machine{r: r, ag: ag, hub: &signedHub{r: r, ag: ag, base: base}}
+	mc = &machine{r: r, ag: ag, hub: &signedHub{r: r, ag: ag, base: base}}
 	mc.start(dir)
 	ag.Connect()
 	r.s.Eventually("the machine is an executor", func() bool {
@@ -352,6 +369,29 @@ func (mc *machine) start(dir string) {
 			return nil, err
 		}
 		return m.Call(context.Background(), call), nil
+	})
+	mc.m.OAuthNet = func(dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Transport {
+		return &http.Transport{DialContext: dial, TLSClientConfig: mc.r.oauthTLS}
+	}
+	mc.ag.Handle(hubproto.OpOAuthRefresh, func(c hubtest.Call) (any, error) {
+		var p hubproto.OAuthPost
+		raw, _ := json.Marshal(c.Params)
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, err
+		}
+		if mc.r.oauthHook != nil {
+			return mc.r.oauthHook(mc, p)
+		}
+		return m.OAuth(context.Background(), p, mc.r.oauthAllow), nil
+	})
+	mc.ag.Handle(hubproto.OpOAuthAbort, func(c hubtest.Call) (any, error) {
+		var a hubproto.OAuthAbort
+		raw, _ := json.Marshal(c.Params)
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return nil, err
+		}
+		m.OAuthAbort(a)
+		return map[string]bool{"ok": true}, nil
 	})
 	mc.ag.Handle(hubproto.OpConnSync, func(c hubtest.Call) (any, error) {
 		var l hubproto.BindingList
