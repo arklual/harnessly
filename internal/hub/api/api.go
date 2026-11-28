@@ -627,6 +627,10 @@ func New(o Options) (*Hub, error) {
 	})
 	// The workspace's documents are the hub's own: no machine has to be up to open one.
 	px.UseDocs(h.Docs.Handler(), h.Docs.Prefix())
+	// HRN-1847: Inbox's urgent items ring the person's bell (behind hub-notices, as every hub news).
+	px.UseBell(func(ctx context.Context, userID, email, key, title, text, link string) bool {
+		return h.Notices.RingAs(ctx, userID, email, "bell", key, title, text, link)
+	})
 	h.Proxy = px
 	h.Dist = dist.New(cfg.DistDir, cfg.AgentURL, buildinfo.Version, cfg.ContainerImage)
 	if cfg.WebPackageURL != "" {
