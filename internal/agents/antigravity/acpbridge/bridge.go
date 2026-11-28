@@ -111,6 +111,9 @@ type Bridge struct {
 	outstanding int
 	lastStop    string
 	lastErr     string
+	turnTail    string // the end of what the agent wrote in the running turn
+	retries     int    // continuations sent after a passing server error in this turn
+	cancelled   bool   // the person stopped the running turn
 	delivered   []string
 	seen        map[string]bool
 	asks        map[string]*pendingAsk
@@ -427,13 +430,6 @@ func (b *Bridge) prompt(id, text string, images, files []string) error {
 			b.delivered = b.delivered[len(b.delivered)-200:]
 		}
 	}
-	sid := b.session
-	started := b.outstanding == 0
-	b.outstanding++
-	b.busy = true
-	if started {
-		b.lastStop, b.lastErr = "", ""
-	}
 	b.mu.Unlock()
 	b.flushText()
 	shown := text
@@ -441,6 +437,39 @@ func (b *Bridge) prompt(id, text string, images, files []string) error {
 		shown += " [" + filepath.Base(p) + "]"
 	}
 	b.term.log(styleUser("› " + shown))
+	b.send(blocks, false)
+	return nil
+}
+
+// RetryText is the message the bridge sends by itself to go on with a turn a passing server error broke. The
+// transcript reader leaves out a user message that starts with RetryMarker.
+const (
+	RetryMarker = "<harnessly-retry/>"
+	RetryText   = RetryMarker + " The last request failed with a transient server error. Continue exactly where you stopped; do not repeat finished work."
+)
+
+// maxRetries is how many times one turn is continued after passing server errors.
+const maxRetries = 3
+
+// transient matches the line Antigravity writes in place of an answer when Google's backend fails a request in a way
+// that a new request may not: an entity it briefly does not find, an overload, an internal error, a deadline.
+var transient = regexp.MustCompile(`⚠ (NOT_FOUND|UNAVAILABLE|INTERNAL|DEADLINE_EXCEEDED|RESOURCE_EXHAUSTED|ABORTED) \(code (404|429|500|502|503|504)\)[^\n]*\s*$`)
+
+// retryDelay is the wait before the n-th continuation (from 1).
+var retryDelay = func(n int) time.Duration { return time.Duration(n*n) * 2 * time.Second }
+
+// send runs one session/prompt. A retry continues the running turn: the runtime hears neither a new start nor an end.
+func (b *Bridge) send(blocks []map[string]any, retry bool) {
+	b.mu.Lock()
+	sid := b.session
+	started := !b.busy && !retry
+	b.outstanding++
+	b.busy = true
+	if started {
+		b.lastStop, b.lastErr, b.retries, b.cancelled = "", "", 0, false
+	}
+	b.turnTail = ""
+	b.mu.Unlock()
 	if started {
 		b.broadcast(Event{Ev: "turn-started"})
 	}
@@ -459,7 +488,13 @@ func (b *Bridge) prompt(id, text string, images, files []string) error {
 		}
 		ended := b.outstanding == 0
 		stop, detail := b.lastStop, b.lastErr
-		if ended {
+		m := transient.FindStringSubmatch(b.turnTail)
+		again := ended && err == nil && stop == "end_turn" && m != nil && !b.cancelled && b.retries < maxRetries
+		if again {
+			b.retries++
+		}
+		n := b.retries
+		if ended && !again {
 			b.busy = false
 		}
 		b.mu.Unlock()
@@ -467,25 +502,51 @@ func (b *Bridge) prompt(id, text string, images, files []string) error {
 			return
 		}
 		b.flushText()
+		if again {
+			b.term.log(styleDim(fmt.Sprintf("Google answered %s (%s): continuing the turn, try %d of %d", m[1], m[2], n, maxRetries)))
+			b.redraw()
+			time.Sleep(retryDelay(n))
+			b.mu.Lock()
+			stopped, joined := b.cancelled, b.outstanding > 0
+			if stopped && !joined {
+				b.busy = false
+			}
+			b.mu.Unlock()
+			if joined {
+				// The person wrote meanwhile: their message goes on with the turn.
+				return
+			}
+			if !stopped {
+				b.send([]map[string]any{{"type": "text", "text": RetryText}}, true)
+				return
+			}
+			stop = "cancelled"
+		}
+		if m != nil && stop == "end_turn" && !again {
+			// The turn ended on a server error no continuation fixed: the runtime hears a failed turn.
+			stop, detail = "error", "Antigravity: Google answered "+m[1]+" ("+m[2]+")"
+		}
 		switch {
 		case err != nil:
 			b.term.log(styleErr("the turn failed: " + err.Error()))
 		case stop == "cancelled":
 			b.term.log(styleDim("stopped"))
-		case stop != "" && stop != "end_turn":
+		case stop != "" && stop != "end_turn" && stop != "error":
 			b.term.log(styleDim("turn ended: " + stop))
 		}
 		b.term.log("")
 		b.broadcast(Event{Ev: "turn-ended", Stop: stop, Error: detail})
 		b.redraw()
 	}()
-	return nil
 }
 
 // cancel stops the running turn: the asks it holds are cancelled too.
 func (b *Bridge) cancel() {
 	b.mu.Lock()
 	sid, busy := b.session, b.busy
+	if busy {
+		b.cancelled = true
+	}
 	asks := make([]*pendingAsk, 0, len(b.asks))
 	for _, a := range b.asks {
 		asks = append(asks, a)
@@ -573,6 +634,12 @@ func (b *Bridge) update(params json.RawMessage) {
 			Text string `json:"text"`
 		}
 		if json.Unmarshal(u.Content, &c) == nil && c.Type == "text" {
+			b.mu.Lock()
+			b.turnTail += c.Text
+			if len(b.turnTail) > 512 {
+				b.turnTail = b.turnTail[len(b.turnTail)-512:]
+			}
+			b.mu.Unlock()
 			b.term.text(c.Text)
 		}
 	case "agent_thought_chunk":

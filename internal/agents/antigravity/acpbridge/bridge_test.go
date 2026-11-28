@@ -40,6 +40,7 @@ func fakeAgent() {
 		}
 	}
 	model, effort, mode := "gemini-x", "high", "default"
+	broken := false
 	answers := map[string]chan json.RawMessage{}
 	cancel := make(chan struct{}, 1)
 	running := 0
@@ -89,6 +90,12 @@ func fakeAgent() {
 			}
 			_ = json.Unmarshal(m.Params, &p)
 			text := p.Prompt[0].Text
+			if strings.Contains(text, "broken") {
+				broken = true
+			} else if !strings.HasPrefix(text, RetryMarker) {
+				broken = false
+			}
+			isBroken := broken
 			id := m.ID
 			running++
 			first := running == 1
@@ -100,6 +107,18 @@ func fakeAgent() {
 					write(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"stopReason": stop}})
 				}
 				switch {
+				case strings.Contains(text, "flaky"):
+					update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n"}})
+					done("end_turn")
+				case strings.HasPrefix(text, RetryMarker) && isBroken:
+					update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "⚠ UNAVAILABLE (code 503): down\n"}})
+					done("end_turn")
+				case strings.HasPrefix(text, RetryMarker):
+					update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "went on\n"}})
+					done("end_turn")
+				case strings.Contains(text, "broken"):
+					update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "⚠ UNAVAILABLE (code 503): down\n"}})
+					done("end_turn")
 				case strings.Contains(text, "wait"):
 					<-cancel
 					done("cancelled")
@@ -254,6 +273,14 @@ func TestBridgeOverItsSocket(t *testing.T) {
 		t.Fatalf("bypass asked the person: %+v", snk.asks)
 	}
 	snk.mu.Unlock()
+
+	// A passing server error in place of an answer: the bridge goes on with the turn by itself, and one turn ends.
+	retryDelay = func(int) time.Duration { return 10 * time.Millisecond }
+	send("m6", "flaky one")
+	wait("end_turn")
+	// One that does not pass ends the turn as failed after the last try.
+	send("m7", "broken one")
+	wait("error")
 
 	// Stop ends a waiting turn as cancelled.
 	send("m5", "wait for it")
