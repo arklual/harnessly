@@ -531,10 +531,7 @@ func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.U
 		return true
 	}
 	if rest == placementPath || rest == copyPath {
-		if s.placementRoute(w, r, u, m, rest) {
-			return true
-		}
-		return false
+		return s.placementRoute(w, r, u, m, rest)
 	}
 	if rest == takeWorkPath {
 		if r.Method != http.MethodPost {
