@@ -216,6 +216,11 @@ their reviews, issues and comments, check suites, workflow runs, push, releases)
 it looks for the webhook there and puts it back if it is gone; removing the connection takes it off. A refused token is
 said on the page (the source's error), never the token. Without a token the address is given by hand, as before.
 
+**A webhook the hub keeps** (a managed connection, HRN-1822 stage 4, [hub/sources.md](hub/sources.md) «Вебхуки»): its
+address is `…/automations/hook/t/<source>/<token>`, the hub checks the signature by the secret in the owner's safe, keeps
+the body sealed until the holder consumes it (202 after the write, 72 h at most), and the machine's old address stays an
+alias. What follows is the machine's own webhook, unchanged.
+
 **The address and where the body is.** `https://<hub>/api/platform/automations/hook/m/<machine>/<connection>` (with
 `/<secret>` when the secret is in the address): the hub's automation hook, next to `/hook`, not a second receiver of
 its own. The hub keeps nothing of the request and does not know the secret: it checks the shape of the address,
