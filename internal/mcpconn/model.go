@@ -11,6 +11,7 @@ package mcpconn
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -62,7 +63,10 @@ type Server struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// Slug is lowercase [a-z0-9-], unique among the servers; agents see the server as mcp-<slug>.
-	Slug      string    `json:"slug"`
+	Slug string `json:"slug"`
+	// Aliases are the ids and slugs of the duplicates merged into this server (HRN-1815): a trigger or an app that
+	// names one of them still finds this one.
+	Aliases   []string  `json:"aliases,omitempty"`
 	URL       string    `json:"url"`
 	Transport Transport `json:"transport"`
 	Auth      Auth      `json:"auth"`
@@ -157,4 +161,9 @@ func Reason(err error) string {
 		}
 	}
 	return ErrUnreachable.Error()
+}
+
+// Is says whether ref names the server: its id, its slug or one of the merged duplicates'.
+func (srv Server) Is(ref string) bool {
+	return ref != "" && (srv.ID == ref || srv.Slug == ref || slices.Contains(srv.Aliases, ref))
 }

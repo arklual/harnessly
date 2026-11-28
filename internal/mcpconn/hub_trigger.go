@@ -104,7 +104,7 @@ func (h *Hub) serverBySlug(slug string) (Server, bool) {
 		return Server{}, false
 	}
 	for _, s := range list {
-		if s.Owner == "" && (s.Slug == slug || s.ID == slug) {
+		if s.Owner == "" && s.Is(slug) {
 			return s, true
 		}
 	}

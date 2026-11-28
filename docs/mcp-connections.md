@@ -259,6 +259,14 @@ button: one registry for agents, triggers and rules. The runtime only reads the 
   again) — harnessly's own expansion, not the person's change. Two agents writing two ports for the same local server
   (a plugin's `${PORT:-17380}`, Codex's literal `17380`) make one connection, at the address the template expands to;
   the other port is noted in the trace.
+- **One server, one connection** (HRN-1815): servers are matched by a normalized address (`normKey`): a local
+  server (loopback) by its path, the port aside; a remote one by host:port (the scheme's default port filled in) and
+  path; a command line by its program and package, the version aside. A connection an agent made before at another
+  address is moved, never doubled. Duplicates already in the file (an older sync made `crm` at the literal port and
+  `crm-2` at the expanded one) are merged at the next sync, at the runtime's start: the one with a key in the safe
+  stays, else the oldest; the agents' names and places are joined, the address the agents write now is taken, the
+  other's key moves to it when it had none, and the other's id and slug become its `aliases`, so a trigger, an app or
+  a hub call that names them still finds it (`Server.Is`). Outcome «merged» in the sync's report.
 - **Not taken**: harnessly's own entries — the hub, the runtime's proxy (`/api/cli/…`), anything at the runtime's own
   address, its preview server, a `harnessly` command (`ownMCP` in `cmd/runtime/mcp_agent_sync.go`).
 - **What is made** (`SyncAgents`, `agentsync.go`): a connection per address or command line; the same server found in

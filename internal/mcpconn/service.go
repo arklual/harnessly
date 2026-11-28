@@ -163,6 +163,12 @@ func (s *Service) Get(id string) (Server, error) {
 			return srv, nil
 		}
 	}
+	// An id of a duplicate merged into another server (HRN-1815).
+	for _, srv := range list {
+		if slices.Contains(srv.Aliases, id) {
+			return srv, nil
+		}
+	}
 	return Server{}, fmt.Errorf("%w: server %s", ErrNotFound, id)
 }
 

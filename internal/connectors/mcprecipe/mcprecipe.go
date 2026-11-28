@@ -187,7 +187,7 @@ func server(ref string) (mcpconn.Server, error) {
 		return mcpconn.Server{}, err
 	}
 	for _, s := range list {
-		if s.ID == ref || s.Slug == ref {
+		if s.Is(ref) {
 			return s, nil
 		}
 	}

@@ -630,7 +630,7 @@ func (h *Hub) manage(ctx context.Context, ref, action string) map[string]any {
 	list, _ := h.S.List()
 	ref = strings.TrimPrefix(strings.TrimSpace(ref), "mcp-")
 	for _, s := range list {
-		if s.Owner == "" && (s.Slug == ref || s.ID == ref || s.CatalogID == ref || strings.EqualFold(s.Name, ref)) {
+		if s.Owner == "" && (s.Is(ref) || s.CatalogID == ref || strings.EqualFold(s.Name, ref)) {
 			srv = s
 			break
 		}
@@ -665,7 +665,7 @@ func (h *Hub) server(ref string) (Server, error) {
 	ref = strings.TrimPrefix(strings.TrimSpace(ref), "mcp-")
 	list := h.S.Enabled()
 	for _, match := range []func(Server) bool{
-		func(s Server) bool { return s.Slug == ref || s.ID == ref },
+		func(s Server) bool { return s.Is(ref) },
 		func(s Server) bool { return s.CatalogID == ref },
 		func(s Server) bool { return strings.EqualFold(s.Name, ref) },
 	} {
