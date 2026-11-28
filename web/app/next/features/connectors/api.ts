@@ -88,6 +88,36 @@ export interface IConnectorConn {
   next: IConnectorStep | null;
   /** What the person sees once, right after a connect or a reissue: the address, a generated secret. */
   shown: readonly IConnectorShown[];
+  /** How the hub runs it (HRN-1822); null when the hub does not. */
+  hub: IConnectorHub | null;
+}
+
+/** Whether the hub still needs the person to log in to the provider (HRN-1822): '' when it does not know. */
+export const HUB_AUTH = {
+  none: '',
+  ok: 'ok',
+  new: 'new',
+  relogin: 'relogin',
+  noPath: 'no_path',
+  pending: 'pending',
+} as const;
+export type THubAuth = (typeof HUB_AUTH)[keyof typeof HUB_AUTH];
+
+/** The hub's side of a connection: it keeps the state and picks the machine that runs it. */
+export interface IConnectorHub {
+  managed: boolean;
+  connection: string;
+  machine: string;
+  machineName: string;
+  /** The machine that runs it is this one. */
+  here: boolean;
+  online: boolean;
+  epoch: number;
+  /** Unix ms of the last good attempt, 0 when none. */
+  lastOk: number;
+  /** Why no machine runs it ('' when one does). */
+  waiting: string;
+  auth: THubAuth;
 }
 
 export interface IConnectorStep {
@@ -129,9 +159,20 @@ export interface IConnectorProposal {
   result: string;
 }
 
+/** The same account the hub already runs from another machine (a refusal `merge_proposed`). */
+export interface IHubExisting {
+  connection: string;
+  name: string;
+  machineName: string;
+}
+
 export interface IConnectorRefusal {
   refused: string;
   message: string;
+  /** `consent_needed`: the fields whose values go to the hub's safe. */
+  secrets?: readonly string[];
+  /** `merge_proposed`: the connection the hub already runs. */
+  existing?: IHubExisting;
 }
 
 export type TConnectorAnswer<T> = T | IConnectorRefusal;
@@ -230,6 +271,26 @@ export const readConnectorConn = (v: unknown): IConnectorConn => {
       const so = obj(v, 'shown');
       return { label: word(so.label, 'shown.label'), value: str(so.value, 'shown.value') };
     }),
+    hub: readHub(o.hub),
+  };
+};
+
+const authOf = (v: unknown): THubAuth => Object.values(HUB_AUTH).find((a) => a === v) ?? HUB_AUTH.none;
+
+const readHub = (v: unknown): IConnectorHub | null => {
+  if (v === undefined || v === null) return null;
+  const o = obj(v, 'hub');
+  return {
+    managed: o.managed === true,
+    connection: optStr(o.connection, 'hub.connection'),
+    machine: optStr(o.machine, 'hub.machine'),
+    machineName: optStr(o.machineName, 'hub.machineName'),
+    here: o.here === true,
+    online: o.online !== false,
+    epoch: typeof o.epoch === 'number' ? o.epoch : 0,
+    lastOk: typeof o.lastOk === 'number' ? o.lastOk : 0,
+    waiting: optStr(o.waiting, 'hub.waiting'),
+    auth: authOf(o.auth),
   };
 };
 
@@ -267,11 +328,34 @@ export const readProposal = (v: unknown): IConnectorProposal => {
   };
 };
 
+const readRefusalBody = (refused: string, o: Record<string, unknown>): IConnectorRefusal => {
+  const out: IConnectorRefusal = { refused, message: optStr(o.message, 'message') };
+  const secrets =
+    o.secrets === undefined || o.secrets === null
+      ? null
+      : list(o.secrets, 'secrets', (x) => str(x, 'secret'));
+  const existing = o.existing === undefined || o.existing === null ? null : obj(o.existing, 'existing');
+  return {
+    ...out,
+    ...(secrets === null ? {} : { secrets }),
+    ...(existing === null
+      ? {}
+      : {
+          existing: {
+            connection: str(existing.connection, 'existing.connection'),
+            name: optStr(existing.name, 'existing.name'),
+            machineName: optStr(existing.machineName, 'existing.machineName'),
+          },
+        }),
+  };
+};
+
 const orRefusal =
   <T>(read: (o: Record<string, unknown>) => T) =>
   (v: unknown): TConnectorAnswer<T> => {
     const o = obj(v, 'answer');
-    if (typeof o.error === 'string') return { refused: o.error, message: optStr(o.message, 'message') };
+    const why = typeof o.error === 'string' ? o.error : typeof o.refused === 'string' ? o.refused : null;
+    if (why !== null) return readRefusalBody(why, o);
     return read(o);
   };
 
@@ -280,15 +364,19 @@ export interface IConnectorsList {
   connections: readonly IConnectorConn[];
   /** The connectors that have default rules (internal/connectors/rules). */
   ruled: readonly string[];
+  /** This machine's hub keeps connections: the «Hub runs it» switch is shown. */
+  hubAvailable: boolean;
 }
 
 const readListing = orRefusal((o): IConnectorsList => ({
   catalog: list(o.catalog, 'catalog', readSpec),
   connections: list(o.connections, 'connections', readConnectorConn),
   ruled: o.ruled === undefined ? [] : list(o.ruled, 'ruled', (v) => str(v, 'ruled')),
+  hubAvailable: o.hubAvailable === true,
 }));
 const readOne = orRefusal((o) => readConnectorConn(o.connection));
 const readDone = orRefusal(() => true as const);
+const readSigninUrl = orRefusal((o) => str(o.url, 'url'));
 const readChoices = orRefusal((o) =>
   list(o.choices, 'choices', (c): IChoice => {
     const co = obj(c, 'choice');
@@ -410,3 +498,31 @@ export interface IConnectorRuleInput {
 /** One switch or the words of one rule; the answer is every rule of the connection as it is now. */
 export const setConnectorRule = (machine: MachineId, id: string, input: IConnectorRuleInput) =>
   sendBody('PUT', path(machine, one(id, '/rules')), input, readRules, TIMEOUT_MS);
+
+export interface IConnectorHubInput {
+  managed: boolean;
+  /** The person agreed to copy the connection's secrets to the hub's safe. */
+  consent?: boolean;
+}
+
+/** Hands the connection to the hub (or takes it back); the answer is the connection with its `hub`. A refusal
+ * `consent_needed` or `merge_proposed` carries what to ask the person. */
+export const setConnectorHub = (machine: MachineId, id: string, input: IConnectorHubInput) =>
+  sendBody('POST', path(machine, one(id, '/hub')), input, readOne, CHECK_TIMEOUT_MS);
+
+/** Joins the connection with the one the hub already runs for the same account; the connection of this machine goes. */
+export const mergeConnectorHub = (machine: MachineId, id: string, connection: string) =>
+  sendBody('POST', path(machine, one(id, '/hub/merge')), { connection }, readDone, CHECK_TIMEOUT_MS);
+
+/** The address where the person logs in to the provider through the hub. */
+export const signinConnectorHub = (machine: MachineId, id: string) =>
+  sendPage('POST', path(machine, one(id, '/hub/signin')), readSigninUrl, TIMEOUT_MS);
+
+/** What the page asks of the person after the hub's answer: confirm the copy, confirm the merge, or nothing. */
+export type THubStep = { k: 'consent'; secrets: readonly string[] } | { k: 'merge'; existing: IHubExisting };
+
+export const hubStepOf = (r: IConnectorRefusal): THubStep | null => {
+  if (r.refused === 'consent_needed') return { k: 'consent', secrets: r.secrets ?? [] };
+  if (r.refused === 'merge_proposed' && r.existing !== undefined) return { k: 'merge', existing: r.existing };
+  return null;
+};

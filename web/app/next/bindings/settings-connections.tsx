@@ -20,13 +20,18 @@ import {
   checkConnector,
   connectConnector,
   discoverConnector,
+  hubStepOf,
   isConnectorRefusal,
   loadConnectors,
+  mergeConnectorHub,
+  setConnectorHub,
+  signinConnectorHub,
   reissueConnector,
   loadConnectorRules,
   setConnectorRule,
   removeConnector,
   type IConnectorConn,
+  type IConnectorHubInput,
   type IConnectorRuleInput,
   type IConnectorsList,
   type TConnectorOutcome,
@@ -302,6 +307,30 @@ const ConnectorsPart = ({ machine }: { machine: MachineId }) => {
     return null;
   };
 
+  // The hub's switch: the connection comes back with its `hub`; a refusal that asks the person something goes up as is.
+  const setHub = async (id: string, input: IConnectorHubInput) => {
+    const res = await setConnectorHub(machine, id, input);
+    if ('ok' in res && isConnectorRefusal(res.value)) {
+      const step = hubStepOf(res.value);
+      if (step !== null) return step;
+    }
+    const got = connectorOutcome(res);
+    if ('error' in got) return got.error;
+    change((all) => withConnector(all, got.value));
+    return null;
+  };
+  const mergeHub = async (id: string, connection: string) => {
+    const got = connectorOutcome(await mergeConnectorHub(machine, id, connection));
+    if ('error' in got) return got.error;
+    const list = connectorOutcome(await loadConnectors(machine));
+    if ('value' in list) setState({ k: 'ready', list: list.value });
+    return null;
+  };
+  const signinHub = async (id: string) => {
+    const got = connectorOutcome(await signinConnectorHub(machine, id));
+    return 'error' in got ? got.error : { url: got.value };
+  };
+
   const traceConns = useMemo(
     () => (state.k === 'ready' ? state.list.connections.map((c) => ({ id: c.id, name: c.name })) : []),
     [state],
@@ -312,6 +341,10 @@ const ConnectorsPart = ({ machine }: { machine: MachineId }) => {
     <>
       <ConnectorsSection
         ruled={state.k === 'ready' ? state.list.ruled : undefined}
+        hubAvailable={state.k === 'ready' && state.list.hubAvailable}
+        onHub={setHub}
+        onHubMerge={mergeHub}
+        onHubSignin={signinHub}
         onRules={loadRules}
         onSetRule={setRule}
         catalog={state.k === 'ready' ? state.list.catalog : null}
