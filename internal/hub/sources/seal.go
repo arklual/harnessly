@@ -23,8 +23,11 @@ func newSealer(master []byte) *sealer {
 	return &sealer{master: master}
 }
 
-func (s *sealer) aead(owner string) (cipher.AEAD, error) {
-	key, err := hkdf.Key(sha256.New, s.master, []byte(owner), memoInfo, 32)
+func (s *sealer) aead(owner string) (cipher.AEAD, error) { return s.aeadFor(memoInfo, owner) }
+
+// aeadFor is the owner's key for one use (info): the memo's and the webhook spool's are apart.
+func (s *sealer) aeadFor(info, owner string) (cipher.AEAD, error) {
+	key, err := hkdf.Key(sha256.New, s.master, []byte(owner), info, 32)
 	if err != nil {
 		return nil, err
 	}
@@ -37,10 +40,15 @@ func (s *sealer) aead(owner string) (cipher.AEAD, error) {
 
 // seal is "v1.<nonce>.<sealed>"; "" without a key or a memo: nothing is kept in the clear.
 func (s *sealer) seal(owner, source string, memo []byte) string {
+	return s.sealWith(memoInfo, owner, source, memo)
+}
+
+// sealWith seals data with the owner's key for info, bound to the row's id.
+func (s *sealer) sealWith(info, owner, row string, memo []byte) string {
 	if s == nil || len(memo) == 0 {
 		return ""
 	}
-	a, err := s.aead(owner)
+	a, err := s.aeadFor(info, owner)
 	if err != nil {
 		return ""
 	}
@@ -49,11 +57,16 @@ func (s *sealer) seal(owner, source string, memo []byte) string {
 		return ""
 	}
 	enc := base64.RawURLEncoding
-	return "v1." + enc.EncodeToString(nonce) + "." + enc.EncodeToString(a.Seal(nil, nonce, memo, []byte(source)))
+	return "v1." + enc.EncodeToString(nonce) + "." + enc.EncodeToString(a.Seal(nil, nonce, memo, []byte(row)))
 }
 
 // open is the memo sealed by seal; nil when it does not open (another key, another row).
 func (s *sealer) open(owner, source, sealed string) []byte {
+	return s.openWith(memoInfo, owner, source, sealed)
+}
+
+// openWith opens what sealWith sealed; nil when it does not open.
+func (s *sealer) openWith(info, owner, source, sealed string) []byte {
 	if s == nil {
 		return nil
 	}
@@ -64,7 +77,7 @@ func (s *sealer) open(owner, source, sealed string) []byte {
 	enc := base64.RawURLEncoding
 	nonce, err1 := enc.DecodeString(parts[1])
 	ct, err2 := enc.DecodeString(parts[2])
-	a, err3 := s.aead(owner)
+	a, err3 := s.aeadFor(info, owner)
 	if err1 != nil || err2 != nil || err3 != nil || len(nonce) != a.NonceSize() {
 		return nil
 	}

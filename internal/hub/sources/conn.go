@@ -81,12 +81,17 @@ func (s *Service) SetAuth(ctx context.Context, id string, a Auth) error {
 	return nil
 }
 
+// SafePrefix starts a config key that names a secret of the owner's safe: "safe.<field>" = <name>. The holder never sees
+// the name: the binding carries the fields only (Binding.Secrets).
+const SafePrefix = "safe."
+
 // ErrNotHolder refuses the key of a connection to a machine that does not hold its binding now.
 var ErrNotHolder = errors.New("sources: the machine does not hold the connection")
 
 // ConnSecret says which secret of whose folder the key of a connection is, for the machine that asks: only its holder
-// now gets an answer. The header is set for a header connection.
-func (s *Service) ConnSecret(ctx context.Context, machine, connection string) (owner, secret string, a Auth, err error) {
+// now gets an answer. The header is set for a header connection. field names another secret of the connection kept in
+// the owner's safe (config "safe.<field>": a webhook's signing secret, a token to register it); "" is its auth key.
+func (s *Service) ConnSecret(ctx context.Context, machine, connection, field string) (owner, secret string, a Auth, err error) {
 	b, err := s.Binding(ctx, connection)
 	if err != nil {
 		return "", "", a, err
@@ -100,6 +105,13 @@ func (s *Service) ConnSecret(ctx context.Context, machine, connection string) (o
 	}
 	if !c.Managed {
 		return "", "", a, ErrNotHolder
+	}
+	if field != "" {
+		name := c.Config[SafePrefix+field]
+		if name == "" {
+			return "", "", a, invalid("the connection keeps no %s", field)
+		}
+		return c.Owner, name, Auth{Kind: hubproto.AuthNone}, nil
 	}
 	if c.Auth.Kind == hubproto.AuthNone || c.Auth.Secret == "" {
 		return "", "", a, invalid("the connection has no key")

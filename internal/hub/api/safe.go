@@ -198,7 +198,7 @@ func (h *Hub) connSecret(w http.ResponseWriter, r *http.Request, m store.Machine
 	if h.Sources == nil {
 		return errSafeOff
 	}
-	owner, name, auth, err := h.Sources.ConnSecret(ctx, m.ID, req.Name)
+	owner, name, auth, err := h.Sources.ConnSecret(ctx, m.ID, req.Name, req.Path)
 	outcome := "ok"
 	var data map[string]string
 	if err == nil {
@@ -252,4 +252,29 @@ func (h *Hub) connCaller(r *http.Request, m store.Machine) (sources.Caller, erro
 		return sources.Caller{}, err
 	}
 	return sources.Caller{Machine: m.ID, User: m.CreatedBy, Org: sp.OrgID}, nil
+}
+
+// hookSecret reads a managed webhook's signing secret from its owner's folder of the hub's safe (HRN-1822 stage 4): the
+// hub checks the signature itself. A secret that is not there is sources.ErrNotFound (the sender gets 401).
+func (h *Hub) hookSecret(ctx context.Context, owner, name string) (string, error) {
+	if h.Safe == nil {
+		return "", errSafeOff
+	}
+	_, got, err := h.Safe.Do(ctx, owner, hubproto.SecretsRequest{Op: hubproto.SecretsRead, Name: name})
+	if err != nil {
+		if secrets.ReasonOf(err) == secrets.ReasonNotFound {
+			return "", sources.ErrNotFound
+		}
+		return "", err
+	}
+	value := got["value"]
+	if value == "" && len(got) == 1 {
+		for _, v := range got {
+			value = v
+		}
+	}
+	if value == "" {
+		return "", sources.ErrNotFound
+	}
+	return value, nil
 }

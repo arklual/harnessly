@@ -79,6 +79,9 @@ func (s *Service) Tick(ctx context.Context) error {
 	since := s.leaderSince
 	s.mu.Unlock()
 
+	if err := s.sweepSpool(ctx); err != nil {
+		s.log.Warn("webhook spool not swept", "error", err)
+	}
 	conns, err := s.managed(ctx)
 	if err != nil {
 		return err

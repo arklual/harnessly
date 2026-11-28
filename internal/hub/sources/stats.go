@@ -26,15 +26,18 @@ type Alert struct {
 
 // stats are the counters of this replica and the gauges of the last pass of the rebinder.
 type stats struct {
-	mu       sync.Mutex
-	rebinds  map[string]int64 // by reason
-	commits  map[string]int64 // by result
-	events   map[string]int64 // by outcome
-	calls    map[string]int64 // calls through the holder, by outcome
-	alerts   []Alert
-	chainMax int
-	unplaced int
-	perMach  map[string]int
+	mu      sync.Mutex
+	rebinds map[string]int64 // by reason
+	commits map[string]int64 // by result
+	events  map[string]int64 // by outcome
+	calls   map[string]int64 // calls through the holder, by outcome
+	hooks   map[string]int64 // requests to managed webhooks, by outcome
+	// spoolCount and spoolBytes are the webhook bodies waiting in the spool (the last sweep).
+	spoolCount, spoolBytes int64
+	alerts                 []Alert
+	chainMax               int
+	unplaced               int
+	perMach                map[string]int
 }
 
 func (s *stats) count(m *map[string]int64, key string, n int64) {
@@ -77,6 +80,11 @@ func (s *Service) Collect(w *metrics.Writer) {
 	for _, k := range sortedKeys(st.calls) {
 		w.Counter("source_calls_total", "Calls of agents through the holder of a managed connection, by outcome.", float64(st.calls[k]), "outcome", k)
 	}
+	for _, k := range sortedKeys(st.hooks) {
+		w.Counter("source_hooks_total", "Requests to managed webhooks, by outcome.", float64(st.hooks[k]), "outcome", k)
+	}
+	w.Gauge("source_spool_bodies", "Webhook bodies waiting in the spool for their holder.", float64(st.spoolCount))
+	w.Gauge("source_spool_bytes", "Bytes of webhook bodies waiting in the spool.", float64(st.spoolBytes))
 	byKind := map[string]int{}
 	for _, a := range st.alerts {
 		byKind[a.Kind]++

@@ -68,6 +68,8 @@ type Service struct {
 	bus    *eventbus.Bus
 	// operates is Deps.Operates.
 	operates func(ctx context.Context, userID string, m store.Machine) bool
+	// hooks takes the webhooks the hub keeps (UseHooks).
+	hooks Hooks
 }
 
 func New(d Deps) *Service {
@@ -137,6 +139,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("POST "+p+"/hook", httpx.Handler(s.hook))
 	mux.HandleFunc("POST "+p+"/hook/m/{machine}/{conn}", s.webhook)
 	mux.HandleFunc("POST "+p+"/hook/m/{machine}/{conn}/{secret}", s.webhook)
+	mux.HandleFunc("POST "+p+"/hook/t/{source}/{secret}", s.webhookHub)
 	mux.Handle("POST "+p+"/callback", httpx.Handler(s.callback))
 }
 

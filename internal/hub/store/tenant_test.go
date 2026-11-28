@@ -29,6 +29,7 @@ var noSpace = map[string]string{
 	// The connections the hub keeps (HRN-1822): the connection's row names its space.
 	"sources": "connection", "source_versions": "connection: a source's", "source_state": "connection: a source's", "connection_bindings": "connection",
 	"executor_beats": "machine",
+	"hook_spool":     "connection: a source's webhook bodies (HRN-1822)", "hook_seen": "connection: a source's deliveries", "hook_aliases": "connection: a source's old addresses",
 	// An organization, or a child of a row that names its space.
 	"orgs": "organization", "org_changes": "organization", "org_features": "organization", "org_signals": "organization",
 	"team_members": "team", "invite_team": "invite", "invite_uses": "invite", "limit_rules": "scope",

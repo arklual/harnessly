@@ -44,6 +44,11 @@ type Deps struct {
 	MasterKey []byte
 	Log       *slog.Logger
 	Now       func() time.Time
+	// Secret reads a secret of an owner's safe by its name (a managed webhook's signing secret); ErrNotFound when it is
+	// not there. nil: managed webhooks are not taken.
+	Secret func(ctx context.Context, owner, name string) (string, error)
+	// NoSpool says an organization keeps no webhook bodies in the hub (its flag hooks.nospool).
+	NoSpool func(ctx context.Context, org string) bool
 }
 
 // Timings of the protocol (docs/hub/sources.md, «Перепривязка»).
@@ -72,11 +77,16 @@ type Service struct {
 	memo  *sealer
 	stats stats
 
+	secret  func(ctx context.Context, owner, name string) (string, error)
+	noSpool func(ctx context.Context, org string) bool
+
 	mu sync.Mutex
 	// leaderSince is when this replica began to lead the rebinding (zero while it does not).
 	leaderSince time.Time
 	// route says whom the events of an organization's connection go to (UseRouter).
 	route Router
+	// swept is when the spool was last swept.
+	swept time.Time
 }
 
 func msNow(s *Service) int64 { return store.Ms(s.now()) }
@@ -89,7 +99,8 @@ func New(d Deps) *Service {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	return &Service{db: d.DB, bus: d.Bus, link: d.Link, log: d.Log.With("part", "sources"), now: d.Now, memo: newSealer(d.MasterKey)}
+	return &Service{db: d.DB, bus: d.Bus, link: d.Link, log: d.Log.With("part", "sources"), now: d.Now, memo: newSealer(d.MasterKey),
+		secret: d.Secret, noSpool: d.NoSpool}
 }
 
 // ErrNotFound is a connection or a source that is not there.

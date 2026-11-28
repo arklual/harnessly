@@ -362,6 +362,18 @@ func (mc *machine) start(dir string) {
 		m.Sync(&l)
 		return map[string]bool{"ok": true}, nil
 	})
+	mc.ag.Handle(hubproto.OpConnSpool, func(c hubtest.Call) (any, error) {
+		m.SpoolNudge()
+		return map[string]bool{"ok": true}, nil
+	})
+	mc.ag.Handle(hubproto.OpConnHook, func(c hubtest.Call) (any, error) {
+		var d hubproto.HookDelivery
+		raw, _ := json.Marshal(c.Params)
+		if err := json.Unmarshal(raw, &d); err != nil {
+			return nil, err
+		}
+		return m.Hook(context.Background(), d), nil
+	})
 	mc.r.t.Cleanup(func() { cancel(); m.Wait() })
 }
 

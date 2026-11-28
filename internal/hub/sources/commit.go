@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/ly-solutions/harnessly/internal/hub/eventbus"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -23,8 +24,9 @@ import (
 func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit) (hubproto.CommitResult, error) {
 	res := hubproto.CommitResult{Source: c.Source, CommitID: c.CommitID}
 	if len(c.Events) > hubproto.CommitEventsMax || len(c.State.Memo) > hubproto.MemoMax || c.CommitID == "" ||
-		c.CommitID != hubproto.CommitID(c.BaseSeq, c.Events, c.State) {
-		res.Result, res.Error = hubproto.CommitInvalid, "a frame of at most 50 events, a memo of at most 64 KiB and its own commit id"
+		len(c.SpoolIDs) > hubproto.SpoolListMax || !subset(c.Unparsed, c.SpoolIDs) ||
+		c.CommitID != hubproto.CommitIDSpool(c.BaseSeq, c.Events, c.State, c.SpoolIDs, c.Unparsed) {
+		res.Result, res.Error = hubproto.CommitInvalid, "a frame of at most 50 events and 200 webhook bodies, a memo of at most 64 KiB and its own commit id"
 		s.stats.count(&s.stats.commits, res.Result, 1)
 		return res, nil
 	}
@@ -85,6 +87,16 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 			res.Result, res.Seq, res.State = hubproto.CommitConflict, cur.Seq, &cur
 			return nil
 		}
+		// The webhook bodies the frame consumes go in this transaction, after the state and before the journal (the
+		// lock order), whether they made events or not.
+		spoolSkips, bad, err := consumeSpool(ctx, q, c.Source, c.SpoolIDs, c.Unparsed)
+		if err != nil {
+			return err
+		}
+		if bad != "" {
+			res.Result, res.Error = hubproto.CommitInvalid, bad
+			return nil
+		}
 		// evs holds the journal's events; of[j] is the event of the frame evs[j] came from. A person's connection makes
 		// one event of each; an organization's makes one per recipient (none when nobody is routed).
 		var evs []eventbus.Event
@@ -108,7 +120,7 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 				evs, of = append(evs, x), append(of, i)
 			}
 		}
-		var skips int64
+		skips := spoolSkips
 		res.Outcomes = make([]string, len(c.Events))
 		for i := range res.Outcomes {
 			// An event of an organization's connection that nobody is routed to is not journaled.
@@ -157,6 +169,16 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 		s.bus.Committed()
 	}
 	return res, nil
+}
+
+// subset says every one of a is in b.
+func subset(a, b []string) bool {
+	for _, x := range a {
+		if !slices.Contains(b, x) {
+			return false
+		}
+	}
+	return true
 }
 
 // rank orders the outcomes of an event for one fanned out to several members.

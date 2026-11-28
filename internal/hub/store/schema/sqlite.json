@@ -5168,6 +5168,132 @@
         }
       ]
     },
+    "hook_aliases": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "local_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "source_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "machine_id",
+        "local_id"
+      ]
+    },
+    "hook_seen": {
+      "columns": [
+        {
+          "name": "source_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "seen_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "expires_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "source_id",
+        "seen_key"
+      ],
+      "indexes": [
+        {
+          "name": "hook_seen_expires",
+          "columns": [
+            "expires_at"
+          ]
+        }
+      ]
+    },
+    "hook_spool": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "source_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "connection_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "delivery_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "sealed",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "size",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "received_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "expires_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "hook_spool_expires",
+          "columns": [
+            "expires_at"
+          ]
+        },
+        {
+          "name": "hook_spool_source",
+          "columns": [
+            "source_id",
+            "received_at"
+          ]
+        }
+      ]
+    },
     "identities": {
       "columns": [
         {

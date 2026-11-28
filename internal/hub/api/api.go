@@ -515,7 +515,9 @@ func New(o Options) (*Hub, error) {
 		}})
 	var sourcesSink machines.SourcesSink
 	if h.Bus != nil {
-		h.Sources = sources.New(sources.Deps{DB: db, Bus: h.Bus, Link: registryLink{h.Registry}, MasterKey: linkKey, Log: log, Now: o.Now})
+		h.Sources = sources.New(sources.Deps{DB: db, Bus: h.Bus, Link: registryLink{h.Registry}, MasterKey: linkKey, Log: log, Now: o.Now,
+			Secret: h.hookSecret, NoSpool: func(ctx context.Context, org string) bool { return h.Features.On(ctx, org, features.HooksNoSpool) }})
+		h.Automations.UseHooks(h.Sources)
 		sourcesSink = h.Sources
 		h.sourcesManual = o.SourcesManual
 		h.OrgTriggers = orgtriggers.New(orgtriggers.Deps{DB: db, Sources: h.Sources, Log: log, Now: o.Now,

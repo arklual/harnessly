@@ -62,6 +62,13 @@ func (s *Service) Serve(r *http.Request, machine string, batch hubproto.SourcesB
 		}
 		ans.Commits = append(ans.Commits, res)
 	}
+	if batch.Spool != nil {
+		sp, err := s.spool(ctx, machine, *batch.Spool)
+		if err != nil {
+			return ans, err
+		}
+		ans.Spool = sp
+	}
 	if batch.Beat != nil {
 		if err := s.beat(ctx, machine, *batch.Beat); err != nil {
 			return ans, err

@@ -48,6 +48,9 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"bus_events", bySpace}, // a space's team events go with it; its members' own events without a space stay theirs
 	// The connections the hub keeps that were made in the space, with their sources, versions, states and bindings
 	// (HRN-1822); a person's connection without a space stays theirs. A machine's beat goes with the machine.
+	{"hook_spool", `connection_id IN (SELECT id FROM connections WHERE space_id = :id)`},
+	{"hook_seen", `source_id IN (SELECT s.id FROM sources s JOIN connections c ON c.id = s.connection_id WHERE c.space_id = :id)`},
+	{"hook_aliases", `source_id IN (SELECT s.id FROM sources s JOIN connections c ON c.id = s.connection_id WHERE c.space_id = :id)`},
 	{"source_state", `source_id IN (SELECT s.id FROM sources s JOIN connections c ON c.id = s.connection_id WHERE c.space_id = :id)`},
 	{"source_versions", `source_id IN (SELECT s.id FROM sources s JOIN connections c ON c.id = s.connection_id WHERE c.space_id = :id)`},
 	{"sources", `connection_id IN (SELECT id FROM connections WHERE space_id = :id)`},

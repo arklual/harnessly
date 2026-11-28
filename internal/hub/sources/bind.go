@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -92,7 +93,17 @@ func (s *Service) bindingOf(ctx context.Context, q store.Q, connection string, e
 	if err != nil {
 		return hubproto.Binding{}, err
 	}
-	b := hubproto.Binding{Connection: c.ID, Epoch: epoch, Kind: c.Kind, Name: c.Name, Config: c.Config, SourceClass: c.SourceClass, Sources: []hubproto.BoundSource{}}
+	cfg := map[string]string{}
+	var fields []string
+	for k, v := range c.Config {
+		if f, ok := strings.CutPrefix(k, SafePrefix); ok {
+			fields = append(fields, f)
+			continue
+		}
+		cfg[k] = v
+	}
+	slices.Sort(fields)
+	b := hubproto.Binding{Connection: c.ID, Epoch: epoch, Kind: c.Kind, Name: c.Name, Config: cfg, SourceClass: c.SourceClass, Secrets: fields, Sources: []hubproto.BoundSource{}}
 	if c.Auth.Kind != hubproto.AuthNone {
 		b.Auth = &hubproto.ConnAuth{Kind: c.Auth.Kind, Header: c.Auth.Header}
 	}
