@@ -45,6 +45,12 @@ func TestAgentTokenIsConfinedToItsList(t *testing.T) {
 		{"POST", "/api/cli/push/ask", true},
 		{"POST", "/api/push/act", false},
 		{"POST", "/api/cli/connectors", false},
+		// The hub of the person's MCP connections and their servers through the runtime's proxy (HRN-1843).
+		{"POST", "/api/cli/mcp-hub", true},
+		{"POST", "/agents/api/cli/mcp-hub", true},
+		{"POST", "/api/cli/mcp-proxy/m123", true},
+		{"POST", "/api/cli/mcp-proxy/../tabs", false},
+		{"GET", "/api/cli/mcp", false},
 		{"POST", "/api/cli/connectors/c1/approve", false},
 		// What runs or reads outside the wall.
 		{"POST", "/api/cli/tabs", false},

@@ -166,6 +166,13 @@ hundred connections do not put thousands of tool descriptions into every chat:
 | `api_request(connection, method, path, query, body)` | a request to an API connection with the person's keys |
 | `manage(connection, check|on|off)` | checks a connection again, turns it on or off |
 
+The hub and the servers through the proxy come with the runtime's token in a header, never with a sign-in. The agent
+of a chat with apps gets the same config with its own token (`apps.Retoken`), and both routes are on its list
+(`agentRoutes` in `cmd/runtime/apps_agent.go`, HRN-1843). A refusal there (403) was taken by Claude Code for an
+OAuth sign-in: it wrote the server into `mcp-needs-auth-cache.json` of the profile and offered only `authenticate`
+in every session after. So each launch now takes the runtime's own servers out of that file
+(`cmd/runtime/mcp_needsauth.go`).
+
 When the turned-on servers have at most 40 tools together, agents also get them as servers of their own
 (`mcp__mcp-<slug>__<tool>`), as before; past that, only the hub. The scenarios `evals/agent/hub-*.yaml` check that an
 agent finds and uses connections through the hub (`setup.connections` connects keyless catalog entries on the stand).

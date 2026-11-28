@@ -62,8 +62,11 @@ var (
 		"/api/cli/secrets", "/api/cli/secrets/ask", "/api/cli/secrets/use", "/api/cli/secrets/file",
 		"/api/cli/secrets/code", "/api/cli/secrets/code/wait", "/api/cli/secrets/code/cancel",
 		"/api/sites-token",
+		// The hub of the person's MCP connections (HRN-1843): the launch hands the agent its config with this token
+		// (apps.Retoken); refused, Claude Code took the 403 for a sign-in and asked for OAuth in every chat after.
+		"/api/cli/mcp-hub",
 	}
-	agentRoutePrefixes = [...]string{"/api/cli/preview/", "/api/cli/asks/", "/api/cli/apps/", "/api/cli/design/", "/api/sites/"}
+	agentRoutePrefixes = [...]string{"/api/cli/mcp-proxy/", "/api/cli/preview/", "/api/cli/asks/", "/api/cli/apps/", "/api/cli/design/", "/api/sites/"}
 	// Reading only: the agent's CLI lists these, and sending or creating through them is what the list above keeps out.
 	agentReadRoutes = [...]string{"/api/cli/workspaces", "/api/cli/tabs", "/api/cli/peers", "/api/cli/connectors"}
 )
