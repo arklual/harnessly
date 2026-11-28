@@ -23,7 +23,7 @@ func TestSessionCookieAPIAsksToSignInAgain(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		_, _ = w.Write([]byte(`{"id":"s1","firstName":"Сергей","lateDaysBalance":47}`))
+		_, _ = w.Write([]byte(`{"id":"s1","firstName":"Анна","lateDaysBalance":47}`))
 	}))
 	defer lms.Close()
 	e, ok := catalogEntry("cu-lms")
