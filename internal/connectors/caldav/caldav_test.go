@@ -32,6 +32,8 @@ type fakeDAV struct {
 	putBodies map[string]string
 	deletes   []string
 	changes   map[int][]string // rev → hrefs changed or removed at it
+	hidden    map[string]bool  // objects calendar-query leaves out (moved out of the window on a strict server)
+	failGet   bool             // calendar-multiget answers 500
 }
 
 type fakeObj struct {
@@ -142,6 +144,10 @@ func (f *fakeDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		ms(out + `<d:sync-token>t` + strconv.Itoa(f.rev) + `</d:sync-token>`)
 	case r.Method == "REPORT" && strings.Contains(b, "calendar-multiget"):
+		if f.failGet {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		var out string
 		for _, m := range hrefRe.FindAllStringSubmatch(b, -1) {
 			if o, ok := f.objs[m[1]]; ok {
@@ -160,7 +166,7 @@ func (f *fakeDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		sort.Strings(hs)
 		for _, h := range hs {
-			if strings.HasPrefix(h, r.URL.Path) {
+			if strings.HasPrefix(h, r.URL.Path) && !f.hidden[h] {
 				out += obj(h, f.objs[h], true) // a lenient server: every object, the client filters by time
 			}
 		}
@@ -581,5 +587,36 @@ func TestICSLinkReadsAndRefusesActions(t *testing.T) {
 	}
 	if err := (calConn{}).CanAct(in, "create"); err == nil || !strings.Contains(err.Error(), "read only") {
 		t.Fatalf("ics actions: %v", err)
+	}
+}
+
+// A full pass whose multiget of the missing objects fails must not tell them as cancelled (HRN-1831): the poll fails
+// and keeps its cursor, and the next one, with the server back, finds the meeting still there.
+func TestFailedMultigetDoesNotCancel(t *testing.T) {
+	f := newFake()
+	f.set(work+"a.ics", vevent("a", "20261116T100000", "20261116T110000", "Review", ""))
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	ctx, c, in := context.Background(), calConn{}, caldavInstance(srv.URL, "app-pass")
+	setClock(t, at(t, "2026-11-15 20:00"))
+	_, cur, err := c.Poll(ctx, in, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.expired, f.failGet, f.hidden = true, true, map[string]bool{work + "a.ics": true}
+	f.rev++ // the ctag moves, so the calendar is read again
+	f.mu.Unlock()
+	setClock(t, at(t, "2026-11-15 20:06"))
+	ev, next, err := c.Poll(ctx, in, cur)
+	if err == nil || len(ev) != 0 || next != cur {
+		t.Fatalf("a failed multiget: events %v, err %v, cursor moved %v", types(ev), err, next != cur)
+	}
+	f.mu.Lock()
+	f.failGet = false
+	f.mu.Unlock()
+	setClock(t, at(t, "2026-11-15 20:12"))
+	if ev, _, err = c.Poll(ctx, in, cur); err != nil || len(ev) != 0 {
+		t.Fatalf("the meeting is still there: %v %v", types(ev), err)
 	}
 }

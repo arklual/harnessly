@@ -285,7 +285,7 @@ func classify(t ToolSpec) Candidate {
 	if len(ws) > 0 && slices.Contains(writeVerbs, ws[0]) {
 		c.Minus = append(c.Minus, "the name says it changes something: "+ws[0])
 		c.Excluded = true
-	} else {
+	} else if len(ws) > 1 {
 		for _, w := range ws[1:] {
 			if slices.Contains(writeVerbs, w) && !slices.Contains([]string{"post", "order", "schedule", "start", "run"}, w) {
 				c.Minus = append(c.Minus, "the name says it changes something: "+w)

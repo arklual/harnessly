@@ -387,7 +387,8 @@ func fullPass(ctx context.Context, a *account, c calendar, from, to time.Time, l
 	}
 	still, err := a.dav.fetch(ctx, c.Href, missing)
 	if err != nil {
-		still = nil
+		// Not knowing whether they are still there is not "gone": dropping them would tell every one as cancelled.
+		return err
 	}
 	found := map[string]bool{}
 	for _, o := range still {
