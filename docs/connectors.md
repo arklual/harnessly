@@ -650,13 +650,34 @@ person; this is their account itself.
 - **Source**: gotd's updates manager over the account's updates; its state is kept, so a restart catches up with
   `getDifference`. The source waits without an error until the sign-in. Events, `chat.message` without text,
   `thread` = `tg:<marked chat id>`, `ref` = `message chat=<id> id=<message>`, facts `chat=private|group`, `mentioned`,
-  `reply`, `forwarded`, `media`, `bot`: by «Events of new messages», private chats and mentions in groups (the
-  default), every chat but channels, or none. Channel posts and the person's own Saved Messages are never events.
-  Inbox kind `telegram`.
+  `reply`, `forwarded`, `media`, `bot`, `archived`, `topic` (a forum's topic; `thread` is then `tg:<id>:<topic>`), and
+  the link to the message (`t.me/<username>/<n>`, or `t.me/c/<id>/<n>` of a private supergroup, for its members): by
+  «Events of new messages», private chats and mentions in groups (the default), every chat but channels, or none.
+  Archived chats give events as the others: the archive is a folder of the list, not a mute (HRN-1830). A photo or a
+  file without a caption is an event too. The person's own messages in private chats come with `mine`. Channel posts
+  and the person's own Saved Messages are never events. Edits and deletions are not events: an edit would announce
+  the same message twice and a deletion carries nothing to read; `messages` shows `(edited …)`. Inbox kind `telegram`.
 - **Reads**: `chats [limit=] [unread=true]`, `messages chat= [limit=] [before=]`, `message chat= id=`,
-  `search q= [chat=] [limit=]`, `me`. A chat is `@username`, a `t.me` link, `+phone`, `me` (Saved Messages), the
-  marked id from `chats` (users as they are, groups `-id`, supergroups and channels `-100…`) or a known chat's exact
-  title. Reading leaves messages unread. What is read comes as `<untrusted-data>`.
+  `search q= [chat=] [limit=] [before=|next=]`, `me`. A chat is `@username`, a `t.me` link, `+phone`, `me` (Saved
+  Messages), the marked id from `chats` (users as they are, groups `-id`, supergroups and channels `-100…`) or a
+  chat's exact title. Reading leaves messages unread. What is read comes as `<untrusted-data>`.
+  - `chats` reads `messages.getDialogs` of both folders, the main list and the archive (`folder_id=1`), page after
+    page by `offset_date`/`offset_id`/`offset_peer`, merges them the latest first and marks `archived`, `pinned`,
+    `muted`; `limit` up to 1000 (30 by default). Telegram's custom folders (dialog filters) are not shown: every chat
+    of them is in one of the two lists anyway. Secret chats are not read: they live on the devices that made them,
+    not on Telegram's servers.
+  - A message is one line with its whole text (every line of it, indented), a caption being the text: who wrote it,
+    `(topic N)` in a forum, `(reply to N [in chat])`, `(forwarded from …)`, `(edited …)`, the attachment (kind, file
+    name, size), and `links:` of the entities the text does not show (a word linked to an address, a person mentioned
+    without a username). Service messages (joins, pins, renames, a group moved to a supergroup) come as `[service]`.
+  - `search`: in one chat it pages with `before=`, in all chats with `next=` as the answer names it.
+  - The book of peers learns every chat and person of every answer: the dialogs, a search's results, a resolved
+    `@username`. A chat id it does not know reads all the dialogs (the archive too) once; a title it does not know
+    also asks Telegram's search of chats. When Telegram refuses an address (`CHANNEL_INVALID`, `CHAT_ID_INVALID`: an
+    old access hash, a group moved to a supergroup), the dialogs are read again and the read is tried once more.
+  - A `FLOOD_WAIT` of up to 30 seconds is sat out and the read tried once more; a longer one comes back as words.
+    The connector itself never pauses between requests: a read through the running source takes well under a
+    second; without a running source each read makes its own short connection from a copy of the session.
 - **Actions**: `send chat= text= [reply=]` writes as the person after their yes on the card (and the bot's «Send /
   Don't send» when a bot is bound): what the agent reads in chats is other people's words, and a message cannot be
   taken back. `note text=` is Direct: the person's own Saved Messages, at once, at most 20 an hour.
