@@ -297,6 +297,9 @@ func (s *Service) SyncAgents(found []Found, skipped []Skipped) (SyncReport, erro
 	var creds []credWrite
 	now := s.now().UTC()
 
+	// The keys of the duplicates are read before the file's lock: the safe names a use by the server, which reads the
+	// list, which takes the lock (a sync that read them under it never ended, HRN-1815).
+	keyed := s.duplicateKeys()
 	s.mu.Lock()
 	f, err := s.readAll()
 	if err != nil {
@@ -304,7 +307,7 @@ func (s *Service) SyncAgents(found []Found, skipped []Skipped) (SyncReport, erro
 		return rep, err
 	}
 	before, _ := json.Marshal(f)
-	merges, moved := s.mergeDuplicates(&f)
+	merges, moved := mergeDuplicates(&f, keyed)
 	rep.Outcomes = append(rep.Outcomes, merges...)
 	for _, m := range mergeFound(found) {
 		key := agentKey(m.Found)
@@ -425,7 +428,32 @@ type mergeMove struct {
 // an agent. The one with a key in the safe stays, else the oldest; the agents' names and places are joined, the
 // address the agents write now is taken, and the dropped ones' ids and slugs become its aliases, so triggers and apps
 // that name them still find it.
-func (s *Service) mergeDuplicates(f *stored) ([]SyncOutcome, []mergeMove) {
+// duplicateKeys reads, without the file's lock, the keys of the servers that have a duplicate.
+func (s *Service) duplicateKeys() map[string]*cred {
+	s.mu.Lock()
+	f, err := s.readAll()
+	s.mu.Unlock()
+	if err != nil {
+		return nil
+	}
+	count := map[string]int{}
+	for _, x := range f.Servers {
+		if k := normOfServer(x); k != "" && x.Owner == "" {
+			count[k]++
+		}
+	}
+	out := map[string]*cred{}
+	for _, x := range f.Servers {
+		if k := normOfServer(x); k != "" && x.Owner == "" && count[k] > 1 {
+			if c, err := s.readCred(x.ID); err == nil {
+				out[x.ID] = &c
+			}
+		}
+	}
+	return out
+}
+
+func mergeDuplicates(f *stored, keyed map[string]*cred) ([]SyncOutcome, []mergeMove) {
 	groups := map[string][]int{}
 	var order []string
 	for i, x := range f.Servers {
@@ -448,8 +476,8 @@ func (s *Service) mergeDuplicates(f *stored) ([]SyncOutcome, []mergeMove) {
 		}
 		creds := map[int]*cred{}
 		for _, i := range idx {
-			if c, err := s.readCred(f.Servers[i].ID); err == nil {
-				creds[i] = &c
+			if c := keyed[f.Servers[i].ID]; c != nil {
+				creds[i] = c
 			}
 		}
 		keep := idx[0]

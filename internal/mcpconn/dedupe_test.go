@@ -155,3 +155,45 @@ func TestDuplicateWithKeyMovesItsKey(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 }
+
+// namingSecrets is the runtime's safe: it names each use by the server, so a Reveal reads the list of servers.
+type namingSecrets struct {
+	*memSecrets
+	s *Service
+}
+
+func (n *namingSecrets) Reveal(name string) (string, error) {
+	_, _ = n.s.List()
+	return n.memSecrets.Reveal(name)
+}
+
+// TestMergeDoesNotLockItself: the merge reads the duplicates' keys before the file's lock; read under it, a safe
+// that names the use by the server waited for the lock forever and the hub stopped answering (0.16.490).
+func TestMergeDoesNotLockItself(t *testing.T) {
+	sec := &namingSecrets{memSecrets: newSecrets()}
+	s := New(t.TempDir(), sec, nil)
+	sec.s = s
+	old := time.Date(2026, 11, 27, 19, 6, 0, 0, time.UTC)
+	if err := s.writeAll(stored{Servers: []Server{
+		{ID: "a", Name: "crm", Slug: "crm", URL: "http://127.0.0.1:17380/crm/mcp", Transport: HTTP, CreatedAt: old, Agent: &AgentOrigin{Key: "url:http://127.0.0.1:17380/crm/mcp"}},
+		{ID: "b", Name: "crm", Slug: "crm-2", URL: "http://127.0.0.1:18376/crm/mcp", Transport: HTTP, CreatedAt: old.Add(time.Hour), Agent: &AgentOrigin{Key: "url:http://127.0.0.1:18376/crm/mcp", Present: true}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.writeCred("b", cred{Header: "Bearer b"}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.SyncAgents(nil, nil); done <- err }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the sync never ended: the merge locked itself")
+	}
+	if list := mustList(t, s); len(list) != 1 || list[0].ID != "b" {
+		t.Fatalf("%+v", list)
+	}
+}
