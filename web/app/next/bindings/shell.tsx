@@ -229,7 +229,8 @@ const NO_ROWS: readonly ISearchRow[] = [];
  *  chat it follows at once. */
 const useLeaving = (value: string | null, ms: number): string | null => {
   const [shown, setShown] = useState(value);
-  const swap = value !== null && shown !== null && value !== shown;
+  // A new chat's starting screen hands over to the chat itself in place: nothing leaves (starting-chats.ts).
+  const swap = value !== null && shown !== null && value !== shown && startingKeyOf(shown) === null;
   if (!swap && shown !== value) setShown(value);
   useEffect(() => {
     if (!swap) return;
@@ -937,8 +938,14 @@ const Shell = ({ owner }: IShellProps) => {
     id: stageId,
     fromHome: false,
   });
+  // The starting screen of a chat sent from the start page passes the arrival on to the chat it becomes.
   if (arrival.id !== stageId)
-    setArrival({ id: stageId, fromHome: arrival.id === null && screenBefore === ROUTE.home });
+    setArrival({
+      id: stageId,
+      fromHome:
+        (arrival.id === null && screenBefore === ROUTE.home) ||
+        (arrival.id !== null && startingKeyOf(arrival.id) !== null && arrival.fromHome),
+    });
   const record = useConversation(stageId && isConvId(stageId) ? stageId : null);
   const feed = useFeed(stageId && isConvId(stageId) ? stageId : null);
   const chatMachine = record?.machineId ?? feed?.machineId ?? null;
