@@ -28,6 +28,21 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 		s.stats.count(&s.stats.commits, res.Result, 1)
 		return res, nil
 	}
+	// The events of an organization's connection go to the members its template routes them to (HRN-1819); the
+	// recipients are read before the transaction, from the facts of each event.
+	var recipients [][]string
+	if r := s.router(); r != nil {
+		if conn, err := s.Connection(ctx, c.Connection); err == nil && conn.Scope == ScopeOrg {
+			recipients = make([][]string, len(c.Events))
+			for i, e := range c.Events {
+				to, err := r.Recipients(ctx, c.Source, e.Facts)
+				if err != nil {
+					return hubproto.CommitResult{}, fmt.Errorf("recipients of %s: %w", c.Source, err)
+				}
+				recipients[i] = to
+			}
+		}
+	}
 	var journaled bool
 	err := s.db.TxRetry(ctx, func(st store.Store) error {
 		q := st.Q()
@@ -70,16 +85,35 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 			res.Result, res.Seq, res.State = hubproto.CommitConflict, cur.Seq, &cur
 			return nil
 		}
-		evs := make([]eventbus.Event, len(c.Events))
+		// evs holds the journal's events; of[j] is the event of the frame evs[j] came from. A person's connection makes
+		// one event of each; an organization's makes one per recipient (none when nobody is routed).
+		var evs []eventbus.Event
+		var of []int
 		for i, e := range c.Events {
-			evs[i] = eventbus.Event{
+			ev := eventbus.Event{
 				Owner: conn.Owner, Org: conn.Org, Space: conn.Space, Connection: conn.ID, Source: busSource(conn), Machine: b.Machine,
 				StartMode: startMode, Type: e.Type, Ext: e.Ext, At: e.At, Actor: e.Actor, URL: e.URL, Thread: e.Thread, Ref: e.Ref,
 				Mine: e.Mine, Facts: e.Facts, Via: []string{eventbus.ViaConnector},
 			}
+			if conn.Scope != ScopeOrg {
+				evs, of = append(evs, ev), append(of, i)
+				continue
+			}
+			if recipients == nil {
+				continue
+			}
+			for _, to := range recipients[i] {
+				x := ev
+				x.Owner = to
+				evs, of = append(evs, x), append(of, i)
+			}
 		}
 		var skips int64
-		res.Outcomes = make([]string, len(evs))
+		res.Outcomes = make([]string, len(c.Events))
+		for i := range res.Outcomes {
+			// An event of an organization's connection that nobody is routed to is not journaled.
+			res.Outcomes[i] = eventbus.StateOff
+		}
 		if len(evs) > 0 {
 			if s.bus == nil {
 				return errors.New("sources: the hub has no event bus")
@@ -88,12 +122,17 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 			if err != nil {
 				return err
 			}
-			for i, a := range got {
-				res.Outcomes[i] = a.State
+			set := make([]bool, len(c.Events))
+			for j, a := range got {
+				i := of[j]
+				// An event fanned out to several members has the best of its outcomes: ok over dup over off over invalid.
+				if !set[i] || rank(a.State) > rank(res.Outcomes[i]) {
+					res.Outcomes[i], set[i] = a.State, true
+				}
 				switch a.State {
 				case eventbus.StateInvalid:
 					skips++
-					s.log.Info("an event of a commit skipped", "source", c.Source, "type", evs[i].Type, "error", a.Err)
+					s.log.Info("an event of a commit skipped", "source", c.Source, "type", evs[j].Type, "error", a.Err)
 				case eventbus.StateOK:
 					journaled = true
 				}
@@ -118,4 +157,17 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 		s.bus.Committed()
 	}
 	return res, nil
+}
+
+// rank orders the outcomes of an event for one fanned out to several members.
+func rank(state string) int {
+	switch state {
+	case eventbus.StateOK:
+		return 3
+	case eventbus.StateDup:
+		return 2
+	case eventbus.StateOff:
+		return 1
+	}
+	return 0
 }

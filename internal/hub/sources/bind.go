@@ -226,6 +226,16 @@ func (s *Service) Connected(m store.Machine, features []string) {
 			s.log.Warn("connections not counted for hello", "machine", m.ID, "error", err)
 			return
 		}
+		if managed == 0 && m.SpaceID != "" {
+			// A builder of an organization that keeps a managed connection of its own (a service account, HRN-1819) is
+			// an executor of it too.
+			if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM connections c JOIN spaces sp ON sp.org_id = c.org_id
+				JOIN machine_builders b ON b.machine_id = ? AND b.role = 'builder'
+				WHERE sp.id = ? AND c.scope = 'org' AND c.managed = 1 AND c.org_id <> ''`, m.ID, m.SpaceID).Scan(&managed); err != nil {
+				s.log.Warn("connections of the organization not counted for hello", "machine", m.ID, "error", err)
+				return
+			}
+		}
 		if s.link != nil && (len(list.Bindings) > 0 || managed > 0) {
 			if _, err := s.link.Do(ctx, m.ID, hubproto.OpConnSync, list, callTimeout); err != nil {
 				s.log.Info("conn.sync not delivered, the machine takes the list with its next beat", "machine", m.ID, "error", err)

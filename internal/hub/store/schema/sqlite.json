@@ -1814,6 +1814,114 @@
         }
       ]
     },
+    "connection_calls": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "call_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "connection_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "caller_user",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "caller_machine",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "holder",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "tool",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "args_bytes",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "result_bytes",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "outcome",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "took_ms",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "connection_calls_connection",
+          "columns": [
+            "connection_id",
+            "at"
+          ]
+        }
+      ]
+    },
+    "connection_tools": {
+      "columns": [
+        {
+          "name": "connection_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "epoch",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "hash",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "tools",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "connection_id"
+      ]
+    },
     "connections": {
       "columns": [
         {
@@ -8954,6 +9062,225 @@
           "columns": [
             "org_key",
             "day"
+          ]
+        }
+      ]
+    },
+    "trigger_rollouts": {
+      "columns": [
+        {
+          "name": "template_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "state",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "connection_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "source_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "opted_out",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "error",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "asked_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "template_id",
+        "user_id"
+      ],
+      "indexes": [
+        {
+          "name": "trigger_rollouts_user",
+          "columns": [
+            "user_id"
+          ]
+        }
+      ]
+    },
+    "trigger_template_versions": {
+      "columns": [
+        {
+          "name": "template_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "spec",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "rule",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "executor",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "saved_by",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "saved_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "template_id",
+        "version"
+      ]
+    },
+    "trigger_templates": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "org_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "scope_kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "scope_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "service",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "spec",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "rule",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "executor",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "service_connection",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "route",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "created_by",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_by",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "deleted_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "trigger_templates_org",
+          "columns": [
+            "org_id"
           ]
         }
       ]

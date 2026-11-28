@@ -75,7 +75,11 @@ type Service struct {
 	mu sync.Mutex
 	// leaderSince is when this replica began to lead the rebinding (zero while it does not).
 	leaderSince time.Time
+	// route says whom the events of an organization's connection go to (UseRouter).
+	route Router
 }
+
+func msNow(s *Service) int64 { return store.Ms(s.now()) }
 
 // New makes the service.
 func New(d Deps) *Service {
@@ -128,6 +132,13 @@ type Source struct {
 	StartMode       string `json:"startMode,omitempty"`
 }
 
+// Scopes of a connection: a person's own, or the organization's (a service account of a trigger template, HRN-1819:
+// it runs on the organization's builders and its events go to the members the template routes them to).
+const (
+	ScopeUser = "user"
+	ScopeOrg  = "org"
+)
+
 // Kinds of a connection.
 var kinds = []string{"mcp", "api", "connector"}
 
@@ -137,7 +148,13 @@ func (s *Service) CreateConnection(ctx context.Context, c Connection) (Connectio
 		return c, invalid("a connection needs an owner and a kind (mcp, api, connector)")
 	}
 	if c.Scope == "" {
-		c.Scope = "user"
+		c.Scope = ScopeUser
+	}
+	if c.Scope != ScopeUser && c.Scope != ScopeOrg {
+		return c, invalid("scope %q: user or org", c.Scope)
+	}
+	if c.Scope == ScopeOrg && c.Org == "" {
+		return c, invalid("a connection of an organization names the organization")
 	}
 	if c.SourceClass == "" {
 		c.SourceClass = hubproto.ClassCursor
@@ -184,7 +201,11 @@ func (s *Service) SetManaged(ctx context.Context, id string, managed bool) error
 	if managed {
 		// The owner's machines that were told nothing so far (Connected) hear their list now, and beat from then on.
 		if c, err := s.Connection(ctx, id); err == nil {
-			s.syncOwner(ctx, c.Owner)
+			if c.Scope == ScopeOrg {
+				s.syncOrgBuilders(ctx, c.Org)
+			} else {
+				s.syncOwner(ctx, c.Owner)
+			}
 		}
 	}
 	return nil
@@ -192,10 +213,20 @@ func (s *Service) SetManaged(ctx context.Context, id string, managed bool) error
 
 // syncOwner sends each online executor of an owner its list of bindings.
 func (s *Service) syncOwner(ctx context.Context, owner string) {
+	s.syncMachines(ctx, `SELECT m.id FROM machines m JOIN executor_beats e ON e.machine_id = m.id WHERE m.created_by = ? AND m.revoked_at IS NULL`, owner)
+}
+
+// syncOrgBuilders sends each online builder of an organization that speaks the protocol its list of bindings.
+func (s *Service) syncOrgBuilders(ctx context.Context, org string) {
+	s.syncMachines(ctx, `SELECT m.id FROM machines m JOIN executor_beats e ON e.machine_id = m.id JOIN spaces sp ON sp.id = m.space_id
+		JOIN machine_builders b ON b.machine_id = m.id WHERE sp.org_id = ? AND b.role = 'builder' AND m.revoked_at IS NULL`, org)
+}
+
+func (s *Service) syncMachines(ctx context.Context, query string, arg string) {
 	if s.link == nil {
 		return
 	}
-	rows, err := s.db.Query(ctx, `SELECT m.id FROM machines m JOIN executor_beats e ON e.machine_id = m.id WHERE m.created_by = ? AND m.revoked_at IS NULL`, owner)
+	rows, err := s.db.Query(ctx, query, arg)
 	if err != nil {
 		return
 	}

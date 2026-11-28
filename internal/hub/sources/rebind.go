@@ -252,8 +252,15 @@ func (s *Service) why(ctx context.Context, c connRow, now, since time.Time, mach
 // the protocol, are online and meet its requirements; the current one first, then the one it was made on, then the
 // least loaded. A machine it left less than ReturnEvery ago is not taken back. need says what is missing when none is.
 func (s *Service) place(ctx context.Context, c connRow, exclude []string, count map[string]int, machine func(string) *store.Machine, beats map[string]beatRow, now time.Time) (string, string) {
-	rows, err := s.db.Query(ctx, `SELECT m.id FROM machines m JOIN executor_beats e ON e.machine_id = m.id
-		WHERE m.created_by = ? AND m.revoked_at IS NULL AND m.disabled_at IS NULL ORDER BY m.id`, c.Owner)
+	q, arg := `SELECT m.id FROM machines m JOIN executor_beats e ON e.machine_id = m.id
+		WHERE m.created_by = ? AND m.revoked_at IS NULL AND m.disabled_at IS NULL ORDER BY m.id`, c.Owner
+	if c.Scope == ScopeOrg {
+		// A connection of the organization (a service account, HRN-1819) runs on the organization's builders.
+		q, arg = `SELECT m.id FROM machines m JOIN executor_beats e ON e.machine_id = m.id JOIN spaces sp ON sp.id = m.space_id
+			JOIN machine_builders b ON b.machine_id = m.id
+			WHERE sp.org_id = ? AND b.role = 'builder' AND m.revoked_at IS NULL AND m.disabled_at IS NULL ORDER BY m.id`, c.Org
+	}
+	rows, err := s.db.Query(ctx, q, arg)
 	if err != nil {
 		return "", "the owner's machines are not read"
 	}
@@ -279,6 +286,9 @@ func (s *Service) place(ctx context.Context, c connRow, exclude []string, count 
 	}
 	if len(cands) == 0 {
 		need := "an online machine of the owner with harnessly that runs managed connections"
+		if c.Scope == ScopeOrg {
+			need = "an online builder machine of the organization that runs managed connections"
+		}
 		if req := s.requires(ctx, c); len(req) > 0 {
 			need += " and " + strings.Join(req, ", ")
 		}
@@ -308,11 +318,20 @@ func (s *Service) candidate(ctx context.Context, c connRow, id string, machine f
 		return false
 	}
 	m := machine(id)
-	if m == nil || m.CreatedBy != c.Owner || m.RevokedAt != nil || m.DisabledAt != nil {
+	if m == nil || m.RevokedAt != nil || m.DisabledAt != nil {
 		return false
 	}
-	if st, err := s.db.S().MachinePerson(ctx, *m); err != nil || st != store.PersonOK {
-		return false
+	if c.Scope == ScopeOrg {
+		if !s.orgBuilder(ctx, c.Org, *m) {
+			return false
+		}
+	} else {
+		if m.CreatedBy != c.Owner {
+			return false
+		}
+		if st, err := s.db.S().MachinePerson(ctx, *m); err != nil || st != store.PersonOK {
+			return false
+		}
 	}
 	if s.link == nil || !s.link.Online(id) {
 		return false
@@ -322,6 +341,18 @@ func (s *Service) candidate(ctx context.Context, c connRow, id string, machine f
 		return false
 	}
 	return satisfies(s.requires(ctx, c), id, b.beat.Caps)
+}
+
+// orgBuilder says the machine is a builder of the organization: its tenant is the organization's and its role in the
+// pool is builder.
+func (s *Service) orgBuilder(ctx context.Context, org string, m store.Machine) bool {
+	if org == "" || m.SpaceID == "" {
+		return false
+	}
+	var n int
+	err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM spaces sp JOIN machine_builders b ON b.machine_id = ? WHERE sp.id = ? AND sp.org_id = ? AND b.role = 'builder'`,
+		m.ID, m.SpaceID, org).Scan(&n)
+	return err == nil && n > 0
 }
 
 // requires is what a connection needs of a machine: its own requirements and those of its sources' approved versions

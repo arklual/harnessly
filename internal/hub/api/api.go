@@ -56,6 +56,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/mrsource"
 	"github.com/ly-solutions/harnessly/internal/hub/noticehub"
 	"github.com/ly-solutions/harnessly/internal/hub/orgs"
+	"github.com/ly-solutions/harnessly/internal/hub/orgtriggers"
 	"github.com/ly-solutions/harnessly/internal/hub/projreg"
 	"github.com/ly-solutions/harnessly/internal/hub/provider"
 	"github.com/ly-solutions/harnessly/internal/hub/proxy"
@@ -178,7 +179,10 @@ type Hub struct {
 	// Bus is the journal of events and its subscriptions (HUB_EVENT_BUS, docs/hub/event-bus.md); nil when off.
 	Bus *eventbus.Bus
 	// Sources keeps the managed connections and binds them to machines (HRN-1822); nil without the event bus.
-	Sources       *sources.Service
+	Sources *sources.Service
+	// OrgTriggers keeps the trigger templates of organizations and teams and rolls them out (HRN-1819); nil without the
+	// event bus.
+	OrgTriggers   *orgtriggers.Service
 	sourcesManual bool
 	// Design is who may see and change a machine's designs, and the guest links to them.
 	Design *designaccess.Service
@@ -514,6 +518,15 @@ func New(o Options) (*Hub, error) {
 		h.Sources = sources.New(sources.Deps{DB: db, Bus: h.Bus, Link: registryLink{h.Registry}, MasterKey: linkKey, Log: log, Now: o.Now})
 		sourcesSink = h.Sources
 		h.sourcesManual = o.SourcesManual
+		h.OrgTriggers = orgtriggers.New(orgtriggers.Deps{DB: db, Sources: h.Sources, Log: log, Now: o.Now,
+			Bell: func(ctx context.Context, userID, key, title, text, link string) bool {
+				u, err := db.S().UserByID(ctx, userID)
+				if err != nil {
+					return false
+				}
+				return h.Notices.RingAs(ctx, userID, u.Email, "bell", key, title, text, link)
+			}})
+		h.Sources.UseRouter(h.OrgTriggers)
 	}
 	var historySink machines.HistorySink
 	if cfg.History {
@@ -746,6 +759,7 @@ func New(o Options) (*Hub, error) {
 			prefix = "/api/platform"
 		}
 		h.Bus.Mount(mux, prefix, h.Auth)
+		h.OrgTriggers.Mount(mux, h.Orgs.Gate)
 		// An event a person's own system sends by API (POST /events) reaches the person's rules (HRN-1818).
 		h.Bus.OnEmit(h.Automations.APIEvent)
 	}
@@ -1061,6 +1075,7 @@ func (h *Hub) Run(ctx context.Context) {
 	safego.Go("automations", func() { h.lead.Lead(ctx, "automations", h.Automations.Run) })
 	if h.Sources != nil && !h.sourcesManual {
 		safego.Go("sources", func() { h.lead.Lead(ctx, "sources", h.Sources.Run) })
+		safego.Go("org-triggers", func() { h.lead.Lead(ctx, "org-triggers", h.OrgTriggers.Run) })
 	}
 	if h.Bus != nil {
 		h.wireTriggerModes()
