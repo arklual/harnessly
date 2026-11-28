@@ -343,6 +343,16 @@ func (d *Dialer) AdmitSources(r *http.Request, body []byte) (store.Machine, erro
 	return d.admitted(r, m, err)
 }
 
+// AdmitConn checks the signed request of an agent about the connections the hub keeps (POST /agent/conn), signed over
+// body, and returns the machine. Its nonces are kept apart: an agent's calls never take the beat's place nor the dial's.
+func (d *Dialer) AdmitConn(r *http.Request, body []byte) (store.Machine, error) {
+	verify := func(pub ed25519.PublicKey, a hubproto.DialAuth, host string, now time.Time) error {
+		return hubproto.VerifyConn(pub, a, host, now, body)
+	}
+	m, err := d.admit(r, verify, false, "conn:")
+	return d.admitted(r, m, err)
+}
+
 // AdmitAppToken checks the signed request of a machine for an app's token (POST /agent/app-token) over its body and
 // returns the machine. Its nonces are kept apart from the dial's and the safe's.
 func (d *Dialer) AdmitAppToken(r *http.Request, body []byte) (store.Machine, error) {

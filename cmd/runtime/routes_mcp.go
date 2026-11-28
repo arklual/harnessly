@@ -486,7 +486,7 @@ func mcpRoutesOf(d deps, ms *mcpconn.Service, transport http.RoundTripper, confi
 	}
 
 	px := &mcpProxy{d: d, ms: ms, client: mcpProxyClient(transport)}
-	hub := &mcpconn.Hub{S: ms, Results: filepath.Join(os.TempDir(), "harnessly-mcp-results"), Confirm: confirm, Triggers: triggerPlanner(d)}
+	hub := &mcpconn.Hub{S: ms, Results: filepath.Join(os.TempDir(), "harnessly-mcp-results"), Confirm: confirm, Triggers: triggerPlanner(d), Remote: newHubConnections(d)}
 	return []gate.Route{
 		{Match: func(r *http.Request) bool { return pathIs(r, mcpHubPath) || pathIs(r, "/agents"+mcpHubPath) },
 			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

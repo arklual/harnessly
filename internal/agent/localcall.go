@@ -65,6 +65,6 @@ func CallLocal(client *http.Client, dataDir, tokenHeader, route string, body any
 		return 0, nil, err
 	}
 	defer res.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	data, err := io.ReadAll(io.LimitReader(res.Body, 16<<20)) // the answer of a tool through the holder is up to 8 MiB, in JSON
 	return res.StatusCode, data, err
 }

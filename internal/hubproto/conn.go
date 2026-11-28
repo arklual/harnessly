@@ -1,0 +1,77 @@
+package hubproto
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"time"
+)
+
+// The calls of an agent to the connections the hub keeps (HRN-1822, stage 2, docs/hub/sources.md): an agent on any
+// machine of the owner finds the tools of a managed connection and calls them. The runtime asks its machine agent, the
+// agent signs the request with the machine's key and posts it to ConnPath; the hub checks the caller's right, passes the
+// call to the machine that holds the connection (conn.call over its link) and gives the answer back.
+const (
+	// ConnDomain is the first line of the message signed for a request to ConnPath.
+	ConnDomain = "harnessly-agent-conn-v1"
+	// ConnPath is where the hub answers it.
+	ConnPath = "/agent/conn"
+	// MaxConnBody bounds the request: the arguments of a tool.
+	MaxConnBody = 4 << 20
+)
+
+// Operations of ConnPath.
+const (
+	// ConnOpTools lists the managed connections the machine's owner may call, with their tools.
+	ConnOpTools = "tools"
+	// ConnOpCall calls a tool of one of them.
+	ConnOpCall = "call"
+)
+
+// ConnRequest is one request to ConnPath.
+type ConnRequest struct {
+	Op   string    `json:"op"`
+	Call *ConnCall `json:"call,omitempty"`
+}
+
+// RemoteConn is a managed connection as an agent sees it: its name, its tools as the holder published them, and
+// whether this very machine holds it (then the agent calls it here, without the hub).
+type RemoteConn struct {
+	ID     string     `json:"id"`
+	Name   string     `json:"name"`
+	Kind   string     `json:"kind"`
+	Held   bool       `json:"held,omitempty"`
+	Online bool       `json:"online"`
+	Tools  []ConnTool `json:"tools"`
+}
+
+// ConnAnswer is the hub's answer: the connections (tools) or the call's result (call).
+type ConnAnswer struct {
+	Connections []RemoteConn    `json:"connections,omitempty"`
+	Call        *ConnCallResult `json:"call,omitempty"`
+}
+
+// Refusals of a call, as the error code of the hub's answer.
+const (
+	ConnNoConnection = "conn_not_found"   // no such connection, or not one the caller may call
+	ConnLocal        = "conn_local"       // the caller's own machine holds it: call it there
+	ConnOffline      = "conn_offline"     // its holder is offline
+	ConnMoving       = "conn_moving"      // its holder is offline and the hub binds it to the caller's machine now
+	ConnUnknown      = "conn_unknown"     // the call went out and no answer came: it may have been made
+	ConnNoHolder     = "conn_no_executor" // no machine holds it
+)
+
+func connHost(host string, body []byte) string {
+	sum := sha256.Sum256(body)
+	return host + "\n" + hex.EncodeToString(sum[:])
+}
+
+// SignConn makes the Authorization header value of a request to ConnPath with this body.
+func SignConn(priv ed25519.PrivateKey, machineID string, now time.Time, host string, body []byte) (string, error) {
+	return signHeader(ConnDomain, priv, machineID, now, connHost(host, body))
+}
+
+// VerifyConn is VerifyDial for the header SignConn made over body.
+func VerifyConn(pub ed25519.PublicKey, a DialAuth, host string, now time.Time, body []byte) error {
+	return verifyHeader(ConnDomain, pub, a, connHost(host, body), now)
+}

@@ -88,6 +88,12 @@ type Managed struct {
 	Every      time.Duration // when set, every source polls this often (tests)
 	// Caps are what this machine can run, for the hub's requirements; found on PATH when nil.
 	Caps []string
+	// Caller calls a tool of a held connection for an agent of another machine (conn.call); ListTools lists the tools
+	// the holder publishes; ConnSecret reads a held connection's key from the hub's safe. nil: none of it here.
+	Caller     Caller
+	ListTools  ToolLister
+	ConnSecret ConnSecret
+	ToolsEvery time.Duration // how often a connection's tools are listed again (10 min when 0)
 
 	mu  sync.Mutex
 	ctx context.Context
@@ -102,6 +108,7 @@ type Managed struct {
 	lastBeat time.Time
 	kick     chan struct{}
 	wg       sync.WaitGroup
+	calls    map[string]*callMemo // by call id, CallMemory
 }
 
 type mconn struct {
@@ -109,6 +116,7 @@ type mconn struct {
 	cancel context.CancelFunc
 	srcs   map[string]*msrc
 	done   sync.WaitGroup
+	tools  toolsOf
 }
 
 // frame is one batch of a source on disk.
@@ -351,7 +359,7 @@ func (m *Managed) activeLocked() {
 }
 
 func sameSources(a, b hubproto.Binding) bool {
-	if len(a.Sources) != len(b.Sources) {
+	if len(a.Sources) != len(b.Sources) || (a.Auth == nil) != (b.Auth == nil) || a.Auth != nil && *a.Auth != *b.Auth {
 		return false
 	}
 	for i := range a.Sources {
@@ -415,6 +423,13 @@ func (m *Managed) startLocked(b hubproto.Binding) {
 			m.pollLoop(ctx, src)
 		}()
 	}
+	if m.ListTools != nil {
+		c.done.Add(1)
+		go func() {
+			defer c.done.Done()
+			m.refreshTools(ctx, b)
+		}()
+	}
 	m.kickLocked()
 }
 
@@ -467,11 +482,15 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 	}
 	src.ch = ch
 	_, src.memo = ch.tip()
+	secret := func(string) (string, error) {
+		return "", errors.New("a managed connection without keys has no secrets")
+	}
+	if b.Auth != nil && b.Auth.Kind != hubproto.AuthNone {
+		secret = m.secretOf(b.Connection)
+	}
 	src.in = Instance{ID: b.Connection, Connector: connector, Name: b.Name, Config: cfg, HTTP: m.r.s.http,
-		Dir: filepath.Join(m.dir, "data", bs.ID),
-		Secret: func(string) (string, error) {
-			return "", errors.New("a managed connection without keys has no secrets")
-		},
+		Dir:    filepath.Join(m.dir, "data", bs.ID),
+		Secret: secret,
 		Load: func(v any) error {
 			src.mu.Lock()
 			memo := src.memo
@@ -757,7 +776,7 @@ func (m *Managed) SendOnce(ctx context.Context) (bool, error) {
 		return false, errors.New("no hub for managed connections")
 	}
 	batch, inflight := m.batch()
-	if batch.Beat == nil && len(batch.Bound) == 0 && len(batch.Commits) == 0 {
+	if batch.Beat == nil && len(batch.Bound) == 0 && len(batch.Commits) == 0 && len(batch.Tools) == 0 {
 		return false, nil
 	}
 	ans, err := m.Hub.Send(ctx, batch)
@@ -779,6 +798,7 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 		return b, nil
 	}
 	b.Bound = slices.Clone(m.acks)
+	b.Tools = m.pendingToolsLocked()
 	inflight := map[string]*msrc{}
 	beatDue := m.lastBeat.IsZero() || now.Sub(m.lastBeat) >= dur(m.BeatEvery, time.Minute)
 	var beat hubproto.Beat
@@ -831,6 +851,7 @@ func (m *Managed) take(batch hubproto.SourcesBatch, inflight map[string]*msrc, a
 		m.lastBeat = m.now()
 	}
 	m.acks = slices.DeleteFunc(m.acks, func(a hubproto.BindAck) bool { return slices.Contains(batch.Bound, a) })
+	m.toolsSentLocked(batch.Tools)
 	m.mu.Unlock()
 	for _, res := range ans.Commits {
 		src := inflight[res.Source]

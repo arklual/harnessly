@@ -45,7 +45,86 @@ const (
 	OpConnUnbind = "conn.unbind"
 	// OpConnSync is the machine's whole list of bindings: BindingList in, {ok} out. Sent after hello.
 	OpConnSync = "conn.sync"
+	// OpConnCall is an agent's call of a tool of a connection this machine holds, from an agent on another machine:
+	// ConnCall in, ConnCallResult out (stage 2, docs/hub/sources.md «Вызовы агентов через держателя»).
+	OpConnCall = "conn.call"
 )
+
+// Limits of a call through the holder.
+const (
+	// CallResultMax bounds the answer of a tool the holder sends back in one frame.
+	CallResultMax = 8 << 20
+	// CallTimeout bounds one call through the holder.
+	CallTimeout = 120 * time.Second
+	// CallMemory is how long the holder remembers the outcome of a call by its id, so a call sent again is not made twice.
+	CallMemory = 10 * time.Minute
+)
+
+// Kinds of a connection's auth. Only these three on the first stage; OAuth comes with the hub's own refresh.
+const (
+	AuthNone   = "none"
+	AuthBearer = "bearer" // Authorization: Bearer <secret>
+	AuthHeader = "header" // <Header>: <secret>
+)
+
+// ConnAuth is how a holder signs in to a connection's service: the kind and the header. The value is never here: the
+// holder reads it from the hub's safe (SecretsConn), which gives it only to the machine that holds the binding now.
+type ConnAuth struct {
+	Kind   string `json:"kind"`
+	Header string `json:"header,omitempty"`
+}
+
+// ConnTool is one tool of a connection, as its holder publishes it for the agents of every machine.
+type ConnTool struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+	Annotations json.RawMessage `json:"annotations,omitempty"`
+}
+
+// ConnTools is the catalog of a connection's tools its holder publishes in a batch: taken only from the holder of the
+// current epoch. Hash is the digest of Tools, so the same catalog is not written again.
+type ConnTools struct {
+	Connection string     `json:"connection"`
+	Epoch      int64      `json:"epoch"`
+	Hash       string     `json:"hash"`
+	Tools      []ConnTool `json:"tools"`
+}
+
+// ToolsHash is the digest of a catalog.
+func ToolsHash(tools []ConnTool) string {
+	if tools == nil {
+		tools = []ConnTool{}
+	}
+	raw, _ := json.Marshal(tools)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:12])
+}
+
+// ConnCall is one call of a tool of a connection. CallID is the caller's: the same call sent again carries the same id,
+// and the holder answers it from memory (CallMemory) instead of calling the tool twice.
+type ConnCall struct {
+	CallID     string          `json:"callId"`
+	Connection string          `json:"connection"`
+	Epoch      int64           `json:"epoch,omitempty"`
+	Tool       string          `json:"tool"`
+	Args       json.RawMessage `json:"args,omitempty"`
+}
+
+// Outcomes of a call through the holder.
+const (
+	CallOK        = "ok"
+	CallFailed    = "failed"     // the tool or its server failed; Error says why
+	CallNotHolder = "not_holder" // the machine does not hold this connection with this epoch
+	CallTooLarge  = "too_large"  // the answer is larger than CallResultMax
+)
+
+// ConnCallResult is the holder's answer: the tool's own result (an MCP tools/call result) or why there is none.
+type ConnCallResult struct {
+	Outcome string          `json:"outcome"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   string          `json:"error,omitempty"`
+}
 
 // The classes of a source: how it moves between machines.
 const (
@@ -184,6 +263,8 @@ type SourcesBatch struct {
 	Beat    *Beat     `json:"beat,omitempty"`
 	Bound   []BindAck `json:"bound,omitempty"`
 	Commits []Commit  `json:"commits,omitempty"`
+	// Tools are the catalogs of the connections the machine holds, sent when one is new or changed.
+	Tools []ConnTools `json:"tools,omitempty"`
 }
 
 // CommitResult is the hub's answer to one commit. Seq is the hub's seq of the source after it; State comes with a
@@ -222,7 +303,9 @@ type Binding struct {
 	Name        string            `json:"name,omitempty"`
 	Config      map[string]string `json:"config,omitempty"`
 	SourceClass string            `json:"sourceClass"`
-	Sources     []BoundSource     `json:"sources"`
+	// Auth says how the holder signs in; the value it reads from the hub's safe by the connection (SecretsConn).
+	Auth    *ConnAuth     `json:"auth,omitempty"`
+	Sources []BoundSource `json:"sources"`
 }
 
 // BindingList is a machine's whole list of bindings among managed connections. Version is never empty in a valid

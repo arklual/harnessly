@@ -306,7 +306,7 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 		return h.opAutomationStart(req, pol)
 	case hubproto.OpConnectorsWebhook:
 		return h.opWebhook(req, pol)
-	case hubproto.OpConnBind, hubproto.OpConnUnbind, hubproto.OpConnSync:
+	case hubproto.OpConnBind, hubproto.OpConnUnbind, hubproto.OpConnSync, hubproto.OpConnCall:
 		return h.opSources(op, req, pol)
 	case hubproto.OpEnvProposed:
 		if h.observe {

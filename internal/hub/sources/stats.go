@@ -30,6 +30,7 @@ type stats struct {
 	rebinds  map[string]int64 // by reason
 	commits  map[string]int64 // by result
 	events   map[string]int64 // by outcome
+	calls    map[string]int64 // calls through the holder, by outcome
 	alerts   []Alert
 	chainMax int
 	unplaced int
@@ -72,6 +73,9 @@ func (s *Service) Collect(w *metrics.Writer) {
 	}
 	for _, k := range sortedKeys(st.events) {
 		w.Counter("source_events_total", "Events of commits of managed sources, by outcome.", float64(st.events[k]), "outcome", k)
+	}
+	for _, k := range sortedKeys(st.calls) {
+		w.Counter("source_calls_total", "Calls of agents through the holder of a managed connection, by outcome.", float64(st.calls[k]), "outcome", k)
 	}
 	byKind := map[string]int{}
 	for _, a := range st.alerts {

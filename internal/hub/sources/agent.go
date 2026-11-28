@@ -50,6 +50,9 @@ func (s *Service) Serve(r *http.Request, machine string, batch hubproto.SourcesB
 	if err := s.ack(ctx, machine, batch.Bound); err != nil {
 		return ans, err
 	}
+	if err := s.publishTools(ctx, machine, batch.Tools); err != nil {
+		s.log.Warn("catalogs not kept", "machine", machine, "error", err)
+	}
 	for _, c := range batch.Commits {
 		res, err := s.Commit(ctx, machine, c)
 		if err != nil {
@@ -70,4 +73,51 @@ func (s *Service) Serve(r *http.Request, machine string, batch hubproto.SourcesB
 		ans.Bindings = &list
 	}
 	return ans, nil
+}
+
+// ConnHandler is POST /agent/conn: an agent's request about the connections the hub keeps, signed by its machine. who
+// says whose the machine is: its owner and the owner's organization there.
+func (s *Service) ConnHandler(admit Admit, who func(r *http.Request, m store.Machine) (Caller, error)) http.Handler {
+	return httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		body, err := io.ReadAll(io.LimitReader(r.Body, hubproto.MaxConnBody+1))
+		if err != nil {
+			return httpx.Invalid("body", "Не удалось прочитать запрос")
+		}
+		if len(body) > hubproto.MaxConnBody {
+			return httpx.New(http.StatusRequestEntityTooLarge, "too_large", "Слишком большой запрос")
+		}
+		m, err := admit(r, body)
+		if err != nil {
+			return err
+		}
+		var req hubproto.ConnRequest
+		if err := json.Unmarshal(body, &req); err != nil {
+			return httpx.Invalid("body", "Некорректный запрос")
+		}
+		by, err := who(r, m)
+		if err != nil {
+			return err
+		}
+		var ans hubproto.ConnAnswer
+		switch req.Op {
+		case hubproto.ConnOpTools:
+			if ans.Connections, err = s.Catalog(r.Context(), by); err != nil {
+				return err
+			}
+		case hubproto.ConnOpCall:
+			if req.Call == nil {
+				return httpx.Invalid("call", "Нет вызова")
+			}
+			res, err := s.Call(r.Context(), by, *req.Call)
+			if err != nil {
+				return err
+			}
+			ans.Call = &res
+		default:
+			return httpx.Invalid("op", "Неизвестная операция")
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		httpx.WriteJSON(w, http.StatusOK, ans)
+		return nil
+	})
 }

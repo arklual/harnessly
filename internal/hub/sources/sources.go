@@ -114,6 +114,8 @@ type Connection struct {
 	Version     int64             `json:"version"`
 	Managed     bool              `json:"managed"`
 	CreatedAt   time.Time         `json:"createdAt"`
+	// Auth is how the holder signs in: the kind, the header and the name of the owner's secret in the hub's safe.
+	Auth Auth `json:"auth"`
 }
 
 // Source is one source of a connection.
@@ -152,13 +154,20 @@ func (s *Service) CreateConnection(ctx context.Context, c Connection) (Connectio
 	if c.Requires == nil {
 		c.Requires = []string{}
 	}
+	if c.Auth.Kind == "" {
+		c.Auth.Kind = hubproto.AuthNone
+	}
+	if err := c.Auth.valid(); err != nil {
+		return c, err
+	}
 	cfg, _ := json.Marshal(c.Config)
 	req, _ := json.Marshal(c.Requires)
+	auth, _ := json.Marshal(c.Auth)
 	now := s.now()
 	c.Version, c.CreatedAt = 1, now.UTC().Truncate(time.Millisecond)
-	_, err := s.db.Exec(ctx, `INSERT INTO connections (id, scope, owner_id, org_id, space_id, kind, name, config, source_class, requires, origin, version, managed, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-		c.ID, c.Scope, c.Owner, c.Org, c.Space, c.Kind, c.Name, string(cfg), c.SourceClass, string(req), c.Origin, boolInt(c.Managed), store.Ms(now), store.Ms(now))
+	_, err := s.db.Exec(ctx, `INSERT INTO connections (id, scope, owner_id, org_id, space_id, kind, name, config, auth, source_class, requires, origin, version, managed, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+		c.ID, c.Scope, c.Owner, c.Org, c.Space, c.Kind, c.Name, string(cfg), string(auth), c.SourceClass, string(req), c.Origin, boolInt(c.Managed), store.Ms(now), store.Ms(now))
 	return c, err
 }
 
@@ -217,16 +226,16 @@ func (s *Service) Connection(ctx context.Context, id string) (Connection, error)
 	return scanConnection(s.db.QueryRow(ctx, `SELECT `+connCols+` FROM connections WHERE id = ?`, id))
 }
 
-const connCols = `id, scope, owner_id, org_id, space_id, kind, name, config, source_class, requires, origin, version, managed, created_at`
+const connCols = `id, scope, owner_id, org_id, space_id, kind, name, config, source_class, requires, origin, version, managed, created_at, auth`
 
 type scanner interface{ Scan(...any) error }
 
 func scanConnection(r scanner) (Connection, error) {
 	var c Connection
-	var cfg, req string
+	var cfg, req, auth string
 	var managed int
 	var created int64
-	err := r.Scan(&c.ID, &c.Scope, &c.Owner, &c.Org, &c.Space, &c.Kind, &c.Name, &cfg, &c.SourceClass, &req, &c.Origin, &c.Version, &managed, &created)
+	err := r.Scan(&c.ID, &c.Scope, &c.Owner, &c.Org, &c.Space, &c.Kind, &c.Name, &cfg, &c.SourceClass, &req, &c.Origin, &c.Version, &managed, &created, &auth)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNotFound
 	}
@@ -235,6 +244,9 @@ func scanConnection(r scanner) (Connection, error) {
 	}
 	_ = json.Unmarshal([]byte(cfg), &c.Config)
 	_ = json.Unmarshal([]byte(req), &c.Requires)
+	if json.Unmarshal([]byte(auth), &c.Auth) != nil || c.Auth.Kind == "" {
+		c.Auth = Auth{Kind: hubproto.AuthNone}
+	}
 	c.Managed, c.CreatedAt = managed == 1, time.UnixMilli(created).UTC()
 	return c, nil
 }

@@ -792,6 +792,7 @@ func New(o Options) (*Hub, error) {
 	mux.Handle("POST "+hubproto.AppTokenPath, httpx.Handler(h.agentAppToken))
 	if h.Sources != nil {
 		mux.Handle("POST "+hubproto.SourcesPath, h.Sources.Handler(h.Dialer.AdmitSources))
+		mux.Handle("POST "+hubproto.ConnPath, h.Sources.ConnHandler(h.Dialer.AdmitConn, h.connCaller))
 	}
 	mux.HandleFunc("GET "+apptoken.JWKSPath, h.jwks)
 	mux.HandleFunc("GET "+apptoken.DiscoveryPath, h.discovery)

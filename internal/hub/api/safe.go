@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
 
 	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/sources"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/switches"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -24,6 +26,7 @@ var safeAudit = map[string]string{
 	hubproto.SecretsWrite:  "secret.write",
 	hubproto.SecretsDelete: "secret.delete",
 	hubproto.SecretsRef:    "secret.ref",
+	hubproto.SecretsConn:   "secret.conn",
 }
 
 // agentSecrets is POST /agent/secrets: a machine, proving itself with its own key over the body, reads or changes the
@@ -56,6 +59,9 @@ func (h *Hub) agentSecrets(w http.ResponseWriter, r *http.Request) error {
 	var req hubproto.SecretsRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		return httpx.Invalid("body", "Некорректный запрос")
+	}
+	if req.Op == hubproto.SecretsConn {
+		return h.connSecret(w, r, m, sp, req)
 	}
 	if secrets.ValidSysName(req.Name) && !h.sysRecordOn(ctx, req.Name, m.CreatedBy, m.ID) {
 		return safeError(&secrets.Refusal{Reason: secrets.ReasonDenied})
@@ -91,6 +97,11 @@ func (h *Hub) agentSecrets(w http.ResponseWriter, r *http.Request) error {
 		h.log.Info("safe: refused", "machine", m.ID, "op", req.Op, "reason", secrets.ReasonOf(err), "err", err)
 		return safeError(err)
 	}
+	return writeSealed(w, r, m, names, data)
+}
+
+// writeSealed answers a request of the safe: the names, or the data sealed to the machine's key and to the request.
+func writeSealed(w http.ResponseWriter, r *http.Request, m store.Machine, names []string, data map[string]string) error {
 	w.Header().Set("Cache-Control", "no-store")
 	if data == nil {
 		httpx.WriteJSON(w, http.StatusOK, hubproto.SecretsAnswer{Names: names})
@@ -177,4 +188,68 @@ func safeError(err error) error {
 func mustJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// connSecret is the safe's conn: the key of a managed connection, read from its owner's folder for the machine that
+// holds its binding now and for no other (HRN-1822, docs/hub/sources.md «Ключи»). The journal says which machine got
+// the key of which connection, so a revoked machine's keys can be named and issued again.
+func (h *Hub) connSecret(w http.ResponseWriter, r *http.Request, m store.Machine, sp store.Space, req hubproto.SecretsRequest) error {
+	ctx := r.Context()
+	if h.Sources == nil {
+		return errSafeOff
+	}
+	owner, name, auth, err := h.Sources.ConnSecret(ctx, m.ID, req.Name)
+	outcome := "ok"
+	var data map[string]string
+	if err == nil {
+		var got map[string]string
+		_, got, err = h.Safe.Do(ctx, owner, hubproto.SecretsRequest{Op: hubproto.SecretsRead, Name: name})
+		if err == nil {
+			value := got["value"]
+			if value == "" && len(got) == 1 {
+				for _, v := range got {
+					value = v
+				}
+			}
+			if value == "" {
+				err = &secrets.Refusal{Reason: secrets.ReasonNotFound}
+			}
+			data = map[string]string{"kind": auth.Kind, "value": value}
+			if auth.Header != "" {
+				data["header"] = auth.Header
+			}
+		}
+	}
+	if err != nil {
+		outcome = secrets.ReasonOf(err)
+		if errors.Is(err, sources.ErrNotHolder) || errors.Is(err, sources.ErrNotFound) {
+			outcome = "not_holder"
+		}
+	}
+	if aerr := h.db.S().AddAudit(ctx, &store.AuditEvent{
+		OrgID: sp.OrgID, SpaceID: sp.ID, ActorID: m.CreatedBy, ScopeKind: store.ScopeTenant, ScopeID: sp.ID,
+		Action: safeAudit[hubproto.SecretsConn], TargetKind: "connection", TargetID: req.Name,
+		After: mustJSON(map[string]string{"machine": m.ID, "outcome": outcome}),
+	}); aerr != nil {
+		h.log.Warn("safe: journal not written", "machine", m.ID, "action", "secret.conn", "err", aerr)
+	}
+	switch {
+	case errors.Is(err, sources.ErrNotHolder) || errors.Is(err, sources.ErrNotFound):
+		return safeError(&secrets.Refusal{Reason: secrets.ReasonDenied, Err: err})
+	case errors.Is(err, sources.ErrInvalid):
+		return safeError(&secrets.Refusal{Reason: secrets.ReasonNotFound, Err: err})
+	case err != nil:
+		return safeError(err)
+	}
+	return writeSealed(w, r, m, nil, data)
+}
+
+// connCaller is who an agent's request to /agent/conn comes from: the machine, its owner, and the organization of the
+// machine's space.
+func (h *Hub) connCaller(r *http.Request, m store.Machine) (sources.Caller, error) {
+	sp, err := h.db.S().SpaceByID(r.Context(), m.SpaceID)
+	if err != nil {
+		return sources.Caller{}, err
+	}
+	return sources.Caller{Machine: m.ID, User: m.CreatedBy, Org: sp.OrgID}, nil
 }

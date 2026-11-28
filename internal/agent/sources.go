@@ -36,7 +36,12 @@ func (h *hub) opSources(op string, req map[string]json.RawMessage, pol hubproto.
 	if !h.sourcesServed(pol) {
 		return nil, nil, h.allow(op, false, "connections the hub keeps")
 	}
-	res, err := h.a.callRuntime(h.a.cfg.RuntimeAPI+"/connectors-managed", map[string]any{"op": op, "params": body(req)})
+	within := runtimeCallTO
+	if op == hubproto.OpConnCall {
+		// A tool may take as long as the hub waits for it.
+		within = hubproto.CallTimeout
+	}
+	res, err := h.a.callRuntimeWithin(h.a.cfg.RuntimeAPI+"/connectors-managed", map[string]any{"op": op, "params": body(req)}, within)
 	if err != nil {
 		return nil, nil, hubproto.Errf(hubproto.CodeFailed, "the runtime did not take %s", op)
 	}

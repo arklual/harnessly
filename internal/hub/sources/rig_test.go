@@ -35,10 +35,12 @@ type feed struct {
 	perPoll int
 	// bumpCursor makes each poll move the cursor without an item (an empty frame).
 	bumpCursor bool
-	fail       error
-	block      chan struct{} // a poll waits here while it is not nil
-	polls      atomic.Int64
-	started    chan struct{} // told of every poll that began
+	// needKey makes each poll read the connection's key and fail without "tok-<connection>".
+	needKey bool
+	fail    error
+	block   chan struct{} // a poll waits here while it is not nil
+	polls   atomic.Int64
+	started chan struct{} // told of every poll that began
 }
 
 var (
@@ -106,6 +108,14 @@ func (testFeed) Poll(ctx context.Context, in connectors.Instance, from connector
 		}
 	}
 	f.mu.Lock()
+	needKey := f.needKey
+	f.mu.Unlock()
+	if needKey {
+		if key, err := in.Secret("key"); err != nil || key != "tok-"+in.ID {
+			return nil, from, fmt.Errorf("no key: %q %v", key, err)
+		}
+	}
+	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail != nil {
 		return nil, from, f.fail
@@ -132,6 +142,8 @@ type rig struct {
 	owner *hubtest.Person
 	space string
 	svc   *sources.Service
+	// prep sets up a machine's managed path before it starts (its caller of tools, its tools, its keys).
+	prep func(mc *machine)
 }
 
 func newRig(t *testing.T, opts ...hubtest.Option) *rig {
@@ -317,6 +329,9 @@ func (mc *machine) start(dir string) {
 	}
 	mc.m.SendEvery = 20 * time.Millisecond
 	mc.m.Caps = []string{}
+	if mc.r.prep != nil {
+		mc.r.prep(mc)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	mc.cancel = cancel
 	mc.m.Start(ctx)
@@ -329,6 +344,14 @@ func (mc *machine) start(dir string) {
 		}
 		m.Bind(b)
 		return map[string]bool{"ok": true}, nil
+	})
+	mc.ag.Handle(hubproto.OpConnCall, func(c hubtest.Call) (any, error) {
+		var call hubproto.ConnCall
+		raw, _ := json.Marshal(c.Params)
+		if err := json.Unmarshal(raw, &call); err != nil {
+			return nil, err
+		}
+		return m.Call(context.Background(), call), nil
 	})
 	mc.ag.Handle(hubproto.OpConnSync, func(c hubtest.Call) (any, error) {
 		var l hubproto.BindingList

@@ -31,6 +31,9 @@ const (
 	SecretsDelete = "delete"
 	// SecretsRef reads a key an administrator keeps at a path of the server, when the hub lets machines read it.
 	SecretsRef = "ref"
+	// SecretsConn reads the key of a managed connection (Name is the connection): only the machine that holds its
+	// binding now gets it (HRN-1822). The data has "value" and, for a header, "header".
+	SecretsConn = "conn"
 )
 
 // SecretsRequest is one request to the hub's safe. Name is a secret of the machine's owner (read, write, delete); Path

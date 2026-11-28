@@ -93,6 +93,9 @@ func (s *Service) bindingOf(ctx context.Context, q store.Q, connection string, e
 		return hubproto.Binding{}, err
 	}
 	b := hubproto.Binding{Connection: c.ID, Epoch: epoch, Kind: c.Kind, Name: c.Name, Config: c.Config, SourceClass: c.SourceClass, Sources: []hubproto.BoundSource{}}
+	if c.Auth.Kind != hubproto.AuthNone {
+		b.Auth = &hubproto.ConnAuth{Kind: c.Auth.Kind, Header: c.Auth.Header}
+	}
 	rows, err := q.Query(ctx, `SELECT src.id, src.approved_version, src.start_mode, v.spec, v.read_tools, ss.seq, ss.last_commit_id, ss.cursor, ss.memo
 		FROM sources src JOIN source_versions v ON v.source_id = src.id AND v.hash = src.approved_version
 		JOIN source_state ss ON ss.source_id = src.id
@@ -150,6 +153,9 @@ func (s *Service) ListFor(ctx context.Context, machine string) (hubproto.Binding
 		}
 		list.Bindings = append(list.Bindings, b)
 		fmt.Fprintf(h, "%s\x00%d", x.id, x.epoch)
+		if b.Auth != nil {
+			fmt.Fprintf(h, "\x00auth:%s:%s", b.Auth.Kind, b.Auth.Header)
+		}
 		for _, src := range b.Sources {
 			fmt.Fprintf(h, "\x00%s:%s", src.ID, src.Version)
 		}
