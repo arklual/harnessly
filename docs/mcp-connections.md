@@ -167,11 +167,13 @@ hundred connections do not put thousands of tool descriptions into every chat:
 | `manage(connection, check|on|off)` | checks a connection again, turns it on or off |
 
 The hub and the servers through the proxy come with the runtime's token in a header, never with a sign-in. The agent
-of a chat with apps gets the same config with its own token (`apps.Retoken`), and both routes are on its list
-(`agentRoutes` in `cmd/runtime/apps_agent.go`, HRN-1843). A refusal there (403) was taken by Claude Code for an
-OAuth sign-in: it wrote the server into `mcp-needs-auth-cache.json` of the profile and offered only `authenticate`
-in every session after. So each launch now takes the runtime's own servers out of that file
-(`cmd/runtime/mcp_needsauth.go`).
+of a chat with apps (behind the apps' wall) gets neither: it reads an app's content, and through them it could call
+any tool of any of the person's connections, a send too, without a card. Its launch leaves them out of its config
+(`retokenMCP`, `internal/apps/launch.go`), and the runtime refuses its token on both routes (`agentRoutes` in
+`cmd/runtime/apps_agent.go`); an app's agreed connections go their own way, through `/api/cli/apps/mcp/` (HRN-1843).
+A refusal of the runtime's (401, 403) is taken by Claude Code for an OAuth sign-in: it writes the server into
+`mcp-needs-auth-cache.json` of the profile and offers only `authenticate` in every session after. So each launch takes
+the runtime's own servers out of that file (`cmd/runtime/mcp_needsauth.go`).
 
 When the turned-on servers have at most 40 tools together, agents also get them as servers of their own
 (`mcp__mcp-<slug>__<tool>`), as before; past that, only the hub. The scenarios `evals/agent/hub-*.yaml` check that an
