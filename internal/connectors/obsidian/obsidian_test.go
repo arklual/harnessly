@@ -451,7 +451,7 @@ func TestPollTellsWithheldChange(t *testing.T) {
 		t.Fatalf("too early: %v %+v", err, evs)
 	}
 	clock = start.Add(changeQuiet + time.Minute)
-	evs, kept, err := vaultConn{}.Poll(context.Background(), in, "")
+	evs, _, err := vaultConn{}.Poll(context.Background(), in, "")
 	if err != nil || len(evs) != 1 || evs[0].Type != EventChanged || evs[0].Facts["path"] != "Projects/Alpha.md" {
 		t.Fatalf("poll: %v %+v", err, evs)
 	}
