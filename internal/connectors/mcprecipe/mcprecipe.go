@@ -77,6 +77,11 @@ type Recipe struct {
 	Facts []string `json:"facts,omitempty"`
 	// Next reads further pages: the path of the next page's cursor in the answer and the argument it goes in.
 	Next *Next `json:"next,omitempty"`
+	// Ack makes the recipe a source of the class ack (HRN-1846): its call acknowledges what the call before returned
+	// ({"ack": "{{cursor:number}}"} for hse-mcp's hse_changes), so the next poll waits until the hub (or every
+	// destination on this machine) took the last batch. Without the ack the service gives the same things again and
+	// their fingerprints drop them.
+	Ack bool `json:"ack,omitempty"`
 	// Path and Query make the source an API connection's GET instead of a tool: "{{cursor}}" in them is the cursor.
 	Path  string            `json:"path,omitempty"`
 	Query map[string]string `json:"query,omitempty"`
@@ -105,6 +110,8 @@ func (r Recipe) check() error {
 		return connectors.Sayf("The recipe names no tool (or path of an API)")
 	case r.Tool != "" && r.Path != "":
 		return connectors.Sayf("The recipe names a tool and a path: one source")
+	case r.Ack && r.Cursor == "":
+		return connectors.Sayf("The recipe's ack needs a cursor: the field of the thing whose greatest value is acknowledged")
 	case r.Path != "" && r.Via != nil:
 		return connectors.Sayf("The recipe's via is for a tool, not a path")
 	case len(r.Facts) > 8:
@@ -401,6 +408,12 @@ func (r Recipe) passes(v any) bool {
 
 // Check is the dry run of the recipe when the person connects it: the tool is called, the answer mapped, and the form
 // shows how many things it found and the first one — what the events will look like.
+// Acks: a recipe with ack is a source of the class ack (connectors.AckPoller).
+func (conn) Acks(in connectors.Instance) bool {
+	r, err := recipeOf(in)
+	return err == nil && r.Ack
+}
+
 func (conn) Check(ctx context.Context, in connectors.Instance) (connectors.Account, error) {
 	r, err := recipeOf(in)
 	if err != nil {
@@ -477,7 +490,13 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 		_ = in.Load(&m)
 	}
 	before := m.Cursor
-	res, err := run(ctx, in, r, m.Cursor, m.Script)
+	// An ack recipe acknowledges with the runner's cursor, not the memo's: the runner keeps it in one write with the
+	// batch (and the hub with the frame), so a crash between this poll and that write acknowledges nothing it lost.
+	callCursor, ackNext := m.Cursor, string(from)
+	if r.Ack {
+		callCursor = string(from)
+	}
+	res, err := run(ctx, in, r, callCursor, m.Script)
 	if err != nil {
 		return nil, from, err
 	}
@@ -510,6 +529,20 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 		marks := map[string]string{}
 		for f, v := range t.watch {
 			marks[f] = watchMark(v)
+		}
+		if r.Ack && t.cursor != "" && later(t.cursor, ackNext) {
+			ackNext = t.cursor
+		}
+		if r.Ack && seen[t.id] && m.Primed {
+			// The service gives again only what was not acknowledged: the batch before was not taken. The same event
+			// again; the runner's and the bus's fingerprints drop what was taken.
+			facts := base()
+			for k, v := range t.facts {
+				facts[k] = v
+			}
+			events = append(events, connectors.Event{Type: EventItem, ID: r.Trigger + ":" + t.id, At: t.at, Actor: t.actor,
+				Title: t.title, URL: t.url, Thread: t.thread, Facts: facts})
+			continue
 		}
 		if seen[t.id] {
 			old := m.Watched[t.id]
@@ -590,6 +623,9 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 		if err := in.Store(m); err != nil {
 			return nil, from, err
 		}
+	}
+	if r.Ack {
+		return events, connectors.Cursor(ackNext), nil
 	}
 	return events, from, nil
 }

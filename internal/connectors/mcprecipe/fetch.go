@@ -129,6 +129,10 @@ func fetch(ctx context.Context, in connectors.Instance, srv mcpconn.Server, r Re
 			return nil, nil, connectors.Sayf("%s did not answer GET %s", srv.Name, path)
 		}
 		call["answer"] = json.RawMessage(clipJSON(a.Body))
+		if a.Status == 401 {
+			trace(in, connectors.TraceError, fmt.Sprintf("%s GET %s answered 401: the sign-in expired", srv.Name, path), call)
+			return nil, nil, connectors.Sayf("%s refused the sign-in (HTTP 401): it expired — sign in again in Settings → Connections", srv.Name)
+		}
 		if a.Status < 200 || a.Status > 299 {
 			trace(in, connectors.TraceError, fmt.Sprintf("%s GET %s answered %d", srv.Name, path, a.Status), call)
 			return nil, nil, connectors.Sayf("%s answered HTTP %d to GET %s", srv.Name, a.Status, path)

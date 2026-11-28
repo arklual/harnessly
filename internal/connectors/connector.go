@@ -310,6 +310,20 @@ type Poller interface {
 	Interval(in Instance) time.Duration
 }
 
+// AckPoller is a Poller of the source class «ack» (docs: connections and triggers live in the hub, p. 4): its poll
+// acknowledges to the service what the poll before returned (hse-mcp's hse_changes takes ack=<the last seq>), so the
+// next poll waits until every event of the last batch was taken — by the hub's commit on the managed path, by every
+// destination of the outbox on this machine. A crash before that polls again without the ack: the service gives the
+// same events again and their fingerprints drop them. Acks false is an ordinary cursor source.
+type AckPoller interface {
+	Acks(in Instance) bool
+}
+
+func acks(c any, in Instance) bool {
+	a, ok := c.(AckPoller)
+	return ok && a.Acks(in)
+}
+
 // Errors a connector returns so that the page and the agent get a reason, not a stack.
 var (
 	ErrUnknownTool = errors.New("unknown tool")
@@ -482,7 +496,7 @@ func sourceOf(c Connector) Watcher {
 		return w
 	}
 	if p, ok := c.(Poller); ok {
-		return polling{p}
+		return polling{p: p}
 	}
 	return nil
 }
@@ -491,11 +505,18 @@ func sourceOf(c Connector) Watcher {
 var minPoll = time.Minute
 
 // polling runs a Poller as a Watcher: a poll, the batch emitted, a wait of Interval, until ctx ends.
-type polling struct{ p Poller }
+type polling struct {
+	p Poller
+	// drained, when set (an ack source), returns once every event emitted so far was taken; false: ctx ended.
+	drained func(ctx context.Context) bool
+}
 
 func (w polling) Watch(ctx context.Context, in Instance, from Cursor, emit Emit) error {
 	cur := from
 	for {
+		if w.drained != nil && !w.drained(ctx) {
+			return nil
+		}
 		began := time.Now()
 		events, next, err := w.p.Poll(ctx, in, cur)
 		tracePoll(in, cur, next, events, time.Since(began), err)

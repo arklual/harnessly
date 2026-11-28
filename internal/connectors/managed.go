@@ -85,6 +85,7 @@ type Managed struct {
 	CheckEvery time.Duration // a rare poll still marks an attempt this often
 	SendEvery  time.Duration // the sender's tick
 	MinPoll    time.Duration // the shortest wait between two polls of a source
+	AckEvery   time.Duration // how often an ack source looks whether the hub took its last batch (1s when 0)
 	Every      time.Duration // when set, every source polls this often (tests)
 	// Caps are what this machine can run, for the hub's requirements; found on PATH when nil.
 	Caps []string
@@ -198,6 +199,8 @@ type msrc struct {
 	poller   Poller
 	in       Instance
 	sp       Spec
+	// acks: a source of the class ack — it polls only when no frame with events waits for the hub's commit.
+	acks bool
 
 	mu          sync.Mutex
 	ch          chain
@@ -514,6 +517,7 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 			return nil
 		},
 	}
+	src.acks = acks(p, src.in)
 	src.every = max(p.Interval(src.in), dur(m.MinPoll, minPoll))
 	if m.Every > 0 {
 		src.every = m.Every
@@ -538,6 +542,9 @@ func (m *Managed) pollLoop(ctx context.Context, src *msrc) {
 		case st := <-src.restart:
 			cur = st.Cursor
 		default:
+		}
+		if src.acks && !m.committed(ctx, src) {
+			return
 		}
 		src.mu.Lock()
 		src.lastAttempt = m.now()
@@ -569,6 +576,33 @@ func (m *Managed) pollLoop(ctx context.Context, src *msrc) {
 		}
 		if !m.sleep(ctx, src) {
 			return
+		}
+	}
+}
+
+// committed waits until no frame of an ack source with events is left in its chain: the hub took them, so the next
+// poll may acknowledge them to the service. A frame without events (the cursor of a first poll) does not hold it back.
+// False when ctx ended.
+func (m *Managed) committed(ctx context.Context, src *msrc) bool {
+	for {
+		src.mu.Lock()
+		waiting := false
+		for _, f := range src.ch.Frames {
+			if len(f.Events) > 0 {
+				waiting = true
+				break
+			}
+		}
+		src.mu.Unlock()
+		if !waiting {
+			return true
+		}
+		t := time.NewTimer(dur(m.AckEvery, time.Second))
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return false
+		case <-t.C:
 		}
 	}
 }

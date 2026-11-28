@@ -70,6 +70,8 @@ type runner struct {
 	restart time.Duration
 	// every is how often the outboxes are tried even when nothing kicked them.
 	every time.Duration
+	// ackEvery is how often an ack source looks whether its last batch was taken (1s when 0; tests set it).
+	ackEvery time.Duration
 	// managed runs the connections the hub keeps (managed.go); the local ones above never go through it.
 	managed *Managed
 }
@@ -139,6 +141,38 @@ func (r *runner) start(c Conn) {
 	}()
 }
 
+// drained waits until the outbox of the connection id is empty: every destination took what the source emitted. An
+// ack source polls only then, since its poll acknowledges the batch before to the service.
+func (r *runner) drained(ctx context.Context, id string) bool {
+	for {
+		r.stateMu.Lock()
+		left := len(r.load(id).Outbox)
+		r.stateMu.Unlock()
+		if left == 0 {
+			return true
+		}
+		select {
+		case r.kick <- struct{}{}:
+		default:
+		}
+		t := time.NewTimer(r.ackWait())
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return false
+		case <-t.C:
+		}
+	}
+}
+
+// ackWait is how often an ack source looks whether its batch was taken.
+func (r *runner) ackWait() time.Duration {
+	if r.ackEvery > 0 {
+		return r.ackEvery
+	}
+	return time.Second
+}
+
 func (r *runner) stop(id string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -170,7 +204,12 @@ func (r *runner) watch(ctx context.Context, c Conn, conn Connector, src Watcher)
 		}
 		from := r.load(c.ID).Cursor
 		Trace.Add(c.ID, "source", TraceInfo, "source started", map[string]any{"connector": sp.ID, "cursor": from})
-		err = watchSafe(ctx, src, in, from, func(events []Event, next Cursor) error {
+		run := src
+		if p, ok := src.(polling); ok && acks(conn, in) {
+			p.drained = func(ctx context.Context) bool { return r.drained(ctx, c.ID) }
+			run = p
+		}
+		err = watchSafe(ctx, run, in, from, func(events []Event, next Cursor) error {
 			return r.commit(sp, in, cur.Account, events, next)
 		})
 		if ctx.Err() != nil {
