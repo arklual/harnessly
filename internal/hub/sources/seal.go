@@ -23,8 +23,6 @@ func newSealer(master []byte) *sealer {
 	return &sealer{master: master}
 }
 
-func (s *sealer) aead(owner string) (cipher.AEAD, error) { return s.aeadFor(memoInfo, owner) }
-
 // aeadFor is the owner's key for one use (info): the memo's and the webhook spool's are apart.
 func (s *sealer) aeadFor(info, owner string) (cipher.AEAD, error) {
 	key, err := hkdf.Key(sha256.New, s.master, []byte(owner), info, 32)
