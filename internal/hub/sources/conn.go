@@ -2,10 +2,16 @@ package sources
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"hash"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -19,7 +25,7 @@ import (
 // connection's tools; an agent on any machine of the owner calls them, and the hub passes the call to the holder.
 
 // Auth is how a connection signs in: none, a bearer token or a header, whose value is the owner's secret Secret in the
-// hub's safe. OAuth is the next step (the hub's own refresh).
+// hub's safe, or oauth2_code, whose tokens the hub keeps and refreshes itself (oauth.go).
 type Auth struct {
 	Kind   string `json:"kind"`
 	Secret string `json:"secret,omitempty"`
@@ -40,8 +46,12 @@ func (a Auth) valid() error {
 		if a.Secret == "" || !validHeader(a.Header) {
 			return invalid("a header connection names its secret and the header")
 		}
+	case hubproto.AuthOAuth2Code:
+		if a.Secret != "" || a.Header != "" {
+			return invalid("an OAuth connection keeps its tokens in the hub: no secret, no header")
+		}
 	default:
-		return invalid("auth %q: none, bearer or header", a.Kind)
+		return invalid("auth %q: none, bearer, header or oauth2_code", a.Kind)
 	}
 	return nil
 }
@@ -69,6 +79,9 @@ func validHeader(h string) bool {
 func (s *Service) SetAuth(ctx context.Context, id string, a Auth) error {
 	if err := a.valid(); err != nil {
 		return err
+	}
+	if a.Kind == hubproto.AuthOAuth2Code {
+		return invalid("an OAuth connection is set with SetOAuth: its endpoints and client")
 	}
 	raw, _ := json.Marshal(a)
 	res, err := s.db.Exec(ctx, `UPDATE connections SET auth = ?, version = version + 1, updated_at = ? WHERE id = ?`, string(raw), store.Ms(s.now()), id)
@@ -112,6 +125,9 @@ func (s *Service) ConnSecret(ctx context.Context, machine, connection, field str
 			return "", "", a, invalid("the connection keeps no %s", field)
 		}
 		return c.Owner, name, Auth{Kind: hubproto.AuthNone}, nil
+	}
+	if c.Auth.Kind == hubproto.AuthOAuth2Code {
+		return c.Owner, "", c.Auth, nil // the access token: OAuthAccess
 	}
 	if c.Auth.Kind == hubproto.AuthNone || c.Auth.Secret == "" {
 		return "", "", a, invalid("the connection has no key")
@@ -232,35 +248,130 @@ const (
 // Call passes a call of a tool to the machine that holds the connection, and gives its answer back. The call is
 // recorded in connection_calls (who, which connection and tool, sizes, outcome, time), never its arguments or answer.
 func (s *Service) Call(ctx context.Context, by Caller, call hubproto.ConnCall) (hubproto.ConnCallResult, error) {
+	res, body, err := s.CallStreaming(ctx, by, call)
+	if err != nil || body == nil {
+		return res, err
+	}
+	defer body.Close()
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		return hubproto.ConnCallResult{}, httpx.New(http.StatusBadGateway, hubproto.ConnUnknown, "Большой ответ оборвался")
+	}
+	res.Result, res.Stream = raw, nil
+	return res, nil
+}
+
+// CallStreaming is Call whose answer, when it is larger than a frame, comes as a stream read from the holder's runtime
+// through a tunnel of its link (body, its size in res.Stream.Size, checked against the holder's digest as it is read):
+// the link's frames and pings never wait behind it. body is nil for an answer in a frame.
+func (s *Service) CallStreaming(ctx context.Context, by Caller, call hubproto.ConnCall) (hubproto.ConnCallResult, io.ReadCloser, error) {
+	res, holder, start, err := s.call(ctx, by, call)
+	if err != nil || res.Stream == nil {
+		return res, nil, err
+	}
+	st := *res.Stream
+	if st.Size > hubproto.CallStreamMax || s.transport == nil {
+		s.journal(ctx, by, call, holder, int(st.Size), hubproto.CallTooLarge, start)
+		return hubproto.ConnCallResult{Outcome: hubproto.CallTooLarge, Error: "the answer is too large"}, nil, nil
+	}
+	body, err := s.openStream(ctx, holder, call.CallID, st)
+	if err != nil {
+		s.log.Info("a large answer not read", "connection", call.Connection, "machine", holder, "error", err)
+		s.journal(ctx, by, call, holder, 0, "unknown", start)
+		return hubproto.ConnCallResult{}, nil, httpx.New(http.StatusBadGateway, hubproto.ConnUnknown, "Инструмент ответил, но большой ответ не удалось забрать с машины подключения")
+	}
+	s.journal(ctx, by, call, holder, int(st.Size), res.Outcome, start)
+	s.stats.count(&s.stats.calls, "stream", 1)
+	return res, body, nil
+}
+
+// openStream reads a holder's large answer through a tunnel: GET CallStreamPath/<call id> with its token.
+func (s *Service) openStream(ctx context.Context, holder, callID string, st hubproto.CallStream) (io.ReadCloser, error) {
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), hubproto.CallTimeout)
+	req, err := http.NewRequestWithContext(sctx, http.MethodGet, "http://runtime"+hubproto.CallStreamPath+"/"+url.PathEscape(callID), nil)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	req.Header.Set(hubproto.CallStreamHeader, st.Token)
+	res, err := (&http.Client{Transport: s.transport(holder), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(req)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	if res.StatusCode != http.StatusOK || (res.ContentLength >= 0 && res.ContentLength != st.Size) {
+		res.Body.Close()
+		cancel()
+		return nil, fmt.Errorf("the runtime answered %d with %d bytes", res.StatusCode, res.ContentLength)
+	}
+	return &checked{r: res.Body, want: st.Size, sum: st.SHA256, h: sha256.New(), cancel: cancel}, nil
+}
+
+// checked reads a stream and fails at its end unless its size and digest are the holder's.
+type checked struct {
+	r      io.ReadCloser
+	want   int64
+	n      int64
+	sum    string
+	h      hash.Hash
+	cancel context.CancelFunc
+}
+
+func (c *checked) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	c.h.Write(p[:n])
+	if c.n > c.want {
+		return n, errors.New("the stream is longer than said")
+	}
+	if errors.Is(err, io.EOF) && (c.n != c.want || hex.EncodeToString(c.h.Sum(nil)) != c.sum) {
+		return n, fmt.Errorf("%w: %d of %d bytes, digest matches %v", io.ErrUnexpectedEOF, c.n, c.want, hex.EncodeToString(c.h.Sum(nil)) == c.sum)
+	}
+	return n, err
+}
+
+func (c *checked) Close() error {
+	c.cancel()
+	return c.r.Close()
+}
+
+// call passes the call to the holder and gives its answer as it came: a result, or where its stream is (journaled by
+// the caller then).
+func (s *Service) call(ctx context.Context, by Caller, call hubproto.ConnCall) (hubproto.ConnCallResult, string, time.Time, error) {
 	start := s.now()
+	res, holder, err := s.callHolder(ctx, by, call, start)
+	return res, holder, start, err
+}
+
+func (s *Service) callHolder(ctx context.Context, by Caller, call hubproto.ConnCall, start time.Time) (hubproto.ConnCallResult, string, error) {
 	if call.CallID == "" || len(call.CallID) > 64 || call.Tool == "" || len(call.Tool) > 200 {
-		return hubproto.ConnCallResult{}, httpx.Invalid("call", "Вызов без id или инструмента")
+		return hubproto.ConnCallResult{}, "", httpx.Invalid("call", "Вызов без id или инструмента")
 	}
 	c, err := s.Connection(ctx, call.Connection)
 	if err != nil || !c.Managed || !c.may(by) {
 		if err != nil && !errors.Is(err, ErrNotFound) {
-			return hubproto.ConnCallResult{}, err
+			return hubproto.ConnCallResult{}, "", err
 		}
 		s.journal(ctx, by, call, "", 0, "denied", start)
-		return hubproto.ConnCallResult{}, httpx.New(http.StatusNotFound, hubproto.ConnNoConnection, "Нет такого подключения")
+		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusNotFound, hubproto.ConnNoConnection, "Нет такого подключения")
 	}
 	b, err := s.Binding(ctx, c.ID)
 	if err != nil {
-		return hubproto.ConnCallResult{}, err
+		return hubproto.ConnCallResult{}, "", err
 	}
 	switch {
 	case b.Machine == "":
 		s.journal(ctx, by, call, "", 0, "no_executor", start)
-		return hubproto.ConnCallResult{}, httpx.New(http.StatusServiceUnavailable, hubproto.ConnNoHolder, "Подключение ждёт исполнителя").With("waiting", b.Waiting)
+		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusServiceUnavailable, hubproto.ConnNoHolder, "Подключение ждёт исполнителя").With("waiting", b.Waiting)
 	case b.Machine == by.Machine:
-		return hubproto.ConnCallResult{}, httpx.New(http.StatusConflict, hubproto.ConnLocal, "Подключение держит эта же машина")
+		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusConflict, hubproto.ConnLocal, "Подключение держит эта же машина")
 	}
 	if s.link == nil || !s.link.Online(b.Machine) {
 		s.journal(ctx, by, call, b.Machine, 0, "offline", start)
 		if s.demand(ctx, c, b, by) {
-			return hubproto.ConnCallResult{}, httpx.New(http.StatusConflict, hubproto.ConnMoving, "Машина подключения не на связи: оно переезжает на эту машину, повторите вызов через полминуты")
+			return hubproto.ConnCallResult{}, "", httpx.New(http.StatusConflict, hubproto.ConnMoving, "Машина подключения не на связи: оно переезжает на эту машину, повторите вызов через полминуты")
 		}
-		return hubproto.ConnCallResult{}, httpx.New(http.StatusServiceUnavailable, hubproto.ConnOffline, "Подключение на машине "+b.Machine+", она не на связи").With("machine", b.Machine)
+		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusServiceUnavailable, hubproto.ConnOffline, "Подключение на машине "+b.Machine+", она не на связи").With("machine", b.Machine)
 	}
 	call.Epoch = b.Epoch
 	raw, err := s.link.Do(ctx, b.Machine, hubproto.OpConnCall, call, hubproto.CallTimeout)
@@ -268,22 +379,24 @@ func (s *Service) Call(ctx context.Context, by Caller, call hubproto.ConnCall) (
 		var he *httpx.Error
 		if errors.As(err, &he) && he.Code == httpx.ErrMachineOffline.Code {
 			s.journal(ctx, by, call, b.Machine, 0, "offline", start)
-			return hubproto.ConnCallResult{}, httpx.New(http.StatusServiceUnavailable, hubproto.ConnOffline, "Подключение на машине "+b.Machine+", она не на связи").With("machine", b.Machine)
+			return hubproto.ConnCallResult{}, "", httpx.New(http.StatusServiceUnavailable, hubproto.ConnOffline, "Подключение на машине "+b.Machine+", она не на связи").With("machine", b.Machine)
 		}
 		// The call went out and no answer came: it may have been made. A tool that changes something is never called
 		// again by itself; the agent or the person decides.
 		s.journal(ctx, by, call, b.Machine, 0, "unknown", start)
 		s.stats.count(&s.stats.calls, "unknown", 1)
-		return hubproto.ConnCallResult{}, httpx.New(http.StatusGatewayTimeout, hubproto.ConnUnknown, "Вызов ушёл на машину подключения, ответа нет: он мог выполниться")
+		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusGatewayTimeout, hubproto.ConnUnknown, "Вызов ушёл на машину подключения, ответа нет: он мог выполниться")
 	}
 	var res hubproto.ConnCallResult
 	if err := json.Unmarshal(raw, &res); err != nil || res.Outcome == "" {
 		s.journal(ctx, by, call, b.Machine, len(raw), "unreadable", start)
-		return hubproto.ConnCallResult{}, httpx.New(http.StatusBadGateway, "machine_error", "Машина подключения ответила непонятно")
+		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusBadGateway, "machine_error", "Машина подключения ответила непонятно")
 	}
-	s.journal(ctx, by, call, b.Machine, len(res.Result), res.Outcome, start)
-	s.stats.count(&s.stats.calls, res.Outcome, 1)
-	return res, nil
+	if res.Stream == nil {
+		s.journal(ctx, by, call, b.Machine, len(res.Result), res.Outcome, start)
+		s.stats.count(&s.stats.calls, res.Outcome, 1)
+	}
+	return res, b.Machine, nil
 }
 
 // demand binds a connection whose holder is offline to the caller's machine, when everything allows it: a cursor
@@ -291,6 +404,9 @@ func (s *Service) Call(ctx context.Context, by Caller, call hubproto.ConnCall) (
 func (s *Service) demand(ctx context.Context, c Connection, b BindingRow, by Caller) bool {
 	if c.SourceClass != hubproto.ClassCursor || by.Machine == "" {
 		return false
+	}
+	if c.Auth.Kind == hubproto.AuthOAuth2Code && s.refreshOpen(ctx, c.ID) {
+		return false // a refresh in flight: the connection stays where it is until it is settled
 	}
 	now := s.now()
 	if b.ReboundAt != 0 && now.Sub(time.UnixMilli(b.ReboundAt)) < DemandEvery {

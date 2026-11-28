@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 
 	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
@@ -53,15 +54,16 @@ func (h *Hub) agentSecrets(w http.ResponseWriter, r *http.Request) error {
 	if org == "" {
 		org = "space:" + sp.ID
 	}
-	if h.Safe == nil || !h.Features.On(ctx, org, features.SecretsVault) {
-		return errSafeOff
-	}
 	var req hubproto.SecretsRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		return httpx.Invalid("body", "Некорректный запрос")
 	}
 	if req.Op == hubproto.SecretsConn {
+		// The key of a managed connection: an OAuth token needs no safe; a key from the safe needs it on (connSecret).
 		return h.connSecret(w, r, m, sp, req)
+	}
+	if h.Safe == nil || !h.Features.On(ctx, org, features.SecretsVault) {
+		return errSafeOff
 	}
 	if secrets.ValidSysName(req.Name) && !h.sysRecordOn(ctx, req.Name, m.CreatedBy, m.ID) {
 		return safeError(&secrets.Refusal{Reason: secrets.ReasonDenied})
@@ -185,6 +187,14 @@ func safeError(err error) error {
 	return httpx.New(status, "safe_"+reason, "Сейф отказал: "+reason)
 }
 
+// safeOrg is the organization whose switches a space's safe follows.
+func safeOrg(sp store.Space) string {
+	if sp.OrgID == "" {
+		return "space:" + sp.ID
+	}
+	return sp.OrgID
+}
+
 func mustJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
@@ -201,7 +211,19 @@ func (h *Hub) connSecret(w http.ResponseWriter, r *http.Request, m store.Machine
 	owner, name, auth, err := h.Sources.ConnSecret(ctx, m.ID, req.Name, req.Path)
 	outcome := "ok"
 	var data map[string]string
-	if err == nil {
+	if err == nil && auth.Kind == hubproto.AuthOAuth2Code {
+		// OAuth: the hub's own short access token, refreshed first when it is about to end (HRN-1822 «OAuth в хабе»).
+		var tok string
+		var exp int64
+		if tok, exp, err = h.Sources.OAuthAccess(ctx, req.Name); err == nil {
+			data = map[string]string{"kind": hubproto.AuthBearer, "value": tok, "oauth": "1"}
+			if exp > 0 {
+				data["expires"] = strconv.FormatInt(exp, 10)
+			}
+		}
+	} else if err == nil && (h.Safe == nil || !h.Features.On(ctx, safeOrg(sp), features.SecretsVault)) {
+		err = errSafeOff
+	} else if err == nil {
 		var got map[string]string
 		_, got, err = h.Safe.Do(ctx, owner, hubproto.SecretsRequest{Op: hubproto.SecretsRead, Name: name})
 		if err == nil {
@@ -233,7 +255,12 @@ func (h *Hub) connSecret(w http.ResponseWriter, r *http.Request, m store.Machine
 	}); aerr != nil {
 		h.log.Warn("safe: journal not written", "machine", m.ID, "action", "secret.conn", "err", aerr)
 	}
+	var oe *sources.OAuthError
 	switch {
+	case errors.As(err, &oe):
+		return httpx.New(http.StatusUnauthorized, oe.Code, oe.Message)
+	case errors.Is(err, errSafeOff):
+		return err
 	case errors.Is(err, sources.ErrNotHolder) || errors.Is(err, sources.ErrNotFound):
 		return safeError(&secrets.Refusal{Reason: secrets.ReasonDenied, Err: err})
 	case errors.Is(err, sources.ErrInvalid):

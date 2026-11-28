@@ -2,6 +2,7 @@ package sources
 
 import (
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/ly-solutions/harnessly/internal/hub/metrics"
@@ -38,6 +39,7 @@ type stats struct {
 	chainMax               int
 	unplaced               int
 	perMach                map[string]int
+	oauth                  map[string]int64 // requests to OAuth providers, by route and outcome
 }
 
 func (s *stats) count(m *map[string]int64, key string, n int64) {
@@ -85,6 +87,10 @@ func (s *Service) Collect(w *metrics.Writer) {
 	}
 	w.Gauge("source_spool_bodies", "Webhook bodies waiting in the spool for their holder.", float64(st.spoolCount))
 	w.Gauge("source_spool_bytes", "Bytes of webhook bodies waiting in the spool.", float64(st.spoolBytes))
+	for _, k := range sortedKeys(st.oauth) {
+		route, outcome, _ := strings.Cut(k, "/")
+		w.Counter("source_oauth_requests_total", "Requests to OAuth providers of managed connections, by route and outcome.", float64(st.oauth[k]), "route", route, "outcome", outcome)
+	}
 	byKind := map[string]int{}
 	for _, a := range st.alerts {
 		byKind[a.Kind]++

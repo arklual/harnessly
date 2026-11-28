@@ -54,13 +54,15 @@ const (
 const (
 	// CallResultMax bounds the answer of a tool the holder sends back in one frame.
 	CallResultMax = 8 << 20
+	// CallStreamMax bounds a larger answer, which goes as a stream of the link's tunnel instead (CallStream).
+	CallStreamMax = 128 << 20
 	// CallTimeout bounds one call through the holder.
 	CallTimeout = 120 * time.Second
 	// CallMemory is how long the holder remembers the outcome of a call by its id, so a call sent again is not made twice.
 	CallMemory = 10 * time.Minute
 )
 
-// Kinds of a connection's auth. Only these three on the first stage; OAuth comes with the hub's own refresh.
+// Kinds of a connection's auth; AuthOAuth2Code (oauth.go) is the fourth.
 const (
 	AuthNone   = "none"
 	AuthBearer = "bearer" // Authorization: Bearer <secret>
@@ -116,7 +118,26 @@ const (
 	CallOK        = "ok"
 	CallFailed    = "failed"     // the tool or its server failed; Error says why
 	CallNotHolder = "not_holder" // the machine does not hold this connection with this epoch
-	CallTooLarge  = "too_large"  // the answer is larger than CallResultMax
+	CallTooLarge  = "too_large"  // the answer is larger than CallStreamMax
+)
+
+// CallStream is a holder's answer too large for a frame (over CallResultMax): the hub reads it from the holder's runtime
+// through a tunnel of the link (CallStreamPath, with Token in CallStreamHeader), so the link's frames and pings are
+// never held up behind it. Token is the holder's random one, given only in the answer of conn.call; the stream is
+// kept CallMemory at most.
+type CallStream struct {
+	Token  string `json:"token"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// Where a holder's runtime serves the stream of an answer: CallStreamPath + "/" + call id.
+const (
+	CallStreamPath   = "/api/platform/connectors-managed/result"
+	CallStreamHeader = "X-Harnessly-Call-Token"
+	// ConnStreamOutcome is the header of the hub's answer to /agent/conn whose body is a call's result itself, as a
+	// stream (Content-Type application/octet-stream), not a ConnAnswer.
+	ConnStreamOutcome = "X-Harnessly-Call-Outcome"
 )
 
 // ConnCallResult is the holder's answer: the tool's own result (an MCP tools/call result) or why there is none.
@@ -124,6 +145,8 @@ type ConnCallResult struct {
 	Outcome string          `json:"outcome"`
 	Result  json.RawMessage `json:"result,omitempty"`
 	Error   string          `json:"error,omitempty"`
+	// Stream comes in place of Result when the answer is larger than a frame.
+	Stream *CallStream `json:"stream,omitempty"`
 }
 
 // The classes of a source: how it moves between machines.
@@ -277,6 +300,10 @@ type SourcesBatch struct {
 	Tools []ConnTools `json:"tools,omitempty"`
 	// Spool asks for the webhook bodies waiting for the sources the machine holds.
 	Spool *SpoolAsk `json:"spool,omitempty"`
+	// OAuth are the answers of OAuth requests the machine made for the hub, from its spool, sent until the hub took
+	// them; OAuthPending the leases whose requests it is still making (docs/hub/sources.md «OAuth в хабе»).
+	OAuth        []OAuthReply   `json:"oauth,omitempty"`
+	OAuthPending []OAuthPending `json:"oauthPending,omitempty"`
 }
 
 // CommitResult is the hub's answer to one commit. Seq is the hub's seq of the source after it; State comes with a
@@ -296,6 +323,8 @@ type SourcesAnswer struct {
 	Commits  []CommitResult `json:"commits,omitempty"`
 	Bindings *BindingList   `json:"bindings,omitempty"`
 	Spool    *SpoolAnswer   `json:"spool,omitempty"`
+	// OAuth says, for each OAuth answer from the machine's spool, that the machine may drop it.
+	OAuth []SpoolResult `json:"oauth,omitempty"`
 }
 
 // Webhooks the hub keeps (stage 4, docs/hub/sources.md «Вебхуки»): the hub receives a managed webhook, checks it and

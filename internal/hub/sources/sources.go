@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -49,6 +50,13 @@ type Deps struct {
 	Secret func(ctx context.Context, owner, name string) (string, error)
 	// NoSpool says an organization keeps no webhook bodies in the hub (its flag hooks.nospool).
 	NoSpool func(ctx context.Context, org string) bool
+	// OAuth is how the hub reaches OAuth providers itself (route direct); CallbackURL is where the providers send the
+	// person back after a sign-in (<hub>/oauth/callback).
+	OAuth       OAuthNet
+	CallbackURL string
+	// Transport reaches a machine's runtime through a tunnel of its link (on this replica or over the owner replica's
+	// hop): where the hub reads an answer of a call too large for a frame. nil: such answers are refused.
+	Transport func(machine string) http.RoundTripper
 }
 
 // Timings of the protocol (docs/hub/sources.md, «Перепривязка»).
@@ -79,6 +87,10 @@ type Service struct {
 
 	secret  func(ctx context.Context, owner, name string) (string, error)
 	noSpool func(ctx context.Context, org string) bool
+	oauthNet    OAuthNet
+	oauthHTTP   *http.Client
+	callbackURL string
+	transport   func(machine string) http.RoundTripper
 
 	mu sync.Mutex
 	// leaderSince is when this replica began to lead the rebinding (zero while it does not).
@@ -100,7 +112,8 @@ func New(d Deps) *Service {
 		d.Log = slog.Default()
 	}
 	return &Service{db: d.DB, bus: d.Bus, link: d.Link, log: d.Log.With("part", "sources"), now: d.Now, memo: newSealer(d.MasterKey),
-		secret: d.Secret, noSpool: d.NoSpool}
+		secret: d.Secret, noSpool: d.NoSpool,
+		oauthNet: d.OAuth, oauthHTTP: d.OAuth.client(), callbackURL: d.CallbackURL, transport: d.Transport}
 }
 
 // ErrNotFound is a connection or a source that is not there.

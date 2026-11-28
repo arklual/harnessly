@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -35,51 +36,25 @@ func (e *ConnError) Error() string {
 	return fmt.Sprintf("the hub answered %d %s", e.Status, e.Code)
 }
 
-// RequestConn sends one request to the hub's /agent/conn, signed with the machine's key over the body.
+// RequestConn sends one request to the hub's /agent/conn, signed with the machine's key over the body. An answer of a
+// call larger than a frame comes as the result itself (hubproto.ConnStreamOutcome) and is read whole here.
 func RequestConn(ctx context.Context, m *MachineFile, client *http.Client, now time.Time, req hubproto.ConnRequest) (hubproto.ConnAnswer, error) {
 	var ans hubproto.ConnAnswer
-	host, err := hubproto.DialHost(m.DialURL)
-	if err != nil {
-		return ans, err
-	}
-	u, err := url.Parse(m.DialURL)
-	if err != nil {
-		return ans, err
-	}
-	switch u.Scheme {
-	case "wss":
-		u.Scheme = "https"
-	case "ws":
-		u.Scheme = "http"
-	}
-	u.Path, u.RawQuery = hubproto.ConnPath, ""
-	raw, err := json.Marshal(req)
-	if err != nil {
-		return ans, err
-	}
-	if len(raw) > hubproto.MaxConnBody {
-		return ans, &ConnError{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "the arguments are larger than the hub takes"}
-	}
-	auth, err := hubproto.SignConn(m.SigningKey(), m.MachineID, now, host, raw)
-	if err != nil {
-		return ans, err
-	}
 	ctx, cancel := context.WithTimeout(ctx, hubproto.CallTimeout+10*time.Second)
 	defer cancel()
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(raw))
+	res, err := requestConn(ctx, m, client, now, req)
 	if err != nil {
 		return ans, err
 	}
-	hr.Header.Set("Authorization", auth)
-	hr.Header.Set("Content-Type", "application/json")
-	if client == nil {
-		client = &http.Client{}
-	}
-	res, err := client.Do(hr)
-	if err != nil {
-		return ans, fmt.Errorf("could not reach the hub at %s: %w", m.HubURL, err)
-	}
 	defer res.Body.Close()
+	if outcome := res.Header.Get(hubproto.ConnStreamOutcome); outcome != "" && res.StatusCode == http.StatusOK {
+		raw, err := io.ReadAll(io.LimitReader(res.Body, hubproto.CallStreamMax+1))
+		if err != nil {
+			return ans, &ConnError{Status: http.StatusBadGateway, Code: hubproto.ConnUnknown, Message: "the large answer was cut: " + err.Error()}
+		}
+		ans.Call = &hubproto.ConnCallResult{Outcome: outcome, Result: raw}
+		return ans, nil
+	}
 	out, _ := io.ReadAll(io.LimitReader(res.Body, hubproto.CallResultMax+1<<20))
 	if res.StatusCode != http.StatusOK {
 		var e struct{ Error, Message string }
@@ -90,6 +65,50 @@ func RequestConn(ctx context.Context, m *MachineFile, client *http.Client, now t
 		return ans, errors.New("the hub gave an answer that is not about connections")
 	}
 	return ans, nil
+}
+
+// requestConn posts the signed request and gives the hub's answer as it comes.
+func requestConn(ctx context.Context, m *MachineFile, client *http.Client, now time.Time, req hubproto.ConnRequest) (*http.Response, error) {
+	host, err := hubproto.DialHost(m.DialURL)
+	if err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(m.DialURL)
+	if err != nil {
+		return nil, err
+	}
+	switch u.Scheme {
+	case "wss":
+		u.Scheme = "https"
+	case "ws":
+		u.Scheme = "http"
+	}
+	u.Path, u.RawQuery = hubproto.ConnPath, ""
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > hubproto.MaxConnBody {
+		return nil, &ConnError{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "the arguments are larger than the hub takes"}
+	}
+	auth, err := hubproto.SignConn(m.SigningKey(), m.MachineID, now, host, raw)
+	if err != nil {
+		return nil, err
+	}
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	hr.Header.Set("Authorization", auth)
+	hr.Header.Set("Content-Type", "application/json")
+	if client == nil {
+		client = &http.Client{}
+	}
+	res, err := client.Do(hr)
+	if err != nil {
+		return nil, fmt.Errorf("could not reach the hub at %s: %w", m.HubURL, err)
+	}
+	return res, nil
 }
 
 // connRoute is POST /conn/hub on the loopback: the runtime's request about the hub's connections, sent on to the hub.
@@ -105,6 +124,32 @@ func (a *Agent) connRoute(w http.ResponseWriter, r *http.Request) {
 	var req hubproto.ConnRequest
 	if err := json.NewDecoder(io.LimitReader(r.Body, hubproto.MaxConnBody)).Decode(&req); err != nil {
 		reply(w, 400, map[string]string{"error": "bad_request", "message": "not a request about connections"})
+		return
+	}
+	if req.Op == hubproto.ConnOpCall {
+		// A call's answer may be larger than a frame: passed on to the runtime as it comes, never held here whole.
+		ctx, cancel := context.WithTimeout(r.Context(), hubproto.CallTimeout+10*time.Second)
+		defer cancel()
+		res, err := requestConn(ctx, a.cfg.Machine, nil, time.Now(), req)
+		if err != nil {
+			var ce *ConnError
+			if errors.As(err, &ce) {
+				reply(w, ce.Status, map[string]string{"error": ce.Code, "message": ce.Message})
+				return
+			}
+			reply(w, 502, map[string]string{"error": "hub_unreachable", "message": err.Error()})
+			return
+		}
+		defer res.Body.Close()
+		for _, h := range []string{"Content-Type", "Content-Length", hubproto.ConnStreamOutcome} {
+			if v := res.Header.Get(h); v != "" {
+				w.Header().Set(h, v)
+			}
+		}
+		w.WriteHeader(res.StatusCode)
+		if _, err := io.Copy(w, res.Body); err != nil {
+			panic(http.ErrAbortHandler) // a cut body, never a whole wrong one
+		}
 		return
 	}
 	ans, err := RequestConn(r.Context(), a.cfg.Machine, nil, time.Now(), req)
@@ -129,9 +174,16 @@ type LocalConn struct {
 // Do sends one request through the agent. A refusal of the hub comes back as a *ConnError.
 func (l LocalConn) Do(_ context.Context, req hubproto.ConnRequest) (hubproto.ConnAnswer, error) {
 	var ans hubproto.ConnAnswer
-	status, raw, err := CallLocal(l.HTTP, l.DataDir, l.TokenHeader, ConnRoute, req, hubproto.CallTimeout+15*time.Second)
+	status, head, raw, err := CallLocalMax(l.HTTP, l.DataDir, l.TokenHeader, ConnRoute, req, hubproto.CallTimeout+15*time.Second, hubproto.CallStreamMax+1<<20)
 	if err != nil {
 		return ans, fmt.Errorf("the machine agent: %w", err)
+	}
+	if outcome := head.Get(hubproto.ConnStreamOutcome); outcome != "" && status == http.StatusOK {
+		if cl := head.Get("Content-Length"); cl != "" && cl != strconv.Itoa(len(raw)) {
+			return ans, &ConnError{Status: http.StatusBadGateway, Code: hubproto.ConnUnknown, Message: "the large answer was cut"}
+		}
+		ans.Call = &hubproto.ConnCallResult{Outcome: outcome, Result: raw}
+		return ans, nil
 	}
 	if status != http.StatusOK {
 		var e struct{ Error, Message string }

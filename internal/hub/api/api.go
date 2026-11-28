@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"github.com/ly-solutions/harnessly/internal/apptoken"
@@ -103,6 +104,9 @@ type Options struct {
 	Workspace fs.FS
 	// SourcesManual keeps the rebinder of managed connections from running by itself: a test ticks it.
 	SourcesManual bool
+	// OAuthRootCAs are the authorities the hub's own requests to OAuth providers trust (nil: the system's); a test sets
+	// its provider's.
+	OAuthRootCAs *x509.CertPool
 	// SSHDial opens the connections of the SSH install way; nil uses the network. Tests move it.
 	SSHDial sshinstall.Dialer
 	// SSHOnlineWait shortens the last step of an SSH install (tests).
@@ -516,7 +520,10 @@ func New(o Options) (*Hub, error) {
 	var sourcesSink machines.SourcesSink
 	if h.Bus != nil {
 		h.Sources = sources.New(sources.Deps{DB: db, Bus: h.Bus, Link: registryLink{h.Registry}, MasterKey: linkKey, Log: log, Now: o.Now,
-			Secret: h.hookSecret, NoSpool: func(ctx context.Context, org string) bool { return h.Features.On(ctx, org, features.HooksNoSpool) }})
+			Secret: h.hookSecret, NoSpool: func(ctx context.Context, org string) bool { return h.Features.On(ctx, org, features.HooksNoSpool) },
+			OAuth:       sources.OAuthNet{AllowPrivate: cfg.OAuthAllowPrivate, RootCAs: o.OAuthRootCAs, Route: cfg.OAuthRoute},
+			CallbackURL: strings.TrimRight(cfg.PublicURL, "/") + sources.CallbackPath,
+			Transport:   func(id string) http.RoundTripper { return h.Proxy.Transport(id) }})
 		h.Automations.UseHooks(h.Sources)
 		sourcesSink = h.Sources
 		h.sourcesManual = o.SourcesManual
@@ -809,6 +816,7 @@ func New(o Options) (*Hub, error) {
 	if h.Sources != nil {
 		mux.Handle("POST "+hubproto.SourcesPath, h.Sources.Handler(h.Dialer.AdmitSources))
 		mux.Handle("POST "+hubproto.ConnPath, h.Sources.ConnHandler(h.Dialer.AdmitConn, h.connCaller))
+		mux.Handle("GET "+sources.CallbackPath, h.Sources.CallbackHandler())
 	}
 	mux.HandleFunc("GET "+apptoken.JWKSPath, h.jwks)
 	mux.HandleFunc("GET "+apptoken.DiscoveryPath, h.discovery)

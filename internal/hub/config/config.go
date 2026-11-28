@@ -278,6 +278,12 @@ type Config struct {
 	// (HUB_EVENT_BUS_RETENTION, default 720h) is how long the journal keeps an event.
 	EventBus          bool
 	EventBusRetention time.Duration
+	// OAuthAllowPrivate (HUB_OAUTH_ALLOW_PRIVATE=on) lets the hub's own requests to the OAuth providers of managed
+	// connections reach private addresses: a hub inside the company's network, never the cloud one. OAuthRoute
+	// (HUB_OAUTH_ROUTE, auto or via_machine) is the route of a connection that asks for auto: via_machine where the
+	// providers live inside the company's network and only the machines reach them (docs/hub/sources.md «OAuth в хабе»).
+	OAuthAllowPrivate bool
+	OAuthRoute        string
 	// EventsEmitRate (HUB_EVENTS_EMIT_RATE, "<events a second>:<burst>", default 100:1000) is the default rate of a
 	// token that sends events (POST /events, HRN-1818); EventsEmitMax (HUB_EVENTS_EMIT_MAX, default 1000:10000) is the
 	// ceiling a token's own rate may not pass. Zero fields: the built-in values.
@@ -957,6 +963,18 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_EVENT_BUS must be on or off")
+	}
+	switch strings.ToLower(def("HUB_OAUTH_ALLOW_PRIVATE", "off")) {
+	case "on", "true", "1", "yes":
+		c.OAuthAllowPrivate = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_OAUTH_ALLOW_PRIVATE must be on or off")
+	}
+	switch c.OAuthRoute = strings.ToLower(def("HUB_OAUTH_ROUTE", "auto")); c.OAuthRoute {
+	case "auto", "via_machine":
+	default:
+		bad("HUB_OAUTH_ROUTE must be auto or via_machine")
 	}
 	if v := get("HUB_EVENT_BUS_RETENTION"); v != "" {
 		d, err := time.ParseDuration(v)

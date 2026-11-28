@@ -26,12 +26,17 @@ const (
 	ConnOpTools = "tools"
 	// ConnOpCall calls a tool of one of them.
 	ConnOpCall = "call"
+	// ConnOpOAuthStart begins the owner's sign-in into an OAuth connection the hub keeps: the answer's URL is the
+	// provider's page to open; the provider sends the person back to the hub's callback.
+	ConnOpOAuthStart = "oauth_start"
 )
 
 // ConnRequest is one request to ConnPath.
 type ConnRequest struct {
 	Op   string    `json:"op"`
 	Call *ConnCall `json:"call,omitempty"`
+	// Connection is the connection of oauth_start.
+	Connection string `json:"connection,omitempty"`
 }
 
 // RemoteConn is a managed connection as an agent sees it: its name, its tools as the holder published them, and
@@ -49,6 +54,8 @@ type RemoteConn struct {
 type ConnAnswer struct {
 	Connections []RemoteConn    `json:"connections,omitempty"`
 	Call        *ConnCallResult `json:"call,omitempty"`
+	// URL is the provider's page of oauth_start.
+	URL string `json:"url,omitempty"`
 }
 
 // Refusals of a call, as the error code of the hub's answer.

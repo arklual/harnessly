@@ -8,13 +8,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/connectors"
 	"github.com/ly-solutions/harnessly/internal/connectors/mcprecipe"
+	"github.com/ly-solutions/harnessly/internal/egress"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
@@ -67,7 +74,45 @@ func startManaged(d deps, s *connectors.Service, header string) {
 		}
 		return out, nil
 	}
+	// The hub's OAuth requests through this machine go with its network: the company's proxy, CA and client
+	// certificate (internal/egress), around the managed path's own resolution and checks.
+	m.OAuthNet = func(dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Transport {
+		p := egress.Current()
+		return &http.Transport{Proxy: p.ProxyFunc(), TLSClientConfig: p.TLSConfig(), DialContext: dial, TLSHandshakeTimeout: 10 * time.Second,
+			ResponseHeaderTimeout: hubproto.OAuthTimeout}
+	}
 	m.Start(context.Background())
+}
+
+// oauthAllow is this machine's list of hosts the hub's OAuth requests may go to: the hosts its administrator put in
+// the local policy (admin, private addresses allowed), of the connections made here (private allowed: they are this
+// machine's own), and of the catalog.
+func oauthAllow(d deps, admin []string) connectors.OAuthAllow {
+	a := connectors.OAuthAllow{Private: append([]string{}, admin...)}
+	host := func(raw string) string {
+		u, err := url.Parse(raw)
+		if err != nil || u.Hostname() == "" {
+			return ""
+		}
+		if u.Port() != "" && u.Port() != "443" {
+			return net.JoinHostPort(u.Hostname(), u.Port())
+		}
+		return u.Hostname()
+	}
+	svc := mcpFor(d)
+	if servers, err := svc.List(); err == nil {
+		for _, srv := range servers {
+			if h := host(srv.URL); h != "" {
+				a.Private = append(a.Private, h)
+			}
+		}
+	}
+	for _, e := range svc.Catalog() {
+		if h := host(e.URL); h != "" {
+			a.Hosts = append(a.Hosts, h)
+		}
+	}
+	return a
 }
 
 // managedHeader is the header a held MCP connection signs in with: its key read from the hub's safe now (nil without
@@ -85,7 +130,10 @@ func managedHeader(ctx context.Context, safe agent.LocalSafe, b hubproto.Binding
 		return nil, errors.New("the hub gave no key for the connection")
 	}
 	switch b.Auth.Kind {
-	case hubproto.AuthBearer:
+	case hubproto.AuthBearer, hubproto.AuthOAuth2Code:
+		if b.Auth.Kind == hubproto.AuthOAuth2Code {
+			oauthExpiry.note(b.Connection, data["expires"])
+		}
 		return &mcpconn.HeaderInput{Name: "Authorization", Value: "Bearer " + value}, nil
 	case hubproto.AuthHeader:
 		name := data["header"]
@@ -95,6 +143,33 @@ func managedHeader(ctx context.Context, safe agent.LocalSafe, b hubproto.Binding
 		return &mcpconn.HeaderInput{Name: name, Value: value}, nil
 	}
 	return nil, fmt.Errorf("auth %q is not run on this machine yet", b.Auth.Kind)
+}
+
+// oauthExpiry remembers when the hub's access token of each held OAuth connection ends.
+var oauthExpiry = &expiries{at: map[string]time.Time{}}
+
+type expiries struct {
+	mu sync.Mutex
+	at map[string]time.Time
+}
+
+func (e *expiries) note(connection, ms string) {
+	n, _ := strconv.ParseInt(ms, 10, 64)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if n <= 0 {
+		e.at[connection] = time.Now().Add(10 * time.Minute) // no expiry said: asked again now and then
+		return
+	}
+	e.at[connection] = time.UnixMilli(n)
+}
+
+// due says the token is unknown here or ends within two minutes.
+func (e *expiries) due(connection string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	at, ok := e.at[connection]
+	return !ok || time.Until(at) < 2*time.Minute
 }
 
 // managedServer is this machine's MCP server of a held MCP connection (its config's url): the one connected already, or
@@ -111,6 +186,16 @@ func managedServer(ctx context.Context, d deps, safe agent.LocalSafe, b hubproto
 	}
 	for _, srv := range list {
 		if srv.URL == addr && srv.Owner == "" {
+			if b.Auth != nil && b.Auth.Kind == hubproto.AuthOAuth2Code && oauthExpiry.due(b.Connection) {
+				// The hub's access token ends soon: the hub refreshes it, this server takes the new one.
+				header, err := managedHeader(ctx, safe, b)
+				if err != nil {
+					return "", err
+				}
+				if _, err := svc.SetHeader(ctx, srv.ID, header.Name, header.Value); err != nil {
+					return "", err
+				}
+			}
 			return srv.ID, nil
 		}
 	}
@@ -175,6 +260,7 @@ func managedRoutes(d deps) []gate.Route {
 		var in struct {
 			Op     string          `json:"op"`
 			Params json.RawMessage `json:"params"`
+			Allow  []string        `json:"allow"`
 		}
 		raw, err := io.ReadAll(io.LimitReader(r.Body, hubproto.MaxSourcesBody))
 		if err != nil || json.Unmarshal(raw, &in) != nil {
@@ -215,6 +301,21 @@ func managedRoutes(d deps) []gate.Route {
 			return
 		case hubproto.OpConnSpool:
 			m.SpoolNudge()
+		case hubproto.OpOAuthRefresh:
+			var p hubproto.OAuthPost
+			if json.Unmarshal(in.Params, &p) != nil {
+				secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
+				return
+			}
+			secretJSON(w, http.StatusOK, m.OAuth(r.Context(), p, oauthAllow(d, in.Allow)))
+			return
+		case hubproto.OpOAuthAbort:
+			var a hubproto.OAuthAbort
+			if json.Unmarshal(in.Params, &a) != nil {
+				secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
+				return
+			}
+			m.OAuthAbort(a)
 		case hubproto.OpConnSync:
 			var l hubproto.BindingList
 			if json.Unmarshal(in.Params, &l) != nil {
@@ -228,7 +329,15 @@ func managedRoutes(d deps) []gate.Route {
 		}
 		secretJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
-	return []gate.Route{{Match: func(r *http.Request) bool { return pathIs(r, platformAPI+"/connectors-managed") }, Handler: http.HandlerFunc(handle)}}
+	// The answer of a call too large for a frame, for the hub through a tunnel: its token is the right to read it.
+	stream := func(w http.ResponseWriter, r *http.Request) { connectorsFor(d).Managed().ServeStream(w, r) }
+	streamPath := func(r *http.Request) bool {
+		return strings.HasPrefix(r.URL.Path, hubproto.CallStreamPath+"/") || strings.HasPrefix(r.URL.Path, platformAPI+"/connectors-managed/result/")
+	}
+	return []gate.Route{
+		{Match: func(r *http.Request) bool { return pathIs(r, platformAPI+"/connectors-managed") }, Handler: http.HandlerFunc(handle)},
+		{Match: streamPath, Handler: http.HandlerFunc(stream)},
+	}
 }
 
 // hubConnections are the person's connections the hub keeps on their other machines, as the hub's MCP tools reach them
@@ -258,7 +367,7 @@ func (h hubConnections) Call(ctx context.Context, connection, tool string, args 
 	case hubproto.CallOK:
 		return ans.Call.Result, nil
 	case hubproto.CallTooLarge:
-		return nil, errors.New("the tool's answer is larger than 8 MiB: ask for less")
+		return nil, errors.New("the tool's answer is larger than 128 MiB: ask for less")
 	case hubproto.CallNotHolder:
 		return nil, errors.New("the connection is moving between machines: call again in a minute")
 	}

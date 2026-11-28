@@ -211,6 +211,8 @@ var Flags = []Flag{
 	{Name: "HARNESSLY_SITES_UPSTREAM_SECRET", Owner: "sites"},
 	{Name: "HARNESSLY_SITES_UPSTREAM_STRIP", Owner: "sites"},
 	{Name: "HARNESSLY_SITES_UPSTREAM_URL", Owner: "sites"},
+	{Name: "HUB_OAUTH_ALLOW_PRIVATE", Owner: "sources"},
+	{Name: "HUB_OAUTH_ROUTE", Owner: "sources"},
 	{Name: "HUB_S3_ACCESS_KEY", Owner: "storage"},
 	{Name: "HUB_S3_BUCKET", Owner: "storage"},
 	{Name: "HUB_S3_ENDPOINT", Owner: "storage"},

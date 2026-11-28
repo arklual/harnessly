@@ -37,11 +37,18 @@ func (h *hub) opSources(op string, req map[string]json.RawMessage, pol hubproto.
 		return nil, nil, h.allow(op, false, "connections the hub keeps")
 	}
 	within := runtimeCallTO
-	if op == hubproto.OpConnCall {
+	fwd := map[string]any{"op": op, "params": body(req)}
+	switch op {
+	case hubproto.OpConnCall:
 		// A tool may take as long as the hub waits for it.
 		within = hubproto.CallTimeout
+	case hubproto.OpOAuthRefresh:
+		// The hosts this machine's administrator allows OAuth requests to, from the local policy the hub cannot change;
+		// the runtime adds the hosts of connections made here and of the catalog.
+		within = hubproto.OAuthTimeout + 10*time.Second
+		fwd["allow"] = pol.OAuthHosts
 	}
-	res, err := h.a.callRuntimeWithin(h.a.cfg.RuntimeAPI+"/connectors-managed", map[string]any{"op": op, "params": body(req)}, within)
+	res, err := h.a.callRuntimeWithin(h.a.cfg.RuntimeAPI+"/connectors-managed", fwd, within)
 	if err != nil {
 		return nil, nil, hubproto.Errf(hubproto.CodeFailed, "the runtime did not take %s", op)
 	}

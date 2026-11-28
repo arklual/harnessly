@@ -162,6 +162,7 @@ func (s *Service) Tick(ctx context.Context) error {
 	for _, a := range alerts {
 		s.log.Warn("managed connection needs attention", "kind", a.Kind, "connection", a.Connection, "source", a.Source, "machine", a.Machine, "detail", a.Detail)
 	}
+	s.oauthTick(ctx)
 	return nil
 }
 

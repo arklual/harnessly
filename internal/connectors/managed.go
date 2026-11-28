@@ -97,6 +97,9 @@ type Managed struct {
 	// ConnField reads a field of a held connection kept in the owner's safe in the hub (a webhook's secret).
 	ConnField  ConnField
 	ToolsEvery time.Duration // how often a connection's tools are listed again (10 min when 0)
+	// OAuthNet is the machine's network for the hub's OAuth requests through it (proxy, CA, client certificate); nil:
+	// a plain transport.
+	OAuthNet OAuthNet
 
 	mu  sync.Mutex
 	ctx context.Context
@@ -117,6 +120,8 @@ type Managed struct {
 	pending   map[string]string
 	taking    map[string]bool
 	spoolWant bool
+	streams   map[string]streamMemo // large answers kept for the hub, by call id
+	oauth     oauthState
 }
 
 type mconn struct {
@@ -864,7 +869,7 @@ func (m *Managed) SendOnce(ctx context.Context) (bool, error) {
 		return false, errors.New("no hub for managed connections")
 	}
 	batch, inflight := m.batch()
-	if batch.Beat == nil && len(batch.Bound) == 0 && len(batch.Commits) == 0 && len(batch.Tools) == 0 && batch.Spool == nil {
+	if batch.Beat == nil && len(batch.Bound) == 0 && len(batch.Commits) == 0 && len(batch.Tools) == 0 && batch.Spool == nil && len(batch.OAuth) == 0 {
 		return false, nil
 	}
 	ans, err := m.Hub.Send(ctx, batch)
@@ -887,6 +892,7 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 	}
 	b.Bound = slices.Clone(m.acks)
 	b.Tools = m.pendingToolsLocked()
+	b.OAuth = m.spoolLocked()
 	inflight := map[string]*msrc{}
 	beatDue := m.lastBeat.IsZero() || now.Sub(m.lastBeat) >= dur(m.BeatEvery, time.Minute)
 	var beat hubproto.Beat
@@ -928,6 +934,8 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 	slices.SortFunc(beat.Sources, func(a, b hubproto.BeatSource) int { return cmpStr(a.Source, b.Source) })
 	if beatDue {
 		b.Beat = &beat
+		// With the beat, the OAuth requests still in flight: the hub does not take their silence for a lost answer.
+		b.OAuthPending = m.oauthPendingLocked()
 	}
 	b.Spool = m.spoolAskLocked(beatDue)
 	return b, inflight
@@ -941,6 +949,7 @@ func (m *Managed) take(batch hubproto.SourcesBatch, inflight map[string]*msrc, a
 	}
 	m.acks = slices.DeleteFunc(m.acks, func(a hubproto.BindAck) bool { return slices.Contains(batch.Bound, a) })
 	m.toolsSentLocked(batch.Tools)
+	m.spoolTakenLocked(ans.OAuth)
 	m.mu.Unlock()
 	for _, res := range ans.Commits {
 		src := inflight[res.Source]

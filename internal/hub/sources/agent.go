@@ -2,8 +2,10 @@ package sources
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -52,6 +54,9 @@ func (s *Service) Serve(r *http.Request, machine string, batch hubproto.SourcesB
 	}
 	if err := s.publishTools(ctx, machine, batch.Tools); err != nil {
 		s.log.Warn("catalogs not kept", "machine", machine, "error", err)
+	}
+	if len(batch.OAuth) > 0 || batch.Beat != nil {
+		ans.OAuth = s.takeSpool(ctx, machine, batch)
 	}
 	for _, c := range batch.Commits {
 		res, err := s.Commit(ctx, machine, c)
@@ -115,11 +120,38 @@ func (s *Service) ConnHandler(admit Admit, who func(r *http.Request, m store.Mac
 			if req.Call == nil {
 				return httpx.Invalid("call", "Нет вызова")
 			}
-			res, err := s.Call(r.Context(), by, *req.Call)
+			res, body, err := s.CallStreaming(r.Context(), by, *req.Call)
 			if err != nil {
 				return err
 			}
+			if body != nil {
+				// An answer larger than a frame: the result itself as the body, read from the holder as it is written here.
+				defer body.Close()
+				w.Header().Set("Content-Type", "application/octet-stream")
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set(hubproto.ConnStreamOutcome, res.Outcome)
+				w.Header().Set("Content-Length", strconv.FormatInt(res.Stream.Size, 10))
+				w.WriteHeader(http.StatusOK)
+				if _, err := io.Copy(w, body); err != nil {
+					s.log.Info("a large answer cut", "connection", req.Call.Connection, "error", err)
+					panic(http.ErrAbortHandler) // the caller sees a cut body, never a whole wrong one
+				}
+				return nil
+			}
 			ans.Call = &res
+		case hubproto.ConnOpOAuthStart:
+			u, err := s.StartOAuth(r.Context(), by, req.Connection)
+			if err != nil {
+				var oe *OAuthError
+				if errors.As(err, &oe) {
+					return httpx.New(http.StatusUnauthorized, oe.Code, oe.Message)
+				}
+				if errors.Is(err, ErrInvalid) {
+					return httpx.Invalid("connection", err.Error())
+				}
+				return err
+			}
+			ans.URL = u
 		default:
 			return httpx.Invalid("op", "Неизвестная операция")
 		}
