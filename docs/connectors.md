@@ -108,6 +108,15 @@ is not secret, tools without `Read`, events without a source), so the first test
   nothing, keep a cursor (RSS: the first poll keeps the known ids).
 - **`Event.ID` is the thing's own stable id** (Message-ID, guid, UID with UIDVALIDITY, path+mtime). The runtime makes the
   fingerprint `<connector>:<connection>:<id>` and delivers each once.
+- **Nothing is lost in silence (HRN-1840).** Either read everything (every page, every new UID, the cursor never ahead
+  of what was emitted) or tell the person: `connectors.WarnOf(in, kind, msg, data)` keeps the warning on the connection
+  (shown while it is «ok») and writes the developer trace; `connectors.Unwarn(in, kind)` takes back that kind once the
+  condition is over. A loss the runner itself sees is its own part of the warning (`lossWarning`), which a source's
+  `Warn("")` never takes back: a damaged state file (set aside as `state/<id>.json.corrupt-<time>`, the source starts
+  afresh), events dropped from a full outbox or after 72 h, events a destination refused for good (`ErrRefused`: they
+  leave the outbox at once instead of holding the ones after them). A check the person asks for clears the warnings.
+  An «error» goes back to «ok» when the source works again (`Instance.Alive`, a poll that answered, or two minutes
+  of a watcher running), not only with the next event.
 
 ## The envelope
 
@@ -303,7 +312,13 @@ the loop.
 - **`facts`** (up to 8 paths): put into every event's facts, values clipped at 120 characters, for rules to filter by.
 - **`next`** `{path, arg}`: the next page's cursor in the answer and the argument (or query parameter) it goes in; at
   most 5 pages a poll. More pages than that: a warning in the trace and on the connection (`warning`, shown in the
-  list), and the rest is read at the next poll — nothing is lost silently. The warning goes away when a poll reads all.
+  list), and the next poll goes on from the page it stopped at (`resume` in the memo); the cursor moves only when the
+  walk reached the end, so the older pages of a newest-first answer are never skipped. The warning goes away when a
+  poll reads all.
+- **The memo counts once its events are kept**: a poll that gave events keeps what it learned as `pend` with a version
+  it answers as the cursor; the next poll applies it only when it starts from that cursor (the runner, or the hub's
+  frame on the managed path, kept the batch), else the events are told again. `seen` keeps the ids the latest answer
+  still names; a damaged record is an error of the connection, never a silent relearn.
 - **Times** in the cursor compare as times (RFC 3339 of any precision and zone, `2006-01-02 15:04:05`, a date), not as
   text; numbers as numbers.
 - **An API source**: `path` (and `query`) instead of `tool` — the recipe's connection is an API (transport `api`), the

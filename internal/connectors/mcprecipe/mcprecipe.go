@@ -446,6 +446,39 @@ type memo struct {
 	Watched map[string]map[string]string `json:"watched,omitempty"`
 	// Script is the recipe's script's own memo.
 	Script json.RawMessage `json:"script,omitempty"`
+	// Resume is the page a walk of more than pageMax pages goes on from at the next poll; the cursor stays where it
+	// was until the walk ends, and Ahead keeps the newest cursor seen meanwhile (HRN-1840).
+	Resume string `json:"resume,omitempty"`
+	Ahead  string `json:"ahead,omitempty"`
+	// Pend is what a poll that gave events learned: it counts only once those events are kept (the next poll starts
+	// from its Ver, the cursor the runner kept with them); a poll whose events were not kept is learned again.
+	Pend *progress `json:"pend,omitempty"`
+}
+
+// progress is what one poll moves the memo by.
+type progress struct {
+	Ver     string                       `json:"ver"`
+	Seen    []string                     `json:"seen,omitempty"`
+	Watched map[string]map[string]string `json:"watched,omitempty"`
+	Cursor  string                       `json:"cursor,omitempty"`
+	Ahead   string                       `json:"ahead,omitempty"`
+	Resume  string                       `json:"resume,omitempty"`
+	Script  json.RawMessage              `json:"script,omitempty"`
+	Primed  bool                         `json:"primed,omitempty"`
+}
+
+// apply moves the memo by a poll's progress.
+func (m *memo) apply(p progress) {
+	m.Seen = append(m.Seen, p.Seen...)
+	if m.Watched == nil {
+		m.Watched = map[string]map[string]string{}
+	}
+	for id, marks := range p.Watched {
+		m.Watched[id] = marks
+	}
+	m.Cursor, m.Ahead, m.Resume, m.Script = p.Cursor, p.Ahead, p.Resume, p.Script
+	m.Primed = m.Primed || p.Primed
+	m.Pend = nil
 }
 
 const seenMax = 1000
@@ -487,7 +520,20 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 	}
 	var m memo
 	if in.Load != nil {
-		_ = in.Load(&m)
+		if err := in.Load(&m); err != nil {
+			// Never learned again in silence: a recipe that forgot what it saw would pour or skip things.
+			trace(in, connectors.TraceError, "the recipe's record is not read: "+err.Error(), nil)
+			return nil, from, connectors.Sayf("The recipe's record on this machine is damaged (%v): check the connection to start it afresh", err)
+		}
+	}
+	if m.Pend != nil {
+		if string(from) == m.Pend.Ver {
+			m.apply(*m.Pend)
+		} else {
+			// The events of the last poll were not kept: what it learned is dropped, and read again now.
+			trace(in, connectors.TraceWarn, "the last poll's events were not kept: read again", map[string]any{"ver": m.Pend.Ver, "cursor": string(from)})
+			m.Pend = nil
+		}
 	}
 	before := m.Cursor
 	// An ack recipe acknowledges with the runner's cursor, not the memo's: the runner keeps it in one write with the
@@ -496,12 +542,19 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 	if r.Ack {
 		callCursor = string(from)
 	}
-	res, err := run(ctx, in, r, callCursor, m.Script)
+	res, err := run(ctx, in, r, callCursor, m.Script, m.Resume)
+	if err != nil && m.Resume != "" {
+		// The page to go on from may be stale: the walk starts again from the cursor at the next poll.
+		m.Resume = ""
+		if in.Store != nil {
+			_ = in.Store(m)
+		}
+	}
 	if err != nil {
 		return nil, from, err
 	}
 	things := res.things
-	m.Script = res.memo
+	p := progress{Cursor: m.Cursor, Ahead: m.Ahead, Script: res.memo, Primed: true, Watched: map[string]map[string]string{}}
 	if in.Warn != nil {
 		if res.capped {
 			in.Warn(fmt.Sprintf("More than %d pages at once: the rest is read at the next poll", pageMax))
@@ -523,12 +576,17 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 		}
 		return facts
 	}
+	newest := m.Ahead
 	var events []connectors.Event
+	var current []string // the ids of this answer already known, kept as the newest of Seen
 	changed := 0
 	for _, t := range things {
 		marks := map[string]string{}
 		for f, v := range t.watch {
 			marks[f] = watchMark(v)
+		}
+		if t.cursor != "" && later(t.cursor, newest) {
+			newest = t.cursor
 		}
 		if r.Ack && t.cursor != "" && later(t.cursor, ackNext) {
 			ackNext = t.cursor
@@ -545,6 +603,9 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 			continue
 		}
 		if seen[t.id] {
+			if slices.Contains(m.Seen, t.id) {
+				current = append(current, t.id)
+			}
 			old := m.Watched[t.id]
 			var fields []string
 			for f, mark := range marks {
@@ -553,7 +614,7 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 				}
 			}
 			if len(marks) > 0 {
-				m.Watched[t.id] = marks
+				p.Watched[t.id] = marks
 			}
 			if len(fields) == 0 || !m.Primed {
 				continue
@@ -575,12 +636,9 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 			continue
 		}
 		seen[t.id] = true
-		m.Seen = append(m.Seen, t.id)
+		p.Seen = append(p.Seen, t.id)
 		if len(marks) > 0 {
-			m.Watched[t.id] = marks
-		}
-		if t.cursor != "" && later(t.cursor, m.Cursor) {
-			m.Cursor = t.cursor
+			p.Watched[t.id] = marks
 		}
 		if !m.Primed {
 			continue
@@ -592,6 +650,16 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 		events = append(events, connectors.Event{Type: EventItem, ID: r.Trigger + ":" + t.id, At: t.at, Actor: t.actor,
 			Title: t.title, URL: t.url, Thread: t.thread, Facts: facts})
 	}
+	// The cursor moves only when every page was read: a walk left halfway keeps it, so the older pages of a
+	// newest-first answer are not skipped (HRN-1840).
+	if res.capped {
+		p.Resume, p.Ahead = res.next, newest
+	} else {
+		if newest != "" && later(newest, p.Cursor) {
+			p.Cursor = newest
+		}
+		p.Resume, p.Ahead = "", ""
+	}
 	if connectors.Trace.On() {
 		fresh := make([]string, 0, len(events))
 		for _, ev := range events {
@@ -602,23 +670,32 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 			line = fmt.Sprintf("first poll learned %d things, no events", len(things))
 		}
 		trace(in, connectors.TraceInfo, line, map[string]any{"things": len(things), "new": fresh,
-			"cursorBefore": before, "cursorAfter": m.Cursor, "primed": m.Primed, "capped": res.capped})
+			"cursorBefore": before, "cursorAfter": p.Cursor, "resume": p.Resume, "primed": m.Primed, "capped": res.capped})
 	}
-	m.Primed = true
-	if len(m.Seen) > seenMax {
-		m.Seen = m.Seen[len(m.Seen)-seenMax:]
-	}
-	if len(m.Watched) > seenMax {
-		keep := map[string]bool{}
-		for _, id := range m.Seen {
-			keep[id] = true
+	// Seen keeps the newest: the ids this answer still holds go last, the ones it no longer names are dropped first.
+	if len(current) > 0 {
+		cur := map[string]bool{}
+		for _, id := range current {
+			cur[id] = true
 		}
-		for id := range m.Watched {
-			if !keep[id] {
-				delete(m.Watched, id)
-			}
+		m.Seen = append(slices.DeleteFunc(m.Seen, func(id string) bool { return cur[id] }), current...)
+	}
+	if n := len(current) + len(p.Seen); n > seenMax {
+		msg := fmt.Sprintf("One answer holds %d things, more than the %d the recipe remembers: older ones may be told again", n, seenMax)
+		trace(in, connectors.TraceWarn, msg, map[string]any{"things": n, "seenMax": seenMax})
+		if in.Warn != nil {
+			in.Warn(msg)
 		}
 	}
+	next := from
+	if len(events) > 0 && !r.Ack {
+		p.Ver = strconv.FormatInt(time.Now().UnixNano(), 36)
+		m.Pend, next = &p, connectors.Cursor(p.Ver)
+	} else {
+		// An ack recipe needs no pending memo: what was not taken the service gives again.
+		m.apply(p)
+	}
+	trim(&m)
 	if in.Store != nil {
 		if err := in.Store(m); err != nil {
 			return nil, from, err
@@ -627,7 +704,30 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 	if r.Ack {
 		return events, connectors.Cursor(ackNext), nil
 	}
-	return events, from, nil
+	return events, next, nil
+}
+
+// trim keeps the memo within seenMax things.
+func trim(m *memo) {
+	if len(m.Seen) > seenMax {
+		m.Seen = slices.Clone(m.Seen[len(m.Seen)-seenMax:])
+	}
+	if len(m.Watched) > seenMax {
+		keep := map[string]bool{}
+		for _, id := range m.Seen {
+			keep[id] = true
+		}
+		if m.Pend != nil {
+			for _, id := range m.Pend.Seen {
+				keep[id] = true
+			}
+		}
+		for id := range m.Watched {
+			if !keep[id] {
+				delete(m.Watched, id)
+			}
+		}
+	}
 }
 
 // later says a is after b: times as times (RFC 3339 of any precision and zone), numbers as numbers, the rest as text.

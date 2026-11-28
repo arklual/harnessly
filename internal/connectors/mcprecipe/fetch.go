@@ -37,15 +37,17 @@ type thing struct {
 	watch                                 map[string]string
 }
 
-// runResult is a run: the things, whether pages were left unread, the script's memo after it.
+// runResult is a run: the things, whether pages were left unread (and the page to go on from), the script's memo.
 type runResult struct {
 	things []thing
 	capped bool
+	next   string
 	memo   json.RawMessage
 }
 
-// run asks the source (every page of it) and maps the answers. memo is the script's memo of the last poll.
-func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string, memo json.RawMessage) (runResult, error) {
+// run asks the source (every page of it, from page on: "" is the first) and maps the answers. memo is the script's
+// memo of the last poll.
+func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string, memo json.RawMessage, from ...string) (runResult, error) {
 	var res runResult
 	srv, err := server(in.Config["server"])
 	if err != nil {
@@ -61,6 +63,9 @@ func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string, m
 	}
 	res.memo = memo
 	page := ""
+	if len(from) > 0 && r.Next != nil {
+		page = from[0]
+	}
 	for n := 1; ; n++ {
 		body, call, err := fetch(ctx, in, srv, r, cursor, page)
 		if err != nil {
@@ -89,7 +94,7 @@ func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string, m
 			break
 		}
 		if n >= pageMax {
-			res.capped = true
+			res.capped, res.next = true, next
 			trace(in, connectors.TraceWarn, fmt.Sprintf("%d pages read, more are there: the rest waits for the next poll", pageMax),
 				map[string]any{"pages": pageMax, "next": next})
 			break
