@@ -427,7 +427,14 @@ type Binding struct {
 	// it): the holder reads each by its field (SecretsConn with Path = the field), never by the safe's name.
 	Secrets []string      `json:"secrets,omitempty"`
 	Sources []BoundSource `json:"sources"`
+	// StartAfter (Unix ms) holds an ack watcher back until the holder before it has surely stopped (it stops by itself
+	// AckSelfStop after the hub's last word): one consumer of a bot's token at a time (stage 5).
+	StartAfter int64 `json:"startAfter,omitempty"`
 }
+
+// AckSelfStop is how long an ack watcher runs without the hub confirming its binding (a bind, a list in the answer to a
+// beat): past it the watcher stops, so the next holder may start without two consumers of one token.
+const AckSelfStop = 5 * time.Minute
 
 // BindingList is a machine's whole list of bindings among managed connections. Version is never empty in a valid
 // list: a missing or broken list is not an empty one, and the machine keeps what it runs until a valid one comes.

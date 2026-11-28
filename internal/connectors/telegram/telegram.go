@@ -449,6 +449,10 @@ type update struct {
 	MyChatMember *memberUpdate `json:"my_chat_member"`
 }
 
+// Acks: the bot's source is of the class ack (HRN-1822 stage 5): getUpdates with an offset tells Telegram the updates
+// before it are taken, so on the hub's path the next call waits until the hub took the batch (emit returns then).
+func (botConn) Acks(connectors.Instance) bool { return true }
+
 // Watch long-polls the bot's updates. Each update's effects (a binding, a press, a message into a chat) are done once:
 // the record keeps the last handled update, so an update read again after a crash only gives its event again, which
 // the runtime drops as already delivered.
@@ -478,6 +482,9 @@ func (b botConn) Watch(ctx context.Context, in connectors.Instance, from connect
 			return nil
 		}
 		if err != nil {
+			if in.Tried != nil {
+				in.Tried(err)
+			}
 			switch notifybots.ReasonOf(err) {
 			case notifybots.ReasonInvalidToken, notifybots.ReasonWebhook:
 				return said(err)
@@ -496,6 +503,9 @@ func (b botConn) Watch(ctx context.Context, in connectors.Instance, from connect
 		}
 		failures = 0
 		warn("")
+		if in.Alive != nil {
+			in.Alive()
+		}
 		if len(updates) == 0 {
 			continue
 		}

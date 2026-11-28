@@ -7,9 +7,9 @@ import (
 	"github.com/ly-solutions/harnessly/internal/connectors"
 )
 
-// The managed path of the hub runs sources as polls (HRN-1822, stage 3: IMAP by UID is a cursor source): one sign-in,
-// the same catch-up by UID as a session of Watch does before its IDLE, and out. On the machine's own path Watch (IDLE)
-// still runs: a Watcher is taken before a Poller there.
+// Poll is one sign-in, the same catch-up by UID as a session of Watch does before its IDLE, and out (HRN-1822, stage
+// 3). Since stage 5 the managed path, like the machine's own, takes a Watcher before a Poller: a managed mailbox runs
+// IDLE, its batches committed as frames; Poll stays for a server or a test that only polls.
 
 // pollEveryManaged is how often a managed mailbox is read.
 const pollEveryManaged = 2 * time.Minute

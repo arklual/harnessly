@@ -178,6 +178,9 @@ type Instance struct {
 	// Alive says the source works again (a poll answered, a session is up): a connection the runner marked «error»
 	// goes back to «ok» without waiting for a new event (HRN-1840). Nil in a check.
 	Alive func()
+	// Tried says a watcher tried its service and failed (a reconnect, a refused long poll): the hub's path counts an
+	// attempt without a success, so a service that does not answer is told from a watcher that hangs. Nil off it.
+	Tried func(err error)
 	// Dir is the connection's own folder on the machine (<data>/connectors/data/<id>) for what the connector keeps
 	// beyond the cursor: a webhook's bodies, a folder's journal of changes. Made on first use by the connector, removed
 	// with the connection. Empty in a check before the connection is kept.

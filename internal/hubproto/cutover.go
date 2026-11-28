@@ -17,6 +17,9 @@ const (
 	ConnOpRelease = "release"
 	// ConnOpOAuthSet makes a managed connection sign in with OAuth through the hub: OAuth in.
 	ConnOpOAuthSet = "oauth_set"
+	// ConnOpMove moves a managed connection to the machine that asks, by hand (stage 5: the only way an exclusive
+	// connection moves): Connection in, Binding out.
+	ConnOpMove = "move"
 )
 
 // Config keys of a connection that came over from a machine.

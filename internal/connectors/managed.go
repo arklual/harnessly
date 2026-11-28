@@ -97,6 +97,11 @@ type Managed struct {
 	// ConnField reads a field of a held connection kept in the owner's safe in the hub (a webhook's secret).
 	ConnField  ConnField
 	ToolsEvery time.Duration // how often a connection's tools are listed again (10 min when 0)
+	// WatchEvery is the interval a watcher's beat names (5 min when 0); Restart the wait before a stopped watcher runs
+	// again (1 min when 0); SelfStop how long an ack watcher runs without a word of the hub (AckSelfStop when 0).
+	WatchEvery time.Duration
+	Restart    time.Duration
+	SelfStop   time.Duration
 	// OAuthNet is the machine's network for the hub's OAuth requests through it (proxy, CA, client certificate); nil:
 	// a plain transport.
 	OAuthNet OAuthNet
@@ -125,11 +130,14 @@ type Managed struct {
 }
 
 type mconn struct {
-	b      hubproto.Binding
-	cancel context.CancelFunc
-	srcs   map[string]*msrc
-	done   sync.WaitGroup
-	tools  toolsOf
+	// confirmed is when the hub last said this binding is the machine's (a bind, a list); an ack watcher stops when it
+	// is older than SelfStop. Guarded by Managed.mu.
+	confirmed time.Time
+	b         hubproto.Binding
+	cancel    context.CancelFunc
+	srcs      map[string]*msrc
+	done      sync.WaitGroup
+	tools     toolsOf
 }
 
 // frame is one batch of a source on disk.
@@ -249,6 +257,8 @@ type msrc struct {
 	wake   chan struct{}
 	// class is the source's class by its connector: ack for a poll that acknowledges (AckPoller), else cursor.
 	class string
+	// watcher runs the source until stopped, instead of poller (stage 5).
+	watcher Watcher
 }
 
 func newManaged(r *runner) *Managed {
@@ -316,6 +326,7 @@ func (m *Managed) Bind(b hubproto.Binding) {
 		return
 	}
 	if cur != nil && cur.b.Epoch == b.Epoch && sameSources(cur.b, b) {
+		cur.confirmed = m.now()
 		m.acks = append(m.acks, hubproto.BindAck{Connection: b.Connection, Epoch: b.Epoch})
 		m.kickLocked()
 		return
@@ -356,7 +367,9 @@ func (m *Managed) Sync(l *hubproto.BindingList) {
 		}
 		if !sameSources(c.b, w) {
 			m.stopLocked(id, false)
+			continue
 		}
+		c.confirmed = m.now()
 	}
 	for id, b := range want {
 		if m.conns[id] == nil {
@@ -437,7 +450,7 @@ func (m *Managed) startLocked(b hubproto.Binding) {
 		return
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
-	c := &mconn{b: b, cancel: cancel, srcs: map[string]*msrc{}}
+	c := &mconn{b: b, cancel: cancel, srcs: map[string]*msrc{}, confirmed: m.now()}
 	m.conns[b.Connection] = c
 	m.acks = append(m.acks, hubproto.BindAck{Connection: b.Connection, Epoch: b.Epoch})
 	mat := m.Materialize
@@ -455,6 +468,10 @@ func (m *Managed) startLocked(b hubproto.Binding) {
 		c.done.Add(1)
 		go func() {
 			defer c.done.Done()
+			if src.watcher != nil {
+				m.watchLoop(ctx, c, src)
+				return
+			}
 			m.pollLoop(ctx, src)
 		}()
 		if src.hook != nil {
@@ -503,11 +520,16 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 	if !ok {
 		return nil, fmt.Errorf("no connector %q on this machine", connector)
 	}
-	p, ok := conn.(Poller)
-	if !ok {
-		return nil, fmt.Errorf("connector %q has no poll: a managed source polls", connector)
+	// A source that runs until stopped (IMAP IDLE, a bot's long poll, a folder) is watched (stage 5); any other is polled.
+	w, isWatcher := conn.(Watcher)
+	p, isPoller := conn.(Poller)
+	if !isWatcher && !isPoller {
+		return nil, fmt.Errorf("connector %q neither polls nor watches", connector)
 	}
 	src := &msrc{id: bs.ID, conn: b.Connection, epoch: b.Epoch, poller: p, sp: conn.Spec(), space: make(chan struct{}), restart: make(chan hubproto.SourceState, 1)}
+	if isWatcher {
+		src.watcher = w
+	}
 	if hr, ok := conn.(HubReceiver); ok && conn.Spec().Kind == Webhook {
 		// The hub keeps this webhook: its address names the source, and its requests come from the spool.
 		src.hook, src.wake = hr, make(chan struct{}, 1)
@@ -567,12 +589,23 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 	}
 	src.acks = acks(p, src.in)
 	src.class = hubproto.ClassCursor
-	if acks(conn, src.in) {
+	switch {
+	case b.SourceClass == hubproto.ClassExclusive:
+		// Pinned by the hub (an MTProto session, a folder): like ack, it never runs on two machines at once.
+		src.class = hubproto.ClassExclusive
+	case acks(conn, src.in):
 		src.class = hubproto.ClassAck
 	}
-	src.every = max(p.Interval(src.in), dur(m.MinPoll, minPoll))
-	if m.Every > 0 {
-		src.every = m.Every
+	src.in.Alive = func() { src.alive(m.now()) }
+	src.in.Tried = func(err error) { src.tried(m.now(), err) }
+	if src.watcher != nil {
+		// A watcher's beat tells whether its connection lives (Alive, Tried), not how often it polls.
+		src.every = dur(m.WatchEvery, watchEvery)
+	} else {
+		src.every = max(p.Interval(src.in), dur(m.MinPoll, minPoll))
+		if m.Every > 0 {
+			src.every = m.Every
+		}
 	}
 	// A frame without events waits EmptyEvery from the start too: a hundred empty polls are one frame.
 	src.lastEmpty = m.now()

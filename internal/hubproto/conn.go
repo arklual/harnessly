@@ -62,6 +62,9 @@ type RemoteConn struct {
 	Auth          string `json:"auth,omitempty"`
 	OriginMachine string `json:"originMachine,omitempty"`
 	OriginID      string `json:"originId,omitempty"`
+	// Class is the connection's source class; Mine says the caller owns it (only the owner moves it by hand, stage 5).
+	Class string `json:"class,omitempty"`
+	Mine  bool   `json:"mine,omitempty"`
 }
 
 // ConnAnswer is the hub's answer: the connections (tools) or the call's result (call).
@@ -73,6 +76,8 @@ type ConnAnswer struct {
 	// Cutover and Release answer those operations.
 	Cutover *CutoverAnswer `json:"cutover,omitempty"`
 	Release *Release       `json:"release,omitempty"`
+	// Moved is the binding a move made.
+	Moved *Binding `json:"moved,omitempty"`
 }
 
 // Refusals of a call, as the error code of the hub's answer.

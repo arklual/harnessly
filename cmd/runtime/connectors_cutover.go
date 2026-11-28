@@ -48,6 +48,12 @@ func (h hubLink) Release(ctx context.Context, connection string) (hubproto.Relea
 	return *ans.Release, nil
 }
 
+// Move binds a managed connection of the person to this machine (stage 5, «Перенести сюда»).
+func (h hubLink) Move(ctx context.Context, connection string) error {
+	_, err := h.conn.Do(ctx, hubproto.ConnRequest{Op: hubproto.ConnOpMove, Connection: connection})
+	return err
+}
+
 func (h hubLink) PutSecret(ctx context.Context, name, value string) error {
 	return h.safe.Write(ctx, name, map[string]string{"value": value})
 }

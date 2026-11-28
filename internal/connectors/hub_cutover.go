@@ -367,6 +367,55 @@ func (s *Service) hubCatalog(ctx context.Context) ([]hubproto.RemoteConn, bool) 
 	return cat, err == nil
 }
 
+// HubMover moves a managed connection to this machine by hand (stage 5): the only way an exclusive connection whose
+// machine is away moves. A hub link without it offers no move.
+type HubMover interface {
+	Move(ctx context.Context, connection string) error
+}
+
+// HubWaiting is a managed connection of the person that waits for a machine, for the page of another one.
+type HubWaiting struct {
+	Connection  string `json:"connection"`
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Class       string `json:"class"`
+	Waiting     string `json:"waiting"`
+	MachineName string `json:"machineName,omitempty"`
+}
+
+// HubWaitingHere lists the person's managed connections that wait for a machine and that this one may take by hand.
+func (s *Service) HubWaitingHere(ctx context.Context) []HubWaiting {
+	if _, ok := s.Hub.(HubMover); !ok {
+		return nil
+	}
+	cat, ok := s.hubCatalog(ctx)
+	if !ok {
+		return nil
+	}
+	var out []HubWaiting
+	for _, rc := range cat {
+		if rc.Mine && rc.Waiting != "" && !rc.Held {
+			out = append(out, HubWaiting{Connection: rc.ID, Name: rc.Name, Kind: rc.Kind, Class: rc.Class, Waiting: rc.Waiting, MachineName: rc.MachineName})
+		}
+	}
+	return out
+}
+
+// MoveHere asks the hub to bind a managed connection of the person to this machine.
+func (s *Service) MoveHere(ctx context.Context, connection string) error {
+	mv, ok := s.Hub.(HubMover)
+	if !ok {
+		return errors.New("this machine has no hub that keeps connections")
+	}
+	if err := mv.Move(ctx, connection); err != nil {
+		return err
+	}
+	s.hub.mu.Lock()
+	s.hub.at = time.Time{} // the next page reads the hub's catalog again
+	s.hub.mu.Unlock()
+	return nil
+}
+
 // HubAvailable says the page may offer the hub's running of connections: this machine has a hub that answers about
 // them.
 func (s *Service) HubAvailable(ctx context.Context) bool {

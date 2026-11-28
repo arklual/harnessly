@@ -253,6 +253,9 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 		out := map[string]any{"catalog": connectors.Catalog(), "connections": list, "ruled": rules.Connectors()}
 		if page {
 			out["hubAvailable"] = svc.HubAvailable(r.Context())
+			if w := svc.HubWaitingHere(r.Context()); len(w) > 0 {
+				out["hubWaiting"] = w
+			}
 		}
 		secretJSON(w, http.StatusOK, out)
 	}
@@ -350,6 +353,13 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 				return
 			}
 			secretJSON(w, http.StatusOK, map[string]any{"removed": true})
+		case verb == "hub/move" && r.Method == http.MethodPost:
+			// id is the hub's connection here: one of another machine that waits for it (stage 5).
+			if err := svc.MoveHere(ctx, id); err != nil {
+				hubRefusal(w, err)
+				return
+			}
+			secretJSON(w, http.StatusOK, map[string]any{"moved": true})
 		case verb == "hub/signin" && r.Method == http.MethodPost:
 			u, err := hubSignin(ctx, d, svc, id)
 			if err != nil {

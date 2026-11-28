@@ -83,6 +83,9 @@ func (mailConn) Watch(ctx context.Context, in connectors.Instance, from connecto
 	for {
 		next, progressed, err := session(ctx, in, cur, emit)
 		cur = next
+		if err != nil && ctx.Err() == nil && in.Tried != nil {
+			in.Tried(err)
+		}
 		if debugf != nil && err != nil {
 			debugf("session: %v", err)
 		}
@@ -165,6 +168,10 @@ func session(ctx context.Context, in connectors.Instance, from connectors.Cursor
 			return w.cur.encode(), progressed, err
 		}
 		progressed = true
+		if in.Alive != nil {
+			// The connection lives: the hub's beat tells a quiet mailbox from a watcher that hangs (stage 5).
+			in.Alive()
+		}
 		if _, err := c.Select("INBOX", true); err != nil {
 			return w.cur.encode(), progressed, err
 		}
