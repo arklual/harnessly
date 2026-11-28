@@ -169,7 +169,7 @@ func (s *Service) Tick(ctx context.Context) error {
 // why says whether a connection has to move now, and what an operator should see about it.
 func (s *Service) why(ctx context.Context, c connRow, now, since time.Time, machine func(string) *store.Machine, beats map[string]beatRow) (string, []Alert) {
 	if c.SourceClass == hubproto.ClassExclusive {
-		return "", nil // moved by hand only
+		return s.whyExclusive(ctx, c, now, since, machine, beats)
 	}
 	if c.Machine == "" {
 		return ReasonUnbound, nil
@@ -252,6 +252,47 @@ func (s *Service) why(ctx context.Context, c connRow, now, since time.Time, mach
 	return "", alerts
 }
 
+// WaitingMachine starts the waiting of an exclusive connection whose machine is away: it moves by hand only.
+const WaitingMachine = "ждёт машину "
+
+// whyExclusive is why for an exclusive connection (stage 5): pinned to its machine, placed only the first time (on the
+// machine it was made on, when it names one), never moved by the hub. Its machine away (gone, revoked, the link dead
+// longer than grace) makes it wait for that machine, with an alert after UnplacedAlert; the person moves it by hand
+// (Move). Back online, the wait is over.
+func (s *Service) whyExclusive(ctx context.Context, c connRow, now, since time.Time, machine func(string) *store.Machine, beats map[string]beatRow) (string, []Alert) {
+	if c.Machine == "" {
+		return ReasonUnbound, nil
+	}
+	m := machine(c.Machine)
+	away := m == nil || m.RevokedAt != nil || m.DisabledAt != nil
+	if !away && (s.link == nil || !s.link.Online(c.Machine)) {
+		seen := time.Time{}
+		if m.LastSeenAt != nil {
+			seen = *m.LastSeenAt
+		}
+		if b, ok := beats[c.Machine]; ok {
+			seen = laterOf(seen, time.UnixMilli(b.at))
+		}
+		away = now.Sub(laterOf(seen, since.Add(2*Grace))) > Grace
+	}
+	if !away {
+		if c.Waiting != "" {
+			s.wait(ctx, c, "")
+		}
+		return "", nil
+	}
+	name := c.Machine
+	if m != nil && m.Name != "" {
+		name = m.Name
+	}
+	s.wait(ctx, c, WaitingMachine+name)
+	var alerts []Alert
+	if since := laterOf(time.UnixMilli(max(c.BoundAt, c.AckedAt)), since); now.Sub(since) > UnplacedAlert {
+		alerts = append(alerts, Alert{Kind: AlertUnplaced, Connection: c.ID, Machine: c.Machine, Detail: WaitingMachine + name})
+	}
+	return "", alerts
+}
+
 // place chooses the machine a connection goes to (docs/hub/sources.md, «Размещение»): the owner's machines that speak
 // the protocol, are online and meet its requirements; the current one first, then the one it was made on, then the
 // least loaded. A machine it left less than ReturnEvery ago is not taken back. need says what is missing when none is.
@@ -281,6 +322,9 @@ func (s *Service) place(ctx context.Context, c connRow, exclude []string, count 
 		if slices.Contains(exclude, id) {
 			continue
 		}
+		if c.SourceClass == hubproto.ClassExclusive && c.Origin != "" && id != c.Origin {
+			continue // an exclusive connection is placed only on the machine it was made on
+		}
 		if id == c.Prev && now.Sub(time.UnixMilli(c.ReboundAt)) < ReturnEvery {
 			continue
 		}
@@ -295,6 +339,9 @@ func (s *Service) place(ctx context.Context, c connRow, exclude []string, count 
 		}
 		if req := s.requires(ctx, c); len(req) > 0 {
 			need += " and " + strings.Join(req, ", ")
+		}
+		if c.SourceClass == hubproto.ClassExclusive && c.Origin != "" {
+			need = WaitingMachine + c.Origin
 		}
 		return "", need
 	}

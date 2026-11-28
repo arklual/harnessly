@@ -232,7 +232,8 @@ func (s *Service) Catalog(ctx context.Context, by Caller) ([]hubproto.RemoteConn
 		}
 		rc := hubproto.RemoteConn{ID: c.ID, Name: c.Name, Kind: c.Kind, Held: b.Machine != "" && b.Machine == by.Machine,
 			Online: b.Machine != "" && s.link != nil && s.link.Online(b.Machine), Tools: tools,
-			Machine: b.Machine, Epoch: b.Epoch, Waiting: b.Waiting, OriginMachine: c.Origin, OriginID: c.Config[hubproto.ConfigOriginID]}
+			Machine: b.Machine, Epoch: b.Epoch, Waiting: b.Waiting, OriginMachine: c.Origin, OriginID: c.Config[hubproto.ConfigOriginID],
+			Class: c.SourceClass, Mine: c.Owner == by.User}
 		if b.Machine != "" {
 			if m, err := s.db.S().MachineByID(ctx, b.Machine); err == nil {
 				rc.MachineName = m.Name

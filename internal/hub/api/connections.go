@@ -72,6 +72,23 @@ func (h *Hub) mountConnections(mux *http.ServeMux) {
 		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"connection": wire(r, c)})
 		return nil
 	}))
+	mux.Handle("POST /api/connections/{id}/move", h.Auth.Require(func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+		var in struct {
+			Machine string `json:"machine"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil || in.Machine == "" {
+			return httpx.Invalid("machine", "Назовите машину")
+		}
+		if _, err := h.Sources.Move(r.Context(), sources.Caller{User: p.User.ID}, r.PathValue("id"), in.Machine); err != nil {
+			return err
+		}
+		c, err := h.Sources.Connection(r.Context(), r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"connection": wire(r, c)})
+		return nil
+	}))
 	mux.Handle("POST /api/connections/{id}/managed", h.Auth.Require(func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
 		var in struct {
 			Managed bool `json:"managed"`

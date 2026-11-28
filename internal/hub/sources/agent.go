@@ -148,6 +148,12 @@ func (s *Service) ConnHandler(admit Admit, who func(r *http.Request, m store.Mac
 				return err
 			}
 			ans.Cutover = &a
+		case hubproto.ConnOpMove:
+			b, err := s.Move(r.Context(), by, req.Connection, by.Machine)
+			if err != nil {
+				return err
+			}
+			ans.Moved = &b
 		case hubproto.ConnOpRelease:
 			rel, err := s.Release(r.Context(), by, req.Connection)
 			if err != nil {

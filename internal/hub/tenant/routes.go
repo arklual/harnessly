@@ -206,6 +206,7 @@ var Routes = all(
 		"GET /api/connections",
 		"POST /api/connections",
 		"POST /api/connections/{id}/managed",
+		"POST /api/connections/{id}/move",
 	),
 	guarded("internal/hub/api", Install, "auth.Require, then the instance administrator",
 		"GET /api/admin/switches",

@@ -33,7 +33,7 @@ func TestHolderTellsTheClassOfItsSources(t *testing.T) {
 	}
 	a := r.machine("")
 	r.tick()
-	r.eventually("both run", func() bool { return len(a.m.Running()) == 2 })
+	r.eventually("both run", func() bool { a.beat(); return len(a.m.Running()) == 2 })
 	class := func(id string) string {
 		c, err := r.svc.Connection(context.Background(), id)
 		if err != nil {

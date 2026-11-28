@@ -104,6 +104,13 @@ func (s *Service) bindingOf(ctx context.Context, q store.Q, connection string, e
 	}
 	slices.Sort(fields)
 	b := hubproto.Binding{Connection: c.ID, Epoch: epoch, Kind: c.Kind, Name: c.Name, Config: cfg, SourceClass: c.SourceClass, Secrets: fields, Sources: []hubproto.BoundSource{}}
+	if c.SourceClass != hubproto.ClassCursor {
+		at, err := s.startAfter(ctx, q, connection)
+		if err != nil {
+			return b, err
+		}
+		b.StartAfter = at
+	}
 	if c.Auth.Kind != hubproto.AuthNone {
 		b.Auth = &hubproto.ConnAuth{Kind: c.Auth.Kind, Header: c.Auth.Header}
 	}
@@ -129,6 +136,31 @@ func (s *Service) bindingOf(ctx context.Context, q store.Q, connection string, e
 		b.Sources = append(b.Sources, bs)
 	}
 	return b, rows.Err()
+}
+
+// startAfter is when the holder of an ack or exclusive connection may start (stage 5): the holder before it stops by
+// itself AckSelfStop after the hub's last word to it, so the new one waits that long from the old one's last contact
+// (its last beat or link, never later than the move), with a minute's margin. 0 when nothing is to wait for.
+func (s *Service) startAfter(ctx context.Context, q store.Q, connection string) (int64, error) {
+	var machine, prev string
+	var rebound int64
+	err := q.QueryRow(ctx, `SELECT machine_id, prev_machine, rebound_at FROM connection_bindings WHERE connection_id = ?`, connection).Scan(&machine, &prev, &rebound)
+	if errors.Is(err, sql.ErrNoRows) || prev == "" || prev == machine {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	var beat, seen sql.NullInt64
+	if err := q.QueryRow(ctx, `SELECT COALESCE((SELECT at FROM executor_beats WHERE machine_id = ?), 0), COALESCE((SELECT last_seen_at FROM machines WHERE id = ?), 0)`, prev, prev).Scan(&beat, &seen); err != nil {
+		return 0, err
+	}
+	contact := min(max(beat.Int64, seen.Int64), rebound)
+	at := contact + (hubproto.AckSelfStop + time.Minute).Milliseconds()
+	if at <= rebound {
+		return 0, nil
+	}
+	return at, nil
 }
 
 // ListFor is a machine's whole versioned list of bindings among managed connections.
