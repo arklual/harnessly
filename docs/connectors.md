@@ -611,7 +611,11 @@ Bot API only (nothing reads the person's chats through their account). The Bot A
   notifications or asks (the same Telegram id) is refused on connect.
 - **Source**: a long poll of `getUpdates` (a Watcher, no webhook to the outside; the cursor is the offset). Each
   update's effects (the binding, a press, a message into a chat) are done once: the record keeps the last handled
-  update, so a crash re-reads only events, which the runtime drops as delivered.
+  update, so a crash re-reads only events, which the runtime drops as delivered. An update whose record cannot be
+  read is not passed by: it is read again after a pause. A refused poll is said on the connection, not hidden under
+  «ok» (HRN-1841): 409 «another client polls this bot's token, or a webhook is set», 429 «Telegram asks to wait N s»
+  (the poll waits Telegram's `retry_after`), a network that fails three polls in a row; the wait grows from 3 s to a
+  minute, and the mark goes with the first poll that passes. A webhook set on the bot stops the source with an error.
 - **Events**, all `chat.message` without text, `thread` = `tg:<chat id>`, `ref` = `message id=<chat>:<message>`:
   the person's message to the bot (`mine`, facts `chat=private`, `forwarded`, `reply`), a press of a button under a
   push (facts `button`, `notice`), a message in a group the person added the bot to that mentions or answers it
