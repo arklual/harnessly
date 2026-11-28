@@ -85,8 +85,8 @@ type Service struct {
 	memo  *sealer
 	stats stats
 
-	secret  func(ctx context.Context, owner, name string) (string, error)
-	noSpool func(ctx context.Context, org string) bool
+	secret      func(ctx context.Context, owner, name string) (string, error)
+	noSpool     func(ctx context.Context, org string) bool
 	oauthNet    OAuthNet
 	oauthHTTP   *http.Client
 	callbackURL string
