@@ -31,6 +31,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -93,7 +94,11 @@ func connectorsFor(d deps) *connectors.Service {
 	header := os.Getenv("RUNTIME_AGENT_TOKEN_HEADER")
 	s.Start(context.Background(),
 		connectors.Hub(func(ctx context.Context, source, fingerprint string, event json.RawMessage) error {
-			return agent.SendAutomationEvent(ctx, d.DataDir, header, source, fingerprint, event)
+			err := agent.SendAutomationEvent(ctx, d.DataDir, header, source, fingerprint, event)
+			if errors.Is(err, agent.ErrRefused) {
+				return fmt.Errorf("%w: %v", connectors.ErrRefused, err)
+			}
+			return err
 		}),
 		connectors.Inbox(func() (string, string, bool) { return inboxIngest(d) }, nil),
 		rulesFor(d, s).Destination(),

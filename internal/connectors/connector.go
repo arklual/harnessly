@@ -175,6 +175,9 @@ type Instance struct {
 	// Warn says something the person should know while the source keeps working (a recipe that read its last allowed
 	// page with more left): kept on the connection and shown with it; "" takes it back. Nil in a check.
 	Warn func(msg string)
+	// Alive says the source works again (a poll answered, a session is up): a connection the runner marked «error»
+	// goes back to «ok» without waiting for a new event (HRN-1840). Nil in a check.
+	Alive func()
 	// Dir is the connection's own folder on the machine (<data>/connectors/data/<id>) for what the connector keeps
 	// beyond the cursor: a webhook's bodies, a folder's journal of changes. Made on first use by the connector, removed
 	// with the connection. Empty in a check before the connection is kept.
@@ -529,6 +532,9 @@ func (w polling) Watch(ctx context.Context, in Instance, from Cursor, emit Emit)
 		tracePoll(in, cur, next, events, time.Since(began), err)
 		if err != nil {
 			return err
+		}
+		if in.Alive != nil {
+			in.Alive()
 		}
 		if len(events) > 0 || next != cur {
 			if err := emit(events, next); err != nil {

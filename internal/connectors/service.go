@@ -39,10 +39,14 @@ type Conn struct {
 	// State of the last check or run: "ok" or "error", with Error in words.
 	State string `json:"state"`
 	Error string `json:"error,omitempty"`
-	// Warning is what its source said the person should know while it works (Instance.Warn).
-	Warning   string    `json:"warning,omitempty"`
-	CheckedAt time.Time `json:"checkedAt,omitzero"`
-	CreatedAt time.Time `json:"createdAt"`
+	// Warning is what the person should know while it works: a loss the runner saw (LossWarning), then what its source
+	// said (Instance.Warn, SourceWarning). Each part has its owner, so a source taking back its words never takes back a
+	// loss; a check the person asks for clears both (HRN-1840).
+	Warning       string    `json:"warning,omitempty"`
+	LossWarning   string    `json:"lossWarning,omitempty"`
+	SourceWarning string    `json:"sourceWarning,omitempty"`
+	CheckedAt     time.Time `json:"checkedAt,omitzero"`
+	CreatedAt     time.Time `json:"createdAt"`
 	// LastEventAt is when its source last gave an event.
 	LastEventAt time.Time `json:"lastEventAt,omitzero"`
 	// Next is the step the person still has to do (a Stepper's), filled in by Views; never kept.
@@ -632,6 +636,7 @@ func (s *Service) Receive(ctx context.Context, id string, req Incoming) (int, er
 		return 0, ErrUnknown
 	}
 	in := s.instance(conn, nil)
+	in.Warn = s.runner.sourceWarn(id)
 	events, err := rc.Receive(ctx, in, req)
 	if err != nil {
 		return 0, err
@@ -664,7 +669,9 @@ func (s *Service) Check(ctx context.Context, id string) (Conn, error) {
 			x.State, x.Error = StateError, sayOf(cerr)
 			return
 		}
+		// A check the person asked for takes back the warnings of earlier losses: the source says again what still holds.
 		x.State, x.Error, x.Account = StateOK, "", acc.Label
+		x.Warning, x.LossWarning, x.SourceWarning = "", "", ""
 	})
 	if err == nil {
 		s.runner.start(out)

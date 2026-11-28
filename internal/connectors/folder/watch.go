@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -248,9 +249,16 @@ func diff(r string, in connectors.Instance, old, cur snapshot, now time.Time) ([
 			At: now, Title: rel, Facts: map[string]string{"path": rel, "change": changeDeleted}})
 	}
 	if len(changes) > bulkMax {
-		events = []connectors.Event{{Type: EventChanged, ID: "bulk@" + strconv.FormatInt(now.UnixNano(), 10), At: now,
+		// One event stands for the files, but a task with a date inside a note is not a file change: each is still told.
+		bulk := []connectors.Event{{Type: EventChanged, ID: "bulk@" + strconv.FormatInt(now.UnixNano(), 10), At: now,
 			Ref:   "changes since=" + now.Add(-time.Minute).UTC().Format(time.RFC3339),
 			Facts: map[string]string{"change": changeBulk, "count": strconv.Itoa(len(changes))}}}
+		for _, ev := range events {
+			if ev.Type == EventNoteTask {
+				bulk = append(bulk, ev)
+			}
+		}
+		events = bulk
 	}
 	return changes, events, next
 }
@@ -312,9 +320,14 @@ func (folderConn) Watch(ctx context.Context, in connectors.Instance, from connec
 		}
 	}
 	w, werr := fsnotify.NewWatcher()
+	var lost watchLoss
 	if werr == nil {
 		defer w.Close()
-		addDirs(w, r, in)
+		addDirs(w, r, in, &lost)
+		lost.report(in)
+	} else {
+		connectors.WarnOf(in, "watcher", "The system's file watcher did not start: changes are found by the check every minute.",
+			map[string]any{"error": werr.Error()})
 	}
 	step := func() error {
 		cur, err := scan(r, in)
@@ -359,7 +372,8 @@ func (folderConn) Watch(ctx context.Context, in connectors.Instance, from connec
 			}
 			if ev.Has(fsnotify.Create) && w != nil {
 				if fi, err := os.Lstat(ev.Name); err == nil && fi.IsDir() && !skipDir(in, filepath.Base(ev.Name)) {
-					addDirs(w, ev.Name, in)
+					addDirs(w, ev.Name, in, &lost)
+					lost.report(in)
 				}
 			}
 			now := time.Now()
@@ -389,8 +403,37 @@ func (folderConn) Watch(ctx context.Context, in connectors.Instance, from connec
 	}
 }
 
-// addDirs watches a folder and its sub-folders, without the ignored ones and without following symlinks.
-func addDirs(w *fsnotify.Watcher, dir string, in connectors.Instance) {
+// maxWatchDirs is how many folders one watch holds: a bigger tree is watched in part, the check every minute covers the rest.
+var maxWatchDirs = 4000
+
+// adder is what addDirs needs of fsnotify's watcher.
+type adder interface{ Add(name string) error }
+
+// watchLoss is what the watcher could not take: folders over the limit and folders it refused (no more handles).
+type watchLoss struct {
+	over   bool
+	failed []string
+}
+
+// report shows what is not watched; nothing lost takes the warning back.
+func (l *watchLoss) report(in connectors.Instance) {
+	if l.over {
+		connectors.WarnOf(in, "watch-dirs", fmt.Sprintf("The folder has more than %d sub-folders: changes in the others are found by the check every minute.", maxWatchDirs),
+			map[string]any{"limit": maxWatchDirs})
+	} else {
+		connectors.Unwarn(in, "watch-dirs")
+	}
+	if len(l.failed) > 0 {
+		connectors.WarnOf(in, "watch-add", fmt.Sprintf("%d folders could not be watched (too many open files?): their changes are found by the check every minute.", len(l.failed)),
+			map[string]any{"count": len(l.failed), "first": l.failed[0]})
+	} else {
+		connectors.Unwarn(in, "watch-add")
+	}
+}
+
+// addDirs watches a folder and its sub-folders, without the ignored ones and without following symlinks. What it
+// cannot watch it records in lost.
+func addDirs(w adder, dir string, in connectors.Instance, lost *watchLoss) {
 	n := 0
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
@@ -399,10 +442,14 @@ func addDirs(w *fsnotify.Watcher, dir string, in connectors.Instance) {
 		if p != dir && skipDir(in, d.Name()) {
 			return filepath.SkipDir
 		}
-		if n++; n > 4000 {
+		if n++; n > maxWatchDirs {
+			lost.over = true
 			return filepath.SkipAll
 		}
-		_ = w.Add(p)
+		if err := w.Add(p); err != nil {
+			rel, _ := filepath.Rel(dir, p)
+			lost.failed = append(lost.failed, rel+": "+err.Error())
+		}
 		return nil
 	})
 }
