@@ -246,5 +246,10 @@
   "next.connections.trigger.nextPath": "Next page: its cursor in the answer",
   "next.connections.trigger.nextArg": "Next page: the argument it goes in",
   "next.connections.trigger.script": "Transform script (optional)",
-  "next.connections.trigger.scriptHint": "(answer, memo) => ({items, memo}); runs in a sandbox without network, files or timers, 200 ms. A changed script is a new version of the trigger."
+  "next.connections.trigger.scriptHint": "(answer, memo) => ({items, memo}); runs in a sandbox without network, files or timers, 200 ms. A changed script is a new version of the trigger.",
+  "next.connections.trigger.ready": "Ready triggers",
+  "next.connections.trigger.readyLead": "Turn one on: it is written and checked already.",
+  "next.connections.trigger.enable": "Turn on",
+  "next.connections.trigger.enabled": "Turned on: «{name}».",
+  "next.connections.trigger.webhook": "webhook"
 }

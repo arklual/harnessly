@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import TriggerPanel from '@/next/features/connections/trigger-panel';
-import { readCandidate, type ITriggerApi } from '@/next/features/connections/triggers-api';
+import { readCandidate, readPreset, type ITriggerApi } from '@/next/features/connections/triggers-api';
 import { pinLocale } from '@/next/i18n';
 
 beforeAll(() => pinLocale('ru'));
@@ -163,5 +163,31 @@ describe('TriggerPanel', () => {
       id: 'id',
     });
     expect(recipe.tool).toBeUndefined();
+  });
+});
+
+// A ready trigger of the catalog (HRN-1842), as the runtime gives it in GET …/triggers.
+const project = readPreset({
+  id: 'project',
+  name: 'Changes in a project',
+  nameRu: 'Изменения в проекте',
+  aboutRu: 'новые и изменённые задачи одного проекта',
+  recipe: { trigger: 'issue.changed' },
+  params: [{ name: 'project', label: 'Project', labelRu: 'Проект', hintRu: 'ключ, например HRN' }],
+});
+
+describe('ReadyTriggers', () => {
+  it('turns a ready trigger on with its one field, no recipe to write', async () => {
+    const enable = vi.fn(async () => ({ ok: true as const, value: { connection: 'cx9', note: '' } }));
+    render(
+      <TriggerPanel api={api({ presets: async () => ({ ok: true as const, value: [project] }), enable })} />,
+    );
+    expect(await screen.findByText('Изменения в проекте')).toBeTruthy();
+    const on = screen.getByRole('button', { name: 'Включить' });
+    expect((on as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Проект'), { target: { value: 'HRN' } });
+    fireEvent.click(on);
+    await waitFor(() => expect(enable).toHaveBeenCalledWith('project', { project: 'HRN' }, ''));
+    expect(await screen.findByRole('status')).toBeTruthy();
   });
 });

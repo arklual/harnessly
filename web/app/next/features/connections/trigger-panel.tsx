@@ -4,7 +4,13 @@
 // often, a filter and the mode of the catalog. «Проверить» shows the newest things as they will be events; «Сохранить»
 // makes the trigger (a connection of the connector mcp-recipe) and links to /events → Triggers.
 import { useEffect, useId, useState } from 'react';
-import type { ICandidate, IRecipe, ISample, ITriggerApi } from '@/next/features/connections/triggers-api';
+import type {
+  ICandidate,
+  IPreset,
+  IRecipe,
+  ISample,
+  ITriggerApi,
+} from '@/next/features/connections/triggers-api';
 import { FormError, SetButton } from '@/next/features/settings/rows';
 import { locale, t } from '@/next/i18n';
 
@@ -389,6 +395,97 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
   );
 };
 
+const ru = () => locale() === 'ru';
+const presetName = (p: IPreset) => (ru() ? p.nameRu || p.name : p.name || p.nameRu);
+
+/** One ready trigger (HRN-1842): its name, what it catches, its few fields and «Включить». */
+const ReadyTrigger = ({ preset, api }: { preset: IPreset; api: ITriggerApi }) => {
+  const uid = useId();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const missing = preset.params.some(
+    (p) => !p.optional && p.default === '' && (values[p.name] ?? '').trim() === '',
+  );
+  const enable = async () => {
+    if (!api.enable) return;
+    setBusy(true);
+    setError(null);
+    const params = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''));
+    const res = await api.enable(preset.id, params, '');
+    setBusy(false);
+    if (res.ok)
+      setDone(res.value.note || t('next.connections.trigger.enabled', { name: presetName(preset) }));
+    else setError(res.error);
+  };
+  const about = ru() ? preset.aboutRu || preset.about : preset.about || preset.aboutRu;
+  return (
+    <li className="hx-trg__preset">
+      <div className="hx-trg__preset-head">
+        <span className="hx-trg__preset-name">{presetName(preset)}</span>
+        {preset.webhook !== null && (
+          <span className="hx-trg__note">{t('next.connections.trigger.webhook')}</span>
+        )}
+      </div>
+      {about !== '' && <p className="hx-trg__note">{about}</p>}
+      {done === null &&
+        preset.params.map((p) => (
+          <label key={p.name} className="hx-trg__field" htmlFor={`${uid}-${p.name}`}>
+            <span className="hx-conn-form__label">{ru() ? p.labelRu || p.label : p.label}</span>
+            <input
+              id={`${uid}-${p.name}`}
+              className="hx-set__input"
+              type={p.secret ? 'password' : 'text'}
+              autoComplete="off"
+              placeholder={p.default || (ru() ? p.hintRu || p.hint : p.hint)}
+              value={values[p.name] ?? ''}
+              onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
+            />
+          </label>
+        ))}
+      {error !== null && <FormError>{error}</FormError>}
+      {done !== null ? (
+        <p className="hx-trg__note" role="status">
+          {done}{' '}
+          {api.eventsUrl !== null && <a href={api.eventsUrl}>{t('next.connections.trigger.events')}</a>}
+        </p>
+      ) : (
+        <SetButton tone="primary" busy={busy} disabled={missing || busy} onClick={() => void enable()}>
+          {t('next.connections.trigger.enable')}
+        </SetButton>
+      )}
+    </li>
+  );
+};
+
+/** The connection's ready triggers, above the tools that can be one. */
+export const ReadyTriggers = ({ api }: { api: ITriggerApi }) => {
+  const [presets, setPresets] = useState<readonly IPreset[]>([]);
+  useEffect(() => {
+    if (!api.presets) return;
+    let live = true;
+    void api.presets().then((res) => {
+      if (live && res.ok) setPresets(res.value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (presets.length === 0) return null;
+  return (
+    <section className="hx-svc-sec hx-trg" aria-label={t('next.connections.trigger.ready')}>
+      <span className="hx-trg__lead">{t('next.connections.trigger.ready')}</span>
+      <p className="hx-trg__note">{t('next.connections.trigger.readyLead')}</p>
+      <ul className="hx-trg__presets">
+        {presets.map((p) => (
+          <ReadyTrigger key={p.id} preset={p} api={api} />
+        ))}
+      </ul>
+    </section>
+  );
+};
+
 /** An API connection's trigger has no tool: the form asks a GET path (HRN-1817). */
 export const API_CANDIDATE: ICandidate = {
   tool: '',
@@ -424,43 +521,49 @@ const TriggerPanel = ({ api, isApi = false }: { api: ITriggerApi; isApi?: boolea
   }, [api, isApi]);
   if (isApi)
     return (
+      <>
+        <ReadyTriggers api={api} />
+        <section className="hx-svc-sec hx-trg" aria-label={t('next.connections.trigger.title')}>
+          {open === null ? (
+            <SetButton tone="primary" onClick={() => setOpen('api')}>
+              {t('next.connections.trigger.make')}
+            </SetButton>
+          ) : (
+            <TriggerForm candidate={API_CANDIDATE} api={api} onClose={() => setOpen(null)} />
+          )}
+        </section>
+      </>
+    );
+  if (error !== null || cands === null || cands.length === 0) return <ReadyTriggers api={api} />;
+  const chosen = cands.find((c) => c.tool === open) ?? null;
+  return (
+    <>
+      <ReadyTriggers api={api} />
       <section className="hx-svc-sec hx-trg" aria-label={t('next.connections.trigger.title')}>
-        {open === null ? (
-          <SetButton tone="primary" onClick={() => setOpen('api')}>
+        <div className="hx-trg__chips">
+          <span className="hx-trg__lead">{t('next.connections.trigger.can')}</span>
+          {cands.map((c) => (
+            <button
+              key={`${c.gateway?.server ?? ''}/${c.tool}`}
+              type="button"
+              className="hx-trg__chip"
+              aria-pressed={open === c.tool}
+              title={[c.tool, c.description].filter(Boolean).join(' — ')}
+              onClick={() => setOpen(open === c.tool ? null : c.tool)}
+            >
+              {labelOf(c)}
+            </button>
+          ))}
+        </div>
+        {chosen === null ? (
+          <SetButton tone="primary" onClick={() => setOpen(cands[0].tool)}>
             {t('next.connections.trigger.make')}
           </SetButton>
         ) : (
-          <TriggerForm candidate={API_CANDIDATE} api={api} onClose={() => setOpen(null)} />
+          <TriggerForm key={chosen.tool} candidate={chosen} api={api} onClose={() => setOpen(null)} />
         )}
       </section>
-    );
-  if (error !== null || cands === null || cands.length === 0) return null;
-  const chosen = cands.find((c) => c.tool === open) ?? null;
-  return (
-    <section className="hx-svc-sec hx-trg" aria-label={t('next.connections.trigger.title')}>
-      <div className="hx-trg__chips">
-        <span className="hx-trg__lead">{t('next.connections.trigger.can')}</span>
-        {cands.map((c) => (
-          <button
-            key={`${c.gateway?.server ?? ''}/${c.tool}`}
-            type="button"
-            className="hx-trg__chip"
-            aria-pressed={open === c.tool}
-            title={[c.tool, c.description].filter(Boolean).join(' — ')}
-            onClick={() => setOpen(open === c.tool ? null : c.tool)}
-          >
-            {labelOf(c)}
-          </button>
-        ))}
-      </div>
-      {chosen === null ? (
-        <SetButton tone="primary" onClick={() => setOpen(cands[0].tool)}>
-          {t('next.connections.trigger.make')}
-        </SetButton>
-      ) : (
-        <TriggerForm key={chosen.tool} candidate={chosen} api={api} onClose={() => setOpen(null)} />
-      )}
-    </section>
+    </>
   );
 };
 

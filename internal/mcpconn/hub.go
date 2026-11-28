@@ -213,6 +213,8 @@ type Hub struct {
 	ConfirmWait time.Duration
 	// Triggers checks and makes a poll recipe for trigger_add (HRN-1816); nil leaves trigger_add out.
 	Triggers TriggerPlanner
+	// Webhooks makes a ready trigger that is a webhook (HRN-1842); nil: such presets are turned on on the page only.
+	Webhooks WebhookPlanner
 	// Remote are the person's connections the hub keeps on their other machines (HRN-1822); nil: none.
 	Remote RemoteConnections
 }
@@ -741,6 +743,13 @@ func (h *Hub) find(ctx context.Context, query string) string {
 			blurb = x.srv.Name
 		}
 		fmt.Fprintf(&b, "- %s (%s, %s, %d tools): %s%s\n", x.srv.Slug, x.srv.Name, kind, len(x.srv.Tools), blurb, state)
+		if ps := PresetsFor(x.srv, serverToolNames(x.srv)); len(ps) > 0 {
+			ids := make([]string, 0, len(ps))
+			for _, p := range ps {
+				ids = append(ids, p.ID)
+			}
+			fmt.Fprintf(&b, "    ready triggers: %s (trigger_add candidates true; turn one on with preset)\n", strings.Join(ids, ", "))
+		}
 		if x.srv.Guide != "" && (len(words) > 0 || x.srv.Transport != API) {
 			fmt.Fprintf(&b, "    guide: %s\n", x.srv.Guide)
 		}

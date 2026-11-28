@@ -220,9 +220,19 @@ func (conn) Discover(_ context.Context, _ connectors.Instance, field string) ([]
 // guard refuses a tool that may change something: destructive always, not marked read-only unless allowed. A tool
 // behind a gateway is judged by what the gateway's list says of it, not by the call tool (which may do anything).
 func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool string, via *mcpconn.Gateway) error {
+	tool0 := tool
 	var specs []mcpconn.ToolSpec
 	if via != nil {
-		raw, err := Service.CallTool(ctx, srv.ID, via.List, json.RawMessage("{}"))
+		// A gateway that learns schemas by name answers for this one tool (Twenty: learn_tools), not its whole list.
+		tool, args := via.List, json.RawMessage("{}")
+		if len(via.ListArgs) > 0 {
+			args = via.ListArgs
+		}
+		if via.Learn != "" {
+			tool = via.Learn
+			args, _ = json.Marshal(map[string]any{"toolNames": []string{tool0}})
+		}
+		raw, err := Service.CallTool(ctx, srv.ID, tool, args)
 		if err != nil {
 			return connectors.Sayf("%s did not list the tools behind it", srv.Name)
 		}
@@ -252,7 +262,10 @@ func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool
 }
 
 // answer is the tool's result as data: its structuredContent, else its first text read as JSON.
-func answer(raw json.RawMessage) (any, error) {
+func answer(raw json.RawMessage) (any, error) { return answerOf(raw, false) }
+
+// answerOf is answer; text: a text that is not JSON (CSV, Markdown) is given as a string, for a recipe's script to read.
+func answerOf(raw json.RawMessage, text bool) (any, error) {
 	var res struct {
 		IsError    bool            `json:"isError"`
 		Structured json.RawMessage `json:"structuredContent"`
@@ -278,7 +291,10 @@ func answer(raw json.RawMessage) (any, error) {
 			if err := json.Unmarshal([]byte(c.Text), &v); err == nil {
 				return v, nil
 			}
-			return nil, connectors.Sayf("The tool's text is not JSON: a recipe reads JSON only")
+			if text {
+				return c.Text, nil
+			}
+			return nil, connectors.Sayf("The tool's text is not JSON: a recipe reads JSON only (or a script reads the text)")
 		}
 	}
 	return nil, connectors.Sayf("The tool's answer is empty")
@@ -366,6 +382,8 @@ func withCursor(args map[string]any, cursor string) map[string]any {
 				out[k] = n
 			}
 		case s == "{{cursor}}" && cursor == "":
+		case cursorFallback.MatchString(s):
+			out[k] = strings.ReplaceAll(withFallback(s, cursor), "{{cursor}}", cursor)
 		default:
 			out[k] = strings.ReplaceAll(s, "{{cursor}}", cursor)
 		}

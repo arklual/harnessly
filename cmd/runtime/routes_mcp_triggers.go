@@ -10,6 +10,7 @@ package main
 //	POST <platform>/mcp/<id>/triggers/draft   {tool, via, description, args, cursorArg, cursorNumber, unmarked} → {recipe, samples}
 //	POST <platform>/mcp/<id>/triggers/try     {recipe, unmarked} → {samples}
 //	POST <platform>/mcp/<id>/triggers         {recipe, unmarked, name, replace} → {connection} (replace: a new version)
+//	POST <platform>/mcp/<id>/triggers/preset  a ready trigger turned on (routes_mcp_presets.go)
 
 import (
 	"context"
@@ -190,7 +191,9 @@ func mcpTriggersRoute(w http.ResponseWriter, r *http.Request, d deps, ms *mcpcon
 			return
 		}
 		traceCandidates(srv, cands)
-		connJSON(w, http.StatusOK, map[string]any{"candidates": cands})
+		connJSON(w, http.StatusOK, map[string]any{"candidates": cands, "presets": connectionPresets(srv)})
+	case sub == "preset" && r.Method == http.MethodPost:
+		presetRoute(w, r, ctx, d, srv)
 	case sub == "draft" && r.Method == http.MethodPost:
 		var in mcprecipe.DraftInput
 		if !readSecretBody(r, &in) || in.Tool == "" {

@@ -363,6 +363,34 @@ the loop.
   "{{cursor:number}}"}, "items": "posts", "id": "id", "at": "create_at", "actor": "user_id", "title": "message",
   "thread": "root_id", "cursor": "create_at"}`.
 
+### Ready triggers of the catalog (HRN-1842, HRN-1845)
+
+A catalog entry carries **presets** (`internal/mcpconn/presets_data.go`): a recipe v2 written and checked once for the
+service, or a pointer to the incoming webhook where the service sends events itself. Once the service is connected,
+its page shows them under «Готовые триггеры»: a button and a short form (a project, a channel, a search), nothing to
+map. An agent asked «tell me when…» turns one on with `trigger_add preset <id> params {…}` (the same dry run and card
+as a written recipe); `trigger_add candidates` and `connections` list them first.
+
+- **Which.** YouTrack (assigned to me, mentions, a project's changes), Jira and Linear (assigned, changes), GitHub
+  (notifications with their reason, reviews requested, assigned; a repository webhook), GitLab (MR, pipelines,
+  comments by a project webhook), Gmail (new, important), Google Calendar (new, moved, cancelled meetings), Slack (a
+  channel, mentions), Mattermost (channels, mentions, one channel or direct chat), Notion (edited pages), Twenty (deals
+  by stage, tasks, new people; a webhook), ЮKassa (payments and their status, refunds; HTTP notifications), Т-Бизнес
+  (account operations), Hacker News and OpenAlex (new on a topic).
+- **Behind another address.** A server not from the catalog gets the presets of the entry whose signature tools it has
+  all: a plugin's YouTrack MCP (`search_issues`, …) or Twenty MCP (`execute_tool`, `learn_tools`, …).
+- **Params.** `{{param:NAME}}` in the recipe's strings; a string that is only an empty optional param is dropped. A
+  secret field (a webhook's registration token) is typed on the page only, never passed by an agent.
+- **Recipe additions.** `items` may name places to try, `"issues|data.issues"` (`""` — the answer itself, tried last);
+  `{{cursor|24h}}` is the cursor, or before the first one the time that long ago (a service that requires a «since»);
+  a recipe with a script gets a text answer that is not JSON as a string (Slack's CSV).
+- **Gateways.** A gateway whose list wants a category (`get_tool_catalog`) is asked for `DATABASE_CRUD`; one with a
+  learn tool (`learn_tools`) gives the schemas of the listed reads in one call, and the recipe's guard asks it for the
+  one tool instead of the whole list. Service tools (skills, metadata, versions, help), counts and look-ups of one
+  thing are no candidates.
+- **Checked.** Every recipe runs on a fixture of its service's answer (`mcprecipe/presets_test.go`); the YouTrack and
+  Twenty ones were run live (dry run, reads only).
+
 ## Folder (`internal/connectors/folder`)
 
 **Connect.** Settings → Connections → Folders → «Folder»: the path (`~/Notes`; it must exist and be inside the home

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -118,7 +119,7 @@ func fetch(ctx context.Context, in connectors.Instance, srv mcpconn.Server, r Re
 			if v == "{{cursor}}" && cursor == "" {
 				continue
 			}
-			query[k] = strings.ReplaceAll(v, "{{cursor}}", cursor)
+			query[k] = strings.ReplaceAll(withFallback(v, cursor), "{{cursor}}", cursor)
 		}
 		if page != "" {
 			query[r.Next.Arg] = page
@@ -173,7 +174,7 @@ func fetch(ctx context.Context, in connectors.Instance, srv mcpconn.Server, r Re
 	}
 	// The service's answer stays on the machine: the trace is the owner's, read by the page of this runtime only.
 	call := map[string]any{"tool": r.Tool, "args": json.RawMessage(args), "ms": took.Milliseconds(), "answer": json.RawMessage(raw)}
-	body, err := answer(raw)
+	body, err := answerOf(raw, r.Script != "")
 	if err != nil {
 		call["error"] = connectors.Say(err)
 		trace(in, connectors.TraceError, r.Tool+": "+connectors.Say(err), call)
@@ -204,7 +205,7 @@ func (r Recipe) listOfAnswer(ctx context.Context, in connectors.Instance, body a
 			map[string]any{"version": r.Version, "items": len(out.Items)})
 		return out.Items, nil
 	}
-	got := pick(body, r.Items)
+	got := pickItems(body, r.Items)
 	if got == nil {
 		return nil, nil // an empty answer: nothing there now
 	}
@@ -247,4 +248,53 @@ func (r Recipe) mapThing(v any) (thing, bool) {
 		t.watch[f] = str(pick(v, f))
 	}
 	return t, true
+}
+
+// pickItems is the list at items; "a|b|c" names the places it may be, the first that holds a list wins ("" — the
+// answer itself, tried last).
+func pickItems(body any, items string) any {
+	if !strings.Contains(items, "|") {
+		return pick(body, items)
+	}
+	alts := strings.Split(items, "|")
+	root := false
+	for _, a := range alts {
+		if a == "" {
+			root = true
+			continue
+		}
+		if v, ok := pick(body, a).([]any); ok {
+			return v
+		}
+	}
+	if root {
+		if v, ok := body.([]any); ok {
+			return v
+		}
+	}
+	for _, a := range alts {
+		if a != "" {
+			if v := pick(body, a); v != nil {
+				return v
+			}
+		}
+	}
+	return nil
+}
+
+// cursorFallback is "{{cursor|24h}}": the cursor, or before the first one the time that long ago (RFC 3339, UTC), so a
+// service that wants a «since» gets one on the first poll too.
+var cursorFallback = regexp.MustCompile(`\{\{cursor\|(\d+[smh])\}\}`)
+
+func withFallback(s, cursor string) string {
+	return cursorFallback.ReplaceAllStringFunc(s, func(m string) string {
+		if cursor != "" {
+			return cursor
+		}
+		d, err := time.ParseDuration(cursorFallback.FindStringSubmatch(m)[1])
+		if err != nil {
+			return ""
+		}
+		return time.Now().Add(-d).UTC().Format(time.RFC3339)
+	})
 }

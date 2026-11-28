@@ -248,5 +248,10 @@
   "next.connections.trigger.nextPath": "Следующая страница: её курсор в ответе",
   "next.connections.trigger.nextArg": "Следующая страница: в какой аргумент",
   "next.connections.trigger.script": "Скрипт-преобразование (необязательно)",
-  "next.connections.trigger.scriptHint": "(answer, memo) => ({items, memo}); работает в песочнице без сети, файлов и таймеров, 200 мс. Изменённый скрипт — новая версия триггера."
+  "next.connections.trigger.scriptHint": "(answer, memo) => ({items, memo}); работает в песочнице без сети, файлов и таймеров, 200 мс. Изменённый скрипт — новая версия триггера.",
+  "next.connections.trigger.ready": "Готовые триггеры",
+  "next.connections.trigger.readyLead": "Включите нужный: рецепт уже написан и проверен.",
+  "next.connections.trigger.enable": "Включить",
+  "next.connections.trigger.enabled": "Включено: «{name}».",
+  "next.connections.trigger.webhook": "вебхук"
 }
