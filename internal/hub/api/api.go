@@ -794,6 +794,7 @@ func New(o Options) (*Hub, error) {
 		return h.Auth.Require(func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error { return f(w, r, p.Admin) })
 	})
 	h.mountSwitches(mux)
+	h.mountConnections(mux)
 	h.Proxy.Mount(mux)
 	if h.Sites != nil {
 		h.Sites.Mount(mux)

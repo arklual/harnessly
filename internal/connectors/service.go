@@ -53,6 +53,10 @@ type Conn struct {
 	Next *Step `json:"next,omitempty"`
 	// Shown is what the person sees once: only in the answer of Connect and Reissue, never kept.
 	Shown []Shown `json:"shown,omitempty"`
+	// HubID is the hub's connection this one moved to (HRN-1822, stage 3): the managed path runs it, the runner here
+	// leaves it alone. Hub is where the hub runs it, for the page; never kept.
+	HubID string   `json:"hubId,omitempty"`
+	Hub   *HubView `json:"hub,omitempty"`
 }
 
 // State values.
@@ -85,6 +89,12 @@ type Service struct {
 	mu      sync.Mutex
 	pending map[string]*pending
 	runner  *runner
+
+	// Hub is this machine's hub for the cutover of connections (nil: none); MCPServer says where a recipe's MCP server
+	// is outside this machine.
+	Hub       HubLink
+	MCPServer func(ctx context.Context, id string) (MCPServerInfo, error)
+	hub       hubState
 }
 
 // ErrUnknown: no such connector or connection.
@@ -174,6 +184,9 @@ func (s *Service) read() ([]Conn, error) {
 }
 
 func (s *Service) write(list []Conn) error {
+	for i := range list {
+		list[i].Hub = nil // the page's view of the hub, never kept
+	}
 	raw, err := json.MarshalIndent(connsFile{Version: 1, Connections: list}, "", "  ")
 	if err != nil {
 		return err
@@ -305,6 +318,7 @@ func (s *Service) Views(ctx context.Context) ([]Conn, error) {
 	}
 	for i := range list {
 		s.withNext(ctx, &list[i])
+		s.withHub(ctx, &list[i])
 	}
 	return list, nil
 }
@@ -729,7 +743,9 @@ func (s *Service) Remove(id string) error {
 			cancel()
 		}
 	}
-	_ = s.secrets.Remove(SecretName(id))
+	if s.secrets != nil {
+		_ = s.secrets.Remove(SecretName(id))
+	}
 	_ = os.Remove(s.runner.stateFile(id))
 	_ = os.Remove(s.memoFile(id))
 	_ = os.RemoveAll(s.dataDir(id))

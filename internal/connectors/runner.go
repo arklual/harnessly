@@ -202,6 +202,10 @@ func (r *runner) start(c Conn) {
 	if !ok {
 		return
 	}
+	// A connection the hub runs, or one moving there now, is the managed path's.
+	if cur, err := r.s.Get(c.ID); err == nil && cur.HubID != "" || r.s.isMoving(c.ID) {
+		return
+	}
 	src := sourceOf(conn)
 	r.mu.Lock()
 	defer r.mu.Unlock()

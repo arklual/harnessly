@@ -35,8 +35,11 @@ const (
 type ConnRequest struct {
 	Op   string    `json:"op"`
 	Call *ConnCall `json:"call,omitempty"`
-	// Connection is the connection of oauth_start.
+	// Connection is the connection of oauth_start, release and oauth_set.
 	Connection string `json:"connection,omitempty"`
+	// Cutover is the connection of cutover; OAuth the settings of oauth_set.
+	Cutover *Cutover       `json:"cutover,omitempty"`
+	OAuth   *OAuthSettings `json:"oauth,omitempty"`
 }
 
 // RemoteConn is a managed connection as an agent sees it: its name, its tools as the holder published them, and
@@ -48,6 +51,17 @@ type RemoteConn struct {
 	Held   bool       `json:"held,omitempty"`
 	Online bool       `json:"online"`
 	Tools  []ConnTool `json:"tools"`
+	// Where it runs, for the page (stage 3): the holder and its name ("" while it waits, Waiting says for what), the
+	// epoch, the last good read of its sources (Unix ms), the state of its OAuth ("" without), and the machine and id
+	// it came over from.
+	Machine       string `json:"machine,omitempty"`
+	MachineName   string `json:"machineName,omitempty"`
+	Epoch         int64  `json:"epoch,omitempty"`
+	LastOK        int64  `json:"lastOk,omitempty"`
+	Waiting       string `json:"waiting,omitempty"`
+	Auth          string `json:"auth,omitempty"`
+	OriginMachine string `json:"originMachine,omitempty"`
+	OriginID      string `json:"originId,omitempty"`
 }
 
 // ConnAnswer is the hub's answer: the connections (tools) or the call's result (call).
@@ -56,6 +70,9 @@ type ConnAnswer struct {
 	Call        *ConnCallResult `json:"call,omitempty"`
 	// URL is the provider's page of oauth_start.
 	URL string `json:"url,omitempty"`
+	// Cutover and Release answer those operations.
+	Cutover *CutoverAnswer `json:"cutover,omitempty"`
+	Release *Release       `json:"release,omitempty"`
 }
 
 // Refusals of a call, as the error code of the hub's answer.

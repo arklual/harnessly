@@ -139,6 +139,31 @@ func (s *Service) ConnHandler(admit Admit, who func(r *http.Request, m store.Mac
 				return nil
 			}
 			ans.Call = &res
+		case hubproto.ConnOpCutover:
+			if req.Cutover == nil {
+				return httpx.Invalid("cutover", "Нет подключения")
+			}
+			a, err := s.Cutover(r.Context(), by, *req.Cutover)
+			if err != nil {
+				return err
+			}
+			ans.Cutover = &a
+		case hubproto.ConnOpRelease:
+			rel, err := s.Release(r.Context(), by, req.Connection)
+			if err != nil {
+				return err
+			}
+			ans.Release = &rel
+		case hubproto.ConnOpOAuthSet:
+			if req.OAuth == nil {
+				return httpx.Invalid("oauth", "Нет настроек OAuth")
+			}
+			if err := s.OAuthFor(r.Context(), by, req.Connection, *req.OAuth); err != nil {
+				if errors.Is(err, ErrInvalid) {
+					return httpx.Invalid("oauth", err.Error())
+				}
+				return err
+			}
 		case hubproto.ConnOpOAuthStart:
 			u, err := s.StartOAuth(r.Context(), by, req.Connection)
 			if err != nil {

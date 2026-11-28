@@ -230,8 +230,21 @@ func (s *Service) Catalog(ctx context.Context, by Caller) ([]hubproto.RemoteConn
 		if tools == nil {
 			tools = []hubproto.ConnTool{}
 		}
-		out = append(out, hubproto.RemoteConn{ID: c.ID, Name: c.Name, Kind: c.Kind, Held: b.Machine != "" && b.Machine == by.Machine,
-			Online: b.Machine != "" && s.link != nil && s.link.Online(b.Machine), Tools: tools})
+		rc := hubproto.RemoteConn{ID: c.ID, Name: c.Name, Kind: c.Kind, Held: b.Machine != "" && b.Machine == by.Machine,
+			Online: b.Machine != "" && s.link != nil && s.link.Online(b.Machine), Tools: tools,
+			Machine: b.Machine, Epoch: b.Epoch, Waiting: b.Waiting, OriginMachine: c.Origin, OriginID: c.Config[hubproto.ConfigOriginID]}
+		if b.Machine != "" {
+			if m, err := s.db.S().MachineByID(ctx, b.Machine); err == nil {
+				rc.MachineName = m.Name
+			}
+		}
+		_ = s.db.QueryRow(ctx, `SELECT COALESCE(MAX(ss.last_ok), 0) FROM source_state ss JOIN sources src ON src.id = ss.source_id WHERE src.connection_id = ?`, c.ID).Scan(&rc.LastOK)
+		if c.Auth.Kind == hubproto.AuthOAuth2Code {
+			if st, err := s.OAuth(ctx, c.ID); err == nil {
+				rc.Auth = st.Status
+			}
+		}
+		out = append(out, rc)
 	}
 	return out, nil
 }

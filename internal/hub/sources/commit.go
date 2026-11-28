@@ -105,7 +105,7 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 			ev := eventbus.Event{
 				Owner: conn.Owner, Org: conn.Org, Space: conn.Space, Connection: conn.ID, Source: busSource(conn), Machine: b.Machine,
 				StartMode: startMode, Type: e.Type, Ext: e.Ext, At: e.At, Actor: e.Actor, URL: e.URL, Thread: e.Thread, Ref: e.Ref,
-				Mine: e.Mine, Facts: e.Facts, Via: []string{eventbus.ViaConnector},
+				Mine: e.Mine, Facts: e.Facts, Via: []string{eventbus.ViaConnector}, Fingerprint: originFingerprint(conn, e.Ext),
 			}
 			if conn.Scope != ScopeOrg {
 				evs, of = append(evs, ev), append(of, i)
