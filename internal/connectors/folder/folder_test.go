@@ -273,3 +273,35 @@ func TestWatchLossesAreWarned(t *testing.T) {
 		t.Fatalf("not taken back: %q", said)
 	}
 }
+
+// A note longer than maxRead is read only in part: the connection says which, and takes it back when it is short again
+// (HRN-1840).
+func TestLongNoteSaysItsTasksAreReadInPart(t *testing.T) {
+	h := home(t)
+	dir := filepath.Join(h, "VaultLong")
+	big := filepath.Join(dir, "Long.md")
+	write(t, big, strings.Repeat("filler line\n", maxRead/12+10)+"- [ ] late task 📅 2026-12-01\n")
+	write(t, filepath.Join(dir, "Short.md"), "- [ ] call Ann 📅 2026-11-20\n")
+	in := inst(t, dir, PresetObsidian)
+	var said []string
+	in.Warn = func(m string) { said = append(said, m) }
+	r, _ := root(in)
+	cur, _ := scan(r, in)
+	_, _, snap := diff(r, in, snapshot{}, cur, time.Now())
+	if len(said) == 0 || !strings.Contains(said[len(said)-1], "Long.md") || strings.Contains(said[len(said)-1], "Short.md") {
+		t.Fatalf("warning: %q", said)
+	}
+	write(t, big, "- [ ] late task 📅 2026-12-01\n")
+	cur2, _ := scan(r, in)
+	_, evs, _ := diff(r, in, snap, cur2, time.Now().Add(time.Minute))
+	if said[len(said)-1] != "" {
+		t.Fatalf("not taken back: %q", said)
+	}
+	found := false
+	for _, e := range evs {
+		found = found || (e.Type == EventNoteTask && e.Facts["path"] == "Long.md")
+	}
+	if !found {
+		t.Fatalf("the task of the short note now is not told: %+v", evs)
+	}
+}

@@ -53,6 +53,8 @@ type fileState struct {
 	Hash  string `json:"h,omitempty"`
 	// Tasks are the hashes of the note's open tasks with a date (Obsidian).
 	Tasks []string `json:"t,omitempty"`
+	// Cut says the note is longer than maxRead (or has a line over it): tasks past that are not seen (HRN-1840).
+	Cut bool `json:"c,omitempty"`
 }
 
 type snapshot map[string]fileState
@@ -142,14 +144,16 @@ type task struct {
 	Due  string
 }
 
-// tasks are a note's open tasks with a date.
-func tasks(p string) []task {
+// tasks are a note's open tasks with a date; cut says the note was not read to its end (longer than maxRead).
+func tasks(p string) (out []task, cut bool) {
 	f, err := os.Open(p)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	defer f.Close()
-	var out []task
+	if fi, err := f.Stat(); err == nil && fi.Size() > maxRead {
+		cut = true
+	}
 	sc := bufio.NewScanner(io.LimitReader(f, maxRead))
 	sc.Buffer(make([]byte, 64<<10), maxRead)
 	n := 0
@@ -166,7 +170,30 @@ func tasks(p string) []task {
 		sum := sha256.Sum256([]byte(strings.TrimSpace(line)))
 		out = append(out, task{Hash: hex.EncodeToString(sum[:])[:16], Line: n, Due: m[1]})
 	}
-	return out
+	if sc.Err() != nil {
+		cut = true
+	}
+	return out, cut
+}
+
+// warnCut tells which notes are read only in part, and takes it back when none is left.
+func warnCut(in connectors.Instance, snap snapshot) {
+	var cut []string
+	for _, rel := range sortedPaths(snap) {
+		if snap[rel].Cut {
+			cut = append(cut, rel)
+		}
+	}
+	if len(cut) == 0 {
+		connectors.Unwarn(in, "tasks-cut")
+		return
+	}
+	shown := cut
+	if len(shown) > 3 {
+		shown = append(slices.Clone(cut[:3]), fmt.Sprintf("and %d more", len(cut)-3))
+	}
+	connectors.WarnOf(in, "tasks-cut", fmt.Sprintf("%d notes are longer than %d KB: dated tasks past that are not seen (%s).",
+		len(cut), maxRead>>10, strings.Join(shown, ", ")), map[string]any{"notes": cut[:min(len(cut), 20)]})
 }
 
 func hashes(ts []task) []string {
@@ -214,7 +241,7 @@ func diff(r string, in connectors.Instance, old, cur snapshot, now time.Time) ([
 		}
 		var ts []task
 		if notes && strings.HasSuffix(rel, ".md") {
-			ts = tasks(p)
+			ts, st.Cut = tasks(p)
 			st.Tasks = hashes(ts)
 		}
 		next[rel] = st
@@ -247,6 +274,9 @@ func diff(r string, in connectors.Instance, old, cur snapshot, now time.Time) ([
 		changes = append(changes, change{At: now, Change: changeDeleted, Path: rel})
 		events = append(events, connectors.Event{Type: EventChanged, ID: rel + "@deleted@" + strconv.FormatInt(now.UnixNano(), 10),
 			At: now, Title: rel, Facts: map[string]string{"path": rel, "change": changeDeleted}})
+	}
+	if notes {
+		warnCut(in, next)
 	}
 	if len(changes) > bulkMax {
 		// One event stands for the files, but a task with a date inside a note is not a file change: each is still told.
@@ -342,7 +372,7 @@ func (folderConn) Watch(ctx context.Context, in connectors.Instance, from connec
 		if err := st.save(next); err != nil {
 			return err
 		}
-		journal{dir: in.Dir}.add(changes)
+		journal{dir: in.Dir, id: in.ID}.add(changes)
 		if err := emit(events, encode(cursor{At: now.UTC(), Files: len(next)})); err != nil {
 			return err
 		}
@@ -460,7 +490,10 @@ func encode(c cursor) connectors.Cursor {
 }
 
 // journal is changes.jsonl in the connection's folder: the changes for the agent's reads, the newest journalMax.
-type journal struct{ dir string }
+type journal struct {
+	dir string
+	id  string // the connection, for the trace
+}
 
 func (j journal) file() string { return filepath.Join(j.dir, "changes.jsonl") }
 
@@ -485,6 +518,9 @@ func (j journal) add(cs []change) {
 	}
 	list := append(j.read(), cs...)
 	if len(list) > journalMax {
+		// The journal is a window of the newest changes for the agent's reads; what rolls out is said in the trace.
+		connectors.Trace.Add(j.id, "source", connectors.TraceInfo, fmt.Sprintf("journal: the oldest %d changes rolled out (it keeps %d)", len(list)-journalMax, journalMax),
+			map[string]any{"dropped": len(list) - journalMax, "since": list[len(list)-journalMax].At})
 		list = list[len(list)-journalMax:]
 	}
 	var b bytes.Buffer
@@ -494,8 +530,12 @@ func (j journal) add(cs []change) {
 		b.WriteByte('\n')
 	}
 	tmp := j.file() + ".tmp"
-	if os.WriteFile(tmp, b.Bytes(), 0o600) == nil {
-		_ = os.Rename(tmp, j.file())
+	err := os.WriteFile(tmp, b.Bytes(), 0o600)
+	if err == nil {
+		err = os.Rename(tmp, j.file())
+	}
+	if err != nil {
+		connectors.Trace.Add(j.id, "source", connectors.TraceError, "journal not written: "+err.Error(), map[string]any{"changes": len(cs)})
 	}
 }
 

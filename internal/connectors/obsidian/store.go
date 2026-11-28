@@ -73,6 +73,10 @@ type index struct {
 	Pending  *manifest        `json:"pending,omitempty"`
 	// Skipped are the notes a batch brought that were not taken (path → why), until they are taken or removed.
 	Skipped map[string]string `json:"skipped,omitempty"`
+	// Owed are the withheld note.changed a Poll gave (path → the Due it gave them for): they count as told only when
+	// the next Poll starts from OwedVer, the cursor the runner kept with them; else they are given again (HRN-1840).
+	Owed    map[string]time.Time `json:"owed,omitempty"`
+	OwedVer string               `json:"owedVer,omitempty"`
 }
 
 type change struct {

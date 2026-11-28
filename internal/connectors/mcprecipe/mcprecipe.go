@@ -261,10 +261,13 @@ func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool
 	return nil
 }
 
-// answer is the tool's result as data: its structuredContent, else its first text read as JSON.
+// answer is the tool's result as data: its structuredContent, else every text block that is JSON, merged (HRN-1840:
+// a server that splits its answer into several blocks, or puts a sentence before the JSON, loses nothing). Blocks of
+// prose are skipped; an answer with no JSON at all is an error.
 func answer(raw json.RawMessage) (any, error) { return answerOf(raw, false) }
 
-// answerOf is answer; text: a text that is not JSON (CSV, Markdown) is given as a string, for a recipe's script to read.
+// answerOf is answer; text: an answer with no JSON (CSV, Markdown) is given as its text (every block, joined), for a
+// recipe's script to read.
 func answerOf(raw json.RawMessage, text bool) (any, error) {
 	var res struct {
 		IsError    bool            `json:"isError"`
@@ -286,18 +289,84 @@ func answerOf(raw json.RawMessage, text bool) (any, error) {
 			return v, nil
 		}
 	}
+	var texts, parts []any
 	for _, c := range res.Content {
-		if c.Type == "text" {
-			if err := json.Unmarshal([]byte(c.Text), &v); err == nil {
-				return v, nil
-			}
-			if text {
-				return c.Text, nil
-			}
-			return nil, connectors.Sayf("The tool's text is not JSON: a recipe reads JSON only (or a script reads the text)")
+		if c.Type != "text" {
+			continue
+		}
+		texts = append(texts, c.Text)
+		var x any
+		if err := json.Unmarshal([]byte(c.Text), &x); err == nil {
+			parts = append(parts, x)
 		}
 	}
-	return nil, connectors.Sayf("The tool's answer is empty")
+	if len(parts) == 0 && len(texts) > 1 {
+		// One JSON split across blocks.
+		var all strings.Builder
+		for _, t := range texts {
+			all.WriteString(t.(string))
+		}
+		if err := json.Unmarshal([]byte(all.String()), &v); err == nil {
+			return v, nil
+		}
+	}
+	switch len(parts) {
+	case 0:
+		if len(texts) == 0 {
+			return nil, connectors.Sayf("The tool's answer is empty")
+		}
+		if text {
+			joined := make([]string, 0, len(texts))
+			for _, t := range texts {
+				joined = append(joined, t.(string))
+			}
+			return strings.Join(joined, "\n"), nil
+		}
+		return nil, connectors.Sayf("The tool's text is not JSON: a recipe reads JSON only (or a script reads the text)")
+	case 1:
+		return parts[0], nil
+	}
+	return mergeParts(parts), nil
+}
+
+// mergeParts makes one answer of several JSON blocks: lists are joined, objects merged key by key (their lists
+// joined, a later block's other values winning, as the last page's «next» should), anything else listed as it is.
+func mergeParts(parts []any) any {
+	allLists, allObjects := true, true
+	for _, p := range parts {
+		_, l := p.([]any)
+		_, o := p.(map[string]any)
+		allLists, allObjects = allLists && l, allObjects && o
+	}
+	switch {
+	case allLists:
+		var out []any
+		for _, p := range parts {
+			out = append(out, p.([]any)...)
+		}
+		return out
+	case allObjects:
+		out := map[string]any{}
+		for _, p := range parts {
+			for k, x := range p.(map[string]any) {
+				if a, ok := out[k].([]any); ok {
+					if b, ok := x.([]any); ok {
+						out[k] = append(a, b...)
+						continue
+					}
+				}
+				if m, ok := out[k].(map[string]any); ok {
+					if n, ok := x.(map[string]any); ok {
+						out[k] = mergeParts([]any{m, n})
+						continue
+					}
+				}
+				out[k] = x
+			}
+		}
+		return out
+	}
+	return parts
 }
 
 // pick follows a dotted path ("data.items", "items.0.id"); "" is the value itself.

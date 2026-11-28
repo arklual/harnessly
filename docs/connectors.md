@@ -319,6 +319,9 @@ the loop.
   it answers as the cursor; the next poll applies it only when it starts from that cursor (the runner, or the hub's
   frame on the managed path, kept the batch), else the events are told again. `seen` keeps the ids the latest answer
   still names; a damaged record is an error of the connection, never a silent relearn.
+- **The answer**: `structuredContent` when there is one, else every text block that is JSON, merged (lists joined,
+  objects merged key by key, the last block's other values winning); prose blocks are skipped, one JSON split across
+  blocks is joined. No JSON at all: an error, or the whole text for a script.
 - **Times** in the cursor compare as times (RFC 3339 of any precision and zone, `2006-01-02 15:04:05`, a date), not as
   text; numbers as numbers.
 - **An API source**: `path` (and `query`) instead of `tool` — the recipe's connection is an API (transport `api`), the

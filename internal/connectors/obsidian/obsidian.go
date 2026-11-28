@@ -564,12 +564,48 @@ func (vaultConn) Poll(_ context.Context, in connectors.Instance, from connectors
 	if err != nil || !ix.Learned {
 		return nil, from, err
 	}
-	events := dueEvents(ix, now())
-	if len(events) == 0 {
-		return nil, from, nil
+	t := now()
+	dirty := false
+	if ix.OwedVer != "" {
+		if string(from) == ix.OwedVer {
+			// The runner kept the last Poll's events: they are told.
+			for p, due := range ix.Owed {
+				if n := ix.Notes[p]; n != nil && n.Due.Equal(due) {
+					n.Due, n.EvAt = time.Time{}, t.UTC()
+				}
+			}
+		}
+		ix.Owed, ix.OwedVer, dirty = nil, "", true
 	}
-	if err := st.save(ix); err != nil {
-		return nil, from, err
+	// Given without being marked: a batch that is not kept leaves them owed, and the runner's fingerprints drop a
+	// repeat of what was kept.
+	owed := map[string]time.Time{}
+	for p, n := range ix.Notes {
+		if !n.Due.IsZero() && !t.Before(n.Due) {
+			owed[p] = n.Due
+		}
 	}
-	return events, from, nil
+	events := dueEvents(cloneIndex(ix, owed), t)
+	next := from
+	if len(events) > 0 {
+		ix.Owed, ix.OwedVer = owed, strconv.FormatInt(time.Now().UnixNano(), 36)
+		next, dirty = connectors.Cursor(ix.OwedVer), true
+	}
+	if dirty {
+		if err := st.save(ix); err != nil {
+			return nil, from, err
+		}
+	}
+	return events, next, nil
+}
+
+// cloneIndex is ix with copies of the notes named, so dueEvents can mark them without touching ix.
+func cloneIndex(ix *index, paths map[string]time.Time) *index {
+	c := *ix
+	c.Notes = map[string]*note{}
+	for p := range paths {
+		n := *ix.Notes[p]
+		c.Notes[p] = &n
+	}
+	return &c
 }

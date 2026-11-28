@@ -122,3 +122,47 @@ func TestSeenKeepsTheNewest(t *testing.T) {
 		}
 	}
 }
+
+func mcpText(blocks ...string) json.RawMessage {
+	var content []map[string]any
+	for _, b := range blocks {
+		content = append(content, map[string]any{"type": "text", "text": b})
+	}
+	raw, _ := json.Marshal(map[string]any{"content": content})
+	return raw
+}
+
+func TestEveryTextBlockOfTheAnswerIsRead(t *testing.T) {
+	ids := func(body any) string {
+		list, _ := listOf(pick(body, "jobs"))
+		var out []string
+		for _, v := range list {
+			out = append(out, str(pick(v, "id")))
+		}
+		return strings.Join(out, ",")
+	}
+	// A sentence before the JSON.
+	if b, err := answer(mcpText("Found 2 jobs:", `{"jobs":[{"id":"a"},{"id":"b"}]}`)); err != nil || ids(b) != "a,b" {
+		t.Fatalf("prose first: %v %v", b, err)
+	}
+	// The list in two blocks; the last block's next page wins.
+	b, err := answer(mcpText(`{"jobs":[{"id":"a"}],"next":"1"}`, `{"jobs":[{"id":"b"},{"id":"c"}],"next":"2"}`))
+	if err != nil || ids(b) != "a,b,c" || str(pick(b, "next")) != "2" {
+		t.Fatalf("two blocks: %v %v", b, err)
+	}
+	// Plain lists in blocks.
+	if b, err := answer(mcpText(`[{"id":"a"}]`, `[{"id":"b"}]`)); err != nil || len(b.([]any)) != 2 {
+		t.Fatalf("lists: %v %v", b, err)
+	}
+	// One JSON split across blocks.
+	if b, err := answer(mcpText(`{"jobs":[{"id":"a"},`, `{"id":"b"}]}`)); err != nil || ids(b) != "a,b" {
+		t.Fatalf("split: %v %v", b, err)
+	}
+	// No JSON: an error for a recipe, the whole text for a script.
+	if _, err := answer(mcpText("just", "words")); err == nil {
+		t.Fatal("prose taken as data")
+	}
+	if b, err := answerOf(mcpText("a,b", "c,d"), true); err != nil || b != "a,b\nc,d" {
+		t.Fatalf("text for a script: %q %v", b, err)
+	}
+}

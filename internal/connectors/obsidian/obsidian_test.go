@@ -451,11 +451,17 @@ func TestPollTellsWithheldChange(t *testing.T) {
 		t.Fatalf("too early: %v %+v", err, evs)
 	}
 	clock = start.Add(changeQuiet + time.Minute)
-	evs, _, err := vaultConn{}.Poll(context.Background(), in, "")
+	evs, kept, err := vaultConn{}.Poll(context.Background(), in, "")
 	if err != nil || len(evs) != 1 || evs[0].Type != EventChanged || evs[0].Facts["path"] != "Projects/Alpha.md" {
 		t.Fatalf("poll: %v %+v", err, evs)
 	}
-	if evs, _, _ = (vaultConn{}).Poll(context.Background(), in, ""); len(evs) != 0 {
+	// The runner did not keep that batch (it starts from the cursor before): the change is told again (HRN-1840).
+	again, kept, _ := vaultConn{}.Poll(context.Background(), in, "")
+	if len(again) != 1 || again[0].ID != evs[0].ID {
+		t.Fatalf("not kept, not told again: %+v", again)
+	}
+	// Kept: never again.
+	if evs, _, _ = (vaultConn{}).Poll(context.Background(), in, kept); len(evs) != 0 {
 		t.Fatalf("told twice: %+v", evs)
 	}
 }
