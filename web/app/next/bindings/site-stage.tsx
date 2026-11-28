@@ -292,8 +292,8 @@ const NewDesignField = ({ machine, draftKey, creating, start, extra, onFirst }: 
       toast(t('next.composer.uploadingWait'), { tone: 'info' });
       return;
     }
-    // No words and nothing attached: the context alone is no message (HRN-1469).
-    if (nothingToSend({ text, attached: uploads.ready.length })) return;
+    // No words and nothing attached: the context alone is no message (HRN-1469); a picked block is one (HRN-1764).
+    if (nothingToSend({ text, attached: uploads.ready.length + (extra.notes?.notes.length ?? 0) })) return;
     const clientId = onFirst(extra.wrap(text.trim()), uploads.ready);
     if (!clientId) return;
     bindLaunch(clientId);

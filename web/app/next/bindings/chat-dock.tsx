@@ -441,9 +441,15 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       // A command an installed app answers to (`activation.on: ["command:/x"]`) turns the app on in this chat first: the
       // resting agent is stopped, and this message brings it back with the app.
       const text = read();
-      // No words and nothing attached: the context alone (the board, the page) is no message (HRN-1469).
+      // No words and nothing attached: the context alone (the board, the page) is no message (HRN-1469). A block picked
+      // on the host's board (Sinopia beside the chat) is a message of its own, words or not (HRN-1764).
       const attached =
-        uploads.ready.length + quotes.length + designNotes.length + carried.length + (fileChip ? 1 : 0);
+        uploads.ready.length +
+        quotes.length +
+        designNotes.length +
+        carried.length +
+        (extra?.notes?.notes.length ?? 0) +
+        (fileChip ? 1 : 0);
       if (nothingToSend({ text, attached })) return;
       const word = text.trim().split(/\s/, 1)[0] ?? '';
       const byCommand =
