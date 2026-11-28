@@ -322,6 +322,11 @@ func (s *Service) ensureFresh(ctx context.Context, id string, d time.Duration) e
 			return err
 		}
 		if ok {
+			// Another refresh may have ended between the read above and the lease: its token counts.
+			if cur, err := s.oauthRow(ctx, s.db.S().Q(), id, false); err == nil && cur.fresh(s.now(), d) {
+				s.releaseLease(ctx, id, epoch)
+				return nil
+			}
 			return s.refreshUnder(ctx, id, epoch)
 		}
 		if time.Now().After(deadline) {
