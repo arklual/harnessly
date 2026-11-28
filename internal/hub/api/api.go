@@ -1361,7 +1361,7 @@ func (h *Hub) wireTriggerModes() {
 			if err != nil {
 				return nil // the owner is gone: nobody to tell
 			}
-			title := e.Type + " · " + e.Source
+			title := noticeTitle(e)
 			text := e.Actor
 			if e.Thread != "" {
 				text = strings.TrimSpace(text + " · " + e.Thread)
@@ -1376,6 +1376,15 @@ func (h *Hub) wireTriggerModes() {
 		}
 		return nil
 	})
+}
+
+// noticeTitle is the title of a trigger's notice: a recipe's event is named by its trigger, not «feed.item ·
+// mcp-recipe» (HRN-1808); the title of the thing itself stays on the machine.
+func noticeTitle(e eventbus.Event) string {
+	if name := e.Facts["trigger"]; name != "" && e.Source == "mcp-recipe" {
+		return name
+	}
+	return e.Type + " · " + e.Source
 }
 
 // isLoopbackHost is whether a host[:port] names this machine: localhost or a loopback address.

@@ -299,6 +299,15 @@ func pick(v any, path string) any {
 	return v
 }
 
+// field is a field of a thing as text; a field the recipe does not name is empty, never the whole thing (whose title
+// and every field would then leave the machine as the event's actor or thread, HRN-1808).
+func field(v any, path string) string {
+	if path == "" {
+		return ""
+	}
+	return str(pick(v, path))
+}
+
 func str(v any) string {
 	switch x := v.(type) {
 	case nil:

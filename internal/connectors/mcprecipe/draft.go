@@ -141,7 +141,7 @@ func Draft(ctx context.Context, in DraftInput) (Recipe, []Sample, error) {
 	list, _ := listOf(pick(body, r.Items))
 	var things []thing
 	for _, v := range list {
-		t := thing{id: str(pick(v, r.ID)), actor: str(pick(v, r.Actor)), title: str(pick(v, r.Title)), url: str(pick(v, r.URL)), thread: str(pick(v, r.Thread))}
+		t := thing{id: str(pick(v, r.ID)), actor: field(v, r.Actor), title: field(v, r.Title), url: field(v, r.URL), thread: field(v, r.Thread)}
 		if r.At != "" {
 			t.at = when(pick(v, r.At))
 		}

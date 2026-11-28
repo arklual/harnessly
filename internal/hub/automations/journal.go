@@ -73,6 +73,10 @@ func machineBusEvent(m store.Machine, kind, fingerprint string, ev map[string]an
 			delete(e.Facts, "mode")
 		}
 	}
+	// A recipe asked the service itself: it came by poll, over the machine's link (HRN-1808).
+	if e.Source == "mcp-recipe" {
+		e.Via = append(e.Via, eventbus.ViaPoll)
+	}
 	return e
 }
 

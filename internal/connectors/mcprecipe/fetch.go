@@ -212,8 +212,8 @@ const factMax = 120
 
 // mapThing is a thing of the answer as the recipe maps it; false when it has no id or the filter leaves it out.
 func (r Recipe) mapThing(v any) (thing, bool) {
-	t := thing{id: str(pick(v, r.ID)), actor: str(pick(v, r.Actor)), title: str(pick(v, r.Title)),
-		url: str(pick(v, r.URL)), thread: str(pick(v, r.Thread))}
+	t := thing{id: str(pick(v, r.ID)), actor: field(v, r.Actor), title: field(v, r.Title),
+		url: field(v, r.URL), thread: field(v, r.Thread)}
 	if t.id == "" || !r.passes(v) {
 		return t, false
 	}
