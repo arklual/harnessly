@@ -106,7 +106,7 @@ func (s *Service) AgentForEvent(ctx context.Context, e eventbus.Event) error {
 	if e.Connection != "" {
 		name += " · " + e.Connection
 	}
-	rule, err := scanRule(s.db.QueryRow(ctx, `SELECT `+ruleCols+` FROM automation_rules WHERE owner_id = ? AND name = ?`, e.Owner, name))
+	rule, err := scanRule(s.db.QueryRow(ctx, `SELECT `+ruleReadCols+` FROM automation_rules WHERE owner_id = ? AND name = ?`, e.Owner, name))
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err

@@ -304,6 +304,8 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 		return h.opRepl(l, op, req)
 	case opConversationsStart:
 		return h.opAutomationStart(req, pol)
+	case hubproto.OpRoutineGate:
+		return h.opRoutineGate(req, pol)
 	case hubproto.OpConnectorsWebhook:
 		return h.opWebhook(req, pol)
 	case hubproto.OpConnBind, hubproto.OpConnUnbind, hubproto.OpConnSync, hubproto.OpConnCall, hubproto.OpConnHook, hubproto.OpConnSpool, hubproto.OpOAuthRefresh, hubproto.OpOAuthAbort:

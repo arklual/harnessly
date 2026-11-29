@@ -886,6 +886,22 @@
         {
           "name": "paused_reason",
           "type": "TEXT"
+        },
+        {
+          "name": "gate_checks",
+          "type": "INTEGER"
+        },
+        {
+          "name": "gate_wakes",
+          "type": "INTEGER"
+        },
+        {
+          "name": "gate_at",
+          "type": "BIGINT"
+        },
+        {
+          "name": "fire_key_hash",
+          "type": "TEXT"
         }
       ],
       "primaryKey": [

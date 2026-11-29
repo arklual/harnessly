@@ -189,9 +189,36 @@ func (s *Service) Dispatch(ctx context.Context) bool {
 		return false
 	}
 	fctx := context.WithoutCancel(ctx)
+	gateSaid := ""
+	if gated(rule, run) {
+		d, err := s.runGate(ctx, rule, run, machine)
+		switch {
+		case errors.Is(err, errGateUnknown):
+			s.log.Info("routine gate skipped: the machine does not run gates yet", "rule", rule.ID, "machine", machine)
+		case errors.Is(err, httpx.ErrMachineOffline):
+			s.release(fctx, run.ID, err.Error())
+			return false
+		case err != nil:
+			// The gate failed: the run fails as one that did not start, and counts toward the pause after three.
+			s.failStart(fctx, run.ID, "Предусловие: "+err.Error())
+			s.log.Warn("routine gate failed", "rule", rule.ID, "run", run.ID, "error", err)
+			return false
+		default:
+			s.countGate(fctx, rule.ID, d)
+			if !d.Wake {
+				s.skipRun(fctx, run.ID)
+				s.log.Info("routine gate let the agent sleep", "rule", rule.ID, "run", run.ID)
+				return false
+			}
+			if d.State != nil {
+				rule.State = *d.State
+			}
+			gateSaid = d.Message
+		}
+	}
 	prompt, model := s.buildPrompt(rule, run), rule.Model
 	if rule.Routine != nil {
-		prompt, model = s.buildRoutinePrompt(rule, run), s.routineModel(rule)
+		prompt, model = s.buildRoutinePrompt(rule, run, gateSaid), s.routineModel(rule)
 	}
 	raw, err := s.links.Do(ctx, machine, startOp, map[string]any{
 		"workspaceId": nil, "prompt": prompt, "model": model, "cwd": nil,
