@@ -678,6 +678,7 @@ Flags:
   --once, --until YYYY-MM-DD   run one time, or stop after that day
   --budget USD        the run's spending cap the agent is told to keep
   --chat ID           the chat the routine was made in (shown as «Открыть чат задачи»)
+  --context continue  each run goes into the --chat chat itself (after its turn, waking it), not a new chat
   --off / --on        make it paused / running
 `,
 	"memory": `harnessly memory [status] | harnessly memory sync [--cwd DIR | --all]

@@ -63,3 +63,14 @@ const (
 	GateMaxTimeout = 120
 	GateMaxOutput  = 64 << 10
 )
+
+// A routine that continues a chat (HRN-1656) is put into it by OpConversationsSend {conversationId, prompt, runId,
+// resultToken, env, from}; the chat's agent started long before the run, so the run's variables reach it in a file
+// whose path the machine puts where the prompt says RunEnvMark. The machine answers not_found "chat-gone" when the chat
+// is no more.
+const (
+	OpConversationsSend = "conversations.send"
+	RunEnvMark          = "{{run-env}}"
+	SendChatGone        = "chat-gone"
+	SendAgentGone       = "agent-gone"
+)

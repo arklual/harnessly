@@ -31,7 +31,8 @@ const Instruction = "Routines (регулярные задачи): when the pers
 	"a routine on one of the person's machines in a new chat with no one watching; its agent reports ok, quiet (nothing new) " +
 	"or failed with a summary and artifacts, the hub checks the report and tells the person. Write the prompt as a full " +
 	"brief for that agent (it does not see this chat): what to gather, from where, what the result looks like, what is " +
-	"«nothing new». Put the schedule as cron in the person's zone and as their own words in `words`. Add deterministic " +
+	"«nothing new». When the task lives in this chat's context («каждое утро проверяй, что выкат этой ветки сошёлся»), set " +
+	"context continue: its runs come into this chat instead of a new one. Put the schedule as cron in the person's zone and as their own words in `words`. Add deterministic " +
 	"checks the result must pass (contains a section, a file written, today's date). Pick the channels the person named " +
 	"(telegram, file with a path, doc, notice); none named: notice. Say back in one line what was made: name, schedule in " +
 	"words, next start, where the result goes. Change one with routine_update (enabled false pauses it; state \"\" clears " +
@@ -84,6 +85,10 @@ func routineProps() *jsvalue.Object {
 		"gate_timeout_sec", jsvalue.NewObject("type", "integer", "description", "The gate's timeout, 1 to 120 seconds (default 30)."),
 		"event", str("Instead of cron: run on events of this source from the person's machine connectors (mail, calendar, feed, chat, files, webhook)."),
 		"signal", jsvalue.NewObject("type", "boolean", "description", "Instead of cron: run only when fired (routine_fire, or POST with the fire key)."),
+		"context", jsvalue.NewObject("type", "string", "enum", []any{"new", "continue"},
+			"description", "new (default): each run in a new chat that sees only the prompt. continue: each run goes into THIS chat, "+
+				"after its current turn, waking it when it sleeps — for a task that lives in this chat's context («каждое утро "+
+				"проверяй, что выкат этой ветки сошёлся»)."),
 	)
 }
 
@@ -142,6 +147,7 @@ type args struct {
 	Once      *bool            `json:"once"`
 	Until     string           `json:"until"`
 	BudgetUSD *float64         `json:"budget_usd"`
+	Context   string           `json:"context"`
 	Enabled   *bool            `json:"enabled"`
 	State     *string          `json:"state"`
 	Gate      *string          `json:"gate"`
@@ -233,6 +239,13 @@ func Body(a args, prev map[string]any, chat string) map[string]any {
 			nd["file"] = a.File
 		}
 		set("delivery", nd)
+	}
+	if a.Context != "" {
+		set("context", a.Context)
+		// A routine made elsewhere and moved into this chat continues this one.
+		if a.Context == "continue" && chat != "" && (prev == nil || rt["chatId"] == nil || rt["chatId"] == "") {
+			rt["chatId"] = chat
+		}
 	}
 	if prev == nil && chat != "" {
 		rt["chatId"] = chat

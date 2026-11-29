@@ -49,6 +49,7 @@ them).
   "budgetUsd": 1.0,                        // the run's cap the agent is told
   "gate": {"command": "orders-new --json", "timeoutSec": 30}, // the precondition, see «The gate»
   "chatId": "tab-…",                       // the chat the routine was made in
+  "context": "continue",                   // "" or new (default): a new chat each run; continue: runs go into chatId
   "team": ""                               // reserved: a team's routine (owner and whose accounts its runs use)
 }
 ```
@@ -130,6 +131,30 @@ A rule runs now with a text — an alert's body, a question — that reaches the
 Signals go through the queue and the daily cap like any run (429 past it, 409 while paused). A routine only signals
 start has `trigger: {"source": "signal"}` (`--signal`, `signal: true`); one with a schedule or an event can be fired too.
 
+## The run in the same chat (`context: continue`, HRN-1656)
+
+Some routines live in the context of one chat («каждое утро проверяй, что выкат этой ветки сошёлся»). With
+`context: continue` (the tool's `context`, the command's `--context continue`; it needs `chatId`) each run goes into
+that chat instead of a new one:
+
+- The hub calls `conversations.send` {conversationId, prompt, runId, resultToken, env, from} on the routine's machine
+  (`routine.machine`, the chat's), never on another one: the run waits in `queued` for that machine. A run by hand
+  does not move such a routine to the asking machine.
+- The machine's agent keeps the run's token and posts to the runtime's `<platform>/automations/send`. The runtime puts
+  the prompt into the chat's outbox (`convo.DeliverRoutine`) as a message of its own (client id `routine-<runId>`,
+  device `routine`, mode `queue`): it waits for the turn that runs there to end and never goes into it, the person's
+  «now» message does not take it in, it never answers a question the agent asked, and a chat whose terminal was
+  stopped (asleep) or did not outlive a restart of the runtime is resumed by it like by any message. The same run sent
+  twice is queued once.
+- In the feed the run is the app card «Задание от «Регулярная задача · <name>»» (the `app-task` envelope), not the
+  person's words.
+- The chat's agent was started before the run, so the token and the report's port cannot be in its environment: the
+  runtime writes them to `<data>/automation-runs/<runId>.env` (0600, kept two days) and puts the file's path where the
+  prompt says `{{run-env}}`; the prompt sources it in the same command as the report's `curl`. The token never enters
+  the text. The model is the chat's own.
+- A chat that is deleted (or whose agent cannot be resumed) answers `not_found` `chat-gone` (`agent-gone`): the run
+  fails and the routine is paused at once with `pausedReason` and one notice, not after three failures.
+
 ## Routes
 
 Under `<DesignPlatformAPI>/automations`, besides the rules' own:
@@ -182,7 +207,6 @@ MCP: `routine_list`, `routine_create`, `routine_update`, `routine_run`, `routine
 
 ## Next
 
-- The run in the same chat every time (`continue` context) — needs the runtime to resume a conversation by id.
 - The machine chosen by load, not first connected (HRN-1668).
 - The agent proposing a routine from repeated questions (HRN-1676).
 - Team routines: owner, runAs and billing (`team`).

@@ -378,6 +378,8 @@ func routineBody(args []string, stdin io.Reader, create bool) (map[string]any, e
 			rt["budgetUsd"] = f
 		case "--chat":
 			rt["chatId"] = v
+		case "--context":
+			rt["context"] = v
 		case "--json-body":
 			if err := json.Unmarshal([]byte(v), &body); err != nil {
 				return nil, usageErr("--json-body is the routine as JSON: %v", err)

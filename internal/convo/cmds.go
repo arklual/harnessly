@@ -270,8 +270,8 @@ func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
 	d := outbox.Draft{ClientID: m.ClientID, Text: m.Text, Mode: m.Mode, Kind: m.Kind, Attachments: []wire.AttachmentRef{}}
 	// Another agent's message is known by its client id: it never answers the person's question, and it is read at the
 	// agent's next step. Only this machine's own delegation marks one to be read at once (DeliverPeerAtOnce): nothing
-	// in the message, whose id its sender chose, can say so.
-	d.Agent = IsPeerClientID(m.ClientID)
+	// in the message, whose id its sender chose, can say so. A routine's run (DeliverRoutine) is no answer either.
+	d.Agent = IsPeerClientID(m.ClientID) || IsRoutineClientID(m.ClientID)
 	_, atOnce := c.peerAtOnce[m.ClientID]
 	delete(c.peerAtOnce, m.ClientID)
 	d.Soft = d.Agent && !atOnce

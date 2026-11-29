@@ -21,6 +21,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
 // Outcomes of a routine's run.
@@ -91,6 +92,9 @@ type Routine struct {
 	BudgetUSD float64 `json:"budgetUsd,omitempty"`
 	// ChatID is the chat the routine was made in, for «Открыть чат задачи».
 	ChatID string `json:"chatId,omitempty"`
+	// Context is where a run goes: "" (new) — a new chat each run; "continue" — into ChatID itself, after the turn
+	// that runs there, waking the chat when it sleeps (HRN-1656). Such a routine runs only on Machine, the chat's.
+	Context string `json:"context,omitempty"`
 	// Machine is the machine the routine was made on or last run by hand from: its runs start there while it is
 	// connected (the chat stays on the machine the person works on), else on the first connected machine of the owner.
 	Machine string `json:"machine,omitempty"`
@@ -211,8 +215,27 @@ func checkRoutine(rt *Routine) error {
 	if len(rt.Words) > 200 {
 		rt.Words = rt.Words[:200]
 	}
+	switch rt.Context {
+	case "", ContextNew:
+		rt.Context = ""
+	case ContextContinue:
+		if strings.TrimSpace(rt.ChatID) == "" {
+			return invalid("context continue: нужен чат задачи (chatId)")
+		}
+	default:
+		return invalid("context: new или continue")
+	}
 	return checkGate(rt.Gate)
 }
+
+// Where a routine's runs go (Routine.Context).
+const (
+	ContextNew      = "new"
+	ContextContinue = "continue"
+)
+
+// continues says whether the routine's runs go into its own chat.
+func (rt *Routine) continues() bool { return rt != nil && rt.Context == ContextContinue }
 
 // routineDefaults fills what a routine needs that an event rule does not: no quiet hours (a digest at 7:00 is the
 // point) and room for an hourly schedule.
@@ -373,6 +396,9 @@ func (s *Service) buildRoutinePrompt(rule Rule, run Run, gateSaid string) string
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Это регулярная задача «%s», запуск %s, %s (%s).\n", rule.Name, why, now.Format("2006-01-02 15:04"), loc.String())
+	if rt.continues() {
+		b.WriteString("Задача идёт в этом чате, где её завели: весь разговор выше — твой контекст. Это не сообщение человека, а запуск по расписанию.\n")
+	}
 	b.WriteString("Человека рядом нет: не задавай ему вопросов, доведи работу до итога сам.\n")
 	b.WriteString(routineAutonomy[rt.Autonomy] + "\n")
 	if rt.BudgetUSD > 0 {
@@ -407,7 +433,11 @@ func (s *Service) buildRoutinePrompt(rule Rule, run Run, gateSaid string) string
 		}
 	}
 	b.WriteString("\n## Куда итог\n\n")
-	b.WriteString("Этот чат и есть чат запуска: полный ответ пиши здесь.\n")
+	if rt.continues() {
+		b.WriteString("Полный ответ пиши здесь, в этом чате.\n")
+	} else {
+		b.WriteString("Этот чат и есть чат запуска: полный ответ пиши здесь.\n")
+	}
 	if rt.Delivery.has("file") {
 		fmt.Fprintf(&b, "Запиши итог в файл %s новой версией (старые версии не трогай; если репозиторий — отдельным коммитом) и приложи его артефактом kind=file с title=%s.\n",
 			expandFile(rt.Delivery.File, now), expandFile(rt.Delivery.File, now))
@@ -419,10 +449,16 @@ func (s *Service) buildRoutinePrompt(rule Rule, run Run, gateSaid string) string
 		fmt.Fprintf(&b, "Политика доставки: %s. Если по ней человек должен услышать об этом исходе, отправь короткий итог (2–4 строки и ссылку на чат) через его подключённые каналы (`harnessly connectors`): %s. Отправленные каналы перечисли в delivered.\n",
 			deliveryWords(rt.Delivery.When), strings.Join(externalChannels(rt.Delivery.Channels), ", "))
 	}
+	where, source := "Токен лежит в переменной окружения $%[1]s — не печатай его значение.", ""
+	if rt.continues() {
+		// The chat's agent started before the run: its token and port are in a file the machine names (HRN-1656).
+		where = "Токен и порт этого запуска лежат в файле " + hubproto.RunEnvMark + ": подключи его в той же команде, что и curl, и не печатай значения."
+		source = `. "` + hubproto.RunEnvMark + `" && `
+	}
 	fmt.Fprintf(&b, `
 ## Как отчитаться (обязательно, одним запросом в самом конце)
 
-Запиши отчёт в файл JSON и отправь его. Токен лежит в переменной окружения $%[1]s — не печатай его значение.
+Запиши отчёт в файл JSON и отправь его. `+where+`
 
     {"runId": "%[2]s",
      "outcome": "ok | quiet | failed",
@@ -433,7 +469,7 @@ func (s *Service) buildRoutinePrompt(rule Rule, run Run, gateSaid string) string
      "delivered": ["telegram"],
      "error": "если failed — почему"}
 
-    curl -sS -X POST "http://127.0.0.1:$%[3]s/automations/report" -H 'content-type: application/json' \
+    `+source+`curl -sS -X POST "http://127.0.0.1:$%[3]s/automations/report" -H 'content-type: application/json' \
       -H "x-result-token: $%[1]s" --data @report.json
 
 Ответ 200 — готово; 503 — связи с хабом нет, повтори через минуту (до пяти раз). Не удалось сделать задачу — всё равно отчитайся с outcome failed и причиной.
