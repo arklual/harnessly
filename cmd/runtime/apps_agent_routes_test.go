@@ -40,6 +40,10 @@ func TestAgentTokenIsConfinedToItsList(t *testing.T) {
 		{"GET", "/api/cli/connectors", true},
 		{"POST", "/api/cli/connectors/read", true},
 		{"POST", "/api/cli/connectors/act", true},
+		// harnessly settings: the list is read, a set is a proposal that waits for the person's yes (HRN-1270).
+		{"GET", "/api/cli/settings", true},
+		{"POST", "/api/cli/settings/set", true},
+		{"POST", "/api/cli/settings", false},
 		{"GET", "/api/cli/push/devices", true},
 		{"POST", "/api/cli/push/send", true},
 		{"POST", "/api/cli/push/ask", true},

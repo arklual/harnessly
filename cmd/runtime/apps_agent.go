@@ -62,10 +62,13 @@ var (
 		"/api/cli/secrets", "/api/cli/secrets/ask", "/api/cli/secrets/use", "/api/cli/secrets/file",
 		"/api/cli/secrets/code", "/api/cli/secrets/code/wait", "/api/cli/secrets/code/cancel",
 		"/api/sites-token",
+		// harnessly settings set: outside the Settings window's own chat it is only a proposal, applied after the
+		// person's yes on a card, like a connector's act (HRN-1270).
+		"/api/cli/settings/set",
 	}
 	agentRoutePrefixes = [...]string{"/api/cli/preview/", "/api/cli/asks/", "/api/cli/apps/", "/api/cli/design/", "/api/sites/"}
 	// Reading only: the agent's CLI lists these, and sending or creating through them is what the list above keeps out.
-	agentReadRoutes = [...]string{"/api/cli/workspaces", "/api/cli/tabs", "/api/cli/peers", "/api/cli/connectors"}
+	agentReadRoutes = [...]string{"/api/cli/workspaces", "/api/cli/tabs", "/api/cli/peers", "/api/cli/connectors", "/api/cli/settings"}
 )
 
 // errAgentOutsideTheWall is the refusal an agent token gets on any other route.
