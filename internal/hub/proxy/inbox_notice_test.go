@@ -44,7 +44,7 @@ func TestInboxNoticeRingsOnlyTheOwnerAndPushesThroughTheirMachine(t *testing.T) 
 		return hubproto.SessionGrant{CookieName: "hl_runtime", Token: "fixture-grant"}, nil
 	})
 	body := map[string]string{"person": "owner@example.com", "machineId": a.MachineID, "key": "item-1",
-		"title": "Срочно: прод", "text": "Роман: упала оплата", "link": "https://inbox.example.com/i/1"}
+		"title": "Срочно: прод", "text": "Дежурный: упала оплата", "link": "https://inbox.example.com/i/1"}
 	post := func(key string) hubtest.Resp {
 		return owner.Do("POST", "/api/platform/inbox/notice", body, "Authorization", "Bearer "+key)
 	}
