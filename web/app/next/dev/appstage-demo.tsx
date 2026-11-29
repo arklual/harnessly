@@ -175,7 +175,9 @@ export const AppStageDemo = ({
           mode={mode}
           onZone={() => undefined}
           notes={0}
-          {...(space ? { space: { line: null, onAnswer: () => undefined, onDismissLine: () => undefined } } : {})}
+          {...(space
+            ? { space: { line: null, onAnswer: () => undefined, onDismissLine: () => undefined } }
+            : {})}
         />
       ) : null,
     overlay: null,
