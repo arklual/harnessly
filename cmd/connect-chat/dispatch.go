@@ -51,6 +51,7 @@ func dispatch(args []string) int {
 	if err := linkTranscript(args, r.Cwd); err != nil {
 		fmt.Fprintln(os.Stderr, "harnessly connect: история чата:", err)
 	}
+	args = serverSettingsOnly(args)
 	if hint := hintFile(r); hint != "" {
 		args = append([]string{"--append-system-prompt-file", hint}, args...)
 	}
@@ -188,6 +189,19 @@ func linkTranscript(args []string, cwd string) error {
 		return err
 	}
 	return os.Symlink(src, want)
+}
+
+// serverSettingsOnly keeps Claude Code from reading the device folder's own .claude/settings*.json: claude runs here,
+// on the server, so the device's settings would act here — its env (another ANTHROPIC_BASE_URL and token: a work
+// proxy the server cannot even resolve), its hooks (commands on the server), its permissions. The server's user
+// settings and harnessly's --settings still apply; the folder's CLAUDE.md is memory, not settings, and still loads.
+func serverSettingsOnly(args []string) []string {
+	for _, a := range args {
+		if a == "--setting-sources" || strings.HasPrefix(a, "--setting-sources=") {
+			return args
+		}
+	}
+	return append([]string{"--setting-sources", "user"}, args...)
 }
 
 // claudeProject is the name Claude Code gives a folder's project: every character but a letter or a digit is "-".
