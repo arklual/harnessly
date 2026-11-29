@@ -47,3 +47,15 @@ func TestTrustFolder(t *testing.T) {
 		t.Fatalf("%s", raw)
 	}
 }
+
+// A device folder with its own .claude/settings.json (a work proxy and token) must not steer the server's claude.
+func TestServerSettingsOnly(t *testing.T) {
+	got := serverSettingsOnly([]string{"--resume", "x"})
+	if len(got) != 4 || got[0] != "--setting-sources" || got[1] != "user" {
+		t.Fatalf("%q", got)
+	}
+	keep := []string{"--setting-sources=user,local"}
+	if g := serverSettingsOnly(keep); len(g) != 1 {
+		t.Fatalf("%q", g)
+	}
+}
