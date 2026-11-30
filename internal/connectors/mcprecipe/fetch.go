@@ -40,10 +40,11 @@ type thing struct {
 
 // runResult is a run: the things, whether pages were left unread (and the page to go on from), the script's memo.
 type runResult struct {
-	things []thing
-	capped bool
-	next   string
-	memo   json.RawMessage
+	checkpoint string
+	things     []thing
+	capped     bool
+	next       string
+	memo       json.RawMessage
 }
 
 // run asks the source (every page of it, from page on: "" is the first) and maps the answers. memo is the script's
@@ -75,6 +76,13 @@ func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string, m
 		list, err := r.listOfAnswer(ctx, in, body, &res.memo)
 		if err != nil {
 			return res, err
+		}
+		if r.PageCursor != "" {
+			checkpoint, ok := pick(body, r.PageCursor).(string)
+			if !ok || checkpoint == "" {
+				return res, connectors.Sayf("The answer has no checkpoint at %q", r.PageCursor)
+			}
+			res.checkpoint = checkpoint
 		}
 		call["items"] = len(list)
 		what := r.Tool
@@ -206,7 +214,7 @@ func (r Recipe) listOfAnswer(ctx context.Context, in connectors.Instance, body a
 		return out.Items, nil
 	}
 	got := pickItems(body, r.Items)
-	if got == nil {
+	if got == nil && r.PageCursor == "" {
 		return nil, nil // an empty answer: nothing there now
 	}
 	list, ok := listOf(got)

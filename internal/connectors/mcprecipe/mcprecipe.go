@@ -77,6 +77,8 @@ type Recipe struct {
 	Facts []string `json:"facts,omitempty"`
 	// Next reads further pages: the path of the next page's cursor in the answer and the argument it goes in.
 	Next *Next `json:"next,omitempty"`
+	// PageCursor is an opaque checkpoint on a complete response, even one with an empty item list.
+	PageCursor string `json:"pageCursor,omitempty"`
 	// Ack makes the recipe a source of the class ack (HRN-1846): its call acknowledges what the call before returned
 	// ({"ack": "{{cursor:number}}"} for hse-mcp's hse_changes), so the next poll waits until the hub (or every
 	// destination on this machine) took the last batch. Without the ack the service gives the same things again and
@@ -118,6 +120,8 @@ func (r Recipe) check() error {
 		return connectors.Sayf("The recipe's facts: at most 8 fields")
 	case len(r.Watch) > 8:
 		return connectors.Sayf("The recipe's watch: at most 8 fields")
+	case r.PageCursor != "" && (r.Next != nil || r.Cursor != ""):
+		return connectors.Sayf("The recipe's pageCursor is for a single response: use it without cursor or next")
 	case r.Next != nil && (r.Next.Path == "" || r.Next.Arg == ""):
 		return connectors.Sayf("The recipe's next names the path of the next page's cursor and the argument it goes in")
 	case len(r.Script) > scriptbox.ScriptMax:
@@ -742,7 +746,9 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 	if res.capped {
 		p.Resume, p.Ahead = res.next, newest
 	} else {
-		if newest != "" && later(newest, p.Cursor) {
+		if res.checkpoint != "" {
+			p.Cursor = res.checkpoint
+		} else if newest != "" && later(newest, p.Cursor) {
 			p.Cursor = newest
 		}
 		p.Resume, p.Ahead = "", ""
