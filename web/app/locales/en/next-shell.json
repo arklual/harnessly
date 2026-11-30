@@ -63,6 +63,7 @@
   "next.rowMenu.pin": "Pin",
   "next.rowMenu.unpin": "Unpin",
   "next.rowMenu.move": "Move to project",
+  "next.rowMenu.projectNotLinked": "No linked project for this chat’s machine.",
   "next.rowMenu.unassign": "Out of the project",
   "next.rowMenu.newProject": "New project…",
   "next.rowMenu.openInNewTab": "Open in new tab",

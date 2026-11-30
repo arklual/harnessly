@@ -63,6 +63,7 @@
   "next.rowMenu.pin": "Закрепить",
   "next.rowMenu.unpin": "Открепить",
   "next.rowMenu.move": "Перенести в проект",
+  "next.rowMenu.projectNotLinked": "На машине этого чата нет связанного проекта.",
   "next.rowMenu.unassign": "Убрать из проекта",
   "next.rowMenu.newProject": "Новый проект…",
   "next.rowMenu.openInNewTab": "Открыть в новой вкладке",

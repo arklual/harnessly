@@ -61,7 +61,7 @@ const Harness = ({
     <Sidebar
       brand="harnessly"
       chats={[chat]}
-      projects={layout.projects}
+      projects={[...layout.projects, { id: 'remote-project', name: 'Remote', elsewhere: true }]}
       loadError={null}
       currentId={null}
       view={SIDEBAR_VIEW.chat}
@@ -141,6 +141,9 @@ it('removes only the group and its move option after the write', async () => {
   fireEvent.click(await screen.findByRole('menuitem', { name: t('next.rowMenu.move') }));
   expect(screen.getByRole('menuitemradio', { name: 'Stay' })).toBeTruthy();
   expect(screen.queryByRole('menuitemradio', { name: 'Work' })).toBeNull();
+  const remote = screen.getByRole('menuitemradio', { name: /Remote.*No linked project/ });
+  expect(remote.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(remote);
   expect(onMove).not.toHaveBeenCalled();
   expect(onDelete).not.toHaveBeenCalled();
 });
