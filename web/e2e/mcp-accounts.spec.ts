@@ -86,7 +86,8 @@ test('add a second MCP account in settings and call each account on the same end
     await expect(page.getByRole('heading', { name: 'Work fixture', exact: true })).toBeVisible();
     await page.goto(settings);
     await expect(page.getByRole('button', { name: /^Personal fixture\b/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Work fixture\b/ })).toBeVisible();
+    await page.getByRole('button', { name: /^Work fixture\b/ }).click();
+    await expect(page.getByText('Harnessly machine', { exact: true })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('two-mcp-accounts.png') });
 
     const token = readFileSync(join(rt.home, '.harnessly', 'cli-token'), 'utf8').trim();

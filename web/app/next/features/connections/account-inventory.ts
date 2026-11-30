@@ -74,7 +74,8 @@ export const connectionAccounts = (
     identity: s.me,
     host: host(s.url),
     state: (s.agent ? s.agent.present : s.enabled) ? stateOf(s.state) : 'disabled',
-    route: s.agent ? 'agent-config' : 'unknown',
+    // A runtime-owned MCP server is exposed to agents through this machine's CLI proxy, not the browser.
+    route: s.agent ? 'agent-config' : 'runtime',
     holder: '',
     capabilities: [],
     toolCount: s.tools.length,
