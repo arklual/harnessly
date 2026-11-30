@@ -37,7 +37,8 @@ import (
 //   - read is a tool the server marks readOnlyHint and a GET (or a search the catalog lists); anything else is a
 //     change: it needs the right connections.act, the level all, and the person's yes to this very call (confirmed,
 //     which only the page sets, after its own dialog shows the tool and the arguments). Without it the answer is
-//     needsConfirm and nothing is sent.
+//     needsConfirm and nothing is sent. Unified connections additionally require the one-use approval from that card;
+//     it binds the page session, exact account, operation and the sign-in used for it.
 //   - The sign-in, the keys and the server's address stay in the connections' service. An answer and an error go
 //     through mcpconn.Redact: a key a server echoes comes back as [key]. A refusal names the connection to sign in to
 //     (auth_required: «ждёт вход»), never a header.
@@ -103,11 +104,12 @@ func (l *connLimiter) allow(key string, now time.Time) bool {
 
 // appConns is the machine's side of hl.connections.
 type appConns struct {
-	ms    *mcpconn.Service
-	reg   *apps.Registry
-	lim   connLimiter
-	now   func() time.Time
-	exact bool
+	ms        *mcpconn.Service
+	reg       *apps.Registry
+	lim       connLimiter
+	approvals appConfirmations
+	now       func() time.Time
+	exact     bool
 }
 
 func (c *appConns) clock() time.Time {
@@ -331,6 +333,8 @@ func upstream(err error, t target) error {
 		return &apps.BridgeError{Code: apps.CodeAuthRequired, Message: apps.AuthRequiredMessage, SignIn: signIn, Detail: detail}
 	case errors.Is(err, mcpconn.ErrDenied), errors.Is(err, mcpconn.ErrOAuthFailed):
 		return &apps.BridgeError{Code: apps.CodeAuthDenied, Message: apps.AuthDeniedMessage, Detail: detail}
+	case errors.Is(err, mcpconn.ErrAccountChanged):
+		return refuseWith(apps.CodePermissionDenied, mcpconn.ErrAccountChanged.Error(), "")
 	case errors.Is(err, mcpconn.ErrNoRuntime):
 		return refuseWith(apps.CodeHostUnavailable, apps.ToolRefused, detail)
 	case errors.Is(err, mcpconn.ErrOutcomeUnknown):
@@ -353,22 +357,33 @@ type connConfirm struct {
 	Connection string `json:"connection"`
 	Name       string `json:"name"`
 	// What is "tool <name>" or "<METHOD> <path>"; Detail the arguments or the body, as the person reads them.
-	What   string `json:"what"`
-	Detail string `json:"detail,omitempty"`
+	What     string `json:"what"`
+	Detail   string `json:"detail,omitempty"`
+	Approval string `json:"approval,omitempty"`
 }
 
-// writes holds back a change: the right, the level and the person's yes to this call. A refusal says which is missing.
-func (c *appConns) writes(m *apps.Manifest, t target, ref, what, detail string, confirmed bool) (*connConfirm, error) {
-	account, name := c.cardTarget(t)
+// canWrite checks the live grant independently of the person's one-time confirmation.
+func canWrite(m *apps.Manifest, t target, what string) error {
 	switch {
 	case !m.Allows("connections.act"):
-		return nil, refuseWith(apps.CodePermissionDenied, what+" may change something: the app has no permission connections.act", "")
+		return refuseWith(apps.CodePermissionDenied, what+" may change something: the app has no permission connections.act", "")
 	case t.access != apps.AccessAll:
-		return nil, refuseWith(apps.CodePermissionDenied, what+" may change something: the person agreed to "+t.srv.Name+" for reading only", "")
-	case !confirmed || c.exact && ref != account:
-		return &connConfirm{Connection: account, Name: name, What: what, Detail: clipDetail2(detail, 1500)}, nil
+		return refuseWith(apps.CodePermissionDenied, what+" may change something: the person agreed to "+t.srv.Name+" for reading only", "")
 	}
-	return nil, nil
+	return nil
+}
+
+func (c *appConns) confirmCard(t target, what, detail string) *connConfirm {
+	account, name := c.cardTarget(t)
+	return &connConfirm{Connection: account, Name: name, What: what, Detail: clipDetail2(detail, 1500)}
+}
+
+func (c *appConns) takeApproval(t target, ref string, approval connApproval, scope appApprovalScope) (mcpconn.AccountPin, error) {
+	account, _ := c.cardTarget(t)
+	if ref != account {
+		return mcpconn.AccountPin{}, refuseWith(apps.CodePermissionDenied, "the confirmation must name the account shown in the card", "")
+	}
+	return c.approvals.take(c.clock(), approval.nonce, scope)
 }
 
 func clipDetail2(s string, n int) string {
@@ -424,7 +439,7 @@ func (c *appConns) tools(ctx context.Context, app, ref string) ([]mcpconn.AppToo
 }
 
 // call runs a tool. The answer is the MCP result; a change that waits for the person's yes comes back as confirm.
-func (c *appConns) call(ctx context.Context, app, ref, tool string, args map[string]any, confirmed bool) (json.RawMessage, *connConfirm, error) {
+func (c *appConns) call(ctx context.Context, app, ref, tool string, args map[string]any, approval connApproval) (json.RawMessage, *connConfirm, error) {
 	pkg, err := c.pkgOf(app)
 	if err != nil {
 		return nil, nil, err
@@ -451,6 +466,24 @@ func (c *appConns) call(ctx context.Context, app, ref, tool string, args map[str
 	}
 	ctx, cancel := context.WithTimeout(ctx, appConnTimeout)
 	defer cancel()
+	var pin mcpconn.AccountPin
+	var scope appApprovalScope
+	if c.exact {
+		scope = appConfirmationScope(approval.session, app, t.srv.ID, "call", tool, nil, raw)
+		if approval.confirmed {
+			pin, err = c.takeApproval(t, ref, approval, scope)
+			if err != nil {
+				return nil, nil, err
+			}
+		} else {
+			pin, err = c.ms.PinAccount(ctx, t.srv.ID)
+			if err != nil {
+				return nil, nil, upstream(err, t)
+			}
+		}
+		// Use the very same sign-in to classify the tool and to run it (or confirm it later).
+		ctx = pin.Context(ctx)
+	}
 	tools, err := c.accountTools(ctx, t.srv.ID)
 	if err != nil {
 		return nil, nil, upstream(err, t)
@@ -478,11 +511,18 @@ func (c *appConns) call(ctx context.Context, app, ref, tool string, args map[str
 		t = current
 	}
 	class := apps.ClassHigh
-	if !tools[i].ReadOnly {
+	if !tools[i].ReadOnly || c.exact && approval.confirmed {
 		class = apps.ClassCritical
-		ask, err := c.writes(pkg.Manifest, t, ref, "tool "+tool, string(raw), confirmed)
-		if err != nil || ask != nil {
-			return nil, ask, err
+		what := "tool " + tool
+		if err := canWrite(pkg.Manifest, t, what); err != nil {
+			return nil, nil, err
+		}
+		if !approval.confirmed {
+			card := c.confirmCard(t, what, string(raw))
+			if c.exact {
+				card.Approval = c.approvals.keep(c.clock(), scope, pin)
+			}
+			return nil, card, nil
 		}
 	}
 	dispatch := c.ms.CallTool
@@ -508,7 +548,7 @@ type apiAnswer struct {
 }
 
 // api makes a request to an API connection.
-func (c *appConns) api(ctx context.Context, app, ref, method, path string, params map[string]any, body json.RawMessage, confirmed bool) (*apiAnswer, *connConfirm, error) {
+func (c *appConns) api(ctx context.Context, app, ref, method, path string, params map[string]any, body json.RawMessage, approval connApproval) (*apiAnswer, *connConfirm, error) {
 	pkg, err := c.pkgOf(app)
 	if err != nil {
 		return nil, nil, err
@@ -543,16 +583,42 @@ func (c *appConns) api(ctx context.Context, app, ref, method, path string, param
 	if err := c.throttle(app, t); err != nil {
 		return nil, nil, err
 	}
-	class := apps.ClassHigh
-	if !mcpconn.APIReads(t.id, method, path) {
-		class = apps.ClassCritical
-		ask, err := c.writes(pkg.Manifest, t, ref, method+" "+path, string(body), confirmed)
-		if err != nil || ask != nil {
-			return nil, ask, err
-		}
-	}
 	ctx, cancel := context.WithTimeout(ctx, appConnTimeout)
 	defer cancel()
+	class := apps.ClassHigh
+	if !mcpconn.APIReads(t.id, method, path) || c.exact && approval.confirmed {
+		class = apps.ClassCritical
+		what := method + " " + path
+		if err := canWrite(pkg.Manifest, t, what); err != nil {
+			return nil, nil, err
+		}
+		if !c.exact {
+			if !approval.confirmed {
+				return nil, c.confirmCard(t, what, string(body)), nil
+			}
+		} else {
+			scope := appConfirmationScope(approval.session, app, t.srv.ID, "api", what, query, body)
+			if !approval.confirmed {
+				pin, err := c.ms.PinAccount(ctx, t.srv.ID)
+				if err != nil {
+					return nil, nil, upstream(err, t)
+				}
+				detail := string(body)
+				if len(query) != 0 {
+					q, _ := json.Marshal(query)
+					detail = string(q) + "\n" + detail
+				}
+				card := c.confirmCard(t, what, detail)
+				card.Approval = c.approvals.keep(c.clock(), scope, pin)
+				return nil, card, nil
+			}
+			pin, err := c.takeApproval(t, ref, approval, scope)
+			if err != nil {
+				return nil, nil, err
+			}
+			ctx = pin.Context(ctx)
+		}
+	}
 	dispatch := c.ms.CallAPI
 	if c.exact {
 		dispatch = c.ms.CallAPIExact
@@ -641,6 +707,7 @@ type connBody struct {
 	Params     map[string]any  `json:"params"`
 	Body       json.RawMessage `json:"body"`
 	Access     string          `json:"access"`
+	Approval   string          `json:"approval"`
 }
 
 // connectionOps are the bridge methods of the ops, for the app's right and the target.
@@ -684,6 +751,7 @@ func appConnectionRoutes(d deps, reg *apps.Registry, storage *apps.Storage, view
 			}
 			refused := func(err error) (int, any) { return bridgeRefused(err) }
 			ctx := r.Context()
+			approval := connApproval{confirmed: b.Confirmed, session: b.Session, nonce: b.Approval}
 			switch b.Op {
 			case "list":
 				list, err := conns.list(sess.App)
@@ -698,7 +766,7 @@ func appConnectionRoutes(d deps, reg *apps.Registry, storage *apps.Storage, view
 				}
 				return http.StatusOK, map[string]any{"tools": tools}
 			case "call":
-				res, ask, err := conns.call(ctx, sess.App, b.Connection, b.Tool, b.Args, b.Confirmed)
+				res, ask, err := conns.call(ctx, sess.App, b.Connection, b.Tool, b.Args, approval)
 				switch {
 				case err != nil:
 					return refused(err)
@@ -707,7 +775,7 @@ func appConnectionRoutes(d deps, reg *apps.Registry, storage *apps.Storage, view
 				}
 				return http.StatusOK, map[string]any{"result": res}
 			case "api":
-				ans, ask, err := conns.api(ctx, sess.App, b.Connection, b.Method, b.Path, b.Params, b.Body, b.Confirmed)
+				ans, ask, err := conns.api(ctx, sess.App, b.Connection, b.Method, b.Path, b.Params, b.Body, approval)
 				switch {
 				case err != nil:
 					return refused(err)

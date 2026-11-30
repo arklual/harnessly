@@ -214,7 +214,11 @@ describe('the page asks the person', () => {
     await runConnection('request', { connection: 'linear' }, request);
     expect(request.call).toHaveBeenLastCalledWith({ op: 'grant', connection, access: 'all' });
 
-    const write = io([{ needsConfirm: { ...change, connection } }, { result: { content: [] } }], true);
+    const approval = 'approval-from-runtime';
+    const write = io(
+      [{ needsConfirm: { ...change, connection, approval } }, { result: { content: [] } }],
+      true,
+    );
     await runConnection('call', { connection: 'linear', tool: 'create_issue', confirmed: true }, write);
     expect(write.call).toHaveBeenNthCalledWith(1, {
       op: 'call',
@@ -227,6 +231,7 @@ describe('the page asks the person', () => {
       connection,
       tool: 'create_issue',
       confirmed: true,
+      approval,
     });
   });
 

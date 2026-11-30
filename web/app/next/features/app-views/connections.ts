@@ -79,7 +79,8 @@ export const runConnection = async (
   if (!(await io.ask({ kind: 'confirm', change: change as unknown as IConnectionConfirm })))
     throw new BridgeError('permission_denied', 'the person did not allow it');
   const connection = exactAccount(change.connection) ?? params.connection;
-  const done = await io.call({ ...params, connection, op, confirmed: true });
+  const approval = typeof change.approval === 'string' ? { approval: change.approval } : {};
+  const done = await io.call({ ...params, connection, op, confirmed: true, ...approval });
   if (isRecord(done.needsConfirm)) throw new BridgeError('permission_denied', 'the person did not allow it');
   return op === 'call' ? done.result : done;
 };
