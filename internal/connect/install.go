@@ -251,7 +251,7 @@ mv -f "$tmp/x/connect" "$bin"
 
 "$bin" pair --url "$URL" "$CODE"
 auto=yes
-"$bin" autostart on || { auto=no; say "автозапуск не включился: Connect работает до перезагрузки"; }
+"$bin" autostart on 2>/dev/null || { auto=no; say "автозапуск недоступен здесь (нет systemd пользователя): Connect работает до перезагрузки"; }
 
 detach() { if command -v setsid >/dev/null; then setsid "$@" </dev/null >/dev/null 2>&1 & else nohup "$@" </dev/null >/dev/null 2>&1 & fi; }
 if [ "$os" = darwin ] && [ $auto = yes ]; then
@@ -261,8 +261,10 @@ elif [ "$os" = darwin ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
 elif [ $auto = no ]; then
   detach "$bin" run
 else
-  systemctl --user start harnessly-connect.service
-  if command -v loginctl >/dev/null && [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" != yes ]; then
+  if ! systemctl --user start harnessly-connect.service; then
+    auto=no; say "служба не запустилась: Connect запущен сам и работает до перезагрузки"
+    detach "$bin" run
+  elif command -v loginctl >/dev/null && [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" != yes ]; then
     say "Чтобы Connect работал и без входа в систему: sudo loginctl enable-linger $(id -un)"
   fi
 fi
