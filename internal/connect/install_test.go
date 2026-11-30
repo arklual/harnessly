@@ -67,7 +67,12 @@ func TestInstallScriptRefusesBadCode(t *testing.T) {
 
 // The shell installer, run for real on this machine: it downloads the archive, checks it, installs Connect into the
 // home folder, pairs it with the code and turns autostart on; the installed Connect then comes online.
-func TestInstallScriptPairs(t *testing.T) {
+func TestInstallScriptPairs(t *testing.T) { installAndPair(t, true) }
+
+// In a container there is no systemd of the user: the installer starts Connect itself and says autostart is off.
+func TestInstallScriptWithoutUserSystemd(t *testing.T) { installAndPair(t, false) }
+
+func installAndPair(t *testing.T, userSystemd bool) {
 	if runtime.GOOS == "windows" || testing.Short() {
 		t.Skip("sh installer")
 	}
@@ -110,8 +115,12 @@ func TestInstallScriptPairs(t *testing.T) {
 	_ = os.MkdirAll(home, 0o755)
 	_ = os.MkdirAll(fake, 0o755)
 	calls := filepath.Join(work, "calls")
+	exit := "0"
+	if !userSystemd {
+		exit = "1"
+	}
 	for _, n := range []string{"systemctl", "loginctl"} {
-		_ = os.WriteFile(filepath.Join(fake, n), []byte("#!/bin/sh\necho \""+n+" $*\" >> "+calls+"\n"), 0o755)
+		_ = os.WriteFile(filepath.Join(fake, n), []byte("#!/bin/sh\necho \""+n+" $*\" >> "+calls+"\nexit "+exit+"\n"), 0o755)
 	}
 	code, _ := srv.IssueCode()
 	unix, _ := InstallCommands(ts.URL, code)
@@ -127,8 +136,20 @@ func TestInstallScriptPairs(t *testing.T) {
 	if d := srv.Devices(); len(d) != 1 {
 		t.Fatalf("devices %+v", d)
 	}
-	unit, err := os.ReadFile(filepath.Join(home, ".config", "systemd", "user", "harnessly-connect.service"))
 	installed := filepath.Join(home, ".local", "bin", "harnessly-connect")
+	if !userSystemd {
+		if !strings.Contains(string(out), "автозапуск недоступен") {
+			t.Fatalf("install said:\n%s", out)
+		}
+		if _, err := os.Stat(filepath.Join(home, ".config", "systemd", "user", "harnessly-connect.service")); err == nil {
+			t.Fatal("a unit nothing will start")
+		}
+		// The installer started Connect itself: it comes online with no `run` of ours.
+		defer func() { _ = exec.Command("pkill", "-f", installed).Run() }()
+		waitOnline(t, srv)
+		return
+	}
+	unit, err := os.ReadFile(filepath.Join(home, ".config", "systemd", "user", "harnessly-connect.service"))
 	if err != nil || !strings.Contains(string(unit), installed) {
 		t.Fatalf("unit %q %v", unit, err)
 	}
@@ -148,6 +169,11 @@ func TestInstallScriptPairs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = run.Process.Kill(); _ = run.Wait() }()
+	waitOnline(t, srv)
+}
+
+func waitOnline(t *testing.T, srv *Server) {
+	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if d := srv.Devices(); len(d) == 1 && d[0].Online {

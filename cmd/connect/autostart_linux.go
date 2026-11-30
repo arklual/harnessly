@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -51,6 +52,11 @@ func setAutostart(on bool) error {
 		return os.WriteFile(desktopFile(), []byte(fmt.Sprintf("[Desktop Entry]\nType=Application\nName=Harnessly Connect\n"+
 			"Exec=%q\nX-GNOME-Autostart-enabled=true\nNoDisplay=false\n", exe)), 0o644)
 	}
+	// A container or a session without systemd's user manager (no user bus): `enable` may still write its links, but
+	// nothing would ever start the service. Say so, and the installer starts Connect on its own.
+	if exec.Command("systemctl", "--user", "show-environment").Run() != nil {
+		return errors.New("нет systemd пользователя (контейнер или сессия без user bus)")
+	}
 	_ = os.MkdirAll(filepath.Dir(unitFile()), 0o755)
 	unit := fmt.Sprintf("[Unit]\nDescription=Harnessly Connect\nAfter=network-online.target\n\n[Service]\nExecStart=%q run\n"+
 		"Restart=always\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n", exe)
@@ -58,5 +64,9 @@ func setAutostart(on bool) error {
 		return err
 	}
 	_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
-	return exec.Command("systemctl", "--user", "enable", "harnessly-connect.service").Run()
+	if err := exec.Command("systemctl", "--user", "enable", "harnessly-connect.service").Run(); err != nil {
+		_ = os.Remove(unitFile())
+		return err
+	}
+	return nil
 }
