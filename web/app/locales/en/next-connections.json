@@ -234,6 +234,8 @@
   "next.connections.trigger.mode.agent": "Agent",
   "next.connections.trigger.name": "Name",
   "next.connections.trigger.test": "Check",
+  "next.connections.trigger.previewRequired": "Check the current settings before saving.",
+  "next.connections.trigger.previewUnavailable": "The machine did not confirm the account. Check that it is up to date and that unified connections are enabled on it.",
   "next.connections.trigger.save": "Save",
   "next.connections.trigger.close": "Close",
   "next.connections.trigger.samples": "The newest things as events",

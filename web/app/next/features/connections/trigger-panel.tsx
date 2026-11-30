@@ -69,6 +69,7 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
   const [busy, setBusy] = useState<'draft' | 'test' | 'save' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [samples, setSamples] = useState<readonly ISample[] | null>(null);
+  const [checked, setChecked] = useState<{ key: string; preview?: string } | null>(null);
   const [saved, setSaved] = useState(false);
   const [baseArgs, setBaseArgs] = useState<Record<string, unknown>>({});
   // Recipe v2 (HRN-1817): watched fields, facts for rules, further pages, a transform script; an API's GET.
@@ -115,10 +116,14 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
 
   const missing = candidate.args.filter((a) => a.required && !a.cursor && (args[a.name] ?? '').trim() === '');
   const ready = trigger !== '' && paths.id !== '' && (!isApi || apiPath.trim().startsWith('/'));
+  const recipeKey = (r: IRecipe) => JSON.stringify([r, unmarked]);
+  const matchingCheck = checked?.key === recipeKey(recipe()) ? checked : null;
+  const canSave = ready && (!api.requiresPreview || Boolean(matchingCheck?.preview));
 
   const draft = async () => {
     setBusy('draft');
     setError(null);
+    setChecked(null);
     const res = await api.draft({
       tool: candidate.tool,
       description: candidate.description,
@@ -152,19 +157,31 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
   const test = async () => {
     setBusy('test');
     setError(null);
-    const res = await api.test(recipe(), unmarked);
+    setChecked(null);
+    setSamples(null);
+    const current = recipe();
+    const res = await api.test(current, unmarked);
     setBusy(null);
     if (!res.ok) setError(res.error);
-    else setSamples(res.value);
+    else if (api.requiresPreview && !res.value.preview) {
+      setError(t('next.connections.trigger.previewUnavailable'));
+    } else {
+      setSamples(res.value.samples);
+      setChecked({ key: recipeKey(current), preview: res.value.preview });
+    }
   };
 
   const save = async () => {
+    if (!canSave) return;
     setBusy('save');
     setError(null);
-    const res = await api.save(recipe(), unmarked, name);
+    const res = await api.save(recipe(), unmarked, name, matchingCheck?.preview);
     setBusy(null);
-    if (!res.ok) setError(res.error);
-    else setSaved(true);
+    if (!res.ok) {
+      setError(res.error);
+      setChecked(null);
+      if (api.requiresPreview) setSamples(null);
+    } else setSaved(true);
   };
 
   if (saved)
@@ -369,7 +386,12 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
         <input className="hx-set__input" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       {error !== null && <FormError>{error}</FormError>}
-      {samples !== null && <SampleList samples={samples} />}
+      {samples !== null && (!api.requiresPreview || checked === null || matchingCheck !== null) && (
+        <SampleList samples={samples} />
+      )}
+      {ready && api.requiresPreview && !canSave && (
+        <p className="hx-trg__note">{t('next.connections.trigger.previewRequired')}</p>
+      )}
       <div className="hx-svc-manage__buttons">
         <SetButton
           tone="ghost"
@@ -382,7 +404,7 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
         <SetButton
           tone="primary"
           busy={busy === 'save'}
-          disabled={!ready || busy !== null}
+          disabled={!canSave || busy !== null}
           onClick={() => void save()}
         >
           {t('next.connections.trigger.save')}

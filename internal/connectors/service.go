@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -228,6 +229,10 @@ func (s *Service) Get(id string) (Conn, error) {
 }
 
 func (s *Service) update(id string, change func(*Conn)) (Conn, error) {
+	return s.updateIf(id, func(c *Conn) error { change(c); return nil })
+}
+
+func (s *Service) updateIf(id string, change func(*Conn) error) (Conn, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	list, err := s.read()
@@ -236,7 +241,9 @@ func (s *Service) update(id string, change func(*Conn)) (Conn, error) {
 	}
 	for i := range list {
 		if list[i].ID == id {
-			change(&list[i])
+			if err := change(&list[i]); err != nil {
+				return Conn{}, err
+			}
 			return list[i], s.write(list)
 		}
 	}
@@ -571,9 +578,20 @@ func (s *Service) Connect(ctx context.Context, connector, name string, values ma
 // checked against the service like a new connection's, and kept only when the check passes. Its source starts again
 // with the new values; its cursor and memo stay. Secret fields are not changed here.
 func (s *Service) Reconfigure(ctx context.Context, id string, values map[string]string) (Conn, error) {
+	return s.ReconfigureIfConfig(ctx, id, values, nil)
+}
+
+var ErrConfigChanged = errors.New("the trigger was changed; check the new version and try again")
+
+// ReconfigureIfConfig checks the previous configuration before calling the connector and again when storing the new version.
+// A nil expected configuration preserves the unconditional path used by older clients.
+func (s *Service) ReconfigureIfConfig(ctx context.Context, id string, values, expected map[string]string) (Conn, error) {
 	conn, c, err := s.open(id)
 	if err != nil {
 		return Conn{}, err
+	}
+	if expected != nil && (conn.HubID != "" || !maps.Equal(conn.Config, expected)) {
+		return Conn{}, ErrConfigChanged
 	}
 	sp := c.Spec()
 	merged := map[string]string{}
@@ -607,8 +625,12 @@ func (s *Service) Reconfigure(ctx context.Context, id string, values map[string]
 	if err != nil {
 		return Conn{}, err
 	}
-	out, err := s.update(id, func(x *Conn) {
+	out, err := s.updateIf(id, func(x *Conn) error {
+		if expected != nil && (x.HubID != "" || !maps.Equal(x.Config, expected)) {
+			return ErrConfigChanged
+		}
 		x.Config, x.Account, x.State, x.Error, x.CheckedAt = config, acc.Label, StateOK, "", s.now().UTC()
+		return nil
 	})
 	if err != nil {
 		return Conn{}, err

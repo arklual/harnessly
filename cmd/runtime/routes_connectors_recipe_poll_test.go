@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -176,14 +177,50 @@ func TestTriggerKeepsTheSelectedAccountThroughConfirmationAndPolling(t *testing.
 		t.Fatalf("stored account: %v, %v", list, err)
 	}
 
-	try := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/triggers/try", strings.NewReader(`{"recipe":`+recipe+`}`))
-	mcpTriggersRoute(try, req, d, ms, second.ID, "try", func(r *http.Request) (context.Context, context.CancelFunc) {
-		return context.WithCancel(r.Context())
-	})
-	if try.Code != http.StatusOK || !strings.Contains(try.Body.String(), "Second account") || strings.Contains(try.Body.String(), "First account") {
-		t.Fatalf("page selected another account: HTTP %d %s", try.Code, try.Body.String())
+	var draft triggerPageInput
+	if err := json.Unmarshal([]byte(recipe), &draft.Recipe); err != nil {
+		t.Fatal(err)
 	}
+	page := func(id, sub string, in triggerPageInput, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		raw, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/triggers/"+sub, bytes.NewReader(raw))
+		mcpTriggersRoute(w, req, d, ms, id, sub, func(r *http.Request) (context.Context, context.CancelFunc) {
+			return context.WithCancel(r.Context())
+		})
+		if w.Code != status {
+			t.Fatalf("page %s: got HTTP %d, want %d: %s", sub, w.Code, status, w.Body.String())
+		}
+		return w
+	}
+	check := func(id string, in triggerPageInput, title string) triggerPageInput {
+		t.Helper()
+		w := page(id, "try", in, http.StatusOK)
+		var out struct {
+			Preview string             `json:"preview"`
+			Samples []mcprecipe.Sample `json:"samples"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || out.Preview == "" ||
+			len(out.Samples) != 1 || out.Samples[0].Title != title || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("page preview did not bind the selected account: %s, %v", w.Body.String(), err)
+		}
+		in.Preview = out.Preview
+		return in
+	}
+	page(first.ID, "", draft, http.StatusConflict)
+	firstPreview := check(first.ID, draft, "First account")
+	secondPreview := check(second.ID, draft, "Second account")
+	page(first.ID, "", secondPreview, http.StatusConflict)
+	modified := secondPreview
+	modified.Recipe.Mode = "agent"
+	page(second.ID, "", modified, http.StatusConflict)
+	modified = secondPreview
+	modified.Unmarked = true
+	page(second.ID, "", modified, http.StatusConflict)
 
 	changed := propose()
 	if _, err := ms.SetHeader(ctx, first.ID, "Authorization", "Bearer fixture-rotated"); err != nil {
@@ -191,6 +228,10 @@ func TestTriggerKeepsTheSelectedAccountThroughConfirmationAndPolling(t *testing.
 	}
 	if _, err := changed.Save(ctx); !errors.Is(err, mcpconn.ErrAccountChanged) {
 		t.Fatalf("confirmation used a replacement credential: %v", err)
+	}
+	stale := page(first.ID, "", firstPreview, http.StatusUnprocessableEntity)
+	if !strings.Contains(stale.Body.String(), mcpconn.ErrAccountChanged.Error()) {
+		t.Fatalf("page confirmation did not report a changed credential: %s", stale.Body.String())
 	}
 	disabled := propose()
 	if _, err := ms.SetEnabled(first.ID, false); err != nil {
@@ -201,6 +242,34 @@ func TestTriggerKeepsTheSelectedAccountThroughConfirmationAndPolling(t *testing.
 	}
 	if after, err := local.List(); err != nil || len(after) != 1 {
 		t.Fatalf("stale confirmations saved extra triggers: %v, %v", after, err)
+	}
+
+	// A valid preview can create one trigger only, and two editors cannot replace the same version successively.
+	secondPreview.Name = "A named trigger"
+	created := page(second.ID, "", secondPreview, http.StatusOK)
+	var out struct {
+		Connection connectors.Conn `json:"connection"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &out); err != nil || out.Connection.ID == "" ||
+		out.Connection.Name != secondPreview.Name || out.Connection.Config["server"] != mcpconn.RecipeAccountPrefix+second.ID {
+		t.Fatalf("wrong trigger stored: %s, %v", created.Body.String(), err)
+	}
+	page(second.ID, "", secondPreview, http.StatusConflict)
+	changeA := draft
+	changeA.Replace, changeA.Recipe.Mode = out.Connection.ID, "notify"
+	changeB := changeA
+	changeB.Recipe.Mode = "agent"
+	checkedA := check(second.ID, changeA, "Second account")
+	checkedB := check(second.ID, changeB, "Second account")
+	page(second.ID, "", checkedA, http.StatusOK)
+	stale = page(second.ID, "", checkedB, http.StatusUnprocessableEntity)
+	if !strings.Contains(stale.Body.String(), connectors.ErrConfigChanged.Error()) {
+		t.Fatalf("stale version was not reported: %s", stale.Body.String())
+	}
+	kept, err := local.Get(out.Connection.ID)
+	var current mcprecipe.Recipe
+	if err != nil || json.Unmarshal([]byte(kept.Config["recipe"]), &current) != nil || current.Version != 2 || current.Mode != "notify" {
+		t.Fatalf("wrong recipe version after competing saves: %v, %v", kept.Config, err)
 	}
 
 	c, _ := connectors.Lookup(mcprecipe.ID)

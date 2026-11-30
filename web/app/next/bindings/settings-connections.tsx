@@ -196,7 +196,10 @@ const useMcpSettings = (machine: MachineId, item: string | null) => {
         }}
         onSignIn={signIn}
         onRefresh={refresh}
-        triggers={(server) => triggerApi(machine, server.id, appConfig().hubLink)}
+        triggers={(server) => {
+          const config = appConfig();
+          return triggerApi(machine, server.id, config.hubLink, config.features['unified-connections']);
+        }}
         onRescan={async () => {
           const got = mcpOutcome(await syncMcp(machine));
           if ('error' in got) return got.error;

@@ -47,7 +47,7 @@ const api = (over: Partial<ITriggerApi> = {}): ITriggerApi => ({
   })),
   test: vi.fn(async () => ({
     ok: true as const,
-    value: [{ id: 'p3', at: '', actor: '', title: 'third', url: '' }],
+    value: { samples: [{ id: 'p3', at: '', actor: '', title: 'third', url: '' }] },
   })),
   save: vi.fn(async () => ({ ok: true as const, value: 'cx1' })),
   eventsUrl: 'https://hub.example.com/events?tab=triggers',
@@ -106,6 +106,45 @@ describe('TriggerPanel', () => {
     expect(name).toBe('Новые сообщения в канале');
     expect(screen.getByRole('link', { name: 'События → Триггеры' }).getAttribute('href')).toBe(
       'https://hub.example.com/events?tab=triggers',
+    );
+  });
+
+  it('requires a new check after edits and saves only with the matching confirmation', async () => {
+    let checks = 0;
+    const a = api({
+      requiresPreview: true,
+      test: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          samples: [{ id: 'p3', at: '', actor: '', title: 'preview item', url: '' }],
+          preview: `preview-${++checks}`,
+        },
+      })),
+    });
+    render(<TriggerPanel api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Новые сообщения в канале' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /channel_id/ }), { target: { value: 'c1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Черновик/ }));
+    await screen.findByText('second');
+    const save = screen.getByRole('button', { name: 'Сохранить' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
+    await screen.findByText('preview item');
+    expect(save.disabled).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: 'Уведомить' }));
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByText('preview item')).toBeNull();
+    expect(a.save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
+    await screen.findByText('preview item');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Название' }), { target: { value: 'Уведомления' } });
+    fireEvent.click(save);
+    await screen.findByRole('status');
+    expect(a.save).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'notify' }),
+      false,
+      'Уведомления',
+      'preview-2',
     );
   });
 

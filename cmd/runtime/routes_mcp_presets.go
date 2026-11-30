@@ -142,12 +142,12 @@ func presetRoute(w http.ResponseWriter, r *http.Request, ctx context.Context, d 
 		connJSON(w, http.StatusOK, map[string]any{"samples": nonNilSamples(samples), "recipe": recipe})
 		return
 	}
-	recipe, _, err = nextVersion(d, ref, recipe, "")
+	recipe, _, _, err = nextVersion(d, ref, recipe, "")
 	if err != nil {
 		said(err.Error())
 		return
 	}
-	c, err := saveTrigger(ctx, d, ref, recipe, p.Unmarked, name, "")
+	c, err := saveTrigger(ctx, d, ref, recipe, p.Unmarked, name, "", nil)
 	if err != nil {
 		said(connectors.Say(err))
 		return

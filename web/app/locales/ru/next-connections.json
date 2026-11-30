@@ -236,6 +236,8 @@
   "next.connections.trigger.mode.agent": "Агент",
   "next.connections.trigger.name": "Название",
   "next.connections.trigger.test": "Проверить",
+  "next.connections.trigger.previewRequired": "Проверьте текущие настройки перед сохранением.",
+  "next.connections.trigger.previewUnavailable": "Машина не подтвердила аккаунт. Проверьте, что она обновлена и для неё включён новый режим подключений.",
   "next.connections.trigger.save": "Сохранить",
   "next.connections.trigger.close": "Закрыть",
   "next.connections.trigger.samples": "Последние вещи как события",

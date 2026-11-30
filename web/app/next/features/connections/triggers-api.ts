@@ -266,7 +266,7 @@ export const tryTrigger = (machine: MachineId, id: string, recipe: IRecipe, unma
       'POST',
       path(machine, id, '/try'),
       { recipe, unmarked },
-      answer((o) => samplesOf(o.samples)),
+      answer((o) => ({ samples: samplesOf(o.samples), preview: s(o.preview) || undefined })),
       CALL_TIMEOUT_MS,
     ),
   );
@@ -277,12 +277,13 @@ export const saveTrigger = (
   recipe: IRecipe,
   unmarked: boolean,
   name: string,
+  preview?: string,
 ) =>
   settle(
     sendBody(
       'POST',
       path(machine, id),
-      { recipe, unmarked, name },
+      { recipe, unmarked, name, preview },
       answer((o) => s(isObj(o.connection) ? o.connection.id : '')),
       CALL_TIMEOUT_MS,
     ),
@@ -292,8 +293,18 @@ export const saveTrigger = (
 export interface ITriggerApi {
   load: () => Promise<TTriggerAnswer<ICandidate[]>>;
   draft: (input: IDraftInput) => Promise<TTriggerAnswer<{ recipe: IRecipe; samples: ISample[] }>>;
-  test: (recipe: IRecipe, unmarked: boolean) => Promise<TTriggerAnswer<ISample[]>>;
-  save: (recipe: IRecipe, unmarked: boolean, name: string) => Promise<TTriggerAnswer<string>>;
+  test: (
+    recipe: IRecipe,
+    unmarked: boolean,
+  ) => Promise<TTriggerAnswer<{ samples: ISample[]; preview?: string }>>;
+  save: (
+    recipe: IRecipe,
+    unmarked: boolean,
+    name: string,
+    preview?: string,
+  ) => Promise<TTriggerAnswer<string>>;
+  /** This page expects the runtime to bind the check to the account before it can save. */
+  requiresPreview?: boolean;
   /** The ready triggers of the connection's catalog entry (HRN-1842); absent: none. */
   presets?: () => Promise<TTriggerAnswer<IPreset[]>>;
   enable?: (
@@ -305,12 +316,18 @@ export interface ITriggerApi {
   eventsUrl: string | null;
 }
 
-export const triggerApi = (machine: MachineId, id: string, hubUrl: string | null): ITriggerApi => ({
+export const triggerApi = (
+  machine: MachineId,
+  id: string,
+  hubUrl: string | null,
+  requiresPreview: boolean,
+): ITriggerApi => ({
+  requiresPreview,
   load: () => loadCandidates(machine, id),
   presets: () => loadPresets(machine, id),
   enable: (preset, params, name) => enablePreset(machine, id, preset, params, name),
   draft: (input) => draftTrigger(machine, id, input),
   test: (recipe, unmarked) => tryTrigger(machine, id, recipe, unmarked),
-  save: (recipe, unmarked, name) => saveTrigger(machine, id, recipe, unmarked, name),
+  save: (recipe, unmarked, name, preview) => saveTrigger(machine, id, recipe, unmarked, name, preview),
   eventsUrl: hubUrl ? `${hubUrl}/events?tab=triggers` : null,
 });
