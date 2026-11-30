@@ -25,6 +25,7 @@ export const MCP_REASONS = [
   'denied',
   'unreachable',
   'not-found',
+  'account-required',
   'bad-request',
   'signin-required',
   'oauth-failed',
@@ -415,6 +416,8 @@ export interface IMcpAddInput {
   catalogId: string;
   transport: TMcpTransport | null;
   header: IMcpHeader | null;
+  /** Start a separate sign-in at this exact account's existing endpoint. */
+  anotherAccountOf?: string;
   /** The keys of a local server or an API by variable name; null for the others. */
   env?: Readonly<Record<string, string>> | null;
 }
@@ -439,6 +442,7 @@ export const addMcp = (machine: MachineId, input: IMcpAddInput): Promise<TConnOu
       ...(input.catalogId === '' ? {} : { catalogId: input.catalogId }),
       ...(input.transport === null ? {} : { transport: input.transport }),
       ...(input.header === null ? {} : { header: input.header }),
+      ...(input.anotherAccountOf === undefined ? {} : { anotherAccountOf: input.anotherAccountOf }),
       ...(input.env === undefined || input.env === null ? {} : { env: input.env }),
     },
     readAdded,

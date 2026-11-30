@@ -125,6 +125,9 @@ func (f *fakeMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			f.t.Errorf("cursor %q", msg.Params.Cursor)
 		}
+	case "tools/call":
+		// The test server reports the account actually seen at its endpoint, not the requested connection ID.
+		result = map[string]string{"account": strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")}
 	default:
 		f.t.Errorf("unexpected method %q", msg.Method)
 		return
@@ -619,6 +622,56 @@ func TestHeaderAuth(t *testing.T) {
 	}
 	if len(sec.m) != 0 {
 		t.Fatalf("secrets left: %v", sec.m)
+	}
+}
+
+func TestAnotherAccountAtSameEndpoint(t *testing.T) {
+	ts := httptest.NewServer(&fakeMCP{t: t, allow: func(r *http.Request) bool {
+		auth := r.Header.Get("Authorization")
+		return auth == "Bearer first" || auth == "Bearer second"
+	}})
+	defer ts.Close()
+	s, _ := newService(t)
+	ctx := ctx(t)
+	url := ts.URL + "/mcp"
+	first, _, err := s.Add(ctx, AddInput{URL: url, Name: "Personal", Header: &HeaderInput{Value: "first"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := AddInput{AnotherAccountOf: first.ID, Name: "Work", Header: &HeaderInput{Value: "second"}}
+	withURL := base
+	withURL.URL = url
+	if _, _, err := s.Add(ctx, withURL); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("caller supplied endpoint: %v", err)
+	}
+	refused := base
+	refused.Header = &HeaderInput{Value: "refused"}
+	if _, _, err := s.Add(ctx, refused); !errors.Is(err, ErrDenied) || len(mustList(t, s)) != 1 {
+		t.Fatalf("refused credential created an account: %v", err)
+	}
+	second, start, err := s.Add(ctx, base)
+	if err != nil || start != nil || !second.SeparateAccount || second.ID == first.ID || second.URL != first.URL {
+		t.Fatalf("second account = %+v, start = %+v, err = %v", second, start, err)
+	}
+	if _, _, err := s.Add(ctx, AddInput{URL: url}); !errors.Is(err, ErrAccountRequired) {
+		t.Fatalf("URL selected an account silently: %v", err)
+	}
+	// The second scan used to collapse the pair after the first scan marked the existing server as discovered.
+	found := []Found{{Name: "remote", From: "test", URL: url, Transport: HTTP}}
+	for range 2 {
+		if _, err := s.SyncAgents(found, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(mustList(t, s)); n != 2 {
+		t.Fatalf("found %d accounts after rescan, want 2", n)
+	}
+	for id, want := range map[string]string{first.ID: "first", second.ID: "second"} {
+		out, err := s.CallToolExact(ctx, id, "read", nil)
+		var got map[string]string
+		if err != nil || json.Unmarshal(out, &got) != nil || got["account"] != want {
+			t.Fatalf("call %s: got %s (%v), want account %s", id, out, err, want)
+		}
 	}
 }
 

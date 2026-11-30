@@ -95,7 +95,7 @@ func mcpStatus(reason string) int {
 		return http.StatusNotFound
 	case "bad-request":
 		return http.StatusBadRequest
-	case "signin-required":
+	case "signin-required", "account-required":
 		return http.StatusConflict
 	}
 	return http.StatusBadGateway
@@ -255,8 +255,12 @@ func mcpRoutesOf(d deps, ms *mcpconn.Service, transport http.RoundTripper, confi
 				list(w, true)
 			case http.MethodPost:
 				var in mcpconn.AddInput
-				if !readSecretBody(r, &in) || strings.TrimSpace(in.URL) == "" && strings.TrimSpace(in.CatalogID) == "" {
+				if !readSecretBody(r, &in) || strings.TrimSpace(in.URL) == "" && strings.TrimSpace(in.CatalogID) == "" && in.AnotherAccountOf == "" {
 					badBody(w)
+					return
+				}
+				if in.AnotherAccountOf != "" && !pageFeatures(os.Getenv("RUNTIME_WEB_FEATURES"))["unified-connections"] {
+					mcpRefusal(w, mcpconn.ErrNotFound, nil)
 					return
 				}
 				ctx, cancel := ctxOf(r)
