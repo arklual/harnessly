@@ -570,7 +570,18 @@ func TriggerName(tool string, description string) string {
 // Candidates are the tools of a connection judged as triggers; a gateway's tools behind it are unfolded (its list
 // tool is a read, called once).
 func (s *Service) Candidates(ctx context.Context, id string) ([]Candidate, error) {
-	specs, err := s.ToolSpecs(ctx, id)
+	return candidates(ctx, id, s.ToolSpecs, s.CallTool)
+}
+
+// CandidatesExact discovers polling tools of the selected account, never a merged alias.
+func (s *Service) CandidatesExact(ctx context.Context, id string) ([]Candidate, error) {
+	return candidates(ctx, id, s.ToolSpecsExact, s.CallToolExact)
+}
+
+type candidateCall func(context.Context, string, string, json.RawMessage) (json.RawMessage, error)
+
+func candidates(ctx context.Context, id string, specsOf func(context.Context, string) ([]ToolSpec, error), call candidateCall) ([]Candidate, error) {
+	specs, err := specsOf(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -578,11 +589,11 @@ func (s *Service) Candidates(ctx context.Context, id string) ([]Candidate, error
 	if !ok {
 		return Classify(specs), nil
 	}
-	raw, err := s.CallTool(ctx, id, gw.List, gw.ListArgs)
+	raw, err := call(ctx, id, gw.List, gw.ListArgs)
 	if err != nil {
 		return Classify(specs), nil
 	}
-	nested := s.learnSchemas(ctx, id, gw, ParseGatewayTools(raw))
+	nested := learnSchemas(ctx, id, gw, ParseGatewayTools(raw), call)
 	out := make([]Candidate, 0, len(nested))
 	for _, t := range nested {
 		c := classify(t.ToolSpec)
@@ -607,7 +618,7 @@ func (s *Service) NestedSpec(ctx context.Context, id string, gw Gateway, tool st
 	if err != nil {
 		return ToolSpec{}, false, err
 	}
-	for _, t := range s.learnSchemas(ctx, id, gw, onlyTool(ParseGatewayTools(raw), tool)) {
+	for _, t := range learnSchemas(ctx, id, gw, onlyTool(ParseGatewayTools(raw), tool), s.CallTool) {
 		if t.Name == tool && (gw.Server == "" || t.Server == gw.Server) {
 			return t.ToolSpec, true, nil
 		}
@@ -624,7 +635,7 @@ const learnMax = 40
 
 // learnSchemas fills the input schemas a gateway's list left out, by its learn tool, for the tools whose name may be a
 // trigger (a read that lists): one call, the rest stay as they are.
-func (s *Service) learnSchemas(ctx context.Context, id string, gw Gateway, list []NestedTool) []NestedTool {
+func learnSchemas(ctx context.Context, id string, gw Gateway, list []NestedTool, call candidateCall) []NestedTool {
 	if gw.Learn == "" {
 		return list
 	}
@@ -640,7 +651,7 @@ func (s *Service) learnSchemas(ctx context.Context, id string, gw Gateway, list 
 		return list
 	}
 	args, _ := json.Marshal(map[string]any{"toolNames": names})
-	raw, err := s.CallTool(ctx, id, gw.Learn, args)
+	raw, err := call(ctx, id, gw.Learn, args)
 	if err != nil {
 		return list
 	}

@@ -140,6 +140,8 @@ var (
 	ErrDenied = errors.New("denied")
 	// ErrUnreachable: the server did not answer or answered something that is not MCP.
 	ErrUnreachable = errors.New("unreachable")
+	// ErrOutcomeUnknown means the service may have accepted the operation even though no usable answer arrived.
+	ErrOutcomeUnknown = errors.New("operation outcome is unknown; check the service before trying again")
 	// ErrNotFound: no such server.
 	ErrNotFound = errors.New("not-found")
 	// ErrBadRequest: the input is not acceptable (a bad URL, an unknown or expired sign-in state).

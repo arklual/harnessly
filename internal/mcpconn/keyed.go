@@ -355,13 +355,28 @@ func (s *Service) doAPI(ctx context.Context, srv Server, env map[string]string, 
 			req.Header.Set(k, fv)
 		}
 	}
-	res, err := s.http.Client.Do(req)
+	var res *http.Response
+	if method == http.MethodGet || method == http.MethodHead {
+		res, err = s.http.Client.Do(req)
+	} else {
+		res, err = sendOperation(s.http.Client, req)
+	}
+	write := !APIReads(srv.CatalogID, method, in.Path)
 	if err != nil {
+		if write {
+			return APIAnswer{}, ErrOutcomeUnknown
+		}
 		return APIAnswer{}, fmt.Errorf("%w: %v", ErrUnreachable, redactErr(err))
 	}
 	defer res.Body.Close()
+	if write && res.StatusCode >= 300 && res.StatusCode < 400 {
+		return APIAnswer{}, ErrOutcomeUnknown
+	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, apiAnswerMax))
 	if err != nil {
+		if write {
+			return APIAnswer{}, ErrOutcomeUnknown
+		}
 		return APIAnswer{}, fmt.Errorf("%w: %v", ErrUnreachable, err)
 	}
 	return APIAnswer{Status: res.StatusCode, ContentType: res.Header.Get("Content-Type"), Body: raw}, nil
@@ -393,7 +408,16 @@ func (s *Service) checkAPI(ctx context.Context, srv Server, env map[string]strin
 
 // CallAPI makes an agent's request to the API id with the person's keys.
 func (s *Service) CallAPI(ctx context.Context, id string, in APIRequest) (APIAnswer, error) {
-	srv, err := s.Get(id)
+	return s.callAPI(ctx, id, in, s.Get)
+}
+
+// CallAPIExact makes a request on the selected account, without following stored account aliases.
+func (s *Service) CallAPIExact(ctx context.Context, id string, in APIRequest) (APIAnswer, error) {
+	return s.callAPI(ctx, id, in, s.activeExact)
+}
+
+func (s *Service) callAPI(ctx context.Context, id string, in APIRequest, lookup func(string) (Server, error)) (APIAnswer, error) {
+	srv, err := lookup(id)
 	if err != nil {
 		return APIAnswer{}, err
 	}
@@ -402,6 +426,12 @@ func (s *Service) CallAPI(ctx context.Context, id string, in APIRequest) (APIAns
 	}
 	env, err := s.localEnvOf(srv)
 	if err != nil {
+		return APIAnswer{}, err
+	}
+	if err := s.checkAccountMaterial(ctx, srv, nil, env); err != nil {
+		return APIAnswer{}, err
+	}
+	if err := CheckPinnedAccount(ctx); err != nil {
 		return APIAnswer{}, err
 	}
 	a, err := s.doAPI(ctx, srv, env, in)

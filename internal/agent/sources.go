@@ -39,7 +39,7 @@ func (h *hub) opSources(op string, req map[string]json.RawMessage, pol hubproto.
 	within := runtimeCallTO
 	fwd := map[string]any{"op": op, "params": body(req)}
 	switch op {
-	case hubproto.OpConnCall:
+	case hubproto.OpConnCall, hubproto.OpConnCallPinned:
 		// A tool may take as long as the hub waits for it.
 		within = hubproto.CallTimeout
 	case hubproto.OpOAuthRefresh:

@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
@@ -113,18 +114,37 @@ func samplesText(samples []mcprecipe.Sample) string {
 
 // triggerPlanner is trigger_add's: the recipe is run once, the card says what will be made, the yes makes it.
 func triggerPlanner(d deps) mcpconn.TriggerPlanner {
-	return func(ctx context.Context, slug string, raw json.RawMessage, unmarked bool, name, replace string) (mcpconn.TriggerPlan, error) {
+	return func(ctx context.Context, ref string, raw json.RawMessage, unmarked bool, name, replace string) (mcpconn.TriggerPlan, error) {
 		var r mcprecipe.Recipe
 		if err := json.Unmarshal(raw, &r); err != nil {
 			return mcpconn.TriggerPlan{}, fmt.Errorf("the recipe is not JSON of a recipe: %v", err)
 		}
-		r, versionPairs, err := nextVersion(d, slug, r, replace)
+		r, versionPairs, err := nextVersion(d, ref, r, replace)
 		if err != nil {
 			return mcpconn.TriggerPlan{}, err
 		}
-		samples, err := mcprecipe.Try(ctx, slug, r, unmarked)
+		label, shortName := ref, ref
+		previewContext := func(ctx context.Context) context.Context { return ctx }
+		if id, exact := strings.CutPrefix(ref, mcpconn.RecipeAccountPrefix); exact {
+			ms := mcpFor(d)
+			srv, err := ms.GetExact(id)
+			if err != nil {
+				return mcpconn.TriggerPlan{}, err
+			}
+			pin, err := ms.PinAccount(ctx, id)
+			if err != nil {
+				return mcpconn.TriggerPlan{}, err
+			}
+			shortName, label = srv.Name, srv.Name+" · mcp-"+id
+			previewContext = func(ctx context.Context) context.Context { return pin.Context(mcprecipe.WithMCP(ctx, ms)) }
+		}
+		ctx = previewContext(ctx)
+		samples, err := mcprecipe.Try(ctx, ref, r, unmarked)
 		if err != nil {
 			return mcpconn.TriggerPlan{}, fmt.Errorf("%s", connectors.Say(err))
+		}
+		if err := mcpconn.CheckPinnedAccount(ctx); err != nil {
+			return mcpconn.TriggerPlan{}, err
 		}
 		mode := r.Mode
 		if mode == "" {
@@ -142,9 +162,9 @@ func triggerPlanner(d deps) mcpconn.TriggerPlanner {
 			tool = "GET " + r.Path
 		}
 		if name == "" {
-			name = slug + " · " + r.Trigger
+			name = shortName + " · " + r.Trigger
 		}
-		pairs := []mcpconn.Pair{{Name: "Connection", Value: slug}, {Name: "Tool", Value: tool}, {Name: "Trigger", Value: r.Trigger},
+		pairs := []mcpconn.Pair{{Name: "Connection", Value: label}, {Name: "Tool", Value: tool}, {Name: "Trigger", Value: r.Trigger},
 			{Name: "Every", Value: every}, {Name: "Mode", Value: mode}, {Name: "Found now", Value: fmt.Sprintf("%d", len(samples))}}
 		if len(samples) > 0 && samples[0].Title != "" {
 			pairs = append(pairs, mcpconn.Pair{Name: "Newest", Value: samples[0].Title})
@@ -158,11 +178,15 @@ func triggerPlanner(d deps) mcpconn.TriggerPlanner {
 		pairs = append(pairs, versionPairs...)
 		return mcpconn.TriggerPlan{Name: name, Pairs: pairs, Found: samplesText(samples),
 			Save: func(ctx context.Context) (string, error) {
-				c, err := saveTrigger(ctx, d, slug, r, unmarked, name, replace)
+				ctx = previewContext(ctx)
+				if err := mcpconn.CheckPinnedAccount(ctx); err != nil {
+					return "", err
+				}
+				c, err := saveTrigger(ctx, d, ref, r, unmarked, name, replace)
 				if err != nil {
 					return "", fmt.Errorf("%s", connectors.Say(err))
 				}
-				agent.Log("info", "mcp: a trigger made", agent.F{K: "connection", V: c.ID}, agent.F{K: "server", V: slug})
+				agent.Log("info", "mcp: a trigger made", agent.F{K: "connection", V: c.ID}, agent.F{K: "server", V: ref})
 				if replace != "" {
 					return fmt.Sprintf("The trigger %q (connection %s) runs version %d now.", c.Name, c.ID, r.Version), nil
 				}
@@ -173,19 +197,39 @@ func triggerPlanner(d deps) mcpconn.TriggerPlanner {
 
 // mcpTriggersRoute is <platform>/mcp/<id>/triggers[/draft|/try].
 func mcpTriggersRoute(w http.ResponseWriter, r *http.Request, d deps, ms *mcpconn.Service, id, sub string, ctxOf func(*http.Request) (context.Context, context.CancelFunc)) {
-	srv, err := ms.Get(id)
+	strict := pageFeatures(os.Getenv("RUNTIME_WEB_FEATURES"))["unified-connections"]
+	lookup, candidates := ms.Get, ms.Candidates
+	if strict {
+		lookup, candidates = ms.GetExact, ms.CandidatesExact
+	}
+	srv, err := lookup(id)
 	if err != nil {
 		mcpRefusal(w, err, nil)
 		return
 	}
+	ref := srv.Slug
+	if strict {
+		ref = mcpconn.RecipeAccountPrefix + srv.ID
+		if !srv.Enabled || srv.State == mcpconn.StateSignIn || srv.State == mcpconn.StateDenied {
+			mcpRefusal(w, mcpconn.ErrSignInRequired, nil)
+			return
+		}
+		if srv.Owner != "" {
+			mcpRefusal(w, mcpconn.ErrNotFound, nil)
+			return
+		}
+	}
 	ctx, cancel := ctxOf(r)
 	defer cancel()
+	if strict {
+		ctx = mcprecipe.WithMCP(ctx, ms)
+	}
 	said := func(err error) {
 		connJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "said", "message": connectors.Say(err)})
 	}
 	switch {
 	case sub == "" && r.Method == http.MethodGet:
-		cands, err := ms.Candidates(ctx, id)
+		cands, err := candidates(ctx, id)
 		if err != nil {
 			mcpRefusal(w, err, nil)
 			return
@@ -193,14 +237,14 @@ func mcpTriggersRoute(w http.ResponseWriter, r *http.Request, d deps, ms *mcpcon
 		traceCandidates(srv, cands)
 		connJSON(w, http.StatusOK, map[string]any{"candidates": cands, "presets": connectionPresets(srv)})
 	case sub == "preset" && r.Method == http.MethodPost:
-		presetRoute(w, r, ctx, d, srv)
+		presetRoute(w, r, ctx, d, srv, ref)
 	case sub == "draft" && r.Method == http.MethodPost:
 		var in mcprecipe.DraftInput
 		if !readSecretBody(r, &in) || in.Tool == "" {
 			connJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
-		in.Server = srv.Slug
+		in.Server = ref
 		recipe, samples, err := mcprecipe.Draft(ctx, in)
 		if err != nil {
 			said(err)
@@ -216,7 +260,7 @@ func mcpTriggersRoute(w http.ResponseWriter, r *http.Request, d deps, ms *mcpcon
 			connJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
-		samples, err := mcprecipe.Try(ctx, srv.Slug, b.Recipe, b.Unmarked)
+		samples, err := mcprecipe.Try(ctx, ref, b.Recipe, b.Unmarked)
 		if err != nil {
 			said(err)
 			return
@@ -234,12 +278,16 @@ func mcpTriggersRoute(w http.ResponseWriter, r *http.Request, d deps, ms *mcpcon
 			connJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
-		recipe, _, err := nextVersion(d, srv.Slug, b.Recipe, b.Replace)
+		recipe, _, err := nextVersion(d, ref, b.Recipe, b.Replace)
 		if err != nil {
 			said(err)
 			return
 		}
-		c, err := saveTrigger(ctx, d, srv.Slug, recipe, b.Unmarked, b.Name, b.Replace)
+		name := b.Name
+		if strict && strings.TrimSpace(name) == "" {
+			name = srv.Name + " · " + recipe.Trigger
+		}
+		c, err := saveTrigger(ctx, d, ref, recipe, b.Unmarked, name, b.Replace)
 		if err != nil {
 			said(err)
 			return

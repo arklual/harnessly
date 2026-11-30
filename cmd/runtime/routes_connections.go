@@ -267,15 +267,18 @@ func connStatus(reason string) int {
 		return http.StatusNotFound
 	case "unsupported", "bad-request":
 		return http.StatusBadRequest
-	case "read-only":
+	case "read-only", "shared-account-conflict":
 		return http.StatusConflict
 	}
 	return http.StatusBadGateway
 }
 
 func connReason(err error) string {
-	if errors.Is(err, connections.ErrReadOnly) {
+	switch {
+	case errors.Is(err, connections.ErrReadOnly):
 		return "read-only"
+	case errors.Is(err, connections.ErrSharedAccountConflict):
+		return "shared-account-conflict"
 	}
 	return connections.Reason(err)
 }
@@ -362,15 +365,24 @@ func connectionRoutesOf(d deps, cs *connections.Service) []gate.Route {
 	}
 
 	resolve := func(w http.ResponseWriter, r *http.Request) {
-		c, t, ok := cs.Resolve(r.URL.Query().Get("url"))
-		if !ok {
+		query := r.URL.Query()
+		match, candidates, err := cs.MatchLink(query.Get("url"), query.Get("connection"))
+		if err != nil {
+			connRefusal(w, err, nil)
+			return
+		}
+		if len(candidates) > 1 {
+			connJSON(w, http.StatusConflict, map[string]any{"error": "account-required", "choices": candidates})
+			return
+		}
+		if match == nil {
 			connJSON(w, http.StatusNotFound, map[string]string{"error": "not-found"})
 			return
 		}
+		c, t := match.Connection, match.Target
 		ctx, cancel := ctxOf(r)
 		defer cancel()
 		out := map[string]any{"connection": c, "target": t}
-		var err error
 		switch t.Kind {
 		case "issue":
 			var src connections.IssueSource

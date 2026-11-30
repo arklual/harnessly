@@ -25,6 +25,10 @@ func CallLocal(client *http.Client, dataDir, tokenHeader, route string, body any
 
 // CallLocalMax is CallLocal that reads up to max bytes of the answer and gives its headers too.
 func CallLocalMax(client *http.Client, dataDir, tokenHeader, route string, body any, timeout time.Duration, max int64) (int, http.Header, []byte, error) {
+	return callLocalMax(context.Background(), client, dataDir, tokenHeader, route, body, timeout, max)
+}
+
+func callLocalMax(ctx context.Context, client *http.Client, dataDir, tokenHeader, route string, body any, timeout time.Duration, max int64) (int, http.Header, []byte, error) {
 	raw, err := os.ReadFile(filepath.Join(dataDir, "agent.json"))
 	if err != nil {
 		return 0, nil, nil, ErrNoAgent
@@ -52,7 +56,7 @@ func CallLocalMax(client *http.Client, dataDir, tokenHeader, route string, body 
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+port+route, bytes.NewReader(payload))
 	if err != nil {

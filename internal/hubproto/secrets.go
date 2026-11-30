@@ -39,10 +39,18 @@ const (
 // SecretsRequest is one request to the hub's safe. Name is a secret of the machine's owner (read, write, delete); Path
 // is a folder of the server (ref); Data is what write keeps.
 type SecretsRequest struct {
-	Op   string            `json:"op"`
-	Name string            `json:"name,omitempty"`
-	Path string            `json:"path,omitempty"`
-	Data map[string]string `json:"data,omitempty"`
+	Op      string            `json:"op"`
+	Name    string            `json:"name,omitempty"`
+	Path    string            `json:"path,omitempty"`
+	Data    map[string]string `json:"data,omitempty"`
+	Binding *SecretBinding    `json:"binding,omitempty"`
+}
+
+// SecretBinding pins a credential request to the holder epoch and configuration revision it will use.
+// A hub that checks both echoes Binding in the sealed response; a missing echo is not an authorization.
+type SecretBinding struct {
+	Epoch   int64 `json:"epoch"`
+	Version int64 `json:"version"`
 }
 
 // SecretsAnswer is the hub's answer: the names (list), or the data that was read, as JSON sealed in parts (read, ref).

@@ -74,6 +74,10 @@ func wireCutover(d deps, s *connectors.Service, header string) {
 	}
 	s.Hub = hubLink{conn: agent.LocalConn{DataDir: d.DataDir, TokenHeader: header}, safe: agent.LocalSafe{DataDir: d.DataDir, TokenHeader: header}}
 	s.MCPServer = func(ctx context.Context, id string) (connectors.MCPServerInfo, error) {
+		if strings.HasPrefix(id, mcpconn.RecipeAccountPrefix) {
+			// The legacy cutover identifies recipe accounts by URL, not by the selected account.
+			return connectors.MCPServerInfo{}, connectors.Sayf("This trigger stays on this machine until the hub can keep its exact account binding")
+		}
 		svc := mcpFor(d)
 		srv, err := svc.Get(id)
 		if err != nil {

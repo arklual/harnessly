@@ -78,6 +78,8 @@ type Managed struct {
 	// Hub is where batches go; Materialize makes a source's connector (DefaultMaterialize when nil).
 	Hub         HubSources
 	Materialize Materialize
+	// BindingContext installs runtime-only dependencies for sources. The context ends when the binding is removed.
+	BindingContext func(context.Context, hubproto.Binding) context.Context
 	// Now is the clock (time.Now when nil). Timings may be changed before Start, for tests.
 	Now        func() time.Time
 	BeatEvery  time.Duration // the pulse
@@ -134,6 +136,7 @@ type mconn struct {
 	// is older than SelfStop. Guarded by Managed.mu.
 	confirmed time.Time
 	b         hubproto.Binding
+	ctx       context.Context
 	cancel    context.CancelFunc
 	srcs      map[string]*msrc
 	done      sync.WaitGroup
@@ -327,7 +330,7 @@ func (m *Managed) Bind(b hubproto.Binding) {
 	defer m.mu.Unlock()
 	m.activeLocked()
 	cur := m.conns[b.Connection]
-	if cur != nil && cur.b.Epoch > b.Epoch {
+	if cur != nil && (cur.b.Epoch > b.Epoch || cur.b.Epoch == b.Epoch && cur.b.Version > b.Version) {
 		return
 	}
 	if cur != nil && cur.b.Epoch == b.Epoch && sameSources(cur.b, b) {
@@ -426,7 +429,7 @@ func (m *Managed) activeLocked() {
 }
 
 func sameSources(a, b hubproto.Binding) bool {
-	if len(a.Sources) != len(b.Sources) || (a.Auth == nil) != (b.Auth == nil) || a.Auth != nil && *a.Auth != *b.Auth {
+	if a.Version != b.Version || len(a.Sources) != len(b.Sources) || (a.Auth == nil) != (b.Auth == nil) || a.Auth != nil && *a.Auth != *b.Auth {
 		return false
 	}
 	for i := range a.Sources {
@@ -469,7 +472,10 @@ func (m *Managed) startLocked(b hubproto.Binding) {
 		return
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
-	c := &mconn{b: b, cancel: cancel, srcs: map[string]*msrc{}, confirmed: m.now()}
+	if m.BindingContext != nil {
+		ctx = m.BindingContext(ctx, b)
+	}
+	c := &mconn{b: b, ctx: ctx, cancel: cancel, srcs: map[string]*msrc{}, confirmed: m.now()}
 	m.conns[b.Connection] = c
 	m.acks = append(m.acks, hubproto.BindAck{Connection: b.Connection, Epoch: b.Epoch})
 	mat := m.Materialize

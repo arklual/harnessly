@@ -21,10 +21,14 @@ type TriggerPlan struct {
 	Save  func(ctx context.Context) (string, error)
 }
 
-// TriggerPlanner checks a recipe for a connection (its slug) and runs it once; unmarked allows a tool the server does
+// TriggerPlanner checks a recipe for a connection (an exact account reference or a legacy slug) and runs it once; unmarked allows a tool the server does
 // not mark read-only. The runtime gives it: the recipe connector lives beside the hub, not in it.
 // replace names an existing trigger (its connection id) whose recipe becomes a new version (HRN-1817).
 type TriggerPlanner func(ctx context.Context, connection string, recipe json.RawMessage, unmarked bool, name, replace string) (TriggerPlan, error)
+
+// RecipeAccountPrefix distinguishes immutable local account references from legacy recipe slugs.
+// Older runtimes cannot resolve the prefix as a slug, so they stop rather than polling the wrong account.
+const RecipeAccountPrefix = "account:mcp:"
 
 // WebhookPlanner plans a ready trigger that is a connection of the incoming webhook connector: values are its fields.
 type WebhookPlanner func(ctx context.Context, connection, name string, values map[string]string, p TriggerPreset) (TriggerPlan, error)
@@ -32,7 +36,7 @@ type WebhookPlanner func(ctx context.Context, connection, name string, values ma
 var triggerAddTool = map[string]any{"name": "trigger_add",
 	"description": "Make a trigger of a connection. When the person asks to be told of something («сообщай, когда…»), first look at the connection's ready triggers (candidates true lists them first) and turn one on with preset + params: no recipe to write. Otherwise: its read-only tool that lists things (messages, jobs, records) is polled by a recipe, and every new thing becomes an event of the person's journal and digest — or a notice, or a task for the agent. candidates true (with connection) lists the tools that can be a trigger, with reasons, and the arguments to fill. The recipe is run once first; then the person confirms on a card in this chat, and only then the trigger exists. dry_run only runs it and shows the newest things as they will be events. Never a tool that creates, sends or spends.",
 	"inputSchema": map[string]any{"type": "object", "properties": map[string]any{
-		"connection": map[string]any{"type": "string", "description": "the connection's slug, as connections lists it"},
+		"connection": map[string]any{"type": "string", "description": "the exact connection reference returned by connections (legacy servers may list a slug)"},
 		"candidates": map[string]any{"type": "boolean", "description": "list the tools that can be a trigger (nothing is called)"},
 		"recipe": map[string]any{"type": "object", "description": "{trigger: \"message.new\", tool, args: {… \"{{cursor}}\" (or \"{{cursor:number}}\" for a number) where it takes since/after …}, items: dotted path to the list (an object of id → thing works too), id, at, title, actor, url, thread: dotted paths of a thing's fields, cursor: the time or id field, every: \"10m\", filter: {path: text it must contain}, mode: digest|notify|agent, via: the gateway object a candidate gives, watch: [fields whose change on a thing seen is an event item.changed «was → now», e.g. status], facts: [up to 8 fields put into the event's facts for rules], next: {path: the next page's cursor in the answer, arg: the argument it goes in} (at most 5 pages a poll), path + query: an API connection's GET instead of a tool (\"{{cursor}}\" in them), script: a JS function (answer, memo) => ({items, memo}) that reshapes each answer in a sandbox with no network, files or timers (200 ms)}",
 			"required": []string{"trigger", "id"}},
@@ -72,13 +76,30 @@ func (h *Hub) triggerAdd(ctx context.Context, raw json.RawMessage) map[string]an
 		}
 		return h.answeredAs("trigger_add", ans)
 	}
-	srv, ok := h.serverBySlug(a.Connection)
-	if !ok {
-		return textResult(fmt.Sprintf("no connection %q: connections lists them", a.Connection), true)
+	var srv Server
+	var ref string
+	candidates := h.S.Candidates
+	if h.StrictAccounts {
+		local, remote, err := h.resolveToolAccount(ctx, a.Connection)
+		if err != nil {
+			return textResult(err.Error(), true)
+		}
+		if remote.ID != "" {
+			return textResult(remoteSlug(remote)+": trigger_add cannot attach a recipe to a managed account yet", true)
+		}
+		srv, ref = local, RecipeAccountPrefix+local.ID
+		candidates = h.S.CandidatesExact
+	} else {
+		var ok bool
+		srv, ok = h.serverBySlug(a.Connection)
+		if !ok {
+			return textResult(fmt.Sprintf("no connection %q: connections lists them", a.Connection), true)
+		}
+		ref = srv.Slug
 	}
 	if a.Candidates {
 		ready := presetsText(PresetsFor(srv, serverToolNames(srv)))
-		cands, err := h.S.Candidates(ctx, srv.ID)
+		cands, err := candidates(ctx, srv.ID)
 		if err != nil {
 			if ready != "" {
 				return textResult(ready+"(could not read its tools for more: "+Reason(err)+")\n", false)
@@ -91,14 +112,14 @@ func (h *Hub) triggerAdd(ctx context.Context, raw json.RawMessage) map[string]an
 	var err error
 	switch {
 	case a.Preset != "":
-		plan, err = h.presetPlan(ctx, srv, a.Preset, a.Params, a.Name, a.Replace)
+		plan, err = h.presetPlan(ctx, srv, ref, a.Preset, a.Params, a.Name, a.Replace)
 	case len(a.Recipe) == 0:
 		if ps := PresetsFor(srv, serverToolNames(srv)); len(ps) > 0 {
 			return textResult("give preset (or recipe).\n"+presetsText(ps), true)
 		}
 		return textResult("give recipe (trigger_add candidates true lists the tools that fit)", true)
 	default:
-		plan, err = h.Triggers(ctx, srv.Slug, a.Recipe, a.Unmarked, a.Name, a.Replace)
+		plan, err = h.Triggers(ctx, ref, a.Recipe, a.Unmarked, a.Name, a.Replace)
 	}
 	if err != nil {
 		return textResult("the recipe does not run: "+err.Error(), true)
@@ -197,7 +218,7 @@ func serverToolNames(srv Server) []string {
 
 // presetPlan is a ready trigger of the connection filled with the agent's params: a recipe goes the same way as a
 // written one (run once, then the card); a webhook asks the webhook planner. A secret field is the page's only.
-func (h *Hub) presetPlan(ctx context.Context, srv Server, id string, params map[string]string, name, replace string) (TriggerPlan, error) {
+func (h *Hub) presetPlan(ctx context.Context, srv Server, ref, id string, params map[string]string, name, replace string) (TriggerPlan, error) {
 	presets := PresetsFor(srv, serverToolNames(srv))
 	p, ok := FindPreset(presets, id)
 	if !ok {
@@ -222,13 +243,13 @@ func (h *Hub) presetPlan(ctx context.Context, srv Server, id string, params map[
 		if err != nil {
 			return TriggerPlan{}, err
 		}
-		return h.Webhooks(ctx, srv.Slug, name, values, p)
+		return h.Webhooks(ctx, ref, name, values, p)
 	}
 	recipe, err := p.FillRecipe(params)
 	if err != nil {
 		return TriggerPlan{}, err
 	}
-	plan, err := h.Triggers(ctx, srv.Slug, recipe, p.Unmarked, name, replace)
+	plan, err := h.Triggers(ctx, ref, recipe, p.Unmarked, name, replace)
 	if err != nil {
 		return TriggerPlan{}, err
 	}

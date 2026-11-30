@@ -152,8 +152,21 @@ func (s *Service) List() ([]Server, error) {
 	return f.Servers, nil
 }
 
-// Get is one server by id.
-func (s *Service) Get(id string) (Server, error) {
+// Get is one server by id, including older aliases for compatibility.
+func (s *Service) Get(id string) (Server, error) { return s.get(id, true) }
+
+// GetExact never redirects a previously selected identity to a merged record.
+func (s *Service) GetExact(id string) (Server, error) { return s.get(id, false) }
+
+func (s *Service) activeExact(id string) (Server, error) {
+	srv, err := s.GetExact(id)
+	if err == nil && (!srv.Enabled || srv.State == StateSignIn || srv.State == StateDenied) {
+		err = ErrSignInRequired
+	}
+	return srv, err
+}
+
+func (s *Service) get(id string, aliases bool) (Server, error) {
 	list, err := s.List()
 	if err != nil {
 		return Server{}, err
@@ -164,9 +177,11 @@ func (s *Service) Get(id string) (Server, error) {
 		}
 	}
 	// An id of a duplicate merged into another server (HRN-1815).
-	for _, srv := range list {
-		if slices.Contains(srv.Aliases, id) {
-			return srv, nil
+	if aliases {
+		for _, srv := range list {
+			if slices.Contains(srv.Aliases, id) {
+				return srv, nil
+			}
 		}
 	}
 	return Server{}, fmt.Errorf("%w: server %s", ErrNotFound, id)

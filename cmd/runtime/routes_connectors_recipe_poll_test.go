@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,12 +19,12 @@ import (
 )
 
 // fakeKeyedIssues is an MCP server behind a key with one read-only tool that lists issues; add puts one more.
-func fakeKeyedIssues(t *testing.T, key string) (*httptest.Server, func(issue map[string]any)) {
+func fakeKeyedIssues(t *testing.T, key string, rotated ...string) (*httptest.Server, func(issue map[string]any)) {
 	t.Helper()
 	var mu sync.Mutex
 	var issues []map[string]any
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != key {
+		if got := r.Header.Get("Authorization"); got != key && !slices.Contains(rotated, got) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -114,5 +117,122 @@ func TestRecipePollsASignedInServerToTheHub(t *testing.T) {
 	}
 	if strings.Contains(string(raw), "a secret issue") {
 		t.Fatalf("the envelope carries the title: %s", raw)
+	}
+}
+
+func TestTriggerKeepsTheSelectedAccountThroughConfirmationAndPolling(t *testing.T) {
+	t.Setenv("RUNTIME_WEB_FEATURES", "unified-connections")
+	a, addA := fakeKeyedIssues(t, "Bearer fixture-a", "Bearer fixture-rotated")
+	b, addB := fakeKeyedIssues(t, "Bearer fixture-b")
+	addA(map[string]any{"id": "a", "title": "First account"})
+	addB(map[string]any{"id": "b", "title": "Second account"})
+	data := t.TempDir()
+	d := deps{DataDir: data, Home: t.TempDir(), CLI: &gate.CLIToken{DataDir: data, Headers: []string{"x-cli-token"}}}
+	sf := safeFor(d)
+	t.Cleanup(sf.files.Close)
+	local := connectors.New(filepath.Join(data, "connectors"), &connSecrets{store: sf.store}, http.DefaultClient)
+	connectorsMu.Lock()
+	connectorsAll[data] = local // Keep polling under the test's control.
+	connectorsMu.Unlock()
+	t.Cleanup(func() {
+		connectorsMu.Lock()
+		delete(connectorsAll, data)
+		connectorsMu.Unlock()
+	})
+	ms := mcpFor(d)
+	ctx := context.Background()
+	add := func(url, key string) mcpconn.Server {
+		t.Helper()
+		srv, _, err := ms.Add(ctx, mcpconn.AddInput{URL: url + "/mcp", Name: "Issues", CatalogID: "linear",
+			Header: &mcpconn.HeaderInput{Name: "Authorization", Value: key}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return srv
+	}
+	first, second := add(a.URL, "Bearer fixture-a"), add(b.URL, "Bearer fixture-b")
+	ref := mcpconn.RecipeAccountPrefix + first.ID
+	const recipe = `{"trigger":"issue.new","tool":"list_issues","items":"issues","id":"id","title":"title"}`
+	propose := func() mcpconn.TriggerPlan {
+		t.Helper()
+		plan, err := triggerPlanner(d)(ctx, ref, json.RawMessage(recipe), false, "", "")
+		if err != nil || !strings.Contains(plan.Found, "First account") || strings.Contains(plan.Found, "Second account") {
+			t.Fatalf("preview: %q, %v", plan.Found, err)
+		}
+		return plan
+	}
+	plan := propose()
+	if _, err := ms.Rename(first.ID, "Renamed issues"); err != nil {
+		t.Fatal(err)
+	}
+	if reused, err := ms.Rename(second.ID, first.Slug); err != nil || reused.Slug != first.Slug {
+		t.Fatalf("reuse slug: %q, %v", reused.Slug, err)
+	}
+	if _, err := plan.Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	list, err := local.List()
+	if err != nil || len(list) != 1 || list[0].Config["server"] != ref {
+		t.Fatalf("stored account: %v, %v", list, err)
+	}
+
+	try := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/triggers/try", strings.NewReader(`{"recipe":`+recipe+`}`))
+	mcpTriggersRoute(try, req, d, ms, second.ID, "try", func(r *http.Request) (context.Context, context.CancelFunc) {
+		return context.WithCancel(r.Context())
+	})
+	if try.Code != http.StatusOK || !strings.Contains(try.Body.String(), "Second account") || strings.Contains(try.Body.String(), "First account") {
+		t.Fatalf("page selected another account: HTTP %d %s", try.Code, try.Body.String())
+	}
+
+	changed := propose()
+	if _, err := ms.SetHeader(ctx, first.ID, "Authorization", "Bearer fixture-rotated"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := changed.Save(ctx); !errors.Is(err, mcpconn.ErrAccountChanged) {
+		t.Fatalf("confirmation used a replacement credential: %v", err)
+	}
+	disabled := propose()
+	if _, err := ms.SetEnabled(first.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := disabled.Save(ctx); !errors.Is(err, mcpconn.ErrAccountChanged) {
+		t.Fatalf("confirmation used a disabled account: %v", err)
+	}
+	if after, err := local.List(); err != nil || len(after) != 1 {
+		t.Fatalf("stale confirmations saved extra triggers: %v, %v", after, err)
+	}
+
+	c, _ := connectors.Lookup(mcprecipe.ID)
+	src := c.(connectors.Poller)
+	ctx = mcprecipe.WithMCP(ctx, ms)
+	var memo json.RawMessage
+	in := connectors.Instance{ID: list[0].ID, Connector: mcprecipe.ID, Config: list[0].Config,
+		Load: func(v any) error {
+			if memo == nil {
+				return nil
+			}
+			return json.Unmarshal(memo, v)
+		},
+		Store: func(v any) error { body, err := json.Marshal(v); memo = body; return err }}
+	if evs, _, err := src.Poll(ctx, in, ""); err == nil || len(evs) != 0 {
+		t.Fatalf("poll with disabled account: %v, %v", evs, err)
+	}
+	if _, err := ms.SetEnabled(first.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if evs, _, err := src.Poll(ctx, in, ""); err != nil || len(evs) != 0 {
+		t.Fatalf("first poll: %v, %v", evs, err)
+	}
+	addA(map[string]any{"id": "a2", "title": "New item from first account"})
+	addB(map[string]any{"id": "b2", "title": "New item from second account"})
+	if evs, _, err := src.Poll(ctx, in, ""); err != nil || len(evs) != 1 || evs[0].ID != "issue.new:a2" {
+		t.Fatalf("poll after reuse of the slug: %v, %v", evs, err)
+	}
+	if err := ms.Remove(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if evs, _, err := src.Poll(ctx, in, ""); err == nil || len(evs) != 0 {
+		t.Fatalf("poll with removed account: %v, %v", evs, err)
 	}
 }

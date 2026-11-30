@@ -57,6 +57,9 @@ const KIND_ICON: Record<TConnectorKind, string> = {
 };
 
 export interface IConnectorsSectionProps {
+  /** The unified page splits catalog, account management, and unplaced accounts. */
+  mode?: 'catalog' | 'account' | 'waiting';
+  accountId?: string;
   /** null while the list is on its way. */
   catalog: readonly IConnectorSpec[] | null;
   connections: readonly IConnectorConn[] | null;
@@ -886,6 +889,8 @@ const WaitingRow = ({ w, onMove }: { w: IHubWaiting; onMove: (connection: string
 };
 
 const ConnectorsSection = ({
+  mode,
+  accountId,
   catalog,
   connections,
   failed = null,
@@ -916,7 +921,12 @@ const ConnectorsSection = ({
         : null,
     [hubAvailable, onHub, onHubMerge, onHubSignin],
   );
-  const rows = useLeavingList(connections ?? NO_CONNS, (conn) => conn.id, LEAVE_MS);
+  const visible =
+    mode === 'account'
+      ? (connections?.filter((conn) => conn.id === accountId) ?? NO_CONNS)
+      : (connections ?? NO_CONNS);
+  const rows = useLeavingList(visible, (conn) => conn.id, LEAVE_MS);
+  if (mode === 'waiting' && hubWaiting.length === 0) return null;
   if (catalog === null || connections === null)
     return (
       <Group title={t('next.connectors.title')}>
@@ -932,14 +942,14 @@ const ConnectorsSection = ({
   const kinds = CONNECTOR_KINDS.filter((kind) => catalog.some((spec) => spec.kind === kind));
   return (
     <>
-      {onHubMove !== undefined && hubWaiting.length > 0 && (
+      {(mode === undefined || mode === 'waiting') && onHubMove !== undefined && hubWaiting.length > 0 && (
         <Group title={t('next.connectors.waiting.title')} foot={t('next.connectors.waiting.hint')}>
           {hubWaiting.map((w) => (
             <WaitingRow key={w.connection} w={w} onMove={onHubMove} />
           ))}
         </Group>
       )}
-      {rows.length > 0 && (
+      {(mode === undefined || mode === 'account') && rows.length > 0 && (
         <Group title={t('next.connectors.connected')}>
           {rows.map(({ item, leaving }) => (
             <ConnectorRow
@@ -956,39 +966,41 @@ const ConnectorsSection = ({
           ))}
         </Group>
       )}
-      <Group title={t('next.connectors.title')} foot={t('next.connectors.foot')}>
-        {kinds.map((kind) => (
-          <div key={kind} className="hx-cx-kind">
-            <div className="hx-cx-kind__title">{t(`next.connectors.kind.${kind}`)}</div>
-            {catalog
-              .filter((spec) => spec.kind === kind)
-              .map((spec) => {
-                const open = opened === spec.id;
-                return (
-                  <div key={spec.id} className="hx-cx-card" data-open={open || undefined}>
-                    <button
-                      type="button"
-                      className="hx-cx-card__head"
-                      aria-expanded={open}
-                      onClick={() => setOpened(open ? null : spec.id)}
-                    >
-                      <KindGlyph kind={spec.kind} />
-                      <span className="hx-cx-card__title">{spec.title}</span>
-                      <Icon name="chevron-down" size="sm" className="hx-cx-card__chev" />
-                    </button>
-                    <ConnectorForm
-                      spec={spec}
-                      open={open}
-                      onConnect={onConnect}
-                      onDiscover={onDiscover}
-                      onClose={() => setOpened(null)}
-                    />
-                  </div>
-                );
-              })}
-          </div>
-        ))}
-      </Group>
+      {(mode === undefined || mode === 'catalog') && (
+        <Group title={t('next.connectors.title')} foot={t('next.connectors.foot')}>
+          {kinds.map((kind) => (
+            <div key={kind} className="hx-cx-kind">
+              <div className="hx-cx-kind__title">{t(`next.connectors.kind.${kind}`)}</div>
+              {catalog
+                .filter((spec) => spec.kind === kind)
+                .map((spec) => {
+                  const open = opened === spec.id;
+                  return (
+                    <div key={spec.id} className="hx-cx-card" data-open={open || undefined}>
+                      <button
+                        type="button"
+                        className="hx-cx-card__head"
+                        aria-expanded={open}
+                        onClick={() => setOpened(open ? null : spec.id)}
+                      >
+                        <KindGlyph kind={spec.kind} />
+                        <span className="hx-cx-card__title">{spec.title}</span>
+                        <Icon name="chevron-down" size="sm" className="hx-cx-card__chev" />
+                      </button>
+                      <ConnectorForm
+                        spec={spec}
+                        open={open}
+                        onConnect={onConnect}
+                        onDiscover={onDiscover}
+                        onClose={() => setOpened(null)}
+                      />
+                    </div>
+                  );
+                })}
+            </div>
+          ))}
+        </Group>
+      )}
     </>
   );
 };

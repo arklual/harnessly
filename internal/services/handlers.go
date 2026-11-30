@@ -327,8 +327,9 @@ func (h *Handlers) LinkMeta(w http.ResponseWriter, r *http.Request) {
 	}
 	var target *linkTarget
 	if u, ok := queryString(r, "url"); ok {
-		if target = h.S.parseLinkTarget(u); target == nil {
-			target = h.S.connLinkTarget(u)
+		var claimed bool
+		if target, claimed = h.S.connLinkTarget(u); !claimed {
+			target = h.S.parseLinkTarget(u)
 		}
 	} else if k, ok := queryString(r, "key"); ok {
 		var err error

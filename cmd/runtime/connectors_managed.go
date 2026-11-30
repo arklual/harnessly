@@ -13,9 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
@@ -41,26 +39,40 @@ func startManaged(d deps, s *connectors.Service, header string) {
 	safe := agent.LocalSafe{DataDir: d.DataDir, TokenHeader: header}
 	m.ConnSecret = safe.ConnSecret
 	m.ConnField = safe.ConnField
-	m.Materialize = managedMaterialize(d, safe)
+	m.Materialize = managedMaterialize
+	m.BindingContext = func(ctx context.Context, b hubproto.Binding) context.Context {
+		if b.Kind != "mcp" {
+			return ctx
+		}
+		svc, err := boundMCP(d, safe.BoundConnSecret, b)
+		if err != nil {
+			return mcprecipe.WithMCP(ctx, nil)
+		}
+		return mcprecipe.WithMCP(ctx, svc)
+	}
 	m.Caller = func(ctx context.Context, b hubproto.Binding, tool string, args json.RawMessage) (json.RawMessage, error) {
 		if b.Kind != "mcp" {
 			return nil, &connectors.Said{Message: "this connection has no tools to call"}
 		}
-		id, err := managedServer(ctx, d, safe, b)
+		svc, err := boundMCP(d, safe.BoundConnSecret, b)
 		if err != nil {
 			return nil, err
 		}
-		return mcpFor(d).CallTool(ctx, id, tool, args)
+		out, err := svc.CallTool(ctx, b.Connection, tool, args)
+		if errors.Is(err, mcpconn.ErrOutcomeUnknown) {
+			return nil, &connectors.Said{Message: mcpconn.ErrOutcomeUnknown.Error()}
+		}
+		return out, err
 	}
 	m.ListTools = func(ctx context.Context, b hubproto.Binding) ([]hubproto.ConnTool, error) {
 		if b.Kind != "mcp" {
 			return nil, nil
 		}
-		id, err := managedServer(ctx, d, safe, b)
+		svc, err := boundMCP(d, safe.BoundConnSecret, b)
 		if err != nil {
 			return nil, err
 		}
-		specs, err := mcpFor(d).ToolSpecs(ctx, id)
+		specs, err := svc.ToolSpecs(ctx, b.Connection)
 		if err != nil {
 			return nil, err
 		}
@@ -117,13 +129,28 @@ func oauthAllow(d deps, admin []string) connectors.OAuthAllow {
 
 // managedHeader is the header a held MCP connection signs in with: its key read from the hub's safe now (nil without
 // keys).
-func managedHeader(ctx context.Context, safe agent.LocalSafe, b hubproto.Binding) (*mcpconn.HeaderInput, error) {
+type bindingSecret func(context.Context, hubproto.Binding) (map[string]string, error)
+
+func managedHeader(ctx context.Context, read bindingSecret, b hubproto.Binding) (*mcpconn.HeaderInput, error) {
+	data, err := read(ctx, b)
+	if err != nil {
+		return nil, &connectors.Said{Message: "the hub did not authorize this holder to use the connection"}
+	}
 	if b.Auth == nil || b.Auth.Kind == hubproto.AuthNone {
+		if data["kind"] != hubproto.AuthNone {
+			return nil, errors.New("the managed connection's sign-in changed")
+		}
 		return nil, nil
 	}
-	data, err := safe.ConnSecret(ctx, b.Connection)
-	if err != nil {
-		return nil, err
+	kind := b.Auth.Kind
+	if kind == hubproto.AuthOAuth2Code {
+		kind = hubproto.AuthBearer
+		if data["oauth"] != "1" {
+			return nil, errors.New("the managed connection's sign-in changed")
+		}
+	}
+	if data["kind"] != kind {
+		return nil, errors.New("the managed connection's sign-in changed")
 	}
 	value := data["value"]
 	if value == "" {
@@ -131,9 +158,6 @@ func managedHeader(ctx context.Context, safe agent.LocalSafe, b hubproto.Binding
 	}
 	switch b.Auth.Kind {
 	case hubproto.AuthBearer, hubproto.AuthOAuth2Code:
-		if b.Auth.Kind == hubproto.AuthOAuth2Code {
-			oauthExpiry.note(b.Connection, data["expires"])
-		}
 		return &mcpconn.HeaderInput{Name: "Authorization", Value: "Bearer " + value}, nil
 	case hubproto.AuthHeader:
 		name := data["header"]
@@ -145,101 +169,28 @@ func managedHeader(ctx context.Context, safe agent.LocalSafe, b hubproto.Binding
 	return nil, fmt.Errorf("auth %q is not run on this machine yet", b.Auth.Kind)
 }
 
-// oauthExpiry remembers when the hub's access token of each held OAuth connection ends.
-var oauthExpiry = &expiries{at: map[string]time.Time{}}
-
-type expiries struct {
-	mu sync.Mutex
-	at map[string]time.Time
+func boundMCP(d deps, read bindingSecret, b hubproto.Binding) (*mcpconn.BoundRemote, error) {
+	return mcpFor(d).BindRemote(b.Connection, b.Name, b.Config["url"], func(ctx context.Context) (*mcpconn.HeaderInput, error) {
+		return managedHeader(ctx, read, b)
+	})
 }
 
-func (e *expiries) note(connection, ms string) {
-	n, _ := strconv.ParseInt(ms, 10, 64)
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if n <= 0 {
-		e.at[connection] = time.Now().Add(10 * time.Minute) // no expiry said: asked again now and then
-		return
+// managedMaterialize builds a recipe against the binding's exact ID, not a locally connected server of the same URL.
+func managedMaterialize(ctx context.Context, b hubproto.Binding, src hubproto.BoundSource) (string, map[string]string, error) {
+	if b.Kind != "mcp" {
+		return connectors.DefaultMaterialize(ctx, b, src)
 	}
-	e.at[connection] = time.UnixMilli(n)
-}
-
-// due says the token is unknown here or ends within two minutes.
-func (e *expiries) due(connection string) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	at, ok := e.at[connection]
-	return !ok || time.Until(at) < 2*time.Minute
-}
-
-// managedServer is this machine's MCP server of a held MCP connection (its config's url): the one connected already, or
-// one added now, signed in with the key from the hub's safe when the connection has one.
-func managedServer(ctx context.Context, d deps, safe agent.LocalSafe, b hubproto.Binding) (string, error) {
-	addr := b.Config["url"]
-	if addr == "" {
-		return "", errors.New("the MCP connection has no address")
+	var spec connectors.SourceSpec
+	if err := json.Unmarshal(src.Spec, &spec); err != nil || len(spec.Recipe) == 0 {
+		return "", nil, errors.New("the source of an MCP connection is a recipe")
 	}
-	svc := mcpFor(d)
-	list, err := svc.List()
-	if err != nil {
-		return "", err
-	}
-	for _, srv := range list {
-		if srv.URL == addr && srv.Owner == "" {
-			if b.Auth != nil && b.Auth.Kind == hubproto.AuthOAuth2Code && oauthExpiry.due(b.Connection) {
-				// The hub's access token ends soon: the hub refreshes it, this server takes the new one.
-				header, err := managedHeader(ctx, safe, b)
-				if err != nil {
-					return "", err
-				}
-				if _, err := svc.SetHeader(ctx, srv.ID, header.Name, header.Value); err != nil {
-					return "", err
-				}
-			}
-			return srv.ID, nil
+	cfg := map[string]string{"server": b.Connection, "recipe": string(spec.Recipe)}
+	for k, v := range spec.Config {
+		if k != "server" && k != "recipe" {
+			cfg[k] = v
 		}
 	}
-	header, err := managedHeader(ctx, safe, b)
-	if err != nil {
-		return "", err
-	}
-	srv, start, err := svc.Add(ctx, mcpconn.AddInput{URL: addr, Name: b.Name, Header: header})
-	if err != nil {
-		return "", err
-	}
-	if start != nil {
-		_ = svc.Remove(srv.ID)
-		if header != nil {
-			return "", errors.New("the MCP server did not take the connection's key")
-		}
-		return "", errors.New("the MCP server asks to sign in: OAuth of a managed connection is not run yet")
-	}
-	return srv.ID, nil
-}
-
-// managedMaterialize makes what a managed source runs with: a connection of kind connector as its spec says; an MCP
-// connection (its config's url) as the recipe connector over this machine's MCP server of that address.
-func managedMaterialize(d deps, safe agent.LocalSafe) connectors.Materialize {
-	return func(ctx context.Context, b hubproto.Binding, src hubproto.BoundSource) (string, map[string]string, error) {
-		if b.Kind != "mcp" {
-			return connectors.DefaultMaterialize(ctx, b, src)
-		}
-		var spec connectors.SourceSpec
-		if err := json.Unmarshal(src.Spec, &spec); err != nil || len(spec.Recipe) == 0 {
-			return "", nil, errors.New("the source of an MCP connection is a recipe")
-		}
-		id, err := managedServer(ctx, d, safe, b)
-		if err != nil {
-			return "", nil, err
-		}
-		cfg := map[string]string{"server": id, "recipe": string(spec.Recipe)}
-		for k, v := range spec.Config {
-			if k != "server" && k != "recipe" {
-				cfg[k] = v
-			}
-		}
-		return mcprecipe.ID, cfg, nil
-	}
+	return mcprecipe.ID, cfg, nil
 }
 
 // managedRoutes is POST <platform>/connectors-managed {op, params} from the machine agent: conn.bind, conn.unbind or
@@ -283,9 +234,10 @@ func managedRoutes(d deps) []gate.Route {
 				return
 			}
 			m.Unbind(u)
-		case hubproto.OpConnCall:
+		case hubproto.OpConnCall, hubproto.OpConnCallPinned:
 			var c hubproto.ConnCall
-			if json.Unmarshal(in.Params, &c) != nil || c.Connection == "" {
+			if json.Unmarshal(in.Params, &c) != nil || c.Connection == "" ||
+				in.Op == hubproto.OpConnCallPinned && (c.Epoch <= 0 || c.Version <= 0) {
 				secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-call"})
 				return
 			}
@@ -352,11 +304,15 @@ func (h hubConnections) Catalog(ctx context.Context) ([]hubproto.RemoteConn, err
 	return ans.Connections, nil
 }
 
-func (h hubConnections) Call(ctx context.Context, connection, tool string, args json.RawMessage) (json.RawMessage, error) {
+func (h hubConnections) Call(ctx context.Context, connection hubproto.RemoteConn, tool string, args json.RawMessage) (json.RawMessage, error) {
 	id := make([]byte, 12)
 	_, _ = rand.Read(id)
-	call := hubproto.ConnCall{CallID: hex.EncodeToString(id), Connection: connection, Tool: tool, Args: args}
-	ans, err := h.c.Do(ctx, hubproto.ConnRequest{Op: hubproto.ConnOpCall, Call: &call})
+	call := hubproto.ConnCall{CallID: hex.EncodeToString(id), Connection: connection.ID, Version: connection.Version, Tool: tool, Args: args, ViaHolder: true}
+	op := hubproto.ConnOpCall
+	if call.Version > 0 {
+		op = hubproto.ConnOpCallPinned
+	}
+	ans, err := h.c.Do(ctx, hubproto.ConnRequest{Op: op, Call: &call})
 	if err != nil {
 		return nil, err
 	}

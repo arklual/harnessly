@@ -104,20 +104,29 @@ var ErrNotHolder = errors.New("sources: the machine does not hold the connection
 // ConnSecret says which secret of whose folder the key of a connection is, for the machine that asks: only its holder
 // now gets an answer. The header is set for a header connection. field names another secret of the connection kept in
 // the owner's safe (config "safe.<field>": a webhook's signing secret, a token to register it); "" is its auth key.
-func (s *Service) ConnSecret(ctx context.Context, machine, connection, field string) (owner, secret string, a Auth, err error) {
-	b, err := s.Binding(ctx, connection)
+func (s *Service) ConnSecret(ctx context.Context, machine, connection, field string, pin *hubproto.SecretBinding) (owner, secret string, a Auth, err error) {
+	// Read the holder and the config from the same database snapshot.
+	query := `SELECT ` + connCols + ` FROM connections WHERE id = ? AND managed = 1 AND EXISTS (
+		SELECT 1 FROM connection_bindings WHERE connection_id = connections.id AND machine_id = ? AND machine_id <> ''`
+	args := []any{connection, machine}
+	if pin != nil {
+		if pin.Epoch <= 0 || pin.Version <= 0 {
+			return "", "", a, ErrNotHolder
+		}
+		query += ` AND epoch = ?`
+		args = append(args, pin.Epoch)
+	}
+	query += `)`
+	if pin != nil {
+		query += ` AND version = ?`
+		args = append(args, pin.Version)
+	}
+	c, err := scanConnection(s.db.QueryRow(ctx, query, args...))
+	if errors.Is(err, ErrNotFound) {
+		err = ErrNotHolder
+	}
 	if err != nil {
 		return "", "", a, err
-	}
-	if b.Machine == "" || b.Machine != machine {
-		return "", "", a, ErrNotHolder
-	}
-	c, err := s.Connection(ctx, connection)
-	if err != nil {
-		return "", "", a, err
-	}
-	if !c.Managed {
-		return "", "", a, ErrNotHolder
 	}
 	if field != "" {
 		name := c.Config[SafePrefix+field]
@@ -128,6 +137,9 @@ func (s *Service) ConnSecret(ctx context.Context, machine, connection, field str
 	}
 	if c.Auth.Kind == hubproto.AuthOAuth2Code {
 		return c.Owner, "", c.Auth, nil // the access token: OAuthAccess
+	}
+	if c.Auth.Kind == hubproto.AuthNone && pin != nil {
+		return c.Owner, "", c.Auth, nil // a keyless call still verifies that its binding is current
 	}
 	if c.Auth.Kind == hubproto.AuthNone || c.Auth.Secret == "" {
 		return "", "", a, invalid("the connection has no key")
@@ -232,7 +244,7 @@ func (s *Service) Catalog(ctx context.Context, by Caller) ([]hubproto.RemoteConn
 		}
 		rc := hubproto.RemoteConn{ID: c.ID, Name: c.Name, Kind: c.Kind, Held: b.Machine != "" && b.Machine == by.Machine,
 			Online: b.Machine != "" && s.link != nil && s.link.Online(b.Machine), Tools: tools,
-			Machine: b.Machine, Epoch: b.Epoch, Waiting: b.Waiting, OriginMachine: c.Origin, OriginID: c.Config[hubproto.ConfigOriginID],
+			Machine: b.Machine, Epoch: b.Epoch, Version: c.Version, Waiting: b.Waiting, OriginMachine: c.Origin, OriginID: c.Config[hubproto.ConfigOriginID],
 			Class: c.SourceClass, Mine: c.Owner == by.User}
 		if b.Machine != "" {
 			if m, err := s.db.S().MachineByID(ctx, b.Machine); err == nil {
@@ -369,6 +381,10 @@ func (s *Service) callHolder(ctx context.Context, by Caller, call hubproto.ConnC
 		s.journal(ctx, by, call, "", 0, "denied", start)
 		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusNotFound, hubproto.ConnNoConnection, "Нет такого подключения")
 	}
+	if call.Version != 0 && c.Version != call.Version {
+		s.journal(ctx, by, call, "", 0, hubproto.CallChanged, start)
+		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusConflict, hubproto.ConnChanged, "Подключение изменилось. Проверьте его перед вызовом.")
+	}
 	b, err := s.Binding(ctx, c.ID)
 	if err != nil {
 		return hubproto.ConnCallResult{}, "", err
@@ -377,7 +393,7 @@ func (s *Service) callHolder(ctx context.Context, by Caller, call hubproto.ConnC
 	case b.Machine == "":
 		s.journal(ctx, by, call, "", 0, "no_executor", start)
 		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusServiceUnavailable, hubproto.ConnNoHolder, "Подключение ждёт исполнителя").With("waiting", b.Waiting)
-	case b.Machine == by.Machine:
+	case b.Machine == by.Machine && !call.ViaHolder:
 		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusConflict, hubproto.ConnLocal, "Подключение держит эта же машина")
 	}
 	if s.link == nil || !s.link.Online(b.Machine) {
@@ -388,12 +404,22 @@ func (s *Service) callHolder(ctx context.Context, by Caller, call hubproto.ConnC
 		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusServiceUnavailable, hubproto.ConnOffline, "Подключение на машине "+b.Machine+", она не на связи").With("machine", b.Machine)
 	}
 	call.Epoch = b.Epoch
-	raw, err := s.link.Do(ctx, b.Machine, hubproto.OpConnCall, call, hubproto.CallTimeout)
+	op := hubproto.OpConnCall
+	if call.Version != 0 {
+		op = hubproto.OpConnCallPinned
+	}
+	raw, err := s.link.Do(ctx, b.Machine, op, call, hubproto.CallTimeout)
 	if err != nil {
 		var he *httpx.Error
-		if errors.As(err, &he) && he.Code == httpx.ErrMachineOffline.Code {
-			s.journal(ctx, by, call, b.Machine, 0, "offline", start)
-			return hubproto.ConnCallResult{}, "", httpx.New(http.StatusServiceUnavailable, hubproto.ConnOffline, "Подключение на машине "+b.Machine+", она не на связи").With("machine", b.Machine)
+		if errors.As(err, &he) {
+			switch {
+			case he.Code == httpx.ErrMachineOffline.Code:
+				s.journal(ctx, by, call, b.Machine, 0, "offline", start)
+				return hubproto.ConnCallResult{}, "", httpx.New(http.StatusServiceUnavailable, hubproto.ConnOffline, "Подключение на машине "+b.Machine+", она не на связи").With("machine", b.Machine)
+			case op == hubproto.OpConnCallPinned && he.Code == "provider_off":
+				s.journal(ctx, by, call, b.Machine, 0, "unsupported", start)
+				return hubproto.ConnCallResult{}, "", httpx.New(http.StatusUnprocessableEntity, "provider_off", "Обновите агент на машине подключения: он не проверяет версию подключения")
+			}
 		}
 		// The call went out and no answer came: it may have been made. A tool that changes something is never called
 		// again by itself; the agent or the person decides.

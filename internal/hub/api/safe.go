@@ -208,7 +208,7 @@ func (h *Hub) connSecret(w http.ResponseWriter, r *http.Request, m store.Machine
 	if h.Sources == nil {
 		return errSafeOff
 	}
-	owner, name, auth, err := h.Sources.ConnSecret(ctx, m.ID, req.Name, req.Path)
+	owner, name, auth, err := h.Sources.ConnSecret(ctx, m.ID, req.Name, req.Path, req.Binding)
 	outcome := "ok"
 	var data map[string]string
 	if err == nil && auth.Kind == hubproto.AuthOAuth2Code {
@@ -221,6 +221,8 @@ func (h *Hub) connSecret(w http.ResponseWriter, r *http.Request, m store.Machine
 				data["expires"] = strconv.FormatInt(exp, 10)
 			}
 		}
+	} else if err == nil && req.Binding != nil && req.Path == "" && auth.Kind == hubproto.AuthNone {
+		data = map[string]string{"kind": hubproto.AuthNone}
 	} else if err == nil && (h.Safe == nil || !h.Features.On(ctx, safeOrg(sp), features.SecretsVault)) {
 		err = errSafeOff
 	} else if err == nil {
@@ -240,6 +242,14 @@ func (h *Hub) connSecret(w http.ResponseWriter, r *http.Request, m store.Machine
 			if auth.Header != "" {
 				data["header"] = auth.Header
 			}
+		}
+	}
+	if err == nil && req.Binding != nil {
+		// Vault access and OAuth refresh can take time. Recheck after them before sealing the answer.
+		_, _, _, err = h.Sources.ConnSecret(ctx, m.ID, req.Name, req.Path, req.Binding)
+		if err == nil {
+			data["binding_epoch"] = strconv.FormatInt(req.Binding.Epoch, 10)
+			data["binding_version"] = strconv.FormatInt(req.Binding.Version, 10)
 		}
 	}
 	if err != nil {

@@ -256,6 +256,61 @@ func TestConnectionCallNeedsTheAgreementAndTheManifest(t *testing.T) {
 	}
 }
 
+func TestConnectionConsentIsBoundToOneAccount(t *testing.T) {
+	rig := newConnectionsRig(t, []string{"connections.read", "connections.act"}, []map[string]any{{"id": "linear", "access": "all"}})
+	rig.conns.exact = true
+	ctx := context.Background()
+	const app = "acme.panel"
+	first, ok := rig.ms.ByCatalog("linear")
+	if !ok {
+		t.Fatal("the first account is missing")
+	}
+	// A catalog-level grant from an older runtime is not proof of consent for an exact account.
+	if err := rig.reg.GrantConnection(app, "linear"); err != nil {
+		t.Fatal(err)
+	}
+	level, consent, err := rig.conns.request(app, "linear", "all")
+	if err != nil || level != "" || consent == nil || consent.Connection != appAccountPrefix+first.ID {
+		t.Fatalf("consent should name the first account: %q %+v %v", level, consent, err)
+	}
+	// A second account is installed while the dialog is open. Completing the original dialog must not grant it.
+	ts, otherCalls := fakeIssues(t)
+	other, _, err := rig.ms.Add(ctx, mcpconn.AddInput{CatalogID: "linear", URL: ts.URL + "/mcp",
+		Header: &mcpconn.HeaderInput{Name: "Authorization", Value: linearToken}})
+	if err != nil || other.ID == first.ID {
+		t.Fatalf("second account: %s %v", other.ID, err)
+	}
+	if _, _, err := rig.conns.request(app, "linear", "all"); code(err) != apps.CodeInvalidParams {
+		t.Fatalf("the shorthand is ambiguous: %v", err)
+	}
+	if level, err := rig.conns.grant(app, consent.Connection, consent.Access); level != apps.AccessAll || err != nil {
+		t.Fatalf("grant of the selected account: %q %v", level, err)
+	}
+	otherRef := appAccountPrefix + other.ID
+	if _, _, err := rig.conns.call(ctx, app, otherRef, "list_issues", nil, false); code(err) != apps.CodePermissionDenied {
+		t.Fatalf("consent leaked to the second account: %v", err)
+	}
+	_, change, err := rig.conns.call(ctx, app, consent.Connection, "create_issue", nil, false)
+	if err != nil || change == nil || change.Connection != consent.Connection || len(rig.calls()) != 0 {
+		t.Fatalf("the change must first ask for the same account: %+v %v", change, err)
+	}
+	if _, err := rig.ms.SetEnabled(first.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := rig.conns.call(ctx, app, change.Connection, "create_issue", nil, true); code(err) != apps.CodeAuthRequired {
+		t.Fatalf("the selected account became unavailable: %v", err)
+	}
+	if len(rig.calls()) != 0 || len(otherCalls()) != 0 {
+		t.Fatal("a provider received an unapproved call")
+	}
+	if err := rig.reg.RevokeConnection(app, "linear"); err != nil {
+		t.Fatal(err)
+	}
+	if got := rig.reg.EffectiveAccountAccess(app, "linear", first.ID); got != "" {
+		t.Fatalf("the catalog's revoke left the exact grant active: %q", got)
+	}
+}
+
 func TestConnectionReadOnlyKeepsChangesOut(t *testing.T) {
 	rig := newConnectionsRig(t, []string{"connections.read"}, readNeeds)
 	ctx := context.Background()

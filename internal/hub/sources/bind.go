@@ -103,7 +103,7 @@ func (s *Service) bindingOf(ctx context.Context, q store.Q, connection string, e
 		cfg[k] = v
 	}
 	slices.Sort(fields)
-	b := hubproto.Binding{Connection: c.ID, Epoch: epoch, Kind: c.Kind, Name: c.Name, Config: cfg, SourceClass: c.SourceClass, Secrets: fields, Sources: []hubproto.BoundSource{}}
+	b := hubproto.Binding{Connection: c.ID, Epoch: epoch, Version: c.Version, Kind: c.Kind, Name: c.Name, Config: cfg, SourceClass: c.SourceClass, Secrets: fields, Sources: []hubproto.BoundSource{}}
 	if c.SourceClass != hubproto.ClassCursor {
 		at, err := s.startAfter(ctx, q, connection)
 		if err != nil {
@@ -195,7 +195,7 @@ func (s *Service) ListFor(ctx context.Context, machine string) (hubproto.Binding
 			return list, err
 		}
 		list.Bindings = append(list.Bindings, b)
-		fmt.Fprintf(h, "%s\x00%d", x.id, x.epoch)
+		fmt.Fprintf(h, "%s\x00%d\x00%d", x.id, x.epoch, b.Version)
 		if b.Auth != nil {
 			fmt.Fprintf(h, "\x00auth:%s:%s", b.Auth.Kind, b.Auth.Header)
 		}

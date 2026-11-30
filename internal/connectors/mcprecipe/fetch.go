@@ -40,6 +40,7 @@ type thing struct {
 
 // runResult is a run: the things, whether pages were left unread (and the page to go on from), the script's memo.
 type runResult struct {
+	account    string
 	checkpoint string
 	things     []thing
 	capped     bool
@@ -51,9 +52,17 @@ type runResult struct {
 // memo of the last poll.
 func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string, memo json.RawMessage, from ...string) (runResult, error) {
 	var res runResult
-	srv, err := server(in.Config["server"])
+	ctx, ref, err := scopedRecipeAccount(ctx, in.Config["server"])
 	if err != nil {
 		return res, err
+	}
+	srv, err := server(ctx, ref)
+	if err != nil {
+		return res, err
+	}
+	res.account = in.Config["server"]
+	if strings.HasPrefix(res.account, mcpconn.RecipeAccountPrefix) {
+		res.account = srv.Name
 	}
 	if r.Path != "" {
 		if srv.Transport != mcpconn.API {
@@ -117,8 +126,9 @@ func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string, m
 // the page put in.
 func fetch(ctx context.Context, in connectors.Instance, srv mcpconn.Server, r Recipe, cursor, page string) (any, map[string]any, error) {
 	began := time.Now()
+	svc := serviceFor(ctx)
 	if r.Path != "" {
-		api, ok := Service.(APICaller)
+		api, ok := svc.(APICaller)
 		if !ok {
 			return nil, nil, connectors.Sayf("API connections are not available on this machine")
 		}
@@ -173,7 +183,7 @@ func fetch(ctx context.Context, in connectors.Instance, srv mcpconn.Server, r Re
 			return nil, nil, err
 		}
 	}
-	raw, err := Service.CallTool(ctx, srv.ID, callTool, callRaw)
+	raw, err := svc.CallTool(ctx, srv.ID, callTool, callRaw)
 	took := time.Since(began)
 	if err != nil {
 		trace(in, connectors.TraceError, fmt.Sprintf("%s %s failed in %s: %v", srv.Name, r.Tool, took.Round(time.Millisecond), err),

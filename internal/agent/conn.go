@@ -126,7 +126,7 @@ func (a *Agent) connRoute(w http.ResponseWriter, r *http.Request) {
 		reply(w, 400, map[string]string{"error": "bad_request", "message": "not a request about connections"})
 		return
 	}
-	if req.Op == hubproto.ConnOpCall {
+	if req.Op == hubproto.ConnOpCall || req.Op == hubproto.ConnOpCallPinned {
 		// A call's answer may be larger than a frame: passed on to the runtime as it comes, never held here whole.
 		ctx, cancel := context.WithTimeout(r.Context(), hubproto.CallTimeout+10*time.Second)
 		defer cancel()
@@ -197,9 +197,25 @@ func (l LocalConn) Do(_ context.Context, req hubproto.ConnRequest) (hubproto.Con
 }
 
 // ConnSecret reads the key of a managed connection this machine holds from the hub's safe: kind, value and header.
-func (l LocalSafe) ConnSecret(_ context.Context, connection string) (map[string]string, error) {
-	ans, err := l.call(hubproto.SecretsRequest{Op: hubproto.SecretsConn, Name: connection})
+func (l LocalSafe) ConnSecret(ctx context.Context, connection string) (map[string]string, error) {
+	ans, err := l.callContext(ctx, hubproto.SecretsRequest{Op: hubproto.SecretsConn, Name: connection})
 	return ans.Data, err
+}
+
+// BoundConnSecret requires an authorization for the exact binding, including for keyless MCP connections.
+func (l LocalSafe) BoundConnSecret(ctx context.Context, b hubproto.Binding) (map[string]string, error) {
+	if b.Version <= 0 || b.Epoch <= 0 {
+		return nil, errors.New("the hub has not sent a current connection binding")
+	}
+	pin := hubproto.SecretBinding{Epoch: b.Epoch, Version: b.Version}
+	ans, err := l.callContext(ctx, hubproto.SecretsRequest{Op: hubproto.SecretsConn, Name: b.Connection, Binding: &pin})
+	if err != nil {
+		return nil, err
+	}
+	if ans.Data["binding_epoch"] != strconv.FormatInt(pin.Epoch, 10) || ans.Data["binding_version"] != strconv.FormatInt(pin.Version, 10) {
+		return nil, errors.New("the hub did not authorize this binding revision")
+	}
+	return ans.Data, nil
 }
 
 // ConnField reads a field of a held connection kept in the owner's safe in the hub (a webhook's signing secret, a

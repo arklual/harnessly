@@ -48,6 +48,8 @@ const (
 	// OpConnCall is an agent's call of a tool of a connection this machine holds, from an agent on another machine:
 	// ConnCall in, ConnCallResult out (stage 2, docs/hub/sources.md «Вызовы агентов через держателя»).
 	OpConnCall = "conn.call"
+	// OpConnCallPinned requires a holder that enforces both the epoch and the configuration revision.
+	OpConnCallPinned = "conn.call.pinned"
 )
 
 // Limits of a call through the holder.
@@ -109,8 +111,11 @@ type ConnCall struct {
 	CallID     string          `json:"callId"`
 	Connection string          `json:"connection"`
 	Epoch      int64           `json:"epoch,omitempty"`
+	Version    int64           `json:"version,omitempty"`
 	Tool       string          `json:"tool"`
 	Args       json.RawMessage `json:"args,omitempty"`
+	// ViaHolder also uses hub dispatch when the caller is the holder. Old runtimes still request local dispatch.
+	ViaHolder bool `json:"viaHolder,omitempty"`
 }
 
 // Outcomes of a call through the holder.
@@ -118,6 +123,7 @@ const (
 	CallOK        = "ok"
 	CallFailed    = "failed"     // the tool or its server failed; Error says why
 	CallNotHolder = "not_holder" // the machine does not hold this connection with this epoch
+	CallChanged   = "changed"    // the holder does not have the selected revision
 	CallTooLarge  = "too_large"  // the answer is larger than CallStreamMax
 )
 
@@ -417,6 +423,7 @@ type BoundSource struct {
 type Binding struct {
 	Connection  string            `json:"connection"`
 	Epoch       int64             `json:"epoch"`
+	Version     int64             `json:"version,omitempty"` // revision of the connection, independently of the holder epoch
 	Kind        string            `json:"kind"`
 	Name        string            `json:"name,omitempty"`
 	Config      map[string]string `json:"config,omitempty"`

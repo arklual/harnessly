@@ -43,6 +43,61 @@ type MCP interface {
 // Service is the runtime's MCP connections, set at start; nil: the connector cannot run.
 var Service MCP
 
+type scopedMCP struct{ service MCP }
+
+// WithMCP restricts a managed recipe to its binding. Even an unavailable binding must not fall back to local accounts.
+func WithMCP(ctx context.Context, svc MCP) context.Context {
+	return context.WithValue(ctx, scopedMCPKey{}, scopedMCP{service: svc})
+}
+
+type scopedMCPKey struct{}
+
+func serviceFor(ctx context.Context) MCP {
+	if scoped, ok := ctx.Value(scopedMCPKey{}).(scopedMCP); ok {
+		return scoped.service
+	}
+	return Service
+}
+
+// scopedRecipeAccount recognizes only the explicit account form. Legacy recipes keep their old lookup.
+func scopedRecipeAccount(ctx context.Context, ref string) (context.Context, string, error) {
+	id, exact := strings.CutPrefix(ref, mcpconn.RecipeAccountPrefix)
+	if !exact {
+		return ctx, ref, nil
+	}
+	svc, ok := serviceFor(ctx).(*mcpconn.Service)
+	if !ok || svc == nil || id == "" {
+		return ctx, "", connectors.Sayf("The recipe's account is not available on this machine")
+	}
+	account := localRecipeAccount{ms: svc, id: id}
+	return WithMCP(ctx, account), id, nil
+}
+
+type localRecipeAccount struct {
+	ms *mcpconn.Service
+	id string
+}
+
+func (a localRecipeAccount) List() ([]mcpconn.Server, error) {
+	srv, err := a.ms.GetExact(a.id)
+	if err != nil || srv.Owner != "" || !srv.Enabled || srv.State == mcpconn.StateSignIn || srv.State == mcpconn.StateDenied {
+		return nil, connectors.Sayf("The recipe's account is off, missing, or needs sign-in")
+	}
+	return []mcpconn.Server{srv}, nil
+}
+
+func (a localRecipeAccount) ToolSpecs(ctx context.Context, _ string) ([]mcpconn.ToolSpec, error) {
+	return a.ms.ToolSpecsExact(ctx, a.id)
+}
+
+func (a localRecipeAccount) CallTool(ctx context.Context, _, tool string, args json.RawMessage) (json.RawMessage, error) {
+	return a.ms.CallToolExact(ctx, a.id, tool, args)
+}
+
+func (a localRecipeAccount) CallAPI(ctx context.Context, _ string, in mcpconn.APIRequest) (mcpconn.APIAnswer, error) {
+	return a.ms.CallAPIExact(ctx, a.id, in)
+}
+
 // Recipe is the poll of one kind of thing of an MCP server.
 type Recipe struct {
 	// Trigger is the recipe's name of what happened: «generation.done», «message.new». Goes to the event as a fact.
@@ -189,11 +244,12 @@ func recipeOf(in connectors.Instance) (Recipe, error) {
 }
 
 // server finds the MCP connection by its id or slug.
-func server(ref string) (mcpconn.Server, error) {
-	if Service == nil {
+func server(ctx context.Context, ref string) (mcpconn.Server, error) {
+	svc := serviceFor(ctx)
+	if svc == nil {
 		return mcpconn.Server{}, connectors.Sayf("MCP connections are not available on this machine")
 	}
-	list, err := Service.List()
+	list, err := svc.List()
 	if err != nil {
 		return mcpconn.Server{}, err
 	}
@@ -224,6 +280,7 @@ func (conn) Discover(_ context.Context, _ connectors.Instance, field string) ([]
 // guard refuses a tool that may change something: destructive always, not marked read-only unless allowed. A tool
 // behind a gateway is judged by what the gateway's list says of it, not by the call tool (which may do anything).
 func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool string, via *mcpconn.Gateway) error {
+	svc := serviceFor(ctx)
 	tool0 := tool
 	var specs []mcpconn.ToolSpec
 	if via != nil {
@@ -236,7 +293,7 @@ func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool
 			tool = via.Learn
 			args, _ = json.Marshal(map[string]any{"toolNames": []string{tool0}})
 		}
-		raw, err := Service.CallTool(ctx, srv.ID, tool, args)
+		raw, err := svc.CallTool(ctx, srv.ID, tool, args)
 		if err != nil {
 			return connectors.Sayf("%s did not list the tools behind it", srv.Name)
 		}
@@ -247,7 +304,7 @@ func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool
 		}
 	} else {
 		var err error
-		if specs, err = Service.ToolSpecs(ctx, srv.ID); err != nil {
+		if specs, err = svc.ToolSpecs(ctx, srv.ID); err != nil {
 			return err
 		}
 	}
@@ -514,8 +571,11 @@ func (conn) Check(ctx context.Context, in connectors.Instance) (connectors.Accou
 	if err != nil {
 		return connectors.Account{}, err
 	}
+	if err := mcpconn.CheckPinnedAccount(ctx); err != nil {
+		return connectors.Account{}, err
+	}
 	things := res.things
-	label := fmt.Sprintf("%s · %s: %d now", in.Config["server"], r.Trigger, len(things))
+	label := fmt.Sprintf("%s · %s: %d now", res.account, r.Trigger, len(things))
 	if len(things) > 0 && things[0].title != "" {
 		label += " · «" + clip(things[0].title, 60) + "»"
 	}

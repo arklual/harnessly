@@ -34,10 +34,29 @@ func linkResolver(cs *connections.Service, docs func() docprovider.Provider, tar
 			return panel.Link{}
 		}
 		if cs != nil {
-			if c, t, ok := cs.Resolve(text); ok {
-				if l := connLink(c, t, text); l.Tab != "" {
+			match, candidates, _ := cs.MatchLink(text, "")
+			if match != nil {
+				if l := connLink(match.Connection, match.Target, text); l.Tab != "" {
 					return l
 				}
+			}
+			if len(candidates) > 1 {
+				choices := make([]panel.LinkChoice, 0, len(candidates))
+				for _, candidate := range candidates {
+					c, t := candidate.Connection, candidate.Target
+					label := c.Name
+					if label == "" {
+						label = string(c.Kind)
+					}
+					detail := c.ID
+					if c.Me != nil && c.Me.Login != "" {
+						detail = c.Me.Login + " · " + c.ID
+					}
+					choices = append(choices, panel.LinkChoice{
+						Target: panel.ConnTarget(c.ID, t.Kind, t.Key), Label: label, Detail: detail,
+					})
+				}
+				return panel.Link{Tab: "link", Target: text, Reason: panel.ReasonAccount, Choices: choices}
 			}
 		}
 		if docs == nil {

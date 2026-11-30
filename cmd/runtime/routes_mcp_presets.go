@@ -81,7 +81,7 @@ func connectionPresets(srv mcpconn.Server) []mcpconn.TriggerPreset {
 }
 
 // presetRoute turns a ready trigger on from the page: the person's own button is the confirmation.
-func presetRoute(w http.ResponseWriter, r *http.Request, ctx context.Context, d deps, srv mcpconn.Server) {
+func presetRoute(w http.ResponseWriter, r *http.Request, ctx context.Context, d deps, srv mcpconn.Server, ref string) {
 	var b struct {
 		Preset string            `json:"preset"`
 		Params map[string]string `json:"params"`
@@ -133,7 +133,7 @@ func presetRoute(w http.ResponseWriter, r *http.Request, ctx context.Context, d 
 		said(err.Error())
 		return
 	}
-	samples, err := mcprecipe.Try(ctx, srv.Slug, recipe, p.Unmarked)
+	samples, err := mcprecipe.Try(ctx, ref, recipe, p.Unmarked)
 	if err != nil {
 		said(connectors.Say(err))
 		return
@@ -142,12 +142,12 @@ func presetRoute(w http.ResponseWriter, r *http.Request, ctx context.Context, d 
 		connJSON(w, http.StatusOK, map[string]any{"samples": nonNilSamples(samples), "recipe": recipe})
 		return
 	}
-	recipe, _, err = nextVersion(d, srv.Slug, recipe, "")
+	recipe, _, err = nextVersion(d, ref, recipe, "")
 	if err != nil {
 		said(err.Error())
 		return
 	}
-	c, err := saveTrigger(ctx, d, srv.Slug, recipe, p.Unmarked, name, "")
+	c, err := saveTrigger(ctx, d, ref, recipe, p.Unmarked, name, "")
 	if err != nil {
 		said(connectors.Say(err))
 		return

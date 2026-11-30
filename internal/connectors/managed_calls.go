@@ -53,7 +53,7 @@ type toolsOf struct {
 	pending *hubproto.ConnTools
 }
 
-// Call answers a call the hub passed on: only for a connection this machine holds at the call's epoch.
+// Call answers a call the hub passed on, only at the required holder epoch and configuration revision.
 func (m *Managed) Call(ctx context.Context, call hubproto.ConnCall) hubproto.ConnCallResult {
 	now := m.now()
 	m.mu.Lock()
@@ -61,6 +61,10 @@ func (m *Managed) Call(ctx context.Context, call hubproto.ConnCall) hubproto.Con
 	if c == nil || call.Epoch != 0 && c.b.Epoch != call.Epoch {
 		m.mu.Unlock()
 		return hubproto.ConnCallResult{Outcome: hubproto.CallNotHolder, Error: "this machine does not hold the connection"}
+	}
+	if call.Version != 0 && c.b.Version != call.Version {
+		m.mu.Unlock()
+		return hubproto.ConnCallResult{Outcome: hubproto.CallChanged, Error: "the selected connection revision changed before dispatch"}
 	}
 	b := c.b
 	if m.calls == nil {
@@ -91,6 +95,16 @@ func (m *Managed) Call(ctx context.Context, call hubproto.ConnCall) hubproto.Con
 	caller := m.Caller
 	m.mu.Unlock()
 
+	// An unbind or replacement stops in-flight work as well as new calls at this epoch.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if c.ctx != nil {
+		stop := context.AfterFunc(c.ctx, cancel)
+		defer stop()
+		if c.ctx.Err() != nil {
+			cancel()
+		}
+	}
 	x.res = m.call(ctx, caller, b, call)
 	close(x.done)
 	return x.res

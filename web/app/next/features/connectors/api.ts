@@ -70,6 +70,9 @@ export interface IConnectorSpec {
   title: string;
   summary: string;
   fields: readonly IConnectorField[];
+  /** Declared operations, not proof that this account is allowed to perform them. */
+  tools?: readonly string[];
+  actions?: readonly string[];
 }
 
 export const CONNECTION_STATE = { ok: 'ok', error: 'error' } as const;
@@ -252,6 +255,11 @@ export const readSpec = (v: unknown): IConnectorSpec => {
     title: word(o.title, 'spec.title'),
     summary: word(o.summary, 'spec.summary'),
     fields: list(o.fields, 'spec.fields', readField),
+    tools: list(o.tools, 'spec.tools', (v) => str(obj(v, 'tool').name, 'tool.name')),
+    actions: list(o.actions, 'spec.actions', (v) => {
+      const action = obj(v, 'action');
+      return word(action.title, 'action.title') || str(action.name, 'action.name');
+    }),
   };
 };
 

@@ -116,9 +116,17 @@ func (s *Service) ConnHandler(admit Admit, who func(r *http.Request, m store.Mac
 			if ans.Connections, err = s.Catalog(r.Context(), by); err != nil {
 				return err
 			}
-		case hubproto.ConnOpCall:
+		case hubproto.ConnOpCall, hubproto.ConnOpCallPinned:
 			if req.Call == nil {
 				return httpx.Invalid("call", "Нет вызова")
+			}
+			if req.Op == hubproto.ConnOpCallPinned {
+				if req.Call.Version <= 0 {
+					return httpx.Invalid("version", "Укажите версию подключения")
+				}
+				req.Call.ViaHolder = true
+			} else {
+				req.Call.Version = 0 // Keep the legacy operation compatible with older holders.
 			}
 			res, body, err := s.CallStreaming(r.Context(), by, *req.Call)
 			if err != nil {

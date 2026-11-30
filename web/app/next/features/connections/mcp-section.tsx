@@ -42,6 +42,7 @@ export type TAddResult = IMcpAdded | { error: string };
 export type TSignInStart = { authUrl: string } | { error: string };
 
 export interface IMcpSectionProps extends IMcpActions {
+  catalogOnly?: boolean;
   /** null while the list is on its way. */
   mcp: IMcpList | null;
   failed?: { reason: string; onRetry: () => void | Promise<unknown> } | null;
@@ -124,6 +125,7 @@ const Head = () => (
 const noop = () => {};
 
 const McpSection = ({
+  catalogOnly = false,
   mcp,
   failed = null,
   item = null,
@@ -210,7 +212,7 @@ const McpSection = ({
       <div className="hx-mcp__list" hidden={item !== null}>
         <Head />
         {onRescan && <Rescan onRescan={onRescan} />}
-        {mcp.servers.length > 0 && (
+        {!catalogOnly && mcp.servers.length > 0 && (
           <section className="hx-cn-block">
             <h3 className="hx-cn-block__title">{t('next.connections.svc.connected')}</h3>
             <div className="hx-cn-list">

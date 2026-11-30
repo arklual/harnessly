@@ -26,6 +26,8 @@ const (
 	ConnOpTools = "tools"
 	// ConnOpCall calls a tool of one of them.
 	ConnOpCall = "call"
+	// ConnOpCallPinned cannot be sent to an older hub as an unpinned call.
+	ConnOpCallPinned = "call_pinned"
 	// ConnOpOAuthStart begins the owner's sign-in into an OAuth connection the hub keeps: the answer's URL is the
 	// provider's page to open; the provider sends the person back to the hub's callback.
 	ConnOpOAuthStart = "oauth_start"
@@ -43,7 +45,7 @@ type ConnRequest struct {
 }
 
 // RemoteConn is a managed connection as an agent sees it: its name, its tools as the holder published them, and
-// whether this very machine holds it (then the agent calls it here, without the hub).
+// whether this very machine holds it (older callers dispatch locally in that case).
 type RemoteConn struct {
 	ID     string     `json:"id"`
 	Name   string     `json:"name"`
@@ -57,6 +59,7 @@ type RemoteConn struct {
 	Machine       string `json:"machine,omitempty"`
 	MachineName   string `json:"machineName,omitempty"`
 	Epoch         int64  `json:"epoch,omitempty"`
+	Version       int64  `json:"version,omitempty"`
 	LastOK        int64  `json:"lastOk,omitempty"`
 	Waiting       string `json:"waiting,omitempty"`
 	Auth          string `json:"auth,omitempty"`
@@ -87,6 +90,7 @@ const (
 	ConnOffline      = "conn_offline"     // its holder is offline
 	ConnMoving       = "conn_moving"      // its holder is offline and the hub binds it to the caller's machine now
 	ConnUnknown      = "conn_unknown"     // the call went out and no answer came: it may have been made
+	ConnChanged      = "conn_changed"     // the selected configuration revision changed before dispatch
 	ConnNoHolder     = "conn_no_executor" // no machine holds it
 )
 

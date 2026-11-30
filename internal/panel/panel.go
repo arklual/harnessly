@@ -79,12 +79,18 @@ type Targets struct {
 // Target is the address itself, which the person may open by choice, never in the remote browser by itself.
 type Link struct {
 	Tab, Target, Reason string
+	Choices             []LinkChoice // Exact native task targets, only when Reason is ReasonAccount.
+}
+
+type LinkChoice struct {
+	Target, Label, Detail string
 }
 
 // The reasons a Link opens in no tab.
 const (
 	ReasonConnect = "connect"
 	ReasonEmbed   = "embed"
+	ReasonAccount = "account"
 )
 
 // ConnTarget is the target of the task tab for an issue ("issue") or a page ("page") of a connection: the connection's
@@ -497,6 +503,9 @@ func (t Targets) resolvedFor(tab, text string) (target, refusal string) {
 	case l.Tab == "link" && l.Reason == ReasonConnect:
 		return "", locale.Pick("open "+tab+": the connection that reads this address needs a sign-in (Settings → Connections)",
 			"open "+tab+": подключению, которое читает этот адрес, нужен вход (Настройки → Подключения)")
+	case l.Tab == "link" && l.Reason == ReasonAccount:
+		return "", locale.Pick("open "+tab+": several connected accounts match; give the person the link to choose one",
+			"open "+tab+": подходят несколько аккаунтов; дайте человеку ссылку, чтобы выбрать аккаунт")
 	case l.Tab == "link":
 		return "", locale.Pick("open "+tab+": this address cannot be shown in the pane; give the person the link", "open "+tab+": этот адрес нельзя показать в панели; дайте человеку ссылку")
 	}
@@ -708,9 +717,6 @@ func (t Targets) ClassifyLink(ctx context.Context, text string) Link {
 	if c := t.taskTarget(text); c != "" {
 		return Link{Tab: "task", Target: c}
 	}
-	if c := t.trackerTask(text); c != "" {
-		return Link{Tab: "task", Target: c}
-	}
 	if c := t.changeTarget(text); c != "" {
 		return Link{Tab: "gitlab", Target: c}
 	}
@@ -719,6 +725,9 @@ func (t Targets) ClassifyLink(ctx context.Context, text string) Link {
 	}
 	if l := t.resolved(ctx, text); l.Tab != "" {
 		return l
+	}
+	if c := t.trackerTask(text); c != "" {
+		return Link{Tab: "task", Target: c}
 	}
 	if c := urlTarget(text); c != "" {
 		if u, err := url.Parse(c); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil {

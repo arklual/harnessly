@@ -1268,7 +1268,7 @@
         "tab": {"$ref": "#/$defs/OpenTab"},
         "target": {"type": "string", "minLength": 1},
         "choices": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "#/$defs/OpenChoice"}},
-        "reason": {"enum": ["connect", "embed"]},
+        "reason": {"enum": ["connect", "embed", "account"]},
         "board": {"type": "string", "minLength": 1}
       }
     },

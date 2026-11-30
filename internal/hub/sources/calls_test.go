@@ -120,10 +120,70 @@ func TestAgentOfAnotherMachineCallsThroughTheHolder(t *testing.T) {
 	if code, _, e := r.connPost(a.ag, call("call-2", c.ID)); code != http.StatusConflict || e != hubproto.ConnLocal {
 		t.Fatalf("the holder through the hub: %d %s, want conn_local", code, e)
 	}
-	// The journal has every call, without arguments or answers.
+	// New runtimes do not materialize an unscoped local MCP row; they use the same hub dispatch on the holder.
+	same := call("call-3", c.ID)
+	same.Call.ViaHolder = true
+	if code, ans, e := r.connPost(a.ag, same); code != http.StatusOK || ans.Call == nil || ans.Call.Outcome != hubproto.CallOK || calls.Load() != 2 {
+		t.Fatalf("same-machine call: %d %s %+v, %d dispatches total", code, e, ans.Call, calls.Load())
+	}
+	// The journal has every dispatched call, without arguments or answers.
 	rows, err := r.svc.Calls(context.Background(), c.ID, 10)
-	if err != nil || len(rows) != 2 || rows[0].Outcome != hubproto.CallOK || rows[0].Holder != a.ag.MachineID || rows[0].Machine != b.ag.MachineID || rows[0].ArgsBytes == 0 {
+	if err != nil || len(rows) != 3 {
 		t.Fatalf("journal %+v %v", rows, err)
+	}
+	var sameMachine int
+	for _, row := range rows {
+		if row.Outcome != hubproto.CallOK || row.Holder != a.ag.MachineID || row.ArgsBytes == 0 {
+			t.Fatalf("journal row %+v", row)
+		}
+		if row.Machine == a.ag.MachineID {
+			sameMachine++
+		}
+	}
+	if sameMachine != 1 {
+		t.Fatalf("journal has %d same-machine calls, want one", sameMachine)
+	}
+}
+
+func TestPinnedCallRequiresTheSelectedRevisionAndACompatibleHolder(t *testing.T) {
+	r, calls := toolsRig(t)
+	name, _ := newFeed(t)
+	c, _ := r.connection(name)
+	a := r.machine("")
+	r.bound(c, a)
+	code, catalog, e := r.connPost(a.ag, hubproto.ConnRequest{Op: hubproto.ConnOpTools})
+	if code != http.StatusOK || len(catalog.Connections) != 1 || catalog.Connections[0].Version <= 0 {
+		t.Fatalf("catalog: %d %s %+v", code, e, catalog.Connections)
+	}
+	entry := catalog.Connections[0]
+	req := call("pinned", c.ID)
+	req.Op = hubproto.ConnOpCallPinned
+	req.Call.Version = entry.Version + 1
+	if code, _, e := r.connPost(a.ag, req); code != http.StatusConflict || e != hubproto.ConnChanged || calls.Load() != 0 {
+		t.Fatalf("wrong revision: %d %s, %d calls", code, e, calls.Load())
+	}
+	req.Call.Version = entry.Version
+	if code, _, e := r.connPost(a.ag, req); code != http.StatusUnprocessableEntity || e != "provider_off" || calls.Load() != 0 {
+		t.Fatalf("pinned request fell back to the older holder: %d %s, %d calls", code, e, calls.Load())
+	}
+	a.ag.Handle(hubproto.OpConnCallPinned, func(c hubtest.Call) (any, error) {
+		var got hubproto.ConnCall
+		raw, _ := json.Marshal(c.Params)
+		if err := json.Unmarshal(raw, &got); err != nil {
+			return nil, err
+		}
+		if got.Version != entry.Version || got.Epoch != entry.Epoch {
+			return nil, hubtest.Fail(hubproto.CodeInvalid, "missing revision or epoch")
+		}
+		return a.m.Call(context.Background(), got), nil
+	})
+	if code, ans, e := r.connPost(a.ag, req); code != http.StatusOK || ans.Call == nil || ans.Call.Outcome != hubproto.CallOK || calls.Load() != 1 {
+		t.Fatalf("pinned call: %d %s %+v, %d calls", code, e, ans.Call, calls.Load())
+	}
+	stale := *req.Call
+	stale.Epoch, stale.Version = entry.Epoch, entry.Version+1
+	if got := a.m.Call(context.Background(), stale); got.Outcome != hubproto.CallChanged || calls.Load() != 1 {
+		t.Fatalf("holder executed or replayed a call at a different revision: %+v, %d calls", got, calls.Load())
 	}
 }
 
@@ -238,6 +298,48 @@ func TestTheKeyGoesToTheHolderOnly(t *testing.T) {
 			t.Errorf("auth %+v taken", bad)
 		}
 	}
+}
+
+func TestConnectionKeyIsPinnedToHolderEpochAndRevision(t *testing.T) {
+	r := newRig(t, hubtest.Env("HUB_FEATURES_FORCE", "secrets.vault"), hubtest.WithOptions(func(o *api.Options) { o.SafeKV = secretstest.New() }))
+	ctx := context.Background()
+	name, _ := newFeed(t)
+	c, _ := r.connection(name)
+	a := r.machine("")
+	r.bound(c, a)
+	b := mustList(t, r, a).Bindings[0]
+	pin := hubproto.SecretBinding{Epoch: b.Epoch, Version: b.Version}
+	req := hubproto.SecretsRequest{Op: hubproto.SecretsConn, Name: c.ID, Binding: &pin}
+	status := func(want int) {
+		t.Helper()
+		if code, e := r.safeCall(a.ag, req); code != want {
+			t.Fatalf("binding %+v: %d %s, want %d", pin, code, e, want)
+		}
+	}
+	status(http.StatusOK) // keyless calls also prove their revision
+	if code, e := r.safeCall(a.ag, hubproto.SecretsRequest{Op: hubproto.SecretsWrite, Name: "fixture-key", Data: map[string]string{"value": "fixture-owned-by-holder"}}); code != http.StatusOK {
+		t.Fatalf("writing fixture key: %d %s", code, e)
+	}
+	if err := r.svc.SetAuth(ctx, c.ID, sources.Auth{Kind: hubproto.AuthBearer, Secret: "fixture-key"}); err != nil {
+		t.Fatal(err)
+	}
+	status(http.StatusForbidden)
+	updated := mustList(t, r, a).Bindings[0]
+	if updated.Version <= b.Version || updated.Epoch != b.Epoch {
+		t.Fatal("auth change must advance the configuration independently of the holder")
+	}
+	pin.Version = updated.Version
+	status(http.StatusOK)
+	rebound, err := r.svc.Bind(ctx, c.ID, a.ag.MachineID, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rebound.Epoch <= pin.Epoch {
+		t.Fatal("rebinding to the same machine must advance the holder epoch")
+	}
+	status(http.StatusForbidden) // same machine, old epoch
+	pin.Epoch = rebound.Epoch
+	status(http.StatusOK)
 }
 
 func mustList(t *testing.T, r *rig, mc *machine) hubproto.BindingList {

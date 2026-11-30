@@ -391,22 +391,27 @@ func (s *Service) connTaskFor(ctx context.Context, c connections.Conn, key strin
 
 // ── link previews ──
 
-// connLinkTarget is a link a connection claims: an issue or a page of one of the person's instances.
-func (s *Service) connLinkTarget(raw string) *linkTarget {
+// connLinkTarget is a link a connection claims. When claimed is true without a target, the link is ambiguous or
+// blocked: leave it plain rather than reading a preview with the deployment's account.
+func (s *Service) connLinkTarget(raw string) (target *linkTarget, claimed bool) {
 	if s.cfg.Connections == nil {
-		return nil
+		return nil, false
 	}
-	c, t, ok := s.cfg.Connections.Resolve(raw)
-	if !ok || !validConnKey(t.Key) {
-		return nil
+	match, candidates, err := s.cfg.Connections.MatchLink(raw, "")
+	if match == nil {
+		return nil, err != nil || len(candidates) > 0
+	}
+	c, t := match.Connection, match.Target
+	if !validConnKey(t.Key) || c.State == "denied" {
+		return nil, true
 	}
 	switch t.Kind {
 	case "issue":
-		return &linkTarget{kind: "conn-issue", conn: c.ID, key: t.Key}
+		return &linkTarget{kind: "conn-issue", conn: c.ID, key: t.Key}, true
 	case "page":
-		return &linkTarget{kind: "conn-page", conn: c.ID, key: t.Key}
+		return &linkTarget{kind: "conn-page", conn: c.ID, key: t.Key}, true
 	}
-	return nil
+	return nil, false
 }
 
 // connKeyTarget is a bare key of the personal connection.
