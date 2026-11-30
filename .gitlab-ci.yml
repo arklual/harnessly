@@ -941,7 +941,7 @@ hub-journey:
     # The hub carries the runtime's page (tag webui): its workspace at /agents/ opens with every machine off (offline.spec.ts).
     - mkdir -p "$CI_PROJECT_DIR/.e2e-bin" && for p in hub agent runtime; do tags=""; [ "$p" = hub ] && tags="-tags webui"; (cd "$CI_PROJECT_DIR" && CGO_ENABLED=0 go build $tags -o ".e2e-bin/$p" "./cmd/$p"); done
     - rm -rf "$CI_PROJECT_DIR/.cache/build" "$CI_PROJECT_DIR/.cache/mod" && df -h "$CI_PROJECT_DIR" | tail -1
-    - E2E_BIN_DIR="$CI_PROJECT_DIR/.e2e-bin" pnpm exec playwright test -c playwright.hub.config.ts journey.spec.ts offline.spec.ts offline-device.spec.ts move.spec.ts team.spec.ts
+    - E2E_BIN_DIR="$CI_PROJECT_DIR/.e2e-bin" pnpm exec playwright test -c playwright.hub.config.ts journey.spec.ts offline.spec.ts offline-device.spec.ts move.spec.ts team.spec.ts device-site.spec.ts
   artifacts:
     when: always
     expire_in: 14 days
