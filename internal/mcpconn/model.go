@@ -75,6 +75,8 @@ type Server struct {
 	// OAuthUnavailable: the server signs in with OAuth but lets no new client register, so it takes a typed token.
 	OAuthUnavailable bool   `json:"oauthUnavailable,omitempty"`
 	CatalogID        string `json:"catalogId,omitempty"`
+	// SeparateAccount is an explicit second sign-in, never adopted or merged by endpoint discovery.
+	SeparateAccount bool `json:"separateAccount,omitempty"`
 	// Owner is "app:<app>/<server>" for a sign-in made for one app's own server (auth: oauth): only that app's calls
 	// use it; it is never given to agents and never found by its address or catalog id for anyone else.
 	Owner   string `json:"owner,omitempty"`
@@ -144,6 +146,8 @@ var (
 	ErrOutcomeUnknown = errors.New("operation outcome is unknown; check the service before trying again")
 	// ErrNotFound: no such server.
 	ErrNotFound = errors.New("not-found")
+	// ErrAccountRequired: the endpoint has several accounts, so its URL cannot select one.
+	ErrAccountRequired = errors.New("account-required")
 	// ErrBadRequest: the input is not acceptable (a bad URL, an unknown or expired sign-in state).
 	ErrBadRequest = errors.New("bad-request")
 	// ErrSignInRequired: the server needs the person to sign in (again).
@@ -157,7 +161,7 @@ var (
 
 // Reason is the short word for an error.
 func Reason(err error) string {
-	for _, e := range []error{ErrDenied, ErrNotFound, ErrBadRequest, ErrSignInRequired, ErrOAuthFailed, ErrUnreachable} {
+	for _, e := range []error{ErrDenied, ErrNotFound, ErrAccountRequired, ErrBadRequest, ErrSignInRequired, ErrOAuthFailed, ErrUnreachable} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}

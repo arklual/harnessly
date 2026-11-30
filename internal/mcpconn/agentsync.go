@@ -357,7 +357,7 @@ func (s *Service) SyncAgents(found []Found, skipped []Skipped) (SyncReport, erro
 			continue
 		}
 		if i := slices.IndexFunc(f.Servers, func(x Server) bool {
-			return x.Owner == "" && (sameServer(x, m.Found) || x.Agent == nil && normOfServer(x) != "" && normOfServer(x) == normOfFound(m.Found))
+			return x.Owner == "" && !x.SeparateAccount && (sameServer(x, m.Found) || x.Agent == nil && normOfServer(x) != "" && normOfServer(x) == normOfFound(m.Found))
 		}); i >= 0 {
 			srv := &f.Servers[i]
 			srv.Agent = &AgentOrigin{Key: key, Names: m.names, From: m.from, Present: true, SeenAt: now, Adopted: true}
@@ -438,13 +438,13 @@ func (s *Service) duplicateKeys() map[string]*cred {
 	}
 	count := map[string]int{}
 	for _, x := range f.Servers {
-		if k := normOfServer(x); k != "" && x.Owner == "" {
+		if k := normOfServer(x); k != "" && x.Owner == "" && !x.SeparateAccount {
 			count[k]++
 		}
 	}
 	out := map[string]*cred{}
 	for _, x := range f.Servers {
-		if k := normOfServer(x); k != "" && x.Owner == "" && count[k] > 1 {
+		if k := normOfServer(x); k != "" && x.Owner == "" && !x.SeparateAccount && count[k] > 1 {
 			if c, err := s.readCred(x.ID); err == nil {
 				out[x.ID] = &c
 			}
@@ -458,7 +458,7 @@ func mergeDuplicates(f *stored, keyed map[string]*cred) ([]SyncOutcome, []mergeM
 	var order []string
 	for i, x := range f.Servers {
 		k := normOfServer(x)
-		if k == "" || x.Owner != "" {
+		if k == "" || x.Owner != "" || x.SeparateAccount {
 			continue
 		}
 		if _, ok := groups[k]; !ok {
