@@ -1,8 +1,10 @@
 /// <reference lib="dom" />
 import { expect, test } from '@playwright/test';
 import { SEEN_ALL } from '../app/next/features/whats-new/seen';
-import type { ProfileSidebar } from '../app/next/protocol/v2';
 import { startRuntime } from './runtime';
+
+// The mock hub echoes the JSON document; only the removal record is read by this test.
+type SidebarFixture = Record<string, unknown> & { removedProjectMembers?: unknown };
 
 test.use({ serviceWorkers: 'block' });
 
@@ -12,7 +14,7 @@ test('a stale project explains why it cannot take a chat and can be removed from
   page,
 }, info) => {
   const rt = await startRuntime({ env: { RUNTIME_WEB_FEATURES: 'chats' } });
-  let doc: ProfileSidebar = { projects: [], favorites: { groups: [], loose: [] }, merged: [] };
+  let doc: SidebarFixture = { projects: [], favorites: { groups: [], loose: [] }, merged: [] };
   let rev = 0;
   await page.addInitScript((seen) => localStorage.setItem('hx:whats-new', seen), SEEN_ALL);
   await page.route(`${rt.url}/api/me/switches`, (route) => route.fulfill({ json: { projects: true } }));
@@ -30,7 +32,7 @@ test('a stale project explains why it cannot take a chat and can be removed from
   );
   await page.route('**/history/sidebar', async (route) => {
     if (route.request().method() === 'PUT') {
-      const body = route.request().postDataJSON() as { baseRev: number; doc: ProfileSidebar };
+      const body = route.request().postDataJSON() as { baseRev: number; doc: SidebarFixture };
       expect(body.baseRev).toBe(rev);
       doc = body.doc;
       rev += 1;
