@@ -145,11 +145,23 @@ func (c *conv) goal(m wire.GoalCmd, now time.Time) wire.CmdResult {
 		return wire.Refused(wire.RefuseUnsupported)
 	}
 	line := "/goal clear"
+	mode := wire.ModeQueue
+	stopTurn := false
 	if text := strings.TrimSpace(m.Text); text != "" {
 		line = "/goal " + text
+	} else if c.rec.State.K == wire.StateWorking {
+		// An unmet goal's Stop hook can keep the turn open indefinitely. Put clear before
+		// ordinary chat, then interrupt without pausing delivery. Never type it into a busy CLI.
+		_, replay := c.box.Message(m.OpID)
+		mode, stopTurn = wire.ModeNow, !replay
 	}
-	return c.send(wire.SendCmd{OpID: m.OpID, ClientID: m.OpID, ConversationID: c.rec.ID, Text: line,
-		AttachmentIDs: []string{}, Mode: wire.ModeQueue, Kind: wire.KindCommand}, now)
+	res := c.send(wire.SendCmd{OpID: m.OpID, ClientID: m.OpID, ConversationID: c.rec.ID, Text: line,
+		AttachmentIDs: []string{}, Mode: mode, Kind: wire.KindCommand}, now)
+	if stopTurn && res.R == wire.ResultQueued {
+		pause := false
+		c.interrupt(wire.InterruptCmd{ConversationID: c.rec.ID, PauseQueue: &pause}, now)
+	}
+	return res
 }
 
 // result is a box command's answer: its refusal, or kind on the conv channel from the first event it made.

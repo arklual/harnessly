@@ -627,6 +627,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       <DockStatus pending={status.pending} steps={status.steps} />
       <GoalBar
         goal={provider === 'claude' ? (record?.goal ?? null) : null}
+        stopping={pending.some((m) => m.kind === 'command' && m.text === '/goal clear' && m.state.k !== 'failed')}
         onStop={() => settled(setGoal(machine, conv, ''))}
       />
       <Queue
