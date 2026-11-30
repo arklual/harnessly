@@ -4,7 +4,6 @@ import { t } from '@/next/i18n';
 import { Button } from '@/next/ui/button';
 import { deviceFrameSrc, deviceSiteOf } from '@/next/features/pane/device-site';
 import type { OpenChoice } from '@/next/protocol/v2';
-import '@/next/styles/device-site.css';
 
 export const DeviceSiteView = ({
   address,

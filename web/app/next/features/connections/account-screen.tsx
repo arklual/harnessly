@@ -12,7 +12,6 @@ import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import LoadFailed from '@/next/ui/load-failed';
 import { Delayed, Skeleton } from '@/next/ui/skeleton';
-import '@/next/styles/connection-accounts.css';
 
 export interface AccountLoadProblem {
   source: AccountSource;
