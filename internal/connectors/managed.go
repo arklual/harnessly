@@ -532,10 +532,11 @@ func (m *Managed) stopLocked(id string, drop bool) {
 	}
 	delete(m.conns, id)
 	c.cancel()
-	// Let any frame already being written finish before a replacement reads the chain. A poll that
-	// reaches the append after this point sees the canceled context and cannot write to that chain.
+	// Wait for any in-flight save before a replacement reads the chain. Invalidate the generation
+	// so callbacks from the stopped source cannot treat their old append as current.
 	for _, src := range c.srcs {
 		src.mu.Lock()
+		src.gen++
 		src.mu.Unlock()
 	}
 	if drop {
