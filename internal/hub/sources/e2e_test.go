@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -250,6 +251,56 @@ func TestOldEpochCommitAfterRebindIsNotHolder(t *testing.T) {
 	}
 	if len(r.events(c.ID)) != 0 {
 		t.Fatal("a commit of the old epoch reached the journal")
+	}
+}
+
+func TestCommitRejectsStaleSignInWithoutLosingAnAppliedFrame(t *testing.T) {
+	r := newRig(t)
+	name, _ := newFeed(t)
+	c, src := r.connection(name)
+	a := r.machine("")
+	b := r.bound(c, a)
+	before := r.state(src.ID)
+	old := hubproto.Commit{Connection: c.ID, Epoch: b.Epoch, ConnectionVersion: c.Version, Source: src.ID,
+		BaseSeq: before.Seq, State: hubproto.FrameState{Cursor: "applied", Memo: []byte(`{"kept":true}`)},
+		Events: []hubproto.SourceEvent{{Type: "feed.item", Ext: "applied"}}}
+	if res := a.commit(old); res.Result != hubproto.CommitOK {
+		t.Fatalf("initial commit: %+v", res)
+	}
+	ctx := context.Background()
+	if err := r.svc.SetAuth(ctx, c.ID, sources.Auth{Kind: hubproto.AuthBearer, Secret: "rotated"}); err != nil {
+		t.Fatal(err)
+	}
+	if res := a.commit(old); res.Result != hubproto.CommitDuplicate || res.Seq != before.Seq+1 {
+		t.Fatalf("lost acknowledgement after rotation: %+v", res)
+	}
+	late := old
+	late.BaseSeq++
+	late.State = hubproto.FrameState{Cursor: "stale", Memo: []byte(`{"stale":true}`)}
+	late.Events = []hubproto.SourceEvent{{Type: "feed.item", Ext: "stale"}}
+	late.CommitID = hubproto.CommitID(late.BaseSeq, late.Events, late.State)
+	ans, status, err := a.hub.post(ctx, hubproto.SourcesBatch{Commits: []hubproto.Commit{late}})
+	if err != nil || status != http.StatusOK || len(ans.Commits) != 1 || ans.Commits[0].Result != hubproto.CommitChanged {
+		t.Fatalf("stale commit: status %d, answer %+v, error %v", status, ans, err)
+	}
+	if ans.Bindings == nil || len(ans.Bindings.Bindings) != 1 {
+		t.Fatalf("holder did not receive the refreshed binding: %+v", ans.Bindings)
+	}
+	fresh := ans.Bindings.Bindings[0]
+	if fresh.Epoch != b.Epoch || fresh.Version != c.Version+1 {
+		t.Fatalf("expected a new sign-in on the same holder: %+v", fresh)
+	}
+	if st := r.state(src.ID); st.Seq != before.Seq+1 || st.Cursor != old.State.Cursor || string(st.Memo) != string(old.State.Memo) {
+		t.Fatalf("stale commit moved source state: %+v", st)
+	}
+	if got := exts(r.events(c.ID)); len(got) != 1 || got["applied"] != 1 {
+		t.Fatalf("stale commit reached journal: %v", got)
+	}
+	late.ConnectionVersion = fresh.Version
+	late.State.Cursor = "fresh"
+	late.Events = []hubproto.SourceEvent{{Type: "feed.item", Ext: "fresh"}}
+	if res := a.commit(late); res.Result != hubproto.CommitOK || res.Seq != before.Seq+2 {
+		t.Fatalf("new sign-in cannot resume: %+v", res)
 	}
 }
 

@@ -58,7 +58,13 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 			res.Result = hubproto.CommitNotHolder
 			return nil
 		}
-		conn, err := scanConnection(q.QueryRow(ctx, `SELECT `+connCols+` FROM connections WHERE id = ?`, c.Connection))
+		// Serialize a stamped read with sign-in changes, not just moves of the holder. A read of the
+		// revision alone would allow an update between this check and the event/cursor writes below.
+		lock := ""
+		if c.ConnectionVersion != 0 {
+			lock = forUpdate(s.db)
+		}
+		conn, err := scanConnection(q.QueryRow(ctx, `SELECT `+connCols+` FROM connections WHERE id = ?`+lock, c.Connection))
 		if err != nil {
 			return err
 		}
@@ -79,11 +85,14 @@ func (s *Service) Commit(ctx context.Context, machine string, c hubproto.Commit)
 			return err
 		}
 		switch {
-		case cur.Seq == c.BaseSeq:
 		case cur.Seq == c.BaseSeq+1 && cur.LastCommitID == c.CommitID:
+			// An already-applied frame is acknowledged even if the sign-in changed in the meantime.
 			res.Result, res.Seq = hubproto.CommitDuplicate, cur.Seq
 			return nil
-		default:
+		case c.ConnectionVersion != 0 && c.ConnectionVersion != conn.Version:
+			res.Result, res.Seq, res.State = hubproto.CommitChanged, cur.Seq, &cur
+			return nil
+		case cur.Seq != c.BaseSeq:
 			res.Result, res.Seq, res.State = hubproto.CommitConflict, cur.Seq, &cur
 			return nil
 		}

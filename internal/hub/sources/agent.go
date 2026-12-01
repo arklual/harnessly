@@ -58,6 +58,7 @@ func (s *Service) Serve(r *http.Request, machine string, batch hubproto.SourcesB
 	if len(batch.OAuth) > 0 || batch.Beat != nil {
 		ans.OAuth = s.takeSpool(ctx, machine, batch)
 	}
+	var bindingChanged bool
 	for _, c := range batch.Commits {
 		res, err := s.Commit(ctx, machine, c)
 		if err != nil {
@@ -65,6 +66,7 @@ func (s *Service) Serve(r *http.Request, machine string, batch hubproto.SourcesB
 			s.log.Warn("commit failed", "machine", machine, "source", c.Source, "error", err)
 			res = hubproto.CommitResult{Source: c.Source, CommitID: c.CommitID, Result: "", Error: "try again"}
 		}
+		bindingChanged = bindingChanged || res.Result == hubproto.CommitChanged
 		ans.Commits = append(ans.Commits, res)
 	}
 	if batch.Spool != nil {
@@ -78,6 +80,8 @@ func (s *Service) Serve(r *http.Request, machine string, batch hubproto.SourcesB
 		if err := s.beat(ctx, machine, *batch.Beat); err != nil {
 			return ans, err
 		}
+	}
+	if batch.Beat != nil || bindingChanged {
 		list, err := s.ListFor(ctx, machine)
 		if err != nil {
 			return ans, err

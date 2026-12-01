@@ -179,6 +179,7 @@ const (
 	CommitDuplicate = "duplicate"
 	CommitConflict  = "conflict"
 	CommitNotHolder = "not_holder"
+	CommitChanged   = "connection_changed"
 	CommitInvalid   = "invalid"
 )
 
@@ -241,6 +242,8 @@ type Commit struct {
 	CommitID   string        `json:"commitId"`
 	Events     []SourceEvent `json:"events"`
 	State      FrameState    `json:"state"`
+	// ConnectionVersion is the sign-in revision under which a read-only MCP frame was prepared. Zero is legacy.
+	ConnectionVersion int64 `json:"connectionVersion,omitempty"`
 	// SpoolIDs are the webhook bodies of the hub's spool this frame consumes: the hub deletes them in the commit's
 	// transaction. Unparsed are those of them the holder could not make events of (counted as skips).
 	SpoolIDs []string `json:"spoolIds,omitempty"`
