@@ -19,7 +19,9 @@ export const DeviceSiteView = ({
   const [attempt, setAttempt] = useState(0);
   const url = deviceSiteOf(address);
   if (!url) return null;
-  const canFrame = !externalOnly && (window.location.protocol !== 'https:' || url.protocol === 'https:');
+  const choosingAccount = Boolean(accounts?.length);
+  const canFrame =
+    !choosingAccount && !externalOnly && (window.location.protocol !== 'https:' || url.protocol === 'https:');
   const base = document.querySelector('meta[name="hub-base"]')?.getAttribute('content') ?? appBasePath();
 
   return (
@@ -27,7 +29,9 @@ export const DeviceSiteView = ({
       <div className="hx-device-site__bar">
         <div className="hx-device-site__where">
           <strong title={url.host}>{url.host}</strong>
-          <span>{t('next.pane.deviceNetwork')}</span>
+          <span>
+            {t(choosingAccount ? 'next.connections.accounts.route.runtime' : 'next.pane.deviceNetwork')}
+          </span>
         </div>
         {canFrame && <Button onClick={() => setAttempt((n) => n + 1)}>{t('next.pane.deviceRetry')}</Button>}
         <a href={address} target="_blank" rel="noopener noreferrer">

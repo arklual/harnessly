@@ -374,3 +374,48 @@ func TestTaskCardBareKeyPrefersThePersonsConnection(t *testing.T) {
 		t.Fatalf("both, the deployment's key: %d %v", code, task)
 	}
 }
+
+func TestStrictTrackerCardAndFeedDoNotSwitchAccounts(t *testing.T) {
+	setFakeIssues(t, fakeIssues(), nil)
+	cs, personal := connService(t)
+	work, err := cs.Connect(context.Background(), connections.ConnectInput{
+		Detection: connections.Detection{Kind: svcFakeKind, BaseURL: "https://work.example.com",
+			Methods:      []connections.Method{{ID: "pat", Fields: []connections.Field{{ID: connections.FieldToken, Secret: true}}}},
+			Capabilities: []connections.Capability{connections.Issues}},
+		Method: "pat", Cred: connections.Credentials{connections.FieldToken: "t"}, Name: "Work tracker",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(Config{Connections: cs, StrictConnections: true, TaskKey: regexp.MustCompile(`^JR-[0-9]+$`)})
+	h := &Handlers{S: s, Session: func(*http.Request) bool { return true }}
+	feed := func() wire.AppFeed { return appOf(t, s.Apps(context.Background(), wire.AppTracker), wire.AppTracker) }
+	if code, out := serve(h.Task, "/task?key=JR-2"); code != 409 || out["error"] != TaskAccountRequired {
+		t.Fatalf("ambiguous card: %d %v", code, out)
+	}
+	if code, out := serve(h.LinkMeta, "/link-meta?key=JR-2"); code != 409 || out["error"] != TaskAccountRequired {
+		t.Fatalf("ambiguous preview: %d %v", code, out)
+	}
+	if a := feed(); a.State != wire.AppOff || a.Reason == nil || *a.Reason != wire.AppAccountRequired || svcFakeCalls != 0 {
+		t.Fatalf("ambiguous feed: %+v; %d provider calls", a, svcFakeCalls)
+	}
+	if _, err := cs.SetPrimary(work.ID); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := serve(h.Task, "/task?key=JR-2"); code != 404 || out["error"] != TaskNotFound || svcFakeCalls != 1 {
+		t.Fatalf("missing on default only: %d %v; %d provider calls", code, out, svcFakeCalls)
+	}
+	if code, out := serve(h.Task, "/task?key=JR-2&conn="+personal.ID); code != 200 || out["connectionId"] != personal.ID || svcFakeCalls != 2 {
+		t.Fatalf("explicit personal card: %d %v; %d provider calls", code, out, svcFakeCalls)
+	}
+	if a := feed(); a.State != wire.AppReady || a.Host == nil || *a.Host != "work.example.com" {
+		t.Fatalf("default feed: %+v", a)
+	}
+	setFakeIssues(t, nil, connections.ErrDenied)
+	if code, out := serve(h.Task, "/task?key=JR-2&conn="+personal.ID); code != 503 || out["error"] != TaskNoToken || svcFakeCalls != 1 {
+		t.Fatalf("do not return a cached card or try a neighbor: %d %v; %d provider calls", code, out, svcFakeCalls)
+	}
+	if a := feed(); a.State != wire.AppFailed || a.Reason == nil || *a.Reason != wire.AppDenied || a.Host == nil || *a.Host != "work.example.com" {
+		t.Fatalf("do not serve cached feed after provider refuses: %+v", a)
+	}
+}

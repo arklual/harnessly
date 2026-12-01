@@ -6,7 +6,7 @@ import type { ITask, TTaskError } from '@/lib/hl-task';
 export type TTaskLoad =
   { status: 'loading' } | { status: 'ready'; task: ITask } | { status: 'error'; error: TTaskError };
 
-const ERRORS: readonly TTaskError[] = ['not-found', 'no-token', 'tracker'];
+const ERRORS: readonly TTaskError[] = ['not-found', 'no-token', 'tracker', 'account-required'];
 
 const request = async (key: string, conn: string | null, signal: AbortSignal): Promise<TTaskLoad> => {
   try {

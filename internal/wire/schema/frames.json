@@ -974,7 +974,7 @@
     },
     "AppID": {"enum": ["tracker", "gitlab"]},
     "AppState": {"enum": ["ready", "off", "failed"]},
-    "AppReason": {"enum": ["not-configured", "no-token", "denied", "unreachable"]},
+    "AppReason": {"enum": ["not-configured", "no-token", "denied", "unreachable", "account-required"]},
     "AppSectionID": {"enum": ["epics", "tasks", "mrs"]},
     "AppFlag": {"enum": ["review", "conflict", "ci-failed", "no-reviewer", "open"]},
     "AppTone": {"enum": ["accent", "warn"]},

@@ -37,6 +37,7 @@ const ERROR_TEXT: Record<TTaskError, string> = {
   'not-found': t('pane.taskTab.errorNotFound'),
   'no-token': t('pane.taskTab.errorNoToken'),
   tracker: t('pane.taskTab.errorTracker'),
+  'account-required': t('pane.taskTab.errorAccountRequired'),
 };
 
 const Markdown = ({ text }: { text: string }) => (

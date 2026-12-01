@@ -93,7 +93,7 @@ export interface ITask {
   updated: number | null;
 }
 
-export type TTaskError = 'not-found' | 'no-token' | 'tracker';
+export type TTaskError = 'not-found' | 'no-token' | 'tracker' | 'account-required';
 
 /** `fields` of the one request that brings a whole task. */
 export const TASK_FIELDS = [

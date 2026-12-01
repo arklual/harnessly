@@ -1127,7 +1127,13 @@ export type AppId = (typeof APP_IDS)[number];
 /** `ready`: the sections are the app's answer; `off`: the machine is not set up for it; `failed`: it did not answer. */
 export const APP_STATES = ['ready', 'off', 'failed'] as const;
 export type AppState = (typeof APP_STATES)[number];
-export const APP_REASONS = ['not-configured', 'no-token', 'denied', 'unreachable'] as const;
+export const APP_REASONS = [
+  'not-configured',
+  'no-token',
+  'denied',
+  'unreachable',
+  'account-required',
+] as const;
 export type AppReason = (typeof APP_REASONS)[number];
 export const APP_SECTION_IDS = ['epics', 'tasks', 'mrs'] as const;
 export type AppSectionId = (typeof APP_SECTION_IDS)[number];
