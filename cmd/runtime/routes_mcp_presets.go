@@ -81,7 +81,7 @@ func connectionPresets(srv mcpconn.Server) []mcpconn.TriggerPreset {
 }
 
 // presetRoute turns a ready trigger on from the page: the person's own button is the confirmation.
-func presetRoute(w http.ResponseWriter, r *http.Request, ctx context.Context, d deps, srv mcpconn.Server, ref string) {
+func presetRoute(w http.ResponseWriter, r *http.Request, ctx context.Context, d deps, ms *mcpconn.Service, srv mcpconn.Server, ref string) {
 	var b struct {
 		Preset string            `json:"preset"`
 		Params map[string]string `json:"params"`
@@ -133,7 +133,19 @@ func presetRoute(w http.ResponseWriter, r *http.Request, ctx context.Context, d 
 		said(err.Error())
 		return
 	}
+	// Keep the sign-in used for this click through the dry run and the connector's final check before saving.
+	if id, exact := strings.CutPrefix(ref, mcpconn.RecipeAccountPrefix); exact {
+		pin, err := ms.PinAccount(ctx, id)
+		if err != nil {
+			said(connectors.Say(err))
+			return
+		}
+		ctx = pin.Context(ctx)
+	}
 	samples, err := mcprecipe.Try(ctx, ref, recipe, p.Unmarked)
+	if err == nil {
+		err = mcpconn.CheckPinnedAccount(ctx)
+	}
 	if err != nil {
 		said(connectors.Say(err))
 		return

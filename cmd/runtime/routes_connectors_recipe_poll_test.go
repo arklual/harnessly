@@ -22,8 +22,15 @@ import (
 // fakeKeyedIssues is an MCP server behind a key with one read-only tool that lists issues; add puts one more.
 func fakeKeyedIssues(t *testing.T, key string, rotated ...string) (*httptest.Server, func(issue map[string]any)) {
 	t.Helper()
+	ts, add, _ := hookedKeyedIssues(t, key, rotated...)
+	return ts, add
+}
+
+func hookedKeyedIssues(t *testing.T, key string, rotated ...string) (*httptest.Server, func(map[string]any), func(func())) {
+	t.Helper()
 	var mu sync.Mutex
 	var issues []map[string]any
+	var nextCall func()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("Authorization"); got != key && !slices.Contains(rotated, got) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -47,14 +54,20 @@ func fakeKeyedIssues(t *testing.T, key string, rotated ...string) (*httptest.Ser
 		case "tools/call":
 			mu.Lock()
 			body, _ := json.Marshal(map[string]any{"issues": issues})
+			after := nextCall
+			nextCall = nil
 			mu.Unlock()
+			if after != nil {
+				after()
+			}
 			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": string(body)}}}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": result})
 	}))
 	t.Cleanup(ts.Close)
-	return ts, func(issue map[string]any) { mu.Lock(); issues = append(issues, issue); mu.Unlock() }
+	return ts, func(issue map[string]any) { mu.Lock(); issues = append(issues, issue); mu.Unlock() },
+		func(after func()) { mu.Lock(); nextCall = after; mu.Unlock() }
 }
 
 // The machine's half of a recipe's way (HRN-1808): the connector polls a server signed in with a key through the
@@ -124,7 +137,7 @@ func TestRecipePollsASignedInServerToTheHub(t *testing.T) {
 func TestTriggerKeepsTheSelectedAccountThroughConfirmationAndPolling(t *testing.T) {
 	t.Setenv("RUNTIME_WEB_FEATURES", "unified-connections")
 	a, addA := fakeKeyedIssues(t, "Bearer fixture-a", "Bearer fixture-rotated")
-	b, addB := fakeKeyedIssues(t, "Bearer fixture-b")
+	b, addB, afterNextBCall := hookedKeyedIssues(t, "Bearer fixture-b", "Bearer fixture-b-renewed")
 	addA(map[string]any{"id": "a", "title": "First account"})
 	addB(map[string]any{"id": "b", "title": "Second account"})
 	data := t.TempDir()
@@ -181,7 +194,7 @@ func TestTriggerKeepsTheSelectedAccountThroughConfirmationAndPolling(t *testing.
 	if err := json.Unmarshal([]byte(recipe), &draft.Recipe); err != nil {
 		t.Fatal(err)
 	}
-	page := func(id, sub string, in triggerPageInput, status int) *httptest.ResponseRecorder {
+	page := func(id, sub string, in any, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
 		raw, err := json.Marshal(in)
@@ -270,6 +283,27 @@ func TestTriggerKeepsTheSelectedAccountThroughConfirmationAndPolling(t *testing.
 	var current mcprecipe.Recipe
 	if err != nil || json.Unmarshal([]byte(kept.Config["recipe"]), &current) != nil || current.Version != 2 || current.Mode != "notify" {
 		t.Fatalf("wrong recipe version after competing saves: %v, %v", kept.Config, err)
+	}
+
+	// A ready preset is one click, but its check and save must not straddle two sign-ins.
+	afterNextBCall(func() {
+		if _, err := ms.SetHeader(ctx, second.ID, "Authorization", "Bearer fixture-b-renewed"); err != nil {
+			t.Errorf("renew sign-in during preset check: %v", err)
+		}
+	})
+	preset := map[string]string{"preset": "assigned", "name": "My issues"}
+	stale = page(second.ID, "preset", preset, http.StatusUnprocessableEntity)
+	if !strings.Contains(stale.Body.String(), mcpconn.ErrAccountChanged.Error()) {
+		t.Fatalf("preset did not report a changed sign-in: %s", stale.Body.String())
+	}
+	if after, err := local.List(); err != nil || len(after) != 2 {
+		t.Fatalf("stale preset changed the triggers: %v, %v", after, err)
+	}
+	created = page(second.ID, "preset", preset, http.StatusOK)
+	out.Connection = connectors.Conn{}
+	if err := json.Unmarshal(created.Body.Bytes(), &out); err != nil || out.Connection.Name != preset["name"] ||
+		out.Connection.Config["server"] != mcpconn.RecipeAccountPrefix+second.ID {
+		t.Fatalf("wrong preset stored after a fresh click: %s, %v", created.Body.String(), err)
 	}
 
 	c, _ := connectors.Lookup(mcprecipe.ID)

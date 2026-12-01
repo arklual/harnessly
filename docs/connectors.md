@@ -377,7 +377,9 @@ A catalog entry carries **presets** (`internal/mcpconn/presets_data.go`): a reci
 service, or a pointer to the incoming webhook where the service sends events itself. Once the service is connected,
 its page shows them under «Готовые триггеры»: a button and a short form (a project, a channel, a search), nothing to
 map. An agent asked «tell me when…» turns one on with `trigger_add preset <id> params {…}` (the same dry run and card
-as a written recipe); `trigger_add candidates` and `connections` list them first.
+as a written recipe); `trigger_add candidates` and `connections` list them first. With unified connections, turning on a
+polling preset from Settings uses the selected account's same sign-in for both checks. If it changes during the check,
+nothing is saved; turn the preset on again after checking the new sign-in.
 
 - **Which.** YouTrack (assigned to me, mentions, a project's changes), Jira and Linear (assigned, changes), GitHub
   (notifications with their reason, reviews requested, assigned; a repository webhook), GitLab (MR, pipelines,

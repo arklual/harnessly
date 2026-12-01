@@ -237,7 +237,7 @@ func mcpTriggersRoute(w http.ResponseWriter, r *http.Request, d deps, ms *mcpcon
 		traceCandidates(srv, cands)
 		connJSON(w, http.StatusOK, map[string]any{"candidates": cands, "presets": connectionPresets(srv)})
 	case sub == "preset" && r.Method == http.MethodPost:
-		presetRoute(w, r, ctx, d, srv, ref)
+		presetRoute(w, r, ctx, d, ms, srv, ref)
 	case sub == "draft" && r.Method == http.MethodPost:
 		var in mcprecipe.DraftInput
 		if !readSecretBody(r, &in) || in.Tool == "" {
