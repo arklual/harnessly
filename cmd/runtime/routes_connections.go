@@ -391,7 +391,7 @@ func connectionRoutesOf(d deps, cs *connections.Service) []gate.Route {
 
 	resolve := func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
-		if ids := query["connection"]; strict && (len(ids) > 1 || len(ids) == 1 && ids[0] == "") {
+		if ids := query["connection"]; len(ids) > 1 || len(ids) == 1 && ids[0] == "" {
 			badBody(w)
 			return
 		}

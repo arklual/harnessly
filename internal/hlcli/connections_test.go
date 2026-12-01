@@ -141,8 +141,9 @@ func TestNativeAccountSelectionCommands(t *testing.T) {
 		{"selected tracker denied", "refused: denied", []string{"issue", "ABC-1"}, []string{"", "/select?capability=issues", "/work/issue?key=ABC-1"}},
 		{"no wiki", "refused: not-found", []string{"pages", "runbook"}, []string{"", "/select?capability=pages"}},
 		{"ambiguous link", "--conn ID (personal, work)", []string{"issue", "https://jira.example.com/ABC-1"}, []string{"/resolve?url=https%3A%2F%2Fjira.example.com%2FABC-1"}},
-		{"exact issue URL", "refused: denied", []string{"issue", "https://jira.example.com/ABC-1", "--conn", "work"}, []string{"/resolve?connection=work&url=https%3A%2F%2Fjira.example.com%2FABC-1"}},
-		{"exact page URL", "refused: denied", []string{"page", "https://wiki.example.com/123", "--conn=work"}, []string{"/resolve?connection=work&url=https%3A%2F%2Fwiki.example.com%2F123"}},
+		{"exact issue URL", "refused: denied", []string{"issue", "https://jira.example.com/ABC-1", "--conn", "work"}, []string{"", "/resolve?connection=work&url=https%3A%2F%2Fjira.example.com%2FABC-1"}},
+		{"exact page URL", "refused: denied", []string{"page", "https://wiki.example.com/123", "--conn=work"}, []string{"", "/resolve?connection=work&url=https%3A%2F%2Fwiki.example.com%2F123"}},
+		{"old runtime URL", "does not support selecting an account", []string{"issue", "https://jira.example.com/ABC-1", "--conn=work"}, []string{""}},
 		{"empty explicit account", "--conn needs an account ID", []string{"issues", "--conn="}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -155,6 +156,8 @@ func TestNativeAccountSelectionCommands(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				status, body := 200, ""
 				switch {
+				case r.URL.Path == "/api/cli/connections" && tc.name == "old runtime URL":
+					body = `{"connections":[{"id":"personal","capabilities":["issues"]}]}`
 				case r.URL.Path == "/api/cli/connections":
 					body = `{"accountSelection":true,"connections":[{"id":"personal","capabilities":["issues","pages"]},{"id":"work","capabilities":["issues"]}]}`
 				case r.URL.Query().Get("capability") == "pages":

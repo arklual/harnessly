@@ -166,6 +166,8 @@ harnessly page ID|URL                       read one page
 With `unified-connections` enabled, a command without `--conn` uses the only eligible account or an explicitly marked
 primary. If neither decides it, the runtime returns `account-required`: use `harnessly connections` to find the intended
 ID, then pass `--conn ID` (also for `issue URL` and `page URL`). A provider refusal is not a reason to try another account.
+For URLs with an explicit account, the CLI refuses runtimes that cannot guarantee this choice; use the resource key
+with `--conn ID` on those runtimes.
 Tracker cards with only a bare issue key and the tracker feed use the same choice; choose a primary in Settings →
 Connections, or open a task by its full link to identify its tracker. The old selection behavior remains off the flag.
 

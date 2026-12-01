@@ -460,6 +460,15 @@ func (c *cli) issue(args []string) error {
 func (c *cli) resolveConnLink(link, conn string) ([]byte, error) {
 	q := url.Values{"url": {link}}
 	if conn != "" {
+		// Older runtimes ignored the connection query parameter. Refuse before reading a link
+		// unless the runtime promises to honor the exact account.
+		inventory, _, err := c.connList()
+		if err != nil {
+			return nil, err
+		}
+		if !inventory.AccountSelection {
+			return nil, fail("this runtime does not support selecting an account for a URL; use the resource key with --conn ID")
+		}
 		q.Set("connection", conn)
 	}
 	raw, err := c.connGet("/resolve", q)
