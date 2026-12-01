@@ -693,7 +693,7 @@ func TestStore(t *testing.T) {
 	data := t.TempDir()
 	m := map[string]string{"HUB_PUBLIC_URL": "http://localhost:8040", "HUB_DATA_DIR": data}
 	c, err := Load(env(m))
-	if err != nil || c.Store.Off || c.Store.DatabaseURL != "sqlite://"+filepath.Join(data, "store") || c.Store.S3.Endpoint != "" || c.Store.PGPrefix != "" {
+	if err != nil || c.Store.DatabaseURL != "sqlite://"+filepath.Join(data, "store") || c.Store.S3.Endpoint != "" || c.Store.PGPrefix != "" {
 		t.Fatalf("default: %v %+v", err, c.Store)
 	}
 	if c.Store.MaxUpload != 0 {
@@ -708,6 +708,15 @@ func TestStore(t *testing.T) {
 		t.Fatal("a negative upload limit was taken")
 	}
 	delete(m, "HUB_STORE_MAX_UPLOAD_MB")
+	m["HUB_STORE_PG_ROOM_CONNS"] = "1"
+	if c, err = Load(env(m)); err != nil || c.Store.PGRoomConns != 1 {
+		t.Fatalf("room pool limit: %v %+v", err, c.Store)
+	}
+	m["HUB_STORE_PG_ROOM_CONNS"] = "0"
+	if _, err := Load(env(m)); err == nil {
+		t.Fatal("an unlimited room pool was accepted")
+	}
+	delete(m, "HUB_STORE_PG_ROOM_CONNS")
 	m["HUB_DATABASE_URL"], m["HUB_DB_MIGRATE_URL"] = "postgres://u:p@pooler/hub", "postgres://u:p@db/hub"
 	if c, err = Load(env(m)); err != nil || c.Store.DatabaseURL != "postgres://u:p@db/hub" || c.Store.PGPrefix != "filestore_" {
 		t.Fatalf("the hub's Postgres, directly: %v %+v", err, c.Store)
@@ -752,8 +761,8 @@ func TestStore(t *testing.T) {
 		}
 	}
 	m["HUB_STORE"] = "off"
-	if c, err = Load(env(m)); err != nil || !c.Store.Off {
-		t.Fatalf("off: %v %+v", err, c.Store)
+	if _, err = Load(env(m)); err == nil || !strings.Contains(err.Error(), "HUB_STORE=off is gone") {
+		t.Fatalf("off is taken: %v", err)
 	}
 }
 
@@ -802,10 +811,6 @@ func TestDesignAccess(t *testing.T) {
 		if _, err := Load(env(bad)); err == nil {
 			t.Fatalf("%s=%s was taken", k, v)
 		}
-	}
-	m["HUB_STORE"] = "off"
-	if _, err := Load(env(m)); err == nil {
-		t.Fatal("the registration without the store")
 	}
 }
 

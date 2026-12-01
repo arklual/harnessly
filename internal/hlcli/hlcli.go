@@ -290,6 +290,10 @@ func (c *cli) run(args []string) error {
 		return c.connectorsList(rest)
 	case "connector":
 		return c.connector(rest)
+	case "devices":
+		return c.devices(rest)
+	case "push":
+		return c.push(rest)
 	case "issues":
 		return c.issues(rest)
 	case "issue":
@@ -954,7 +958,7 @@ func (c *cli) resolveOpen(args []string) (tab, target string, err error) {
 	if len(args) == 0 {
 		return "", "", usageErr("open needs a target: a link, a file, a port or a tab kind")
 	}
-	if isPaneKind(args[0]) && args[0] != "task" {
+	if isPaneKind(args[0]) {
 		if args[0] == "design" && len(args) > 2 {
 			// A design's title may come unquoted.
 			args = []string{"design", strings.Join(args[1:], " ")}

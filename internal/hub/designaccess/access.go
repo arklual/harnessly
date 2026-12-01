@@ -159,6 +159,7 @@ func (s *Service) viewIn(t *txn, p project, stored bool, email string) (map[stri
 		"resource": map[string]any{"kind": "design", "id": p.ID, "subkind": "design", "title": p.ID},
 		"stored":   stored, "role": shownRole(f.Role), "until": iso(f.Until), "canManage": f.CanManage, "manager": manager,
 		"steward": f.Steward, "owner": nil, "homeTeam": nil, "editorsCanShare": p.EditorsCanShare, "myRequest": nil,
+		"can": resaccess.CanAll(f.Role, p.EditorsCanShare),
 	}
 	if p.Owner != "" {
 		var known any
@@ -184,6 +185,11 @@ func (s *Service) viewIn(t *txn, p project, stored bool, email string) (map[stri
 	}
 	if !stored {
 		return out, nil
+	}
+	if s.shareURL != "" {
+		if out["general"], err = s.generalOf(t, p.ID); err != nil {
+			return nil, err
+		}
 	}
 	mine, err := t.requests(p.ID, normEmail(email), "open")
 	if err != nil {
@@ -388,6 +394,9 @@ func (s *Service) resourceRoute(r *http.Request, m store.Machine, email, project
 			}
 		}
 		return change(func(t *txn) error { return t.setTeam(project, email, level) })
+
+	case section == "general" && n == 1 && method == http.MethodPut:
+		return s.generalRoute(r, m, email, project)
 
 	case section == "links":
 		return s.linksRoute(r, m, email, project, manager, rest)
@@ -713,10 +722,7 @@ func (s *Service) createLink(r *http.Request, m store.Machine, email, project st
 	var pages []staticPage
 	switch {
 	case in.Static:
-		in.Rev, err = s.pinCapture(ctx, m, project)
-		if err == nil {
-			pages, err = s.captureStatic(ctx, m.ID, project, in)
-		}
+		in.Rev, pages, err = s.capture(ctx, m, project, in)
 	case in.Version == "pinned":
 		in.Rev, err = s.pin(ctx, m, project)
 	default:

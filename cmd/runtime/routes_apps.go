@@ -116,12 +116,13 @@ type pendingView struct {
 // appViewEntry is a view of an app as the page opens it: Path is its entry on the view server (/<app>/<file>), URL the
 // address of one the app's own server hosts.
 type appViewEntry struct {
-	ID      string   `json:"id"`
-	Title   string   `json:"title,omitempty"`
-	Targets []string `json:"targets"`
-	Height  string   `json:"height,omitempty"`
-	Path    string   `json:"path,omitempty"`
-	URL     string   `json:"url,omitempty"`
+	ObjectReport *apps.ObjectReport `json:"objectReport,omitempty"`
+	ID           string             `json:"id"`
+	Title        string             `json:"title,omitempty"`
+	Targets      []string           `json:"targets"`
+	Height       string             `json:"height,omitempty"`
+	Path         string             `json:"path,omitempty"`
+	URL          string             `json:"url,omitempty"`
 	// The slots: the name, icon, place and objects of a view that fills one.
 	Label   string   `json:"label,omitempty"`
 	Icon    string   `json:"icon,omitempty"`
@@ -179,6 +180,9 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 	v.MCPServers = []string{}
 	v.PluginParts = []string{}
 	if pkg, _ := apps.CachedPackage(a.Dir); pkg != nil {
+		if pkg.Icon != "" {
+			v.Icon = pkg.Icon
+		}
 		// A server through the person's connection is set up in «Настройка» too: the person allows it there.
 		v.Setup = v.Setup || len(pkg.Connections()) > 0
 		for name := range pkg.MCP {
@@ -200,6 +204,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 				// A view at an address of the app's own server is framed only when its host is listed in network.frames.
 				if u, ok := m.FrameURL(mv.Entry); ok {
 					e.URL = u
+					e.ObjectReport = mv.ObjectReport
 				}
 			} else if p, err := m.ViewPath(mv.ID); err == nil {
 				e.Path = p
@@ -879,7 +884,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			journal.Add(journal.Entry{Level: journal.Warn, Source: journal.SourceRuntime, Event: "app.command", Text: "the journal of window commands could not be opened: " + err.Error()})
 		}
 	}
-	routes = append(routes, appPageRoutes(d, reg, appPages, chats)...)
+	routes = append(routes, appPageRoutes(d, reg, appPages, chats.record)...)
 	routes = append(routes, noticeRoutes(d, reg, viewServer, chats)...)
 	routes = append(routes, notificationRoutes(d)...)
 	routes = append(routes, appSetupRoutes(d, reg, storage)...)

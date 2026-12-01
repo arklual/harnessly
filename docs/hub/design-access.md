@@ -9,6 +9,8 @@ pages) to someone without an account. The hub keeps these records; the machine's
 - A stored project is open to the space at the deployment's team level (`HUB_DESIGN_DEFAULT_TEAM_LEVEL`, `none` by
   default) until its owner changes that (`view`, `comment`, `edit`, `none`). Editors may share; only the owner and
   managers change the team level and members.
+- What a role may do is the hub's one table (docs/hub/resource-access.md, `resaccess/can.go`), given to the page as
+  `can`. A steward of the home team (its lead, the admin of its organization) is a manager there: may share and edit.
 - The team level counts only for the people who may open the machine the project is recorded on: with
   `HUB_ACCESS_ENFORCE=on` a private machine (its access list, or the owner's rule `own-work` for a role) keeps its
   projects out of everyone else's library, snapshot and store reads. The owner, a grant by name and a grant to a team
@@ -27,7 +29,7 @@ and response shapes as before. The hub checks that the person may open the machi
 
 ## A library in the hub's store
 
-With the hub's store on (`HUB_STORE`, [store](store.md)) a project is the space's, not one machine's: its rows are
+With the hub's store ([store](store.md), always on) a project is the space's, not one machine's: its rows are
 found under whichever machine of the space recorded it, the access dialog of any machine of the space changes the same
 rows, and every machine of the space gets the snapshot again after a change. The store gives a machine only the projects
 its person has a role in and takes its writes only to those they may edit.
@@ -79,6 +81,15 @@ A link lives while its maker may share the project: when they are removed from t
 switched off, the link answers `410` as a revoked one, even if the project still names them its owner. It
 opens again if they come back. Someone who is no member of a space is in none of its teams.
 
+### General access
+
+«Общий доступ» in the share dialog is the client link, the way Google Docs has it: «Доступ ограничен» or «Все, у кого
+есть ссылка» with a level, view or comment. On, it is a guest link like the others (the guest reads the store, the
+owner's machine is not asked), marked `general`, never listed among the links; the dialog's «Копировать ссылку» copies
+its address. `PUT …/access/design/<project>/general {level}` sets it, a manager or the owner only: `none` revokes it and keeps the row, so switching
+it on again opens the same address. The apps' checks stop it as any live link. Documents and boards have the same row
+(docs/hub/resource-access.md).
+
 **A guest is served from the hub's store and nowhere else.** The hub never reads the owner's machine for a
 guest, so a guest link works with the machine off, and a guest's request cannot reach a machine's runtime or tunnel
 (the hub asks the machine for a guest token only for the owner's own checks when a link is made). The hub puts the
@@ -94,16 +105,12 @@ in a page of its own, never as «the machine is unavailable»:
 | the project is not in the store yet (the machine's sync has not put it there) | `404` | «Проект ещё не опубликован» |
 | a link pinned to a version of git, made before the library moved to the store | `410` | «Ссылка устарела, попросите владельца поделиться заново» |
 | the store did not answer | `503` | «Попробуйте позже» |
-| the hub has no store (`HUB_STORE=off`) | `503` | «Просмотр по ссылке сейчас недоступен на этом хабе» |
-
-With no store configured guest links cannot be served at all: the owner can still make one (the machine is asked as
-before), but every guest read answers the last line of the table.
 
 Making a link: a live link is made even when the project is not in the store yet (it opens as soon as the machine's
 sync has put the project there); a pinned link needs the project in the store, since it pins one of its revisions, and
 answers `409 not_published` otherwise. The owner's own checks (may a link be made, the apps' check, a static snapshot's
 capture) still ask the machine when it is on; a guest never does. So a runtime that fails `harnessly doctor share`
-(gVisor and other sandboxes, SHR-204) does not stop a link while the store is on (GitHub #187): the runtime itself
+(gVisor and other sandboxes, SHR-204) does not stop a link (GitHub #187): the runtime itself
 still serves no guest path, and the guest reads the store's copy. Only without a store, where the machine would serve
 the guest, does such a runtime answer `409 share_unsafe_runtime` with what to run instead. A static snapshot is the
 exception: it is captured on the machine, so an unsafe runtime refuses it either way.
@@ -156,7 +163,6 @@ level, a team grant and the space level stay inside their space.
 
 - The project is a card of its own in the person's library under a machine of their own space, named by its card key.
   It is read from the hub's store of the owner's space only: neither the person's machine nor the owner's takes part.
-  Without a file store no project crosses spaces.
 - It opens read-only, whatever role the owner gave: writes through the hub answer `403`, and the access view shows the
   role `view` without the project's people, invitations or settings.
 - A revocation closes it at once, and the library's long poll wakes on a grant or a revocation in any space.
@@ -220,7 +226,7 @@ each project with what moved, each pair with its machine or why not. The agents 
 | `HUB_DESIGN_PLATFORM_API` | hub | Platform prefix of the runtimes, default `/api/platform` |
 | `HUB_DESIGN_DEFAULT_TEAM_LEVEL` | `none` | Team level of a newly recorded project: `none`, `view`, `comment` or `edit` |
 | `HUB_DESIGN_UNRECORDED` | `closed` on a new installation, `open` on an older one | `closed`: a stored project the hub has no row for goes to no other machine and only to its machine's person |
-| `HUB_DESIGN_REGISTER` | off | `dry-run` or `apply`: at start, give every stored project without a row an owner and report personal vs team. Needs `HUB_STORE` |
+| `HUB_DESIGN_REGISTER` | off | `dry-run` or `apply`: at start, give every stored project without a row an owner and report personal vs team. |
 | `HUB_DESIGN_IMPORT_GATEWAY` | hub | `dry-run` or `apply`: the move from the gateway at start; with `HUB_DESIGN_IMPORT_GATEWAY_URL` (its Postgres), `_SPACE`, `_TEAMS`, `_MACHINES`, `_DEFAULT_MACHINE` |
 | `AGENT_RUNTIME_PLATFORM_API` | machine | Where the agent reaches the runtime's platform API (default `<runtime>/api/platform`) |
 
