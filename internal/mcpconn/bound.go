@@ -2,6 +2,7 @@ package mcpconn
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -59,6 +60,46 @@ func (b *BoundRemote) CallTool(ctx context.Context, id, tool string, args json.R
 	})
 }
 
+type boundReadKey struct{}
+
+type boundReadPin struct {
+	remote *BoundRemote
+	stamp  [sha256.Size]byte
+}
+
+func boundKeyStamp(key *HeaderInput) [sha256.Size]byte {
+	raw, _ := json.Marshal(key)
+	return sha256.Sum256(raw)
+}
+
+// PinRead keeps discovery and every page of a recipe on the same authorization. The key source also checks the
+// binding's epoch and version. Check again before accepting the result in case access changed during the last call.
+func (b *BoundRemote) PinRead(ctx context.Context, id string) (context.Context, func(context.Context) error, error) {
+	if id != b.server.ID {
+		return ctx, nil, ErrNotFound
+	}
+	key, err := b.key(ctx)
+	if err != nil {
+		return ctx, nil, ErrAccountChanged
+	}
+	pin := boundReadPin{remote: b, stamp: boundKeyStamp(key)}
+	if old, ok := ctx.Value(boundReadKey{}).(boundReadPin); ok && old != pin {
+		return ctx, nil, ErrAccountChanged
+	}
+	ctx = context.WithValue(ctx, boundReadKey{}, pin)
+	return ctx, func(ctx context.Context) error {
+		key, err := b.key(ctx)
+		return pin.check(b, key, err)
+	}, nil
+}
+
+func (p boundReadPin) check(b *BoundRemote, key *HeaderInput, err error) error {
+	if err != nil || b != p.remote || boundKeyStamp(key) != p.stamp {
+		return ErrAccountChanged
+	}
+	return nil
+}
+
 func (b *BoundRemote) run(ctx context.Context, id string, dispatchedTool bool, fn func(context.Context, caller) (json.RawMessage, error)) (json.RawMessage, error) {
 	if id != b.server.ID {
 		return nil, ErrNotFound
@@ -66,6 +107,9 @@ func (b *BoundRemote) run(ctx context.Context, id string, dispatchedTool bool, f
 	ctx, cancel := timeoutCtx(ctx)
 	defer cancel()
 	key, err := b.key(ctx)
+	if pin, ok := ctx.Value(boundReadKey{}).(boundReadPin); ok {
+		err = pin.check(b, key, err)
+	}
 	if err != nil {
 		return nil, err
 	}

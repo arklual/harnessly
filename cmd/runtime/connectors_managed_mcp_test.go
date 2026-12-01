@@ -24,7 +24,7 @@ func TestManagedMCPAccountsAtOneEndpoint(t *testing.T) {
 		second  = "second-fixture-value"
 		rotated = "rotated-fixture-value"
 	)
-	var sentUpdates atomic.Int32
+	var sentUpdates, pollMode, pollCalls atomic.Int32
 	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		account := map[string]string{local: "Local", first: "First", second: "Second", rotated: "Rotated"}[key]
@@ -56,7 +56,14 @@ func TestManagedMCPAccountsAtOneEndpoint(t *testing.T) {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}
-			result = map[string]any{"structuredContent": map[string]any{"issues": []map[string]string{{"id": "1", "title": account}}, "key": key}}
+			body := map[string]any{"issues": []map[string]string{{"id": "1", "title": account}}, "key": key}
+			if mode := pollMode.Load(); mode != 0 {
+				pollCalls.Add(1)
+				if mode != 3 {
+					body["next"] = "second-page"
+				}
+			}
+			result = map[string]any{"structuredContent": body}
 		default:
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -128,6 +135,57 @@ func TestManagedMCPAccountsAtOneEndpoint(t *testing.T) {
 	if err != nil || !strings.Contains(got.Label, "Rotated") {
 		t.Fatalf("recipe did not use the new credential of its binding: %v, %v", got, err)
 	}
+	poller, ok := connector.(connectors.Poller)
+	if !ok {
+		t.Fatal("recipe does not poll")
+	}
+	for _, tc := range []struct {
+		name string
+		mode int32
+	}{
+		{"holder moved between pages", 1},
+		{"credential changed between pages", 2},
+		{"access revoked during final page", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pollCalls.Store(0)
+			pollMode.Store(tc.mode)
+			t.Cleanup(func() { pollMode.Store(0) })
+			binding := b
+			binding.Epoch, binding.Version = 3, 5
+			pinned, err := boundMCP(d, func(_ context.Context, got hubproto.Binding) (map[string]string, error) {
+				if got.Connection != id || got.Epoch != 3 || got.Version != 5 {
+					t.Fatal("read was not scoped to the expected binding")
+				}
+				if pollCalls.Load() == 0 {
+					return map[string]string{"kind": hubproto.AuthBearer, "value": first}, nil
+				}
+				if tc.mode == 2 {
+					return map[string]string{"kind": hubproto.AuthBearer, "value": rotated}, nil
+				}
+				return nil, errors.New("binding is no longer authorized")
+			}, binding)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stores := 0
+			in := connectors.Instance{ID: id, Config: map[string]string{
+				"server": id,
+				"recipe": `{"trigger":"issue.new","tool":"list_issues","items":"issues","id":"id","next":{"path":"next","arg":"page"}}`,
+			}, Load: func(v any) error {
+				return json.Unmarshal([]byte(`{"primed":true,"resume":"first-page"}`), v)
+			}, Store: func(any) error {
+				stores++
+				return nil
+			}}
+			const cursor connectors.Cursor = "unchanged"
+			events, next, err := poller.Poll(mcprecipe.WithMCP(ctx, pinned), in, cursor)
+			if !errors.Is(err, mcpconn.ErrAccountChanged) || len(events) != 0 || next != cursor || stores != 0 || pollCalls.Load() != 1 {
+				t.Fatalf("poll crossed account boundary: events=%d cursor=%q stores=%d calls=%d err=%v", len(events), next, stores, pollCalls.Load(), err)
+			}
+		})
+	}
+
 	delete(keys, id)
 	if _, err := remote.CallTool(ctx, id, "list_issues", nil); err == nil {
 		t.Fatal("revoked key used from a local cache")

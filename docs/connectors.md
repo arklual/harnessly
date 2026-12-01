@@ -291,6 +291,9 @@ the loop.
   first one — what the events will look like. The usual way now is the trigger form below, or trigger_add.
 - **Only reads.** A tool the server marks destructive never runs; one it does not mark read-only is refused unless
   the person allows it in the form.
+- **Account.** A recipe with an exact local account or an existing hub binding keeps the same authorization for the
+  tool check and all pages of one poll. If access changes before the result is accepted, the poll returns no events
+  and does not advance its cursor or memo. It does not try another account.
 - **The answer** is the tool's `structuredContent`, else its first text content read as JSON; paths are dotted
   (`data.items`, `items.0.id`); a time is RFC 3339 or Unix seconds or milliseconds. `{{cursor}}` in a string argument
   is the greatest value of the field `cursor` seen so far; an argument that is `"{{cursor}}"` alone is left out on the

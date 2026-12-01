@@ -136,7 +136,7 @@ func TestRecipePollsASignedInServerToTheHub(t *testing.T) {
 
 func TestTriggerKeepsTheSelectedAccountThroughConfirmationAndPolling(t *testing.T) {
 	t.Setenv("RUNTIME_WEB_FEATURES", "unified-connections")
-	a, addA := fakeKeyedIssues(t, "Bearer fixture-a", "Bearer fixture-rotated")
+	a, addA, afterNextACall := hookedKeyedIssues(t, "Bearer fixture-a", "Bearer fixture-rotated")
 	b, addB, afterNextBCall := hookedKeyedIssues(t, "Bearer fixture-b", "Bearer fixture-b-renewed")
 	addA(map[string]any{"id": "a", "title": "First account"})
 	addB(map[string]any{"id": "b", "title": "Second account"})
@@ -329,6 +329,15 @@ func TestTriggerKeepsTheSelectedAccountThroughConfirmationAndPolling(t *testing.
 	}
 	addA(map[string]any{"id": "a2", "title": "New item from first account"})
 	addB(map[string]any{"id": "b2", "title": "New item from second account"})
+	before := string(memo)
+	afterNextACall(func() {
+		if _, err := ms.SetHeader(ctx, first.ID, "Authorization", "Bearer fixture-a"); err != nil {
+			t.Errorf("renew sign-in during poll: %v", err)
+		}
+	})
+	if evs, next, err := src.Poll(ctx, in, ""); !errors.Is(err, mcpconn.ErrAccountChanged) || len(evs) != 0 || next != "" || string(memo) != before {
+		t.Fatalf("poll with changed sign-in: %v, %q, %v; memo unchanged: %t", evs, next, err, string(memo) == before)
+	}
 	if evs, _, err := src.Poll(ctx, in, ""); err != nil || len(evs) != 1 || evs[0].ID != "issue.new:a2" {
 		t.Fatalf("poll after reuse of the slug: %v, %v", evs, err)
 	}

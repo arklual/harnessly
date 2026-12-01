@@ -52,6 +52,21 @@ func (p AccountPin) Check(ctx context.Context) error {
 	return nil
 }
 
+// WithPinnedAccount preserves a confirmation pin when present; otherwise it captures authorization for this read.
+func (s *Service) WithPinnedAccount(ctx context.Context, id string) (context.Context, error) {
+	if p, ok := ctx.Value(accountPinKey{}).(AccountPin); ok {
+		if p.service != s || p.id != id {
+			return ctx, ErrAccountChanged
+		}
+		return ctx, nil
+	}
+	p, err := s.PinAccount(ctx, id)
+	if err != nil {
+		return ctx, ErrAccountChanged
+	}
+	return p.Context(ctx), nil
+}
+
 // CheckPinnedAccount validates a pin once more before dispatch or storing a confirmed recipe.
 func CheckPinnedAccount(ctx context.Context) error {
 	if p, ok := ctx.Value(accountPinKey{}).(AccountPin); ok {

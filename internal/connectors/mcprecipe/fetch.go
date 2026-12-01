@@ -8,6 +8,7 @@ package mcprecipe
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -53,6 +54,17 @@ type runResult struct {
 func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string, memo json.RawMessage, from ...string) (runResult, error) {
 	var res runResult
 	ctx, ref, err := scopedRecipeAccount(ctx, in.Config["server"])
+	if err != nil {
+		return res, err
+	}
+	var check func(context.Context) error
+	switch svc := serviceFor(ctx).(type) {
+	case localRecipeAccount:
+		ctx, err = svc.ms.WithPinnedAccount(ctx, svc.id)
+		check = mcpconn.CheckPinnedAccount
+	case *mcpconn.BoundRemote:
+		ctx, check, err = svc.PinRead(ctx, ref)
+	}
 	if err != nil {
 		return res, err
 	}
@@ -119,6 +131,11 @@ func run(ctx context.Context, in connectors.Instance, r Recipe, cursor string, m
 		}
 		page = next
 	}
+	if check != nil {
+		if err := check(ctx); err != nil {
+			return runResult{}, err
+		}
+	}
 	return res, nil
 }
 
@@ -147,6 +164,9 @@ func fetch(ctx context.Context, in connectors.Instance, srv mcpconn.Server, r Re
 		a, err := api.CallAPI(ctx, srv.ID, mcpconn.APIRequest{Method: "GET", Path: path, Query: query})
 		took := time.Since(began)
 		call := map[string]any{"get": path, "query": query, "ms": took.Milliseconds(), "status": a.Status}
+		if errors.Is(err, mcpconn.ErrAccountChanged) {
+			return nil, nil, err
+		}
 		if err != nil {
 			call["error"] = err.Error()
 			trace(in, connectors.TraceError, fmt.Sprintf("%s GET %s failed: %v", srv.Name, path, err), call)
@@ -185,6 +205,9 @@ func fetch(ctx context.Context, in connectors.Instance, srv mcpconn.Server, r Re
 	}
 	raw, err := svc.CallTool(ctx, srv.ID, callTool, callRaw)
 	took := time.Since(began)
+	if errors.Is(err, mcpconn.ErrAccountChanged) {
+		return nil, nil, err
+	}
 	if err != nil {
 		trace(in, connectors.TraceError, fmt.Sprintf("%s %s failed in %s: %v", srv.Name, r.Tool, took.Round(time.Millisecond), err),
 			map[string]any{"tool": r.Tool, "args": json.RawMessage(args), "ms": took.Milliseconds(), "error": err.Error()})

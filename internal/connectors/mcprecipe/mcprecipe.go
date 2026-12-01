@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -294,6 +295,9 @@ func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool
 			args, _ = json.Marshal(map[string]any{"toolNames": []string{tool0}})
 		}
 		raw, err := svc.CallTool(ctx, srv.ID, tool, args)
+		if errors.Is(err, mcpconn.ErrAccountChanged) {
+			return err
+		}
 		if err != nil {
 			return connectors.Sayf("%s did not list the tools behind it", srv.Name)
 		}
@@ -571,9 +575,6 @@ func (conn) Check(ctx context.Context, in connectors.Instance) (connectors.Accou
 	if err != nil {
 		return connectors.Account{}, err
 	}
-	if err := mcpconn.CheckPinnedAccount(ctx); err != nil {
-		return connectors.Account{}, err
-	}
 	things := res.things
 	label := fmt.Sprintf("%s · %s: %d now", res.account, r.Trigger, len(things))
 	if len(things) > 0 && things[0].title != "" {
@@ -694,8 +695,8 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 		callCursor = string(from)
 	}
 	res, err := run(ctx, in, r, callCursor, m.Script, m.Resume)
-	if err != nil && m.Resume != "" {
-		// The page to go on from may be stale: the walk starts again from the cursor at the next poll.
+	if err != nil && m.Resume != "" && !errors.Is(err, mcpconn.ErrAccountChanged) {
+		// An ordinary page failure restarts the walk. Losing authority to read must not change its state.
 		m.Resume = ""
 		if in.Store != nil {
 			_ = in.Store(m)
