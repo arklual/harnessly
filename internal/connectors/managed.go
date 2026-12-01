@@ -153,6 +153,8 @@ type frame struct {
 	At       time.Time              `json:"at"`
 	// Sent says it went to the hub: from then on it is in flight and never changes.
 	Sent bool `json:"sent,omitempty"`
+	// Keep the read's revision on disk as well: a retry or a rebind must never restamp an old frame.
+	ConnectionVersion int64 `json:"connectionVersion,omitempty"`
 	// SpoolIDs are the webhook bodies of the hub's spool the frame consumes; Unparsed those that made no events.
 	SpoolIDs []string `json:"spoolIds,omitempty"`
 	Unparsed []string `json:"unparsed,omitempty"`
@@ -230,11 +232,12 @@ func (c *chain) applied(seq int64) {
 }
 
 type msrc struct {
-	id, conn string
-	epoch    int64
-	poller   Poller
-	in       Instance
-	sp       Spec
+	id, conn          string
+	epoch             int64
+	connectionVersion int64 // only read-only MCP frames are fenced by sign-in revision
+	poller            Poller
+	in                Instance
+	sp                Spec
 	// acks: a source of the class ack — it polls only when no frame with events waits for the hub's commit.
 	acks bool
 
@@ -369,6 +372,9 @@ func (m *Managed) Sync(l *hubproto.BindingList) {
 	}
 	for id, c := range m.conns {
 		w, ok := want[id]
+		if ok && (w.Epoch < c.b.Epoch || w.Epoch == c.b.Epoch && w.Version < c.b.Version) {
+			continue // a list can be in flight when a newer binding arrives over the link
+		}
 		if !ok || w.Epoch != c.b.Epoch {
 			m.stopLocked(id, true)
 			continue
@@ -526,6 +532,12 @@ func (m *Managed) stopLocked(id string, drop bool) {
 	}
 	delete(m.conns, id)
 	c.cancel()
+	// Let any frame already being written finish before a replacement reads the chain. A poll that
+	// reaches the append after this point sees the canceled context and cannot write to that chain.
+	for _, src := range c.srcs {
+		src.mu.Lock()
+		src.mu.Unlock()
+	}
 	if drop {
 		for sid := range c.srcs {
 			_ = os.Remove(m.chainFile(sid))
@@ -552,6 +564,9 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 		return nil, fmt.Errorf("connector %q neither polls nor watches", connector)
 	}
 	src := &msrc{id: bs.ID, conn: b.Connection, epoch: b.Epoch, poller: p, sp: conn.Spec(), space: make(chan struct{}), restart: make(chan hubproto.SourceState, 1)}
+	if b.Kind == "mcp" {
+		src.connectionVersion = b.Version
+	}
 	if isWatcher {
 		src.watcher = w
 	}
@@ -571,7 +586,14 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 			ch = chain{Connection: b.Connection, Epoch: b.Epoch, Source: bs.ID, Seq: hub.Seq, Cursor: hub.Cursor, Memo: hub.Memo}
 		}
 	}
-	// A frame that was in flight when the runtime stopped is still in flight: it goes again unchanged.
+	// Reconciliation above keeps everything the hub already acknowledged. A pending frame of a known old
+	// sign-in cannot be applied, nor can a new poll start from its speculative cursor.
+	if src.connectionVersion > 0 && slices.ContainsFunc(ch.Frames, func(f frame) bool {
+		return f.ConnectionVersion != 0 && f.ConnectionVersion != src.connectionVersion
+	}) {
+		ch = chain{Connection: b.Connection, Epoch: b.Epoch, Source: bs.ID, Seq: hub.Seq, Cursor: hub.Cursor, Memo: hub.Memo}
+	}
+	// A frame of the current sign-in that was in flight goes again unchanged.
 	if err := m.saveChain(ch); err != nil {
 		return nil, err
 	}
@@ -849,7 +871,7 @@ func (m *Managed) appendSpool(ctx context.Context, src *msrc, gen int, events []
 func (m *Managed) pushFrame(src *msrc, evs []hubproto.SourceEvent, st hubproto.FrameState, now time.Time, spool, unparsed []string) {
 	c := &src.ch
 	if n := len(c.Frames); n > 0 && !c.Frames[n-1].Sent && (len(evs) == 0 || len(c.Frames[n-1].Events) == 0) &&
-		len(c.Frames[n-1].SpoolIDs)+len(spool) <= hubproto.SpoolListMax {
+		c.Frames[n-1].ConnectionVersion == src.connectionVersion && len(c.Frames[n-1].SpoolIDs)+len(spool) <= hubproto.SpoolListMax {
 		t := &c.Frames[n-1]
 		if len(evs) > 0 {
 			t.Events = evs
@@ -869,7 +891,7 @@ func (m *Managed) pushFrame(src *msrc, evs []hubproto.SourceEvent, st hubproto.F
 		evs = []hubproto.SourceEvent{}
 	}
 	c.Frames = append(c.Frames, frame{BaseSeq: base, CommitID: hubproto.CommitIDSpool(base, evs, st, spool, unparsed), Events: evs, State: st,
-		Bytes: frameBytes(evs, st), At: now, SpoolIDs: spool, Unparsed: unparsed})
+		Bytes: frameBytes(evs, st), At: now, SpoolIDs: spool, Unparsed: unparsed, ConnectionVersion: src.connectionVersion})
 }
 
 func frameBytes(evs []hubproto.SourceEvent, st hubproto.FrameState) int {
@@ -995,7 +1017,7 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 						}
 					}
 					b.Commits = append(b.Commits, hubproto.Commit{Connection: src.conn, Epoch: src.epoch, Source: src.id, BaseSeq: f.BaseSeq,
-						CommitID: f.CommitID, Events: f.Events, State: f.State, SpoolIDs: f.SpoolIDs, Unparsed: f.Unparsed})
+						CommitID: f.CommitID, Events: f.Events, State: f.State, SpoolIDs: f.SpoolIDs, Unparsed: f.Unparsed, ConnectionVersion: f.ConnectionVersion})
 					inflight[src.id] = src
 				}
 			}
@@ -1021,14 +1043,22 @@ func (m *Managed) take(batch hubproto.SourcesBatch, inflight map[string]*msrc, a
 	m.acks = slices.DeleteFunc(m.acks, func(a hubproto.BindAck) bool { return slices.Contains(batch.Bound, a) })
 	m.toolsSentLocked(batch.Tools)
 	m.spoolTakenLocked(ans.OAuth)
-	m.mu.Unlock()
 	for _, res := range ans.Commits {
+		if res.Result == hubproto.CommitChanged {
+			// The hub sends its refreshed bindings with this refusal. Sync replaces the old reader and
+			// newSource resumes from committed state rather than retrying under different authorization.
+			continue
+		}
 		src := inflight[res.Source]
 		if src == nil {
 			continue
 		}
-		m.result(src, res)
+		// An answer to the replaced reader must not overwrite the replacement's chain on disk.
+		if c := m.conns[src.conn]; c != nil && c.srcs[src.id] == src {
+			m.result(src, res)
+		}
 	}
+	m.mu.Unlock()
 	if ans.Bindings != nil {
 		m.Sync(ans.Bindings)
 	}
@@ -1068,7 +1098,7 @@ func (m *Managed) result(src *msrc, res hubproto.CommitResult) {
 		_ = os.Remove(m.chainFile(src.id))
 		go func() {
 			m.mu.Lock()
-			if c := m.conns[src.conn]; c != nil && c.b.Epoch == src.epoch {
+			if c := m.conns[src.conn]; c != nil && c.srcs[src.id] == src {
 				m.stopLocked(src.conn, true)
 			}
 			m.mu.Unlock()

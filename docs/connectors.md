@@ -292,8 +292,9 @@ the loop.
 - **Only reads.** A tool the server marks destructive never runs; one it does not mark read-only is refused unless
   the person allows it in the form.
 - **Account.** A recipe with an exact local account or an existing hub binding keeps the same authorization for the
-  tool check and all pages of one poll. If access changes before the result is accepted, the poll returns no events
-  and does not advance its cursor or memo. It does not try another account.
+  tool check and all pages of one poll. If the poll detects an access change, it returns no events and does not advance
+  its cursor or memo. A managed MCP frame also carries the sign-in revision under which it was read: if the hub
+  rejects it after a sign-in change, the holder resumes from the hub's committed cursor. It does not try another account.
 - **The answer** is the tool's `structuredContent`, else its first text content read as JSON; paths are dotted
   (`data.items`, `items.0.id`); a time is RFC 3339 or Unix seconds or milliseconds. `{{cursor}}` in a string argument
   is the greatest value of the field `cursor` seen so far; an argument that is `"{{cursor}}"` alone is left out on the
