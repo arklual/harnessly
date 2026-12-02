@@ -2060,7 +2060,7 @@ const Shell = ({ owner }: IShellProps) => {
       )}
       {boot.k !== 'failed' &&
         !noV2 &&
-        route.kind === ROUTE.site &&
+        (route.kind === ROUTE.site || route.kind === ROUTE.app) &&
         termSlot &&
         createPortal(term.panel, termSlot)}
       <RailFollowsPane />
