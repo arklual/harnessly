@@ -46,7 +46,9 @@ type State struct {
 	Model      string `json:"model,omitempty"`
 	Effort     string `json:"effort,omitempty"`
 	Mode       string `json:"mode,omitempty"`
-	Busy       bool   `json:"busy"`
+	Busy          bool   `json:"busy"`
+	ContextUsed   int64  `json:"contextUsed,omitempty"`
+	ContextWindow int64  `json:"contextWindow,omitempty"`
 	// Delivered are the client ids of the messages the session has taken.
 	Delivered []string `json:"delivered,omitempty"`
 }
