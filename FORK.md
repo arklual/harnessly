@@ -1,9 +1,21 @@
-# arklual/harnessly: свои патчи поверх ly-solutions/harnessly
+# arklual/harnessly: свои патчи поверх Open Harnessly
+
+Апстрим — GitLab Tixly, `https://gitlab.ticksly.ru/harnessly/harnessly` (remote `gitlab`), а не GitHub
+`ly-solutions/harnessly`: на GitHub лежит зеркало со сжатыми sync-коммитами и своими тегами, его история с GitLab
+не сходится. С v0.16.516 база берётся только из GitLab.
 
 Ветка `klodik`: релизный тег апстрима и сверху наши коммиты. Старые базы лежат ветками `klodik-<версия>`, а то, что
 реально стояло на машине, отмечено тегами `klodik-v<версия>-fish.<n>`.
 
-Патчи (на v0.16.25):
+База: тег GitLab `v0.16.516` (2026-12-01), версия `0.16.516+fish.<n>`. Без дефиса после `X.Y.Z`: `X.Y.Z-что-то`
+по semver предрелиз, меньше `X.Y.Z`, и страница предлагает «обновиться» до той же базы. Прошлые базы: v0.16.399 (с GitHub) — ветка `klodik-fish7`, тег `klodik-v0.16.399-fish.7`; v0.16.397 —
+ветки `klodik-0.16.397`, `klodik-antigravity` (стоял как `0.16.397+fish.5`); v0.16.355 —
+теги `klodik-v0.16.355-fish.1`, `klodik-v0.16.355-fish.2` (с `feat(people)`); v0.16.283 — `klodik-v0.16.283-fish.1`;
+`upstream/main` f8bd105e — `klodik-v0.16.200-fish.3`; v0.16.200 — `klodik-v0.16.200-fish.1` и ветка
+`klodik-keep-views`; v0.16.187 — `klodik-v0.16.187-fish.1`; `upstream/main` 3aba1cc — ветка `klodik-0.16.124-main`;
+v0.16.154 (откачен из-за багов) — `klodik-0.16.154`; v0.16.86 — `klodik-0.16.86-browser`.
+
+Патчи:
 - `fix(tmux)`: `exec` перед login shell в `shellLaunchCommand`. Под fish без него агенты не стартуют
   («agent launch did not come up»).
 - `fix(voice)`: `RUNTIME_VOICE_LANG` важнее языка, который присылает страница (иначе русская речь переводится на
@@ -12,17 +24,63 @@
   значок Claude (оранжевая «искра» на тёмной плитке) вместо «h.». Команда `harnessly`, пути `~/.harnessly` и API
   не переименованы.
 - `ci(klodik-web)`: страницу собирает GitHub Actions (на push в любую ветку, кроме main), артефакт `web-dist`.
-  На машине для `node_modules` нет места.
+  Можно и локально: `~/.local/opt/node24`, `corepack pnpm install && corepack pnpm build` в `web/`.
+- `feat(projects)`: удаление проекта машины (`project.delete {id, chats: keep|delete}`, событие `project_removed`): чаты
+  уходят в общий список или удаляются вместе с ним. Кнопка «Удалить проект» в настройках проекта.
+  В апстриме с v0.16.516 есть своё удаление, но только для проектов профиля хаба (HRN-1856, меню проекта).
+- `feat(tracker)`: вкладки агентов получают `YOUTRACK_TOKEN`, когда задан `RUNTIME_TRACKER_URL` (`services.AgentEnv`,
+  токен читается при каждом запуске вкладки). Так Codex ходит в MCP-сервер трекера через `bearer_token_env_var`.
+- `feat(app-views)` (для приложения Коворкинг, `~/apps/klodik.coworking`): `chat-handoff.ts`. `pane.open("chat:<id>")`
+  со страницы приложения меняет чат рядом с видом или отправляет его через BroadcastChannel на страницу, где был фокус;
+  `resume:`/`new:`/`stop:` запускают и останавливают работу; вид знает чат рядом с собой (`context.shown`). С v0.16.187
+  `chat:` есть и в апстриме (`agents.ts`, право `agents.read`): проверку и запасной `openConversation` берём оттуда.
+  С v0.16.283 страница приложения — сцена Sinopia (`useSiteStage`): чат рядом с видом следит за `?chat=` сам, поэтому
+  `chat` убран из `key` страницы в `shell.tsx`, а сессия вида держится в state `sessionConv` в `app-main.tsx`.
+  С v0.16.355 на странице несколько окон (`StageFrame`): им идёт `sessionConv`, а чат рядом — пропом `shownChat`.
+- `feat(people)`: двое на одной машине и одном аккаунте без хаба. Настройки → Общие → «Люди»: список людей лежит в
+  `me.json` (`settings.people`), а кто сидит за браузером, помнит только этот браузер (`localStorage hx-whoami`, не
+  синхронизируемые prefs). У проекта есть `owner` (`project.create`/`project.update`, «Чей проект» в диалогах), у чата
+  `startedBy` и `by` (кто начал и кто писал последним; страница подставляет `by` в `send` и `conversation.create`
+  в `commands/run.ts`, делегированный чат берёт `by` родителя). В сайдбаре: «Общие», «Мои», а проекты и чаты без
+  проекта другого человека свёрнуты в строку с его именем (`features/people`). Уведомления, звук, счётчик и
+  колокольчик получает только тот, кто писал в чат последним; у каждого свой список уведомлений
+  (`person=<owner>~<имя>`). Пока браузер никого не выбрал, всё как в апстриме. Память агентов этим не делится:
+  она идёт по папке проекта.
+
+Заменено браузером агента:
+- `feat(chrome)` (вкладка «Chrome агента», `internal/chromeview`): её заменила вкладка браузера со своими профилями.
+  `kaplya-chrome.service` и `chrome` в `~/.claude.json` пока работают, но в панели этот Chrome больше не виден.
 
 Уже в апстриме, поэтому из наших патчей выброшено:
 - экранирование промпта для fish (`ForAnyShell`, v0.16.16);
 - `-nc` у whisper-server (v0.16.16);
-- папка проекта, `project.update` и «Настройки проекта» (наш PR #15, вошёл в v0.16.24).
+- папка проекта, `project.update` и «Настройки проекта» (наш PR #15, вошёл в v0.16.24);
+- файлы, которые не картинки, доходят до агента (`attach.UploadItem`, v0.16.86);
+- браузер агента (наш PR #22, вошёл в main 2026-11-06): инструменты агента теперь `chrome_*`, а `browser_*`
+  принадлежат браузеру панели (`internal/browseract`); вместе с ним пришли ответ на вопрос о доверии папке по одному
+  шагу (`fix(status)`), CLI в чате своей tmux-сессии и привязки проектов при загрузке каталога;
+- куки preview-слота без Partitioned, когда слоты одного сайта со страницей (p1…p8.klodik.tech рядом с
+  harnessly.klodik.tech): наш `sameSite()`, в апстриме `sameSiteOrigins` (v0.16.187);
+- виды приложений работают, пока их не видно (вкладка панели и своя страница приложения), карточка лимитов в узком
+  поле и чип лимитов у поля страницы приложения, окно чата над приложением тянется за любой край (наши PR #62–64,
+  вошли в main 2026-11-12, sync fe6a32d, v0.16.283);
+- провайдер Antigravity (родные чаты через TUI, картинки, проверка настроенного `agy`, чтение транскриптов только из
+  доверенных корней; наш PR #115 закрыт, код пришёл sync'ом в v0.16.398/399);
+- ACP-мост Antigravity (`harnessly antigravity-acp`, `internal/agents/antigravity/acpbridge`,
+  `cmd/runtime/v2_agyinput.go`), с ним уровень модели из списка, продолжение хода после временной ошибки бэкенда и
+  bypass в выборе режима рядом с мостом (вошёл в GitLab как HRN-1863, v0.16.516);
+- модель диктовки «Подписка ChatGPT» (`internal/voice/cloud/chatgpt.go`, наш PR #20, вошёл в main 2026-11-06).
 
 ## Обновление
 
-    git fetch upstream --tags
-    git checkout -b klodik-new vX.Y.Z && git cherry-pick <наши коммиты>
+    # GitLab закрыт Teleport (tl.ticksly.ru): клиентский сертификат держит tbot в ~/.tbot-gitlab/certs,
+    # токен — в сейфе `token-gitlab-ticksly-ru`, git берёт его через ~/.tbot-gitlab/askpass.sh (логин oauth2).
+    # remote `gitlab` уже настроен: fetch +refs/heads/main:refs/remotes/gitlab/main, tagOpt --tags,
+    # http.https://gitlab.ticksly.ru/.sslCert и .sslKey в .git/config.
+    harnessly secret run --env GL_TOKEN=token-gitlab-ticksly-ru -- \
+      env GIT_ASKPASS=$HOME/.tbot-gitlab/askpass.sh GIT_TERMINAL_PROMPT=0 git fetch gitlab
+    git worktree add .worktrees/kXYZ -b klodik-X.Y.Z vX.Y.Z   # основная папка обычно грязная: переезд в worktree
+    git cherry-pick -x <наши коммиты>   # список: git log --oneline <прошлый тег>..<прошлая ветка>, без docs(fork)/style
     git push origin klodik-new                       # Actions собирает страницу
     gh run watch -R arklual/harnessly <id>
     rm -rf web/dist && gh run download <id> -R arklual/harnessly -n web-dist -D web/dist
@@ -30,7 +88,11 @@
       env CGO_ENABLED=0 go build -p 2 -trimpath -tags webui \
       -ldflags "-s -w -X github.com/ly-solutions/harnessly/internal/agent.BuildVersion=X.Y.Z+fish.1" \
       -o bin/runtime ./cmd/runtime
-    install -m755 bin/runtime ~/.local/bin/harnessly-runtime        # CLI harnessly берём из релиза как есть
+    # без тега версия X.Y.Z-main.<sha>+fish.1: она меньше X.Y.Z, и выход релиза проверка обновлений покажет
+    install -m755 bin/runtime ~/.local/bin/harnessly-runtime
+    go build -trimpath -ldflags "-s -w -X github.com/ly-solutions/harnessly/internal/hlcli.Version=X.Y.Z+fish.1" \
+      -o bin/harnessly ./cmd/harnessly                               # браузеру нужна команда `harnessly browser`
+    install -m755 bin/harnessly ~/.local/bin/harnessly
     systemctl --user restart harnessly-runtime                      # KillMode=process: вкладки живут
 
 Без Actions можно вынуть страницу из релизного бинаря (`extract_embed.py <релиз>/runtime dist web/dist`) и прогнать
