@@ -254,6 +254,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.page(w, r, http.StatusNotFound, "Не найдено", "Такой машины нет.")
 		return
 	}
+	if s.designElsewhere(w, r, id) {
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Query().Get("runtime") != "1" {
 		if token, found := strings.CutPrefix(r.URL.Path, "/m/"+id+"/designly/invite/"); found && store.ValidDesignInviteToken(token) {
 			w.Header().Set("Referrer-Policy", "no-referrer")
