@@ -15,7 +15,6 @@ func assistantServer(t *testing.T) (*httptest.Server, func(method, path, body st
 	d := deps{DataDir: t.TempDir(), SessionOK: func(r *http.Request) bool { return r.Header.Get("X-Session") == "1" }}
 	var mux http.ServeMux
 	for _, rt := range assistantRoutes(d) {
-		rt := rt
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			if rt.Match(r) {
 				rt.Handler.ServeHTTP(w, r)
@@ -70,7 +69,7 @@ func TestAssistantRoutesFlow(t *testing.T) {
 	if code, _ = do("PUT", "/focus", `{"conv":null}`); code != 200 {
 		t.Fatal(code)
 	}
-	if code, out = do("DELETE", "/lines", ""); code != 200 {
+	if code, _ = do("DELETE", "/lines", ""); code != 200 {
 		t.Fatal(code)
 	}
 	if _, out = do("GET", "", ""); len(out["talk"].(map[string]any)["lines"].([]any)) != 0 {

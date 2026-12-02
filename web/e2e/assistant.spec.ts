@@ -43,7 +43,9 @@ for (const device of [
   { name: 'desktop', viewport: { width: 1280, height: 800 } },
   { name: 'phone', viewport: { width: 390, height: 844 } },
 ]) {
-  test(`the assistant's talk is a chat of its own, prompts to agents folded (${device.name})`, async ({ page }) => {
+  test(`the assistant's talk is a chat of its own, prompts to agents folded (${device.name})`, async ({
+    page,
+  }) => {
     await page.setViewportSize(device.viewport);
     const rt = await startRuntime({ env: { RUNTIME_WEB_FEATURES: 'chats' } });
     try {

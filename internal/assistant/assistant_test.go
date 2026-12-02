@@ -130,7 +130,9 @@ func TestFocusTakesControlAndUnfollowClearsIt(t *testing.T) {
 
 func TestClearKeepsChats(t *testing.T) {
 	s := New(t.TempDir())
-	s.Follow("c1", "A")
+	if _, err := s.Follow("c1", "A"); err != nil {
+		t.Fatal(err)
+	}
 	say(t, s, "user", "x")
 	if _, err := s.Clear(); err != nil {
 		t.Fatal(err)
@@ -164,7 +166,9 @@ func TestSubscribe(t *testing.T) {
 
 func TestBrokenFileStartsEmpty(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "talk.json"), []byte("{nope"), 0o600)
+	if err := os.WriteFile(filepath.Join(dir, "talk.json"), []byte("{nope"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	s := New(dir)
 	say(t, s, "user", "ok")
 	if g := New(dir).Get(""); len(g.Lines) != 1 {
