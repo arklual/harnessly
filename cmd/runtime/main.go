@@ -571,6 +571,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(extProviderRoutes(d)...)
 	f.Add(codexLoginRoutes(d)...)
 	f.Add(chatgptRoutes(d)...)
+	f.Add(assistantRoutes(d)...)
 	f.Add(voiceLiveRoutes(d)...)
 	f.Add(voiceEditRoutes(d)...)
 	f.Add(voiceRouteRoutes(d)...)
