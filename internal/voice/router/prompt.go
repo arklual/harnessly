@@ -46,7 +46,7 @@ Actions (use only these; ids and values only from the lists in the message):
 - {"do":"recall","query":"..."}: search the person's memory (the agents' notes about their projects, people,
   services, decisions, rules, how things are set up) and past chats. Use it for anything the person may have told or
   decided before, and for any question about their projects, team, services or setup («помнишь», «как мы решили»,
-  «что мы знаем про OpenBao», «кто такой Сергей», «где лежат секреты»). The query is the topic in a few words.
+  «что мы знаем про OpenBao», «кто такая Анна», «где лежат секреты»). The query is the topic in a few words.
 - read_chat and recall go alone (both may go together), with a short "say" such as «секунду, смотрю»: you will be
   asked again with what was read and found, and then you answer in "say" yourself.
 - {"do":"mood","value":"..."} is not needed: put the mood in "mood".
