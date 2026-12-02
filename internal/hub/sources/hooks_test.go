@@ -6,13 +6,18 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
-	_ "github.com/ly-solutions/harnessly/internal/connectors/webhook" // the webhook connector a managed webhook runs
+	"github.com/ly-solutions/harnessly/internal/connectors"
+	"github.com/ly-solutions/harnessly/internal/connectors/webhook" // the webhook connector a managed webhook runs
 	"github.com/ly-solutions/harnessly/internal/hookauth"
 	"github.com/ly-solutions/harnessly/internal/hub/api"
 	"github.com/ly-solutions/harnessly/internal/hub/hubtest"
@@ -309,5 +314,86 @@ func TestUnparsedBodyIsASkipAndForeignIDsAreRefused(t *testing.T) {
 	}
 	if res.Result != hubproto.CommitInvalid || r.spooled(other.ID) != 1 {
 		t.Fatalf("a foreign body: %+v, %d left, want invalid and the body kept", res, r.spooled(other.ID))
+	}
+}
+
+// Exercise the real cutover and old address rather than seeding an alias or the signing key.
+func TestCutoverWebhookPreservesAddressAndDrainsBeforeRelease(t *testing.T) {
+	r := cutoverRig(t)
+	a := r.machine("")
+	a.local()
+	ctx := context.Background()
+	base := webhook.Base
+	webhook.Base = func() string { return r.s.URL + "/api/platform/automations/hook/m/" + a.ag.MachineID }
+	t.Cleanup(func() { webhook.Base = base })
+	c, err := a.svc.Connect(ctx, webhook.ID, "incoming", map[string]string{"preset": webhook.PresetJSON, "auth": webhook.AuthPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Shown) != 1 {
+		t.Fatal("no signed URL returned")
+	}
+	path := strings.TrimPrefix(c.Shown[0].Value, r.s.URL+"/api/platform/automations/hook")
+	var consent *connectors.NeedConsent
+	if _, err := a.svc.ToHub(ctx, c.ID, false); !errors.As(err, &consent) {
+		t.Fatalf("manual move skipped consent: %v", err)
+	}
+	moved, err := a.svc.ToHub(ctx, c.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, ok, err := r.svc.HookAlias(ctx, a.ag.MachineID, c.ID)
+	if err != nil || !ok {
+		t.Fatal("missing alias after cutover", err)
+	}
+	connectors.Trace.SetEnabled(func() bool { return true })
+	t.Cleanup(func() { connectors.Trace.SetEnabled(nil) })
+	// A transient holder disk error must not consume the delivery as an unparseable payload.
+	dir := filepath.Join(a.dir, "data", c.ID)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bodies"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// The holder is not taking frames: intake still authenticates and persists one delivery.
+	a.hub.setDown(true)
+	body := []byte(`{"title":"alert","id":1}`)
+	if code, _ := r.post(path+"wrong", body, nil); code != http.StatusUnauthorized {
+		t.Fatal("bad token accepted", code)
+	}
+	for range 2 {
+		if code, _ := r.post(path, body, nil); code != http.StatusAccepted {
+			t.Fatal("alias refused", code)
+		}
+	}
+	if n := r.spooled(src); n != 1 {
+		t.Fatal("spooled", n)
+	}
+	if _, err := a.svc.FromHub(ctx, c.ID); err == nil {
+		t.Fatal("released with outstanding delivery")
+	}
+	a.hub.setDown(false)
+	a.beat()
+	r.eventually("body attempted at holder", func() bool {
+		for _, entry := range connectors.Trace.Recent(moved.HubID, 0) {
+			if strings.Contains(entry.Message, "webhook body not taken") {
+				return true
+			}
+		}
+		return false
+	})
+	if r.spooled(src) != 1 {
+		t.Fatal("discarded body after a disk error")
+	}
+	if err := os.Remove(filepath.Join(dir, "bodies")); err != nil {
+		t.Fatal(err)
+	}
+	r.eventually("spooled webhook committed", func() bool { return r.spooled(src) == 0 && len(r.events(moved.HubID)) == 1 })
+	if _, err := a.svc.FromHub(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := r.svc.HookAlias(ctx, a.ag.MachineID, c.ID); err != nil || ok {
+		t.Fatal("old address not handed back", err)
 	}
 }

@@ -5,7 +5,7 @@ import { CONNECTION_STATE, HUB_AUTH, type IConnectorsList } from '@/next/feature
 
 export type AccountState = 'ready' | 'signin' | 'denied' | 'unreachable' | 'disabled' | 'error' | 'unknown';
 export type AccountRoute =
-  'runtime' | 'agent-config' | 'holder' | 'no-path' | 'waiting' | 'offline' | 'unknown';
+  'runtime' | 'agent-config' | 'holder' | 'no-path' | 'waiting' | 'hub-pending' | 'offline' | 'unknown';
 export type AccountSource = 'native' | 'connector' | 'mcp' | 'cli';
 
 export type AccountGrants =
@@ -105,16 +105,17 @@ export const connectionAccounts = (
   }),
   ...(connectors?.connections ?? []).map((c): ConnectionAccount => {
     const hub = c.hub?.managed ? c.hub : null;
-    let route: AccountRoute = 'runtime';
+    let route: AccountRoute = c.hubPending ? 'hub-pending' : 'runtime';
     if (hub) {
       if (hub.auth === HUB_AUTH.noPath) route = 'no-path';
-      else if (hub.waiting || !hub.machine) route = 'waiting';
+      else if (hub.waiting) route = 'waiting';
+      else if (!hub.machine) route = 'unknown';
       else route = hub.online ? 'holder' : 'offline';
     }
     const signin = c.next !== null || hub?.auth === HUB_AUTH.relogin || hub?.auth === HUB_AUTH.new;
     const state = signin
       ? 'signin'
-      : hub?.auth === HUB_AUTH.pending || hub?.auth === HUB_AUTH.noPath
+      : c.hubPending || hub?.auth === HUB_AUTH.pending || hub?.auth === HUB_AUTH.noPath
         ? 'unknown'
         : c.state === CONNECTION_STATE.ok
           ? 'ready'

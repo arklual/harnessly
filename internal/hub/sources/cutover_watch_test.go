@@ -2,9 +2,11 @@ package sources_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/connectors/telegram"
 	"github.com/ly-solutions/harnessly/internal/hub/api"
 	"github.com/ly-solutions/harnessly/internal/hub/hubtest"
+	"github.com/ly-solutions/harnessly/internal/hub/sources"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/secrets/secretstest"
 )
@@ -195,4 +198,129 @@ func TestFolderCutoverIsPinnedToItsMachine(t *testing.T) {
 	if got := r.binding(hc.ID); got.Machine != a.ag.MachineID || got.Waiting == "" {
 		t.Fatalf("binding %+v: the folder must wait for its machine, not go to %s", got, b.ag.MachineID)
 	}
+}
+
+func TestCutoverPinnedRecipeRejectsEvenManualRebinding(t *testing.T) {
+	r := cutoverRig(t)
+	a, b := r.machine(""), r.machine("")
+	ctx := context.Background()
+	in := hubproto.Cutover{Kind: hubproto.CutoverLocalRecipe, Origin: "cx123456789012", Class: hubproto.ClassExclusive, Account: "same-local-digest", Name: "issues", Config: map[string]string{"connector": "mcp-recipe", hubproto.ConfigLocalAccount: "account:mcp:one"}, Spec: []byte(`{"connector":"mcp-recipe","config":{"recipe":"{}"}}`)}
+	from := func(m *machine) sources.Caller { return sources.Caller{User: r.owner.ID, Machine: m.ag.MachineID} }
+	a1, err := r.svc.Cutover(ctx, from(a), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Bind(ctx, a1.Connection, b.ag.MachineID, sources.ReasonManual); err == nil {
+		t.Fatal("wrong-machine bind accepted")
+	}
+	if got := r.binding(a1.Connection); got.Machine != a.ag.MachineID || got.Epoch != a1.Epoch {
+		t.Fatal("failed bind was not rolled back", got)
+	}
+	if _, err := r.svc.Release(ctx, from(b), a1.Connection); err == nil {
+		t.Fatal("wrong-machine release accepted")
+	}
+	b1, err := r.svc.Cutover(ctx, from(b), in)
+	if err != nil || b1.Connection == "" || b1.Connection == a1.Connection || b1.Merge != nil {
+		t.Fatalf("machine-local accounts incorrectly merged: %+v, %v", b1, err)
+	}
+	if rel, err := r.svc.Release(ctx, from(a), a1.Connection); err != nil || rel.LocalAccount != in.Config[hubproto.ConfigLocalAccount] {
+		t.Fatal("release lost the exact account", err)
+	}
+}
+
+func TestNewInteractiveBotPairsAndAnswersOnOrigin(t *testing.T) {
+	tg := botTelegram(t)
+	replied := make(chan string, 1)
+	telegram.SetHooks(telegram.Hooks{ToChat: func(_ context.Context, conv, text string) error { replied <- conv; return nil }})
+	t.Cleanup(func() { telegram.SetHooks(telegram.Hooks{}) })
+	r := cutoverRig(t)
+	a := r.machine("")
+	a.local()
+	b := r.machine("")
+	ctx := context.Background()
+	by := sources.Caller{User: r.owner.ID, Machine: a.ag.MachineID}
+	c, err := a.svc.ConnectNew(ctx, telegram.ID, "my bot", map[string]string{"token": testBotToken}, true)
+	if err != nil || c.HubID == "" {
+		t.Fatal("new bot not in hub", err, c.HubError)
+	}
+	hc, err := r.svc.Connection(ctx, c.HubID)
+	if err != nil || hc.SourceClass != hubproto.ClassAck || !slices.Contains(hc.Requires, "machine:"+a.ag.MachineID) {
+		t.Fatal("new interactive bot is not an origin-pinned ack source", err)
+	}
+	if _, err := r.svc.Bind(ctx, hc.ID, b.ag.MachineID, sources.ReasonManual); err == nil {
+		t.Fatal("foreign holder could take interactive bot")
+	}
+	src := sourceOf(r, hc.ID)
+	type memo struct {
+		Code    string
+		Chat    int64
+		Offers  map[string]struct{ Proposal string }
+		Replies map[string]string
+	}
+	read := func() memo {
+		var m memo
+		if err := json.Unmarshal(r.state(src).Memo, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	code := read().Code
+	if code == "" {
+		t.Fatal("pairing code not in initial state")
+	}
+	a.beat()
+	r.bound(hc, a)
+	cat, err := r.svc.Catalog(ctx, by)
+	if err != nil || !slices.ContainsFunc(cat, func(c hubproto.RemoteConn) bool { return c.ID == hc.ID && c.OriginOnly && c.Class == hubproto.ClassAck }) {
+		t.Fatal("wrong routing or ack class", err)
+	}
+	push := func(id int64, kind string, obj map[string]any) {
+		tg.mu.Lock()
+		defer tg.mu.Unlock()
+		tg.updates = append(tg.updates, map[string]any{"update_id": id, kind: obj})
+	}
+	chat := map[string]any{"id": 100, "type": "private"}
+	push(1, "message", map[string]any{"message_id": 1, "text": "/start " + code, "chat": chat, "from": map[string]any{"id": 7, "first_name": "Me"}})
+	r.eventuallyFor(10*time.Second, "paired chat committed", func() bool { return read().Chat == 100 })
+	bl, err := r.svc.ListFor(ctx, a.ag.MachineID)
+	if err != nil || len(bl.Bindings) != 1 {
+		t.Fatal("holder has no bot", err)
+	}
+	if _, err := a.m.NativeAct(ctx, bl.Bindings[0], "chat-1", "notify", json.RawMessage(`{"text":"hello"}`)); err != nil {
+		t.Fatal(err)
+	}
+	r.eventuallyFor(10*time.Second, "reply mapping committed without another incoming update", func() bool { return read().Replies["1"] == "chat-1" })
+	push(2, "message", map[string]any{"message_id": 2, "reply_to_message": map[string]any{"message_id": 1}, "text": "reply", "chat": chat, "from": map[string]any{"id": 7}})
+	select {
+	case conv := <-replied:
+		if conv != "chat-1" {
+			t.Fatal("reply went to another chat")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("reply not delivered")
+	}
+	p, err := a.svc.Propose(c.ID, "send", map[string]string{"chat": "group", "text": "test"}, "test", connectors.By{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nonce string
+	r.eventuallyFor(10*time.Second, "approval card delivered", func() bool {
+		for n, o := range read().Offers {
+			if o.Proposal == p.ID {
+				nonce = n
+				return true
+			}
+		}
+		return false
+	})
+	press := func(update, user int64) {
+		push(update, "callback_query", map[string]any{"id": "cb", "from": map[string]any{"id": user}, "message": map[string]any{"message_id": 1, "chat": chat}, "data": "a:" + nonce + ":n"})
+	}
+	press(3, 8)
+	r.eventuallyFor(10*time.Second, "foreign press processed", func() bool { _, off := tg.stats(); return off > 3 })
+	if got, _ := a.svc.Wait(ctx, p.ID, 0); got.State != connectors.Waiting {
+		t.Fatal("another user settled the card")
+	}
+	press(4, 7)
+	r.eventuallyFor(10*time.Second, "verified owner declined", func() bool { got, _ := a.svc.Wait(ctx, p.ID, 0); return got.State == connectors.Declined })
 }

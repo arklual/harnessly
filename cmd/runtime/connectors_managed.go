@@ -41,16 +41,15 @@ func startManaged(d deps, s *connectors.Service, header string) {
 	m.ConnField = safe.ConnField
 	m.Materialize = managedMaterialize
 	m.BindingContext = func(ctx context.Context, b hubproto.Binding) context.Context {
-		if b.Kind != "mcp" {
-			return ctx
-		}
-		svc, err := boundMCP(d, safe.BoundConnSecret, b)
-		if err != nil {
-			return mcprecipe.WithMCP(ctx, nil)
-		}
-		return mcprecipe.WithMCP(ctx, svc)
+		return managedBindingContext(ctx, d, safe.BoundConnSecret, b)
 	}
 	m.Caller = func(ctx context.Context, b hubproto.Binding, tool string, args json.RawMessage) (json.RawMessage, error) {
+		if b.Kind == "connector" {
+			if _, err := safe.BoundConnSecret(ctx, b); err != nil {
+				return nil, connectors.Sayf("the hub did not authorize this holder")
+			}
+			return m.NativeRead(ctx, b, tool, args)
+		}
 		if b.Kind != "mcp" {
 			return nil, &connectors.Said{Message: "this connection has no tools to call"}
 		}
@@ -65,6 +64,9 @@ func startManaged(d deps, s *connectors.Service, header string) {
 		return out, err
 	}
 	m.ListTools = func(ctx context.Context, b hubproto.Binding) ([]hubproto.ConnTool, error) {
+		if b.Kind == "connector" {
+			return connectors.NativeReadTools(b), nil
+		}
 		if b.Kind != "mcp" {
 			return nil, nil
 		}
@@ -175,10 +177,47 @@ func boundMCP(d deps, read bindingSecret, b hubproto.Binding) (*mcpconn.BoundRem
 	})
 }
 
+// A local bridge, private address, or URL carrying query credentials is never exported as
+// a portable server, even when it uses HTTPS. Keep its exact account on the origin instead.
+func portableRecipeURL(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" {
+		return false
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsGlobalUnicast() && !ip.IsPrivate()
+	}
+	return strings.Contains(host, ".") && !strings.HasSuffix(host, ".localhost") && !strings.HasSuffix(host, ".local")
+}
+
+func managedBindingContext(ctx context.Context, d deps, read bindingSecret, b hubproto.Binding) context.Context {
+	if b.Kind != "mcp" {
+		if b.Kind == "connector" && b.OnOrigin && b.SourceClass == hubproto.ClassExclusive && b.Config[hubproto.ConfigLocalAccount] != "" {
+			return mcprecipe.WithMCP(ctx, mcpFor(d))
+		}
+		return mcprecipe.WithMCP(ctx, nil)
+	}
+	svc, err := boundMCP(d, read, b)
+	if err != nil {
+		return mcprecipe.WithMCP(ctx, nil)
+	}
+	return mcprecipe.WithMCP(ctx, svc)
+}
+
 // managedMaterialize builds a recipe against the binding's exact ID, not a locally connected server of the same URL.
 func managedMaterialize(ctx context.Context, b hubproto.Binding, src hubproto.BoundSource) (string, map[string]string, error) {
 	if b.Kind != "mcp" {
-		return connectors.DefaultMaterialize(ctx, b, src)
+		id, cfg, err := connectors.DefaultMaterialize(ctx, b, src)
+		if err != nil || id != mcprecipe.ID {
+			return id, cfg, err
+		}
+		ref := b.Config[hubproto.ConfigLocalAccount]
+		if b.Kind != "connector" || b.Config["connector"] != id || !b.OnOrigin || b.SourceClass != hubproto.ClassExclusive || !strings.HasPrefix(ref, mcpconn.RecipeAccountPrefix) || ref == mcpconn.RecipeAccountPrefix {
+			return "", nil, errors.New("the recipe requires its exact account on the original machine")
+		}
+		cfg["server"] = ref
+		return id, cfg, nil
 	}
 	var spec connectors.SourceSpec
 	if err := json.Unmarshal(src.Spec, &spec); err != nil || len(spec.Recipe) == 0 {
@@ -200,8 +239,9 @@ func managedRoutes(d deps) []gate.Route {
 		if sameorigin.Refuse(w, r) {
 			return
 		}
-		if !d.SessionOK(r) {
-			secretJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
+		// A page session (even the owner's) is not a dispatch or a confirmed proposal.
+		if d.MachineAgent == nil || !d.MachineAgent(r) {
+			secretJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden"})
 			return
 		}
 		if r.Method != http.MethodPost {
@@ -234,11 +274,22 @@ func managedRoutes(d deps) []gate.Route {
 				return
 			}
 			m.Unbind(u)
-		case hubproto.OpConnCall, hubproto.OpConnCallPinned:
+		case hubproto.OpConnCall, hubproto.OpConnApprovedAction, hubproto.OpConnCallPinned:
 			var c hubproto.ConnCall
 			if json.Unmarshal(in.Params, &c) != nil || c.Connection == "" ||
-				in.Op == hubproto.OpConnCallPinned && (c.Epoch <= 0 || c.Version <= 0) {
+				in.Op != hubproto.OpConnCall && (c.Epoch <= 0 || c.Version <= 0) {
 				secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-call"})
+				return
+			}
+			if in.Op == hubproto.OpConnApprovedAction {
+				safe := agent.LocalSafe{DataDir: d.DataDir, TokenHeader: os.Getenv("RUNTIME_AGENT_TOKEN_HEADER")}
+				res := m.CallApproved(r.Context(), c, func(ctx context.Context, b hubproto.Binding, action string, args json.RawMessage) (json.RawMessage, error) {
+					if _, err := safe.BoundConnSecret(ctx, b); err != nil {
+						return nil, connectors.Sayf("the hub did not authorize this holder")
+					}
+					return m.NativeAct(ctx, b, c.Chat, action, args)
+				})
+				secretJSON(w, http.StatusOK, res)
 				return
 			}
 			secretJSON(w, http.StatusOK, m.Call(r.Context(), c))

@@ -59,6 +59,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/connectors/webhook"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/locale"
+	"github.com/ly-solutions/harnessly/internal/mcpconn"
 	"github.com/ly-solutions/harnessly/internal/notifybots"
 	"github.com/ly-solutions/harnessly/internal/push"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
@@ -105,6 +106,9 @@ func connectorsFor(d deps) *connectors.Service {
 		rulesFor(d, s).Destination(),
 	)
 	startManaged(d, s, header)
+	if s.Hub != nil {
+		go s.RetryHubCreates(context.Background(), time.Minute)
+	}
 	connectorsAll[d.DataDir] = s
 	return s
 }
@@ -250,8 +254,12 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 			connectorRefusal(w, err)
 			return
 		}
+		if svc.Hub != nil {
+			list = svc.WithRemoteReads(r.Context(), list)
+		}
 		out := map[string]any{"catalog": connectors.Catalog(), "connections": list, "ruled": rules.Connectors()}
 		if page {
+			out["hubConfigured"] = svc.Hub != nil && os.Getenv("RUNTIME_HUB_CUTOVER_NEW") != "off"
 			out["hubAvailable"] = svc.HubAvailable(r.Context())
 			if w := svc.HubWaitingHere(r.Context()); len(w) > 0 {
 				out["hubWaiting"] = w
@@ -273,20 +281,24 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 				listing(w, r, true)
 			case http.MethodPost:
 				var b struct {
-					Connector string            `json:"connector"`
-					Name      string            `json:"name"`
-					Values    map[string]string `json:"values"`
+					HubStorage bool              `json:"hubStorage"`
+					Connector  string            `json:"connector"`
+					Name       string            `json:"name"`
+					Values     map[string]string `json:"values"`
 				}
 				if !read(w, r, &b) {
 					return
 				}
-				conn, err := svc.Connect(ctx, b.Connector, b.Name, b.Values)
+				// Old pages did not disclose transferring keys. Only keyless RSS was unconditionally portable.
+				hubStore := (b.HubStorage || b.Connector == "rss") && os.Getenv("RUNTIME_HUB_CUTOVER_NEW") != "off"
+				if b.Connector == mcprecipe.ID && !strings.HasPrefix(b.Values["server"], mcpconn.RecipeAccountPrefix) {
+					hubStore = false
+				}
+				conn, err := svc.ConnectNew(ctx, b.Connector, b.Name, b.Values, hubStore)
 				if err != nil {
 					connectorRefusal(w, err)
 					return
 				}
-				// A new cursor connection goes to the hub by default when it has no keys to move (HRN-1822, stage 3).
-				hubAuto(svc, conn)
 				secretJSON(w, http.StatusOK, map[string]any{"connection": conn})
 			default:
 				notAllowed(w)
@@ -568,7 +580,7 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), connectorCallMax)
 			defer cancel()
-			text, err := svc.Read(ctx, b.Connection, b.Tool, b.Args)
+			text, err := svc.ReadRouted(ctx, b.Connection, b.Tool, b.Args)
 			if err != nil {
 				connectorRefusal(w, err)
 				return
@@ -593,7 +605,7 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 			if b.ID == "" {
 				by := byOf(r)
 				by.Notify = b.Notify
-				p, err := svc.Propose(b.Connection, b.Action, b.Args, b.Why, by)
+				p, err := svc.ProposeRouted(r.Context(), b.Connection, b.Action, b.Args, b.Why, by)
 				if err != nil {
 					connectorRefusal(w, err)
 					return

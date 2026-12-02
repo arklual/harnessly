@@ -11,7 +11,11 @@ import "encoding/json"
 // Operations of /agent/conn about a cutover.
 const (
 	// ConnOpCutover hands a connection of this machine to the hub: Cutover in, CutoverAnswer out.
-	ConnOpCutover = "cutover"
+	ConnOpCutover      = "cutover"
+	ConnOpCreateSource = "create_source" // hub schedules the first holder
+	ConnOpForgetSource = "forget_source" // owner + authenticated origin machine + local source ID
+	ConnOpEditSource   = "edit_source"
+	NativeSourceCap    = "native-source-tools-v1"
 	// ConnOpRelease takes a managed connection back to the machine that asks (managed=false): Connection in, Release
 	// out.
 	ConnOpRelease = "release"
@@ -20,6 +24,14 @@ const (
 	// ConnOpMove moves a managed connection to the machine that asks, by hand (stage 5: the only way an exclusive
 	// connection moves): Connection in, Binding out.
 	ConnOpMove = "move"
+)
+
+// Separate cutover kinds let an older hub refuse moves it cannot safely complete.
+// Both are stored as ordinary connector sources once accepted.
+const (
+	CutoverWebhook     = "webhook"
+	CutoverLocalRecipe = "local-mcp-recipe"
+	ConfigLocalAccount = "local_mcp_account"
 )
 
 // Config keys of a connection that came over from a machine.
@@ -36,6 +48,7 @@ const (
 
 // Cutover is a machine's connection as it hands it over.
 type Cutover struct {
+	NewSource bool `json:"-"` // selected by the distinct create_source operation, not an untrusted request field
 	// Origin is the connection's id on the machine.
 	Origin string `json:"origin"`
 	// Kind is connector or mcp; Config the connection's settings without secrets ("connector" for a connector, "url"
@@ -84,9 +97,11 @@ type MergeProposal struct {
 
 // Release is what the machine runs a released connection from: the spec and the state of its source in the hub.
 type Release struct {
-	Origin string          `json:"origin,omitempty"`
-	Spec   json.RawMessage `json:"spec,omitempty"`
-	State  SourceState     `json:"state"`
+	// LocalAccount is the immutable recipe identity from the binding, never a mutable per-source setting.
+	LocalAccount string          `json:"localAccount,omitempty"`
+	Origin       string          `json:"origin,omitempty"`
+	Spec         json.RawMessage `json:"spec,omitempty"`
+	State        SourceState     `json:"state"`
 }
 
 // OAuthSettings are the endpoints and client of an OAuth connection, as the machine that made it discovered them.

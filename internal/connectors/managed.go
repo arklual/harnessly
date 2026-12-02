@@ -282,11 +282,6 @@ func (m *Managed) now() time.Time {
 	return time.Now()
 }
 
-func dirExists(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
-}
-
 func dur(d, def time.Duration) time.Duration {
 	if d > 0 {
 		return d
@@ -644,11 +639,29 @@ func (m *Managed) newSource(ctx context.Context, b hubproto.Binding, bs hubproto
 	case acks(conn, src.in):
 		src.class = hubproto.ClassAck
 	}
-	if origin := b.Config[hubproto.ConfigOriginID]; b.SourceClass == hubproto.ClassExclusive && origin != "" {
-		// An exclusive connection that came over from this machine keeps its own folder here (an MTProto session, a
-		// vault's index, a folder's journal): it never leaves the machine, so the hub's path runs on it as it was.
-		if dir := m.r.s.dataDir(origin); dirExists(dir) {
-			src.in.Dir = dir
+	if origin := b.Config[hubproto.ConfigOriginID]; b.OnOrigin && filepath.IsLocal(origin) && filepath.Base(origin) == origin && origin != "." {
+		// Pairing, QR login, reads and notifications serialize by instance ID. Use the same key
+		// as the origin's settings page, but never borrow an identity on a different holder.
+		src.in.ID = origin
+		if b.SourceClass == hubproto.ClassExclusive || src.hook != nil {
+			src.in.Dir = m.r.s.dataDir(origin) // even before the first session file is created
+		}
+		if _, relay := conn.(Relay); relay {
+			src.in.Answer = func(ctx context.Context, id string, approve bool) (Proposal, error) {
+				// The relay has verified the sender and the offer nonce. Only its origin
+				// owns the in-memory proposal, and a stale source cannot settle it.
+				if ctx.Err() != nil {
+					return Proposal{}, ctx.Err()
+				}
+				m.mu.Lock()
+				active := m.conns[b.Connection]
+				held := active != nil && active.b.Epoch == b.Epoch && active.b.Version == b.Version && active.srcs[bs.ID] == src
+				m.mu.Unlock()
+				if !held {
+					return Proposal{}, ErrNotWaiting
+				}
+				return m.r.s.answer(ctx, id, approve, "relay:"+origin)
+			}
 		}
 	}
 	src.in.Alive = func() { src.alive(m.now()) }
@@ -794,11 +807,11 @@ func (m *Managed) waitSynced(ctx context.Context) bool {
 // last frame not sent yet, keeping its newer state. At the ceiling of the chain the poll stands (paused) until frames
 // are acknowledged: the cursor does not move and nothing is dropped. false when ctx ended first.
 func (m *Managed) appendFrames(ctx context.Context, src *msrc, gen int, events []Event, next string, memo []byte) bool {
-	return m.appendSpool(ctx, src, gen, events, next, memo, nil, nil)
+	return m.appendBatch(ctx, src, gen, events, next, memo, nil, nil, false)
 }
 
-// appendSpool is appendFrames of a batch made of webhook bodies of the hub's spool: the last frame carries their ids.
-func (m *Managed) appendSpool(ctx context.Context, src *msrc, gen int, events []Event, next string, memo []byte, spool, unparsed []string) bool {
+// appendBatch keeps a poll or push. Independent memo writes and webhook bodies preserve the current cursor.
+func (m *Managed) appendBatch(ctx context.Context, src *msrc, gen int, events []Event, next string, memo []byte, spool, unparsed []string, keepCursor bool) bool {
 	now := m.now().UTC()
 	var envs []hubproto.SourceEvent
 	for _, ev := range events {
@@ -829,6 +842,12 @@ func (m *Managed) appendSpool(ctx context.Context, src *msrc, gen int, events []
 			// Only the last frame of the poll carries its cursor: the ones before it keep the tip's, so a frame
 			// applied alone never moves the cursor past events still waiting.
 			st := state
+			if keepCursor {
+				st.Cursor, _ = src.ch.tip()
+				st.Memo = src.memo
+			} else if src.watcher != nil {
+				st.Memo = src.memo
+			} // include any concurrent action's memo
 			if i < len(batches)-1 {
 				cur, mm := src.ch.tip()
 				st = hubproto.FrameState{Cursor: cur, Memo: mm}
@@ -839,8 +858,21 @@ func (m *Managed) appendSpool(ctx context.Context, src *msrc, gen int, events []
 				if i == len(batches)-1 {
 					sp, un = spool, unparsed
 				}
+				// pushFrame can fold into the previous tail. Neither an appended frame nor that
+				// mutable tail may be visible to the sender until the disk has accepted it.
+				before := src.ch.Frames
+				var tail frame
+				if n := len(before); n > 0 {
+					tail = before[n-1]
+				}
 				m.pushFrame(src, evs, st, now, sp, un)
 				err := m.saveChain(src.ch)
+				if err != nil {
+					src.ch.Frames = before
+					if n := len(before); n > 0 {
+						before[n-1] = tail
+					}
+				}
 				src.mu.Unlock()
 				if err != nil {
 					m.log.Warn("managed frame not written", "source", src.id, "error", err)
@@ -968,6 +1000,11 @@ func (m *Managed) SendOnce(ctx context.Context) (bool, error) {
 	}
 	ans, err := m.Hub.Send(ctx, batch)
 	if err != nil {
+		// Never leave a failed take marked in flight: even another list only names the same id.
+		m.takeSpool(batch.Spool, nil)
+		if batch.Spool != nil && batch.Spool.List {
+			m.SpoolNudge()
+		}
 		return false, err
 	}
 	m.take(batch, inflight, ans)
@@ -990,7 +1027,7 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 	inflight := map[string]*msrc{}
 	beatDue := m.lastBeat.IsZero() || now.Sub(m.lastBeat) >= dur(m.BeatEvery, time.Minute)
 	var beat hubproto.Beat
-	beat.Caps = m.Caps
+	beat.Caps = append(slices.Clone(m.Caps), hubproto.NativeSourceCap)
 	beat.Sources = []hubproto.BeatSource{}
 	for _, c := range m.conns {
 		for _, src := range c.srcs {
@@ -1004,7 +1041,9 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 				Status: status, Chain: len(src.ch.Frames), Class: src.class})
 			if len(src.ch.Frames) > 0 {
 				f := &src.ch.Frames[0]
-				due := f.Sent || len(f.Events) > 0 || len(f.SpoolIDs) > 0 || len(src.ch.Frames) > 1 || now.Sub(src.lastEmpty) >= dur(m.EmptyEvery, hubproto.EmptyCommitEvery)
+				// Pairing and approval callbacks can advance an ack watcher without emitting an event.
+				// Its next getUpdates is fenced on this commit; do not make a person wait EmptyEvery.
+				due := f.Sent || src.watcher != nil && src.class == hubproto.ClassAck || len(f.Events) > 0 || len(f.SpoolIDs) > 0 || len(src.ch.Frames) > 1 || now.Sub(src.lastEmpty) >= dur(m.EmptyEvery, hubproto.EmptyCommitEvery)
 				if due && len(b.Commits) < 200 {
 					if !f.Sent {
 						f.Sent = true

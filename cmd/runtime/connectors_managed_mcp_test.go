@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -200,5 +202,120 @@ func TestManagedMCPAccountsAtOneEndpoint(t *testing.T) {
 	raw, err := svc.CallTool(ctx, original.ID, "list_issues", nil)
 	if err != nil || !strings.Contains(string(raw), "Local") {
 		t.Fatalf("local account changed: %v", err)
+	}
+}
+
+// cutoverRecorder has no safe or release method: only the explicitly tested moves may write keys.
+type cutoverRecorder struct {
+	connectors.HubLink
+	in     hubproto.Cutover
+	writes int
+}
+
+func (r *cutoverRecorder) Cutover(_ context.Context, c hubproto.Cutover) (hubproto.CutoverAnswer, error) {
+	r.in = c
+	return hubproto.CutoverAnswer{Connection: "conn_for_test", Source: "src_for_test", Epoch: 1}, nil
+}
+func (r *cutoverRecorder) PutSecret(_ context.Context, _, _ string) error { r.writes++; return nil }
+
+func TestCutoverLocalRecipeUsesExactAccountOnOrigin(t *testing.T) {
+	ctx := context.Background()
+	data := t.TempDir()
+	d := deps{DataDir: data, Home: t.TempDir(), CLI: &gate.CLIToken{DataDir: data}}
+	sf := safeFor(d)
+	t.Cleanup(sf.files.Close)
+	ts, add := fakeKeyedIssues(t, "Bearer recipe-fixture")
+	add(map[string]any{"id": "one", "title": "Bound issue"})
+	ms := mcpFor(d)
+	srv, _, err := ms.Add(ctx, mcpconn.AddInput{URL: ts.URL + "/mcp", CatalogID: "linear", Header: &mcpconn.HeaderInput{Value: "Bearer recipe-fixture"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := connectors.New(filepath.Join(data, "connectors"), &connSecrets{store: sf.store}, http.DefaultClient)
+	if err := os.WriteFile(filepath.Join(data, "agent.json"), []byte(`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	wireCutover(d, s, "")
+	rec := &cutoverRecorder{}
+	s.Hub = rec
+	const recipe = `{"trigger":"issue.new","tool":"list_issues","items":"issues","id":"id","title":"title"}`
+	ref := mcpconn.RecipeAccountPrefix + srv.ID
+	for _, server := range []string{srv.Slug, ref} {
+		conn, err := s.Connect(mcprecipe.WithMCP(ctx, ms), mcprecipe.ID, "issues", map[string]string{"recipe": recipe, "server": server})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ToHub(ctx, conn.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		in := rec.in
+		if in.Kind != hubproto.CutoverLocalRecipe || in.Class != hubproto.ClassExclusive || in.Config[hubproto.ConfigLocalAccount] != ref || in.Auth != nil || rec.writes != 0 {
+			t.Fatal("sent a portable identity or credential for a local account")
+		}
+		b := hubproto.Binding{Connection: "conn_for_test", Kind: "connector", Config: in.Config, OnOrigin: true, SourceClass: in.Class}
+		src := hubproto.BoundSource{Spec: in.Spec}
+		kind, cfg, err := managedMaterialize(ctx, b, src)
+		if err != nil || cfg["server"] != ref {
+			t.Fatal(cfg, err)
+		}
+		impl, _ := connectors.Lookup(kind)
+		check := func() error {
+			got, err := impl.Check(managedBindingContext(ctx, d, nil, b), connectors.Instance{Config: cfg})
+			if err == nil && !strings.Contains(got.Label, "Bound issue") {
+				t.Fatal(got.Label)
+			}
+			return err
+		}
+		if err := check(); err != nil {
+			t.Fatal(err)
+		}
+		b.OnOrigin = false
+		if _, _, err := managedMaterialize(ctx, b, src); err == nil {
+			t.Fatal("materialized on another machine")
+		}
+		if err := check(); err == nil {
+			t.Fatal("used a non-origin account")
+		}
+	}
+	// An exact reference never resolves a slug in place of its original record.
+	if _, err := s.MCPServer(ctx, mcpconn.RecipeAccountPrefix+srv.Slug); err == nil {
+		t.Fatal("exact reference fell back to slug")
+	}
+	// The older portable-header move needs consent too, although the recipe itself has no secret fields.
+	c, err := s.Connect(mcprecipe.WithMCP(ctx, ms), mcprecipe.ID, "remote", map[string]string{"recipe": recipe, "server": srv.Slug})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.MCPServer = func(context.Context, string) (connectors.MCPServerInfo, error) {
+		return connectors.MCPServerInfo{URL: "https://example.com/mcp", HeaderName: "Authorization", HeaderValue: "Bearer fixture-key"}, nil
+	}
+	var consent *connectors.NeedConsent
+	if _, err := s.ToHub(ctx, c.ID, false); !errors.As(err, &consent) || rec.writes != 0 {
+		t.Fatal("header moved without consent", err)
+	}
+	if _, err := s.ToHub(ctx, c.ID, true); err != nil || rec.writes != 1 || rec.in.Kind != "mcp" {
+		t.Fatal("consented move", err)
+	}
+}
+
+func TestManagedMCPPortableURL(t *testing.T) {
+	for _, addr := range []string{"https://localhost/mcp", "https://[::1]:443/mcp", "https://127.0.0.1/mcp", "https://10.1.2.3/mcp", "https://device.local/mcp", "http://example.com/mcp", "https://example.com/mcp?token=fixture"} {
+		if portableRecipeURL(addr) {
+			t.Errorf("expected machine-bound URL %q", addr)
+		}
+	}
+	if !portableRecipeURL("https://example.com/mcp") {
+		t.Fatal("ordinary remote URL pinned")
+	}
+}
+
+func TestHubDefaultDispatchRequiresMachineIdentity(t *testing.T) {
+	// A valid browser session must not count as a holder dispatch. No command body is needed to test that boundary.
+	d := deps{SessionOK: func(*http.Request) bool { return true }, MachineAgent: func(*http.Request) bool { return false }}
+	req := httptest.NewRequest(http.MethodPost, platformAPI+"/connectors-managed", nil)
+	w := httptest.NewRecorder()
+	managedRoutes(d)[0].Handler.ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("page session received %d", w.Code)
 	}
 }

@@ -126,7 +126,7 @@ func (a *Agent) connRoute(w http.ResponseWriter, r *http.Request) {
 		reply(w, 400, map[string]string{"error": "bad_request", "message": "not a request about connections"})
 		return
 	}
-	if req.Op == hubproto.ConnOpCall || req.Op == hubproto.ConnOpCallPinned {
+	if req.Op == hubproto.ConnOpCall || req.Op == hubproto.ConnOpApprovedAction || req.Op == hubproto.ConnOpCallPinned {
 		// A call's answer may be larger than a frame: passed on to the runtime as it comes, never held here whole.
 		ctx, cancel := context.WithTimeout(r.Context(), hubproto.CallTimeout+10*time.Second)
 		defer cancel()
@@ -172,9 +172,9 @@ type LocalConn struct {
 }
 
 // Do sends one request through the agent. A refusal of the hub comes back as a *ConnError.
-func (l LocalConn) Do(_ context.Context, req hubproto.ConnRequest) (hubproto.ConnAnswer, error) {
+func (l LocalConn) Do(ctx context.Context, req hubproto.ConnRequest) (hubproto.ConnAnswer, error) {
 	var ans hubproto.ConnAnswer
-	status, head, raw, err := CallLocalMax(l.HTTP, l.DataDir, l.TokenHeader, ConnRoute, req, hubproto.CallTimeout+15*time.Second, hubproto.CallStreamMax+1<<20)
+	status, head, raw, err := callLocalMax(ctx, l.HTTP, l.DataDir, l.TokenHeader, ConnRoute, req, hubproto.CallTimeout+15*time.Second, hubproto.CallStreamMax+1<<20)
 	if err != nil {
 		return ans, fmt.Errorf("the machine agent: %w", err)
 	}

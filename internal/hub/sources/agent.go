@@ -1,6 +1,7 @@
 package sources
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -120,11 +121,11 @@ func (s *Service) ConnHandler(admit Admit, who func(r *http.Request, m store.Mac
 			if ans.Connections, err = s.Catalog(r.Context(), by); err != nil {
 				return err
 			}
-		case hubproto.ConnOpCall, hubproto.ConnOpCallPinned:
+		case hubproto.ConnOpCall, hubproto.ConnOpCallPinned, hubproto.ConnOpApprovedAction:
 			if req.Call == nil {
 				return httpx.Invalid("call", "Нет вызова")
 			}
-			if req.Op == hubproto.ConnOpCallPinned {
+			if req.Op != hubproto.ConnOpCall {
 				if req.Call.Version <= 0 {
 					return httpx.Invalid("version", "Укажите версию подключения")
 				}
@@ -132,7 +133,11 @@ func (s *Service) ConnHandler(admit Admit, who func(r *http.Request, m store.Mac
 			} else {
 				req.Call.Version = 0 // Keep the legacy operation compatible with older holders.
 			}
-			res, body, err := s.CallStreaming(r.Context(), by, *req.Call)
+			ctx := r.Context()
+			if req.Op == hubproto.ConnOpApprovedAction {
+				ctx = context.WithValue(ctx, approvedNativeKey{}, true)
+			}
+			res, body, err := s.CallStreaming(ctx, by, *req.Call)
 			if err != nil {
 				return err
 			}
@@ -151,10 +156,21 @@ func (s *Service) ConnHandler(admit Admit, who func(r *http.Request, m store.Mac
 				return nil
 			}
 			ans.Call = &res
-		case hubproto.ConnOpCutover:
+		case hubproto.ConnOpEditSource:
+			if err := s.editOrigin(r.Context(), by, req); err != nil {
+				return err
+			}
+		case hubproto.ConnOpForgetSource:
+			snap, err := s.ForgetSource(r.Context(), by, req.Connection, req.OriginID)
+			if err != nil {
+				return err
+			}
+			ans.Release = &snap
+		case hubproto.ConnOpCutover, hubproto.ConnOpCreateSource:
 			if req.Cutover == nil {
 				return httpx.Invalid("cutover", "Нет подключения")
 			}
+			req.Cutover.NewSource = req.Op == hubproto.ConnOpCreateSource
 			a, err := s.Cutover(r.Context(), by, *req.Cutover)
 			if err != nil {
 				return err

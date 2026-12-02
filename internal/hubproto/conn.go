@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"time"
 )
 
@@ -28,6 +29,8 @@ const (
 	ConnOpCall = "call"
 	// ConnOpCallPinned cannot be sent to an older hub as an unpinned call.
 	ConnOpCallPinned = "call_pinned"
+	// ConnOpApprovedAction is the runtime proposal executor, not an MCP tool. Old hubs refuse the unknown operation.
+	ConnOpApprovedAction = "approved_native_action"
 	// ConnOpOAuthStart begins the owner's sign-in into an OAuth connection the hub keeps: the answer's URL is the
 	// provider's page to open; the provider sends the person back to the hub's callback.
 	ConnOpOAuthStart = "oauth_start"
@@ -35,10 +38,12 @@ const (
 
 // ConnRequest is one request to ConnPath.
 type ConnRequest struct {
-	Op   string    `json:"op"`
-	Call *ConnCall `json:"call,omitempty"`
+	Edit *OriginEdit `json:"edit,omitempty"`
+	Op   string      `json:"op"`
+	Call *ConnCall   `json:"call,omitempty"`
 	// Connection is the connection of oauth_start, release and oauth_set.
 	Connection string `json:"connection,omitempty"`
+	OriginID   string `json:"originId,omitempty"`
 	// Cutover is the connection of cutover; OAuth the settings of oauth_set.
 	Cutover *Cutover       `json:"cutover,omitempty"`
 	OAuth   *OAuthSettings `json:"oauth,omitempty"`
@@ -47,12 +52,13 @@ type ConnRequest struct {
 // RemoteConn is a managed connection as an agent sees it: its name, its tools as the holder published them, and
 // whether this very machine holds it (older callers dispatch locally in that case).
 type RemoteConn struct {
-	ID     string     `json:"id"`
-	Name   string     `json:"name"`
-	Kind   string     `json:"kind"`
-	Held   bool       `json:"held,omitempty"`
-	Online bool       `json:"online"`
-	Tools  []ConnTool `json:"tools"`
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Kind      string     `json:"kind"`
+	Connector string     `json:"connector,omitempty"` // native connector type, never its settings
+	Held      bool       `json:"held,omitempty"`
+	Online    bool       `json:"online"`
+	Tools     []ConnTool `json:"tools"`
 	// Where it runs, for the page (stage 3): the holder and its name ("" while it waits, Waiting says for what), the
 	// epoch, the last good read of its sources (Unix ms), the state of its OAuth ("" without), and the machine and id
 	// it came over from.
@@ -66,8 +72,9 @@ type RemoteConn struct {
 	OriginMachine string `json:"originMachine,omitempty"`
 	OriginID      string `json:"originId,omitempty"`
 	// Class is the connection's source class; Mine says the caller owns it (only the owner moves it by hand, stage 5).
-	Class string `json:"class,omitempty"`
-	Mine  bool   `json:"mine,omitempty"`
+	Class      string `json:"class,omitempty"`
+	OriginOnly bool   `json:"originOnly,omitempty"` // placement, independent of ack/cursor fencing
+	Mine       bool   `json:"mine,omitempty"`
 }
 
 // ConnAnswer is the hub's answer: the connections (tools) or the call's result (call).
@@ -107,4 +114,11 @@ func SignConn(priv ed25519.PrivateKey, machineID string, now time.Time, host str
 // VerifyConn is VerifyDial for the header SignConn made over body.
 func VerifyConn(pub ed25519.PublicKey, a DialAuth, host string, now time.Time, body []byte) error {
 	return verifyHeader(ConnDomain, pub, a, connHost(host, body), now)
+}
+
+// OriginEdit changes a label, or one exact-account recipe using compare-and-set on the old spec.
+type OriginEdit struct {
+	Name     string          `json:"name,omitempty"`
+	Previous json.RawMessage `json:"previous,omitempty"`
+	Next     json.RawMessage `json:"next,omitempty"`
 }

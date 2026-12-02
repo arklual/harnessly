@@ -119,7 +119,7 @@ func (s *Service) webhookTarget(ctx context.Context, source string) (hookTarget,
 	if connector != ConnectorWebhook || !hookauth.Known(cfg["preset"]) {
 		return t, ErrNotFound
 	}
-	t = hookTarget{conn: c, source: source, preset: cfg["preset"], auth: cfg["auth"], secret: cfg[SafePrefix+hookauth.SecretKey(cfg["preset"])]}
+	t = hookTarget{conn: c, source: source, preset: cfg["preset"], auth: cfg["auth"], secret: c.Config[SafePrefix+hookauth.SecretKey(cfg["preset"])]}
 	if t.secret == "" {
 		return t, ErrNotFound
 	}
@@ -165,6 +165,9 @@ func (s *Service) Accept(ctx context.Context, req HookRequest) int {
 	seen, ttl, key := "", SeenBody, ""
 	if d := hookauth.DeliveryID(req.Header); d != "" {
 		seen, ttl, key = "d:"+digest(d), SeenDelivery, digest(t.source + "\n" + d)[:32]
+		if t.conn.Config[hubproto.ConfigOriginID] != "" {
+			key = digest(d)[:32] // keep the local delivery fingerprint across cutover
+		}
 	} else {
 		// No id: a quick retry has the same body; the delivery's key is its own, so the same alert sent again after the
 		// window makes a new event.
@@ -209,6 +212,14 @@ func (s *Service) spoolHook(ctx context.Context, t hookTarget, id, seen string, 
 	outcome := "spooled"
 	err := s.db.TxRetry(ctx, func(st store.Store) error {
 		q := st.Q()
+		// Release takes the same row lock before checking the spool and handing the alias back.
+		var managed int
+		if err := q.QueryRow(ctx, `SELECT managed FROM connections WHERE id = ?`+forUpdate(s.db), t.conn.ID).Scan(&managed); err != nil {
+			return err
+		}
+		if managed == 0 {
+			return ErrNotFound
+		}
 		outcome = "spooled"
 		ms := store.Ms(now)
 		if _, err := q.Exec(ctx, `DELETE FROM hook_seen WHERE source_id = ? AND seen_key = ? AND expires_at <= ?`, t.source, seen, ms); err != nil {
@@ -473,8 +484,12 @@ func (s *Service) sweepSpool(ctx context.Context) error {
 // AddHookAlias keeps the machine's old address of a webhook (/hook/m/<machine>/<local>) as an alias of a source the hub
 // took over: for good. The cutover of a webhook connection calls it.
 func (s *Service) AddHookAlias(ctx context.Context, machine, local, source string) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO hook_aliases (machine_id, local_id, source_id, created_at) VALUES (?, ?, ?, ?)
-		ON CONFLICT (machine_id, local_id) DO UPDATE SET source_id = excluded.source_id`, machine, local, source, msNow(s))
+	return addHookAlias(ctx, s.db.S().Q(), machine, local, source, msNow(s))
+}
+
+func addHookAlias(ctx context.Context, q store.Q, machine, local, source string, now int64) error {
+	_, err := q.Exec(ctx, `INSERT INTO hook_aliases (machine_id, local_id, source_id, created_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (machine_id, local_id) DO UPDATE SET source_id = excluded.source_id`, machine, local, source, now)
 	return err
 }
 

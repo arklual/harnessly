@@ -14,6 +14,16 @@ import type {
 import { FormError, SetButton } from '@/next/features/settings/rows';
 import { locale, t } from '@/next/i18n';
 
+// These routes authorize a new trigger, not a transfer of an existing account's credentials.
+const TriggerStorageNote = ({ api, webhook = false }: { api: ITriggerApi; webhook?: boolean }) => {
+  if (api.hubConfigured === false || (!webhook && !api.requiresPreview)) return null;
+  return (
+    <p className="hx-trg__note">
+      {webhook ? t('next.connections.trigger.hubWebhook') : t('next.connections.trigger.hubRecipe')}
+    </p>
+  );
+};
+
 const EVERY = ['5m', '10m', '30m', '1h', '6h'] as const;
 const MODES = ['digest', 'notify', 'agent'] as const;
 type TMode = (typeof MODES)[number];
@@ -389,6 +399,7 @@ export const TriggerForm = ({ candidate, api, onClose }: IFormProps) => {
       {samples !== null && (!api.requiresPreview || checked === null || matchingCheck !== null) && (
         <SampleList samples={samples} />
       )}
+      <TriggerStorageNote api={api} />
       {ready && api.requiresPreview && !canSave && (
         <p className="hx-trg__note">{t('next.connections.trigger.previewRequired')}</p>
       )}
@@ -467,6 +478,7 @@ const ReadyTrigger = ({ preset, api }: { preset: IPreset; api: ITriggerApi }) =>
           </label>
         ))}
       {error !== null && <FormError>{error}</FormError>}
+      {done === null && <TriggerStorageNote api={api} webhook={preset.webhook !== null} />}
       {done !== null ? (
         <p className="hx-trg__note" role="status">
           {done}{' '}

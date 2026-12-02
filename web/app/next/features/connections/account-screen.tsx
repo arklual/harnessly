@@ -49,7 +49,11 @@ const AccountGlyph = ({ account }: { account: ConnectionAccount }) => {
 };
 
 const Status = ({ account }: { account: ConnectionAccount }) => {
-  const blocked = account.route === 'no-path' || account.route === 'waiting' || account.route === 'offline';
+  const blocked =
+    account.route === 'hub-pending' ||
+    account.route === 'no-path' ||
+    account.route === 'waiting' ||
+    account.route === 'offline';
   const showRoute = blocked && (account.state === 'ready' || account.state === 'unknown');
   const tone = showRoute ? 'blocked' : account.state;
   return (

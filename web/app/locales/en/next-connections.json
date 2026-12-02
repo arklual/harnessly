@@ -310,6 +310,7 @@
   "next.connections.accounts.route.agent-config": "Agent configuration",
   "next.connections.accounts.route.holder": "Assigned machine",
   "next.connections.accounts.route.no-path": "No route",
+  "next.connections.accounts.route.hub-pending": "Waiting for hub storage",
   "next.connections.accounts.route.waiting": "Waiting for a machine",
   "next.connections.accounts.route.offline": "Machine offline",
   "next.connections.accounts.route.unknown": "Not reported",
@@ -319,5 +320,7 @@
   "next.connections.accounts.capability.cluster": "Kubernetes clusters",
   "next.connections.accounts.capability.ssh": "SSH and nodes",
   "next.connections.accounts.capability.cloud": "Cloud resources",
-  "next.connections.accounts.draft": "Connect a service or account to Harnessly: <enter its name, address or documentation>.\n\nFirst check for a suitable existing connection. If new access is needed, identify the service and how to connect, explain the requested permissions, and use the regular sign-in or a safe card. If the link does not identify a service and what it supports, do not add it; explain what information is missing."
+  "next.connections.accounts.draft": "Connect a service or account to Harnessly: <enter its name, address or documentation>.\n\nFirst check for a suitable existing connection. If new access is needed, identify the service and how to connect, explain the requested permissions, and use the regular sign-in or a safe card. If the link does not identify a service and what it supports, do not add it; explain what information is missing.",
+  "next.connections.trigger.hubWebhook": "With hub storage configured, turning this webhook on saves it in the hub and stores its signing key in the hub safe.",
+  "next.connections.trigger.hubRecipe": "With hub storage configured, the hub stores the new trigger. A trigger bound to an account on this machine runs only here; its existing sign-in stays here."
 }

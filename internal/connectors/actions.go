@@ -105,24 +105,9 @@ func (s *Service) Propose(id, action string, args map[string]string, why string,
 			return Proposal{}, err
 		}
 	}
-	kept := map[string]string{}
-	var pairs []Pair
-	known := map[string]bool{}
-	for _, arg := range a.Args {
-		known[arg.Name] = true
-		v := args[arg.Name]
-		if v == "" && arg.Required {
-			return Proposal{}, Sayf("%s: required", arg.Name)
-		}
-		if v != "" {
-			kept[arg.Name] = v
-			pairs = append(pairs, Pair{Name: arg.Name, Value: v})
-		}
-	}
-	for k := range args {
-		if !known[k] {
-			return Proposal{}, Sayf("%s: not an argument of %s", k, action)
-		}
+	kept, pairs, err := actionArguments(a, args)
+	if err != nil {
+		return Proposal{}, err
 	}
 	p := Proposal{ID: newID("ca"), Connection: conn.ID, Connector: conn.Connector, Name: conn.Name, Action: action,
 		Title: a.Title, Args: pairs, Why: oneLine(why), Conv: by.Conv, Notify: by.Notify, Recipients: recipientKeys(a, kept),
@@ -424,4 +409,27 @@ func (s *Service) Journal(limit int) ([]Sent, error) {
 		}
 	}
 	return out, nil
+}
+
+func actionArguments(a Action, args map[string]string) (map[string]string, []Pair, error) {
+	kept := map[string]string{}
+	var pairs []Pair
+	known := map[string]bool{}
+	for _, arg := range a.Args {
+		known[arg.Name] = true
+		v := args[arg.Name]
+		if v == "" && arg.Required {
+			return nil, nil, Sayf("%s: required", arg.Name)
+		}
+		if v != "" {
+			kept[arg.Name] = v
+			pairs = append(pairs, Pair{Name: arg.Name, Value: v})
+		}
+	}
+	for k := range args {
+		if !known[k] {
+			return nil, nil, Sayf("%s: not an argument of %s", k, a.Name)
+		}
+	}
+	return kept, pairs, nil
 }

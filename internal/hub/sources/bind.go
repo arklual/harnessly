@@ -69,7 +69,7 @@ func (s *Service) Bind(ctx context.Context, connection, machine, reason string) 
 			machine, now, prev, rebound, reason, connection); err != nil {
 			return err
 		}
-		out, err = s.bindingOf(ctx, q, connection, cur.Epoch+1)
+		out, err = s.bindingOf(ctx, q, connection, machine, cur.Epoch+1)
 		return err
 	})
 	if err != nil {
@@ -87,8 +87,14 @@ func (s *Service) Bind(ctx context.Context, connection, machine, reason string) 
 	return out, nil
 }
 
+// originOnly is a hard placement constraint, independent of the way a source acknowledges
+// events. In particular a Telegram approval relay remains an ack watcher, not a cursor.
+func (c Connection) originOnly() bool {
+	return c.Config[hubproto.ConfigLocalAccount] != "" || c.Origin != "" && slices.Contains(c.Requires, "machine:"+c.Origin)
+}
+
 // bindingOf is the binding of a connection at an epoch: its approved sources with their states, read in q.
-func (s *Service) bindingOf(ctx context.Context, q store.Q, connection string, epoch int64) (hubproto.Binding, error) {
+func (s *Service) bindingOf(ctx context.Context, q store.Q, connection, machine string, epoch int64) (hubproto.Binding, error) {
 	c, err := scanConnection(q.QueryRow(ctx, `SELECT `+connCols+` FROM connections WHERE id = ?`, connection))
 	if err != nil {
 		return hubproto.Binding{}, err
@@ -104,6 +110,10 @@ func (s *Service) bindingOf(ctx context.Context, q store.Q, connection string, e
 	}
 	slices.Sort(fields)
 	b := hubproto.Binding{Connection: c.ID, Epoch: epoch, Version: c.Version, Kind: c.Kind, Name: c.Name, Config: cfg, SourceClass: c.SourceClass, Secrets: fields, Sources: []hubproto.BoundSource{}}
+	b.OnOrigin = c.Origin != "" && c.Origin == machine
+	if c.originOnly() && !b.OnOrigin {
+		return b, invalid("this source can run only on its original machine")
+	}
 	if c.SourceClass != hubproto.ClassCursor {
 		at, err := s.startAfter(ctx, q, connection)
 		if err != nil {
@@ -190,7 +200,7 @@ func (s *Service) ListFor(ctx context.Context, machine string) (hubproto.Binding
 	}
 	h := sha256.New()
 	for _, x := range all {
-		b, err := s.bindingOf(ctx, s.db.S().Q(), x.id, x.epoch)
+		b, err := s.bindingOf(ctx, s.db.S().Q(), x.id, machine, x.epoch)
 		if err != nil {
 			return list, err
 		}

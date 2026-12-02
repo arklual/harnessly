@@ -29,11 +29,12 @@ type Secrets interface {
 
 // Conn is a kept connection as the page and the agent see it: never a secret value.
 type Conn struct {
-	ID        string            `json:"id"`
-	Connector string            `json:"connector"`
-	Kind      Kind              `json:"kind"`
-	Name      string            `json:"name"`
-	Config    map[string]string `json:"config"`
+	RemoteOnly bool              `json:"remoteOnly,omitempty"` // catalog view, never persisted
+	ID         string            `json:"id"`
+	Connector  string            `json:"connector"`
+	Kind       Kind              `json:"kind"`
+	Name       string            `json:"name"`
+	Config     map[string]string `json:"config"`
 	// Secrets are the ids of the secret fields that have a value in the safe.
 	Secrets []string `json:"secrets,omitempty"`
 	Account string   `json:"account,omitempty"`
@@ -56,8 +57,11 @@ type Conn struct {
 	Shown []Shown `json:"shown,omitempty"`
 	// HubID is the hub's connection this one moved to (HRN-1822, stage 3): the managed path runs it, the runner here
 	// leaves it alone. Hub is where the hub runs it, for the page; never kept.
-	HubID string   `json:"hubId,omitempty"`
-	Hub   *HubView `json:"hub,omitempty"`
+	HubPending    bool     `json:"hubPending,omitempty"`    // durable intent; the local poller must not take ownership
+	HubLegacyMove bool     `json:"hubLegacyMove,omitempty"` // resume a manual transfer using its original wire operation
+	HubError      string   `json:"hubError,omitempty"`      // safe, generic status, never an upstream error body
+	HubID         string   `json:"hubId,omitempty"`
+	Hub           *HubView `json:"hub,omitempty"`
 }
 
 // State values.
@@ -299,6 +303,9 @@ func (s *Service) ownInstance(c Conn, values map[string]string) Instance {
 			if values != nil {
 				return values[field], nil
 			}
+			if h, ok := s.Hub.(hubCredentials); ok && c.HubID != "" {
+				return h.HeldField(context.Background(), c.HubID, field)
+			}
 			once.Do(func() {
 				raw, err := s.secrets.Reveal(SecretName(c.ID))
 				if err != nil {
@@ -342,6 +349,14 @@ func (s *Service) Views(ctx context.Context) ([]Conn, error) {
 
 // withNext fills in the step a connection still waits for from the person.
 func (s *Service) withNext(ctx context.Context, c *Conn) {
+	if c.HubPending {
+		return
+	}
+	if c.HubID != "" {
+		if _, _, ok := s.runner.managed.memoOf(c.HubID); !ok {
+			return
+		}
+	}
 	conn, ok := Lookup(c.Connector)
 	if !ok {
 		return
@@ -521,6 +536,12 @@ func revealed(c Connector, in Instance, secret map[string]string) []Shown {
 // Connect checks the values against the service and keeps the connection: its secret fields in the safe, the others
 // in connections.json. Nothing is kept when the check fails.
 func (s *Service) Connect(ctx context.Context, connector, name string, values map[string]string) (Conn, error) {
+	return s.ConnectNew(ctx, connector, name, values, false)
+}
+
+// ConnectNew stages a hub-owned source before either runner is allowed to start.
+// A true hubStorage comes from the creation form that disclosed the destination of its keys.
+func (s *Service) ConnectNew(ctx context.Context, connector, name string, values map[string]string, hubStorage bool) (Conn, error) {
 	c, ok := Lookup(connector)
 	if !ok {
 		return Conn{}, ErrUnknown
@@ -555,6 +576,7 @@ func (s *Service) Connect(ctx context.Context, connector, name string, values ma
 			}
 		}
 	}
+	conn.HubPending = s.Hub != nil && Movable(conn) && hubStorage
 	s.mu.Lock()
 	list, err := s.read()
 	if err == nil {
@@ -567,7 +589,11 @@ func (s *Service) Connect(ctx context.Context, connector, name string, values ma
 		}
 		return Conn{}, err
 	}
-	s.runner.start(conn)
+	if conn.HubPending {
+		conn = s.finishHubCreate(ctx, conn)
+	} else {
+		s.runner.start(conn)
+	}
 	s.changed()
 	s.withNext(ctx, &conn)
 	conn.Shown = revealed(c, s.instance(conn, secret), secret)
@@ -590,7 +616,7 @@ func (s *Service) ReconfigureIfConfig(ctx context.Context, id string, values, ex
 	if err != nil {
 		return Conn{}, err
 	}
-	if expected != nil && (conn.HubID != "" || !maps.Equal(conn.Config, expected)) {
+	if conn.HubPending || expected != nil && !maps.Equal(conn.Config, expected) || conn.HubID != "" && (expected == nil || conn.Connector != "mcp-recipe" || !strings.HasPrefix(conn.Config["server"], "account:mcp:")) {
 		return Conn{}, ErrConfigChanged
 	}
 	sp := c.Spec()
@@ -617,6 +643,9 @@ func (s *Service) ReconfigureIfConfig(ctx context.Context, id string, values, ex
 			return Conn{}, fmt.Errorf("%w: secret fields are not changed here", ErrBadArgs)
 		}
 	}
+	if conn.HubID != "" && config["server"] != conn.Config["server"] {
+		return Conn{}, ErrConfigChanged
+	}
 	next := conn
 	next.Config = config
 	began := time.Now()
@@ -625,8 +654,17 @@ func (s *Service) ReconfigureIfConfig(ctx context.Context, id string, values, ex
 	if err != nil {
 		return Conn{}, err
 	}
+	if conn.HubID != "" {
+		edit, ok := s.Hub.(sourceEditor)
+		if !ok {
+			return Conn{}, ErrConfigChanged
+		}
+		if err := edit.EditSource(ctx, conn, "", conn.Config, config); err != nil {
+			return Conn{}, err
+		}
+	}
 	out, err := s.updateIf(id, func(x *Conn) error {
-		if expected != nil && (x.HubID != "" || !maps.Equal(x.Config, expected)) {
+		if x.HubID != conn.HubID || x.HubPending || expected != nil && !maps.Equal(x.Config, expected) {
 			return ErrConfigChanged
 		}
 		x.Config, x.Account, x.State, x.Error, x.CheckedAt = config, acc.Label, StateOK, "", s.now().UTC()
@@ -646,6 +684,9 @@ func (s *Service) Reissue(id string) (Conn, error) {
 	conn, c, err := s.open(id)
 	if err != nil {
 		return Conn{}, err
+	}
+	if conn.HubID != "" || conn.HubPending {
+		return Conn{}, Sayf("Disconnect and reconnect to change a hub-managed webhook signing key")
 	}
 	secret := map[string]string{}
 	if raw, rerr := s.secrets.Reveal(SecretName(id)); rerr == nil {
@@ -676,6 +717,17 @@ func (s *Service) Receive(ctx context.Context, id string, req Incoming) (int, er
 	conn, c, err := s.open(id)
 	if err != nil {
 		return 0, err
+	}
+	if !s.setMoving(id, true) {
+		return 0, errors.New("connection is busy; retry delivery")
+	}
+	defer s.setMoving(id, false)
+	conn, err = s.Get(id)
+	if err != nil {
+		return 0, err
+	}
+	if conn.HubID != "" || conn.HubPending {
+		return 0, errors.New("the hub now receives this webhook")
 	}
 	rc, ok := c.(Receiver)
 	if !ok {
@@ -733,6 +785,27 @@ func (s *Service) Rename(id, name string) (Conn, error) {
 	if name == "" {
 		return Conn{}, Sayf("a name is required")
 	}
+	if !s.setMoving(id, true) {
+		return Conn{}, errors.New("connection is changing")
+	}
+	defer s.setMoving(id, false)
+	conn, err := s.Get(id)
+	if err != nil {
+		return Conn{}, err
+	}
+	if conn.HubPending {
+		return Conn{}, Sayf("the connection is waiting for hub storage")
+	}
+	if conn.HubID != "" {
+		edit, ok := s.Hub.(sourceEditor)
+		if !ok {
+			return Conn{}, errors.New("hub cannot rename this source")
+		}
+		if err := edit.EditSource(context.Background(), conn, name, nil, nil); err != nil {
+			return Conn{}, err
+		}
+		s.forgetCatalog()
+	}
 	out, err := s.update(id, func(x *Conn) { x.Name = name })
 	if err == nil {
 		s.changed()
@@ -742,6 +815,50 @@ func (s *Service) Rename(id, name string) (Conn, error) {
 
 // Remove stops a connection's source and forgets it, its secrets and its cursor. The journal of sends stays.
 func (s *Service) Remove(id string) error {
+	if !s.setMoving(id, true) {
+		return errors.New("connection is changing; retry disconnect")
+	}
+	defer s.setMoving(id, false)
+	current, err := s.Get(id)
+	if err != nil {
+		return err
+	}
+	if current.HubID != "" || current.HubPending {
+		h, ok := s.Hub.(interface {
+			ForgetSource(context.Context, Conn, func([]byte)) error
+		})
+		if !ok {
+			return errors.New("hub unavailable; connection not disconnected")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		// Unregister a provider webhook using the hub's committed registration ID.
+		// The key stays in the safe until this best-effort callback has finished.
+		cleanup := func(memo []byte) {
+			if c, ok := Lookup(current.Connector); ok {
+				if f, ok := c.(Forgetter); ok {
+					in := s.ownInstance(current, nil)
+					if len(memo) > 0 {
+						in.Load = func(v any) error { return json.Unmarshal(memo, v) }
+					}
+					if keys, ok := s.Hub.(hubCredentials); ok {
+						in.Secret = func(field string) (string, error) {
+							if !slices.Contains(current.Secrets, field) {
+								return "", nil
+							}
+							return keys.OwnField(ctx, current.ID, field)
+						}
+					}
+					f.Forget(ctx, in)
+				}
+			}
+		}
+		if err := h.ForgetSource(ctx, current, cleanup); err != nil {
+			return err
+		}
+		s.runner.managed.StopAndWait(current.HubID)
+		s.forgetCatalog()
+	}
 	s.runner.stop(id)
 	Trace.Forget(id)
 	s.mu.Lock()
@@ -768,7 +885,7 @@ func (s *Service) Remove(id string) error {
 	if err != nil {
 		return err
 	}
-	if c, ok := Lookup(gone.Connector); ok {
+	if c, ok := Lookup(gone.Connector); ok && gone.HubID == "" && !gone.HubPending {
 		if f, ok := c.(Forgetter); ok {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			f.Forget(ctx, s.instance(gone, nil))

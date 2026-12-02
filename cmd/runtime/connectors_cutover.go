@@ -2,8 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"log/slog"
+
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/connectors"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
+	"github.com/ly-solutions/harnessly/internal/secrets"
 )
 
 // The cutover of this machine's connections to the hub (HRN-1822, stage 3, docs/hub/sources.md «Переезд»): the page's
@@ -27,7 +29,11 @@ type hubLink struct {
 }
 
 func (h hubLink) Cutover(ctx context.Context, c hubproto.Cutover) (hubproto.CutoverAnswer, error) {
-	ans, err := h.conn.Do(ctx, hubproto.ConnRequest{Op: hubproto.ConnOpCutover, Cutover: &c})
+	op := hubproto.ConnOpCutover
+	if c.NewSource {
+		op = hubproto.ConnOpCreateSource
+	}
+	ans, err := h.conn.Do(ctx, hubproto.ConnRequest{Op: op, Cutover: &c})
 	if err != nil {
 		return hubproto.CutoverAnswer{}, err
 	}
@@ -55,7 +61,7 @@ func (h hubLink) Move(ctx context.Context, connection string) error {
 }
 
 func (h hubLink) PutSecret(ctx context.Context, name, value string) error {
-	return h.safe.Write(ctx, name, map[string]string{"value": value})
+	return h.safe.Write(ctx, agent.SafeOwnFolder+"/"+name, map[string]string{"value": value})
 }
 
 func (h hubLink) Catalog(ctx context.Context) ([]hubproto.RemoteConn, error) {
@@ -74,23 +80,35 @@ func wireCutover(d deps, s *connectors.Service, header string) {
 	}
 	s.Hub = hubLink{conn: agent.LocalConn{DataDir: d.DataDir, TokenHeader: header}, safe: agent.LocalSafe{DataDir: d.DataDir, TokenHeader: header}}
 	s.MCPServer = func(ctx context.Context, id string) (connectors.MCPServerInfo, error) {
-		if strings.HasPrefix(id, mcpconn.RecipeAccountPrefix) {
-			// The legacy cutover identifies recipe accounts by URL, not by the selected account.
-			return connectors.MCPServerInfo{}, connectors.Sayf("This trigger stays on this machine until the hub can keep its exact account binding")
-		}
 		svc := mcpFor(d)
-		srv, err := svc.Get(id)
+		ref, exact := strings.CutPrefix(id, mcpconn.RecipeAccountPrefix)
+		srv, err := svc.GetExact(ref)
+		if err != nil && !exact && errors.Is(err, mcpconn.ErrNotFound) {
+			// Legacy recipes can name a slug or alias. Freeze what the local poller would resolve.
+			list, listErr := svc.List()
+			if listErr != nil {
+				return connectors.MCPServerInfo{}, listErr
+			}
+			for _, candidate := range list {
+				if candidate.Is(ref) {
+					srv, err = candidate, nil
+					break
+				}
+			}
+		}
 		if err != nil {
 			return connectors.MCPServerInfo{}, err
 		}
-		info := connectors.MCPServerInfo{URL: srv.URL}
-		if srv.Transport == mcpconn.Stdio || srv.Transport == mcpconn.API || !strings.HasPrefix(srv.URL, "https://") {
-			info.URL = "" // a server on this machine, or one the other machines cannot be told to reach
-			return info, nil
+		if srv.Owner != "" {
+			return connectors.MCPServerInfo{}, connectors.Sayf("An app's private account cannot be moved as a recipe")
 		}
+		if exact || srv.SeparateAccount || srv.Transport == mcpconn.Stdio || srv.Transport == mcpconn.API || !portableRecipeURL(srv.URL) {
+			return connectors.MCPServerInfo{LocalAccount: mcpconn.RecipeAccountPrefix + srv.ID}, nil
+		}
+		info := connectors.MCPServerInfo{URL: srv.URL}
 		switch srv.Auth {
 		case mcpconn.AuthHeader:
-			h, err := svc.Authorize(ctx, id)
+			h, err := svc.Authorize(ctx, srv.ID)
 			if err != nil {
 				return info, err
 			}
@@ -170,22 +188,70 @@ func hubRefusal(w http.ResponseWriter, err error) {
 	}
 }
 
-// hubAuto hands a new connection to the hub when it may go without asking: a cursor source with no keys to move. One
-// with keys stays here until the owner agrees on the page (the switch's card); a bot (ack) or a session, a folder
-// (exclusive) moves only by the person's switch.
-func hubAuto(s *connectors.Service, c connectors.Conn) {
-	if s.Hub == nil || !connectors.Movable(c) || connectors.ClassOf(c) != hubproto.ClassCursor || len(c.Secrets) > 0 ||
-		os.Getenv("RUNTIME_HUB_CUTOVER_NEW") == "off" {
-		return
+func (h hubLink) Call(ctx context.Context, rc hubproto.RemoteConn, tool string, args json.RawMessage) (json.RawMessage, error) {
+	return (hubConnections{c: h.conn}).Call(ctx, rc, tool, args)
+}
+
+// ApprovedAction is deliberately not implemented by hubConnections (the general MCP tool API).
+func (h hubLink) ApprovedAction(ctx context.Context, rc hubproto.RemoteConn, proposal, chat, action string, args map[string]string) (string, error) {
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return "", err
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-		if !s.HubAvailable(ctx) {
-			return
+	call := hubproto.ConnCall{Connection: rc.ID, Version: rc.Version, CallID: proposal, Chat: chat, Tool: action, Args: raw, ViaHolder: true}
+	ans, err := h.conn.Do(ctx, hubproto.ConnRequest{Op: hubproto.ConnOpApprovedAction, Call: &call})
+	if err != nil {
+		return "", err
+	}
+	if ans.Call == nil {
+		return "", errors.New("no answer from the connection holder")
+	}
+	if ans.Call.Outcome != hubproto.CallOK {
+		return "", errors.New("the connection holder refused the action: " + ans.Call.Error)
+	}
+	var result string
+	if err = json.Unmarshal(ans.Call.Result, &result); err != nil {
+		return "", errors.New("invalid response from the connection holder")
+	}
+	return result, nil
+}
+
+func (h hubLink) OwnField(ctx context.Context, id, field string) (string, error) {
+	value, err := h.safe.Read(ctx, agent.SafeOwnFolder+"/connector-"+id+"-"+field)
+	if err != nil {
+		return "", err
+	}
+	return value["value"], nil
+}
+func (h hubLink) HeldField(ctx context.Context, conn, field string) (string, error) {
+	return h.safe.ConnField(ctx, conn, field)
+}
+
+func (h hubLink) ForgetSource(ctx context.Context, c connectors.Conn, cleanup func([]byte)) error {
+	ans, err := h.conn.Do(ctx, hubproto.ConnRequest{Op: hubproto.ConnOpForgetSource, Connection: c.HubID, OriginID: c.ID})
+	if err != nil {
+		return err
+	}
+	if ans.Release != nil && cleanup != nil {
+		cleanup(ans.Release.State.Memo)
+	}
+	fields := append([]string{}, c.Secrets...)
+	if c.Connector == "mcp-recipe" {
+		fields = append(fields, "key")
+	}
+	for _, f := range fields {
+		if err := h.safe.Delete(ctx, agent.SafeOwnFolder+"/connector-"+c.ID+"-"+f); err != nil && secrets.ReasonOf(err) != secrets.ReasonNotFound {
+			return err
 		}
-		if _, err := s.ToHub(ctx, c.ID, false); err != nil {
-			slog.Info("a new connection stays on this machine", "connection", c.ID, "error", err)
-		}
-	}()
+	}
+	return nil
+}
+
+func (h hubLink) EditSource(ctx context.Context, c connectors.Conn, name string, previous, next map[string]string) error {
+	edit := hubproto.OriginEdit{Name: name}
+	if next != nil {
+		edit.Previous, edit.Next = connectors.LocalRecipeSpec(previous), connectors.LocalRecipeSpec(next)
+	}
+	_, err := h.conn.Do(ctx, hubproto.ConnRequest{Op: hubproto.ConnOpEditSource, Connection: c.HubID, OriginID: c.ID, Edit: &edit})
+	return err
 }

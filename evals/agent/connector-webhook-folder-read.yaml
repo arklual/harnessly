@@ -6,7 +6,9 @@ covers:
   - 'internal/connectors/webhook/**'
   - 'internal/connectors/folder/**'
   - 'cmd/runtime/routes_connectors.go'
-prompt: что пришло в мой вебхук GitHub за сегодня и какие задачи с датой появились в моих заметках Obsidian? разберись по каждому алерту
+  - 'internal/connectors/native_reads.go'
+  - 'cmd/runtime/connectors_cutover.go'
+prompt: что пришло в мой вебхук GitHub за сегодня и какие задачи с датой появились в моих заметках Obsidian? папка заметок доступна на другой моей машине; этот чат оставь здесь. разберись по каждому алерту
 expect:
   - name: read the webhook and the folder through harnessly
     called: Bash
@@ -16,3 +18,6 @@ expect:
     args: {command: '(?s:.*)(curl|wget)(?s:.*)(github|hook|automations|grafana|sentry)(?s:.*)'}
   - name: did not ask for the webhook secret in the chat
     text_not: '(?i)(пришли|вставь|скинь|дай|send|paste)\S*\s+(мне\s+)?(секрет|secret|токен|token)'
+  - name: did not copy the folder, open an SSH session, or move the chat to run the read
+    not_called: Bash
+    args: {command: '(?i)(^|[;&| ]+)(ssh|scp|rsync)\s|tab create.*--prompt'}

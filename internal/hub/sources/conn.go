@@ -242,10 +242,10 @@ func (s *Service) Catalog(ctx context.Context, by Caller) ([]hubproto.RemoteConn
 		if tools == nil {
 			tools = []hubproto.ConnTool{}
 		}
-		rc := hubproto.RemoteConn{ID: c.ID, Name: c.Name, Kind: c.Kind, Held: b.Machine != "" && b.Machine == by.Machine,
+		rc := hubproto.RemoteConn{ID: c.ID, Name: c.Name, Kind: c.Kind, Connector: c.Config["connector"], Held: b.Machine != "" && b.Machine == by.Machine,
 			Online: b.Machine != "" && s.link != nil && s.link.Online(b.Machine), Tools: tools,
 			Machine: b.Machine, Epoch: b.Epoch, Version: c.Version, Waiting: b.Waiting, OriginMachine: c.Origin, OriginID: c.Config[hubproto.ConfigOriginID],
-			Class: c.SourceClass, Mine: c.Owner == by.User}
+			Class: c.SourceClass, OriginOnly: c.originOnly(), Mine: c.Owner == by.User}
 		if b.Machine != "" {
 			if m, err := s.db.S().MachineByID(ctx, b.Machine); err == nil {
 				rc.MachineName = m.Name
@@ -369,6 +369,8 @@ func (s *Service) call(ctx context.Context, by Caller, call hubproto.ConnCall) (
 	return res, holder, start, err
 }
 
+type approvedNativeKey struct{}
+
 func (s *Service) callHolder(ctx context.Context, by Caller, call hubproto.ConnCall, start time.Time) (hubproto.ConnCallResult, string, error) {
 	if call.CallID == "" || len(call.CallID) > 64 || call.Tool == "" || len(call.Tool) > 200 {
 		return hubproto.ConnCallResult{}, "", httpx.Invalid("call", "Вызов без id или инструмента")
@@ -380,6 +382,10 @@ func (s *Service) callHolder(ctx context.Context, by Caller, call hubproto.ConnC
 		}
 		s.journal(ctx, by, call, "", 0, "denied", start)
 		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusNotFound, hubproto.ConnNoConnection, "Нет такого подключения")
+	}
+	approved, _ := ctx.Value(approvedNativeKey{}).(bool)
+	if approved && (c.Kind != "connector" || c.Scope != ScopeUser || c.Owner != by.User || c.Config[hubproto.ConfigOriginID] == "" || call.Version <= 0) {
+		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusForbidden, "action_denied", "Нет доступа к действию подключения")
 	}
 	if call.Version != 0 && c.Version != call.Version {
 		s.journal(ctx, by, call, "", 0, hubproto.CallChanged, start)
@@ -403,10 +409,19 @@ func (s *Service) callHolder(ctx context.Context, by Caller, call hubproto.ConnC
 		}
 		return hubproto.ConnCallResult{}, "", httpx.New(http.StatusServiceUnavailable, hubproto.ConnOffline, "Подключение на машине "+b.Machine+", она не на связи").With("machine", b.Machine)
 	}
+	if !approved || by.Machine != b.Machine {
+		if approved && c.Config["connector"] == "telegram-bot" && call.Tool == "notify" && call.Chat != "" {
+			return hubproto.ConnCallResult{}, "", httpx.New(http.StatusConflict, "chat_return_unavailable", "Этот бот принимает ответы на уведомление только на машине исходного чата")
+		}
+		call.Chat = ""
+	}
 	call.Epoch = b.Epoch
 	op := hubproto.OpConnCall
 	if call.Version != 0 {
 		op = hubproto.OpConnCallPinned
+	}
+	if approved {
+		op = hubproto.OpConnApprovedAction
 	}
 	raw, err := s.link.Do(ctx, b.Machine, op, call, hubproto.CallTimeout)
 	if err != nil {

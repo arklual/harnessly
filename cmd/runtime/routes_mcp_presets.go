@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
@@ -23,7 +24,7 @@ import (
 
 // connectWebhook makes the webhook connection of a preset; the answer says where its address is.
 func connectWebhook(ctx context.Context, d deps, name string, values map[string]string, p mcpconn.TriggerPreset) (connectors.Conn, string, error) {
-	c, err := connectorsFor(d).Connect(ctx, webhook.ID, name, values)
+	c, err := connectorsFor(d).ConnectNew(ctx, webhook.ID, name, values, os.Getenv("RUNTIME_HUB_CUTOVER_NEW") != "off")
 	if err != nil {
 		return connectors.Conn{}, "", fmt.Errorf("%s", connectors.Say(err))
 	}
@@ -44,6 +45,9 @@ func webhookPlanner(d deps) mcpconn.WebhookPlanner {
 	return func(_ context.Context, slug, name string, values map[string]string, p mcpconn.TriggerPreset) (mcpconn.TriggerPlan, error) {
 		pairs := []mcpconn.Pair{{Name: "Ready trigger", Value: p.NameRu}, {Name: "Connection", Value: slug},
 			{Name: "Kind", Value: "incoming webhook · " + p.Webhook.Preset}}
+		if connectorsFor(d).Hub != nil && os.Getenv("RUNTIME_HUB_CUTOVER_NEW") != "off" {
+			pairs = append(pairs, mcpconn.Pair{Name: "Storage", Value: "Hub safe: signing key and any registration token for the new webhook."})
+		}
 		if values["target"] != "" {
 			pairs = append(pairs, mcpconn.Pair{Name: "Repository", Value: values["target"]})
 		}

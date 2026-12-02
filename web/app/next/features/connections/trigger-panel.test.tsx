@@ -123,6 +123,7 @@ describe('TriggerPanel', () => {
     });
     render(<TriggerPanel api={a} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новые сообщения в канале' }));
+    expect(screen.getByText(/Сохранённые данные входа остаются на машине/)).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: /channel_id/ }), { target: { value: 'c1' } });
     fireEvent.click(screen.getByRole('button', { name: /Черновик/ }));
     await screen.findByText('second');
@@ -216,6 +217,16 @@ const project = readPreset({
 });
 
 describe('ReadyTriggers', () => {
+  it('discloses where a new webhook signing key is stored before enabling the preset', async () => {
+    const webhook = { ...project, webhook: 'generic' };
+    render(
+      <TriggerPanel
+        api={api({ hubConfigured: true, presets: async () => ({ ok: true as const, value: [webhook] }) })}
+      />,
+    );
+    expect(await screen.findByText(/ключ подписи — в сейфе хаба/)).toBeTruthy();
+  });
+
   it('turns a ready trigger on with its one field, no recipe to write', async () => {
     const enable = vi.fn(async () => ({ ok: true as const, value: { connection: 'cx9', note: '' } }));
     render(

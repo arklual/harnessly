@@ -34,7 +34,11 @@ func (h rigHub) do(req hubproto.ConnRequest) (hubproto.ConnAnswer, error) {
 }
 
 func (h rigHub) Cutover(_ context.Context, c hubproto.Cutover) (hubproto.CutoverAnswer, error) {
-	ans, err := h.do(hubproto.ConnRequest{Op: hubproto.ConnOpCutover, Cutover: &c})
+	op := hubproto.ConnOpCutover
+	if c.NewSource {
+		op = hubproto.ConnOpCreateSource
+	}
+	ans, err := h.do(hubproto.ConnRequest{Op: op, Cutover: &c})
 	if err != nil || ans.Cutover == nil {
 		return hubproto.CutoverAnswer{}, errors.Join(err, errors.New("no cutover answer"))
 	}

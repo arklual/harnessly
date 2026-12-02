@@ -49,7 +49,8 @@ const (
 	// ConnCall in, ConnCallResult out (stage 2, docs/hub/sources.md «Вызовы агентов через держателя»).
 	OpConnCall = "conn.call"
 	// OpConnCallPinned requires a holder that enforces both the epoch and the configuration revision.
-	OpConnCallPinned = "conn.call.pinned"
+	OpConnCallPinned     = "conn.call.pinned"
+	OpConnApprovedAction = "conn.action.approved"
 )
 
 // Limits of a call through the holder.
@@ -108,6 +109,7 @@ func ToolsHash(tools []ConnTool) string {
 // ConnCall is one call of a tool of a connection. CallID is the caller's: the same call sent again carries the same id,
 // and the holder answers it from memory (CallMemory) instead of calling the tool twice.
 type ConnCall struct {
+	Chat       string          `json:"chat,omitempty"` // set by an approving runtime; usable only when the caller is the holder
 	CallID     string          `json:"callId"`
 	Connection string          `json:"connection"`
 	Epoch      int64           `json:"epoch,omitempty"`
@@ -431,6 +433,8 @@ type Binding struct {
 	Name        string            `json:"name,omitempty"`
 	Config      map[string]string `json:"config,omitempty"`
 	SourceClass string            `json:"sourceClass"`
+	// OnOrigin authorizes use of the original connection directory and machine-local account.
+	OnOrigin bool `json:"onOrigin,omitempty"`
 	// Auth says how the holder signs in; the value it reads from the hub's safe by the connection (SecretsConn).
 	Auth *ConnAuth `json:"auth,omitempty"`
 	// Secrets are the fields of the connection kept in the owner's safe (a webhook's signing secret, a token to register

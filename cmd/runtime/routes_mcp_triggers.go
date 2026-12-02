@@ -46,7 +46,7 @@ func saveTrigger(ctx context.Context, d deps, slug string, r mcprecipe.Recipe, u
 	if strings.TrimSpace(name) == "" {
 		name = slug + " · " + r.Trigger
 	}
-	return connectorsFor(d).Connect(ctx, mcprecipe.ID, name, values)
+	return connectorsFor(d).ConnectNew(ctx, mcprecipe.ID, name, values, strings.HasPrefix(slug, mcpconn.RecipeAccountPrefix) && os.Getenv("RUNTIME_HUB_CUTOVER_NEW") != "off")
 }
 
 // nextVersion is the recipe as the new version of the trigger replace: its version one more than the kept one's, and
@@ -174,6 +174,9 @@ func triggerPlanner(d deps) mcpconn.TriggerPlanner {
 		}
 		if len(r.Watch) > 0 {
 			pairs = append(pairs, mcpconn.Pair{Name: "Watch", Value: strings.Join(r.Watch, ", ")})
+		}
+		if replace == "" && strings.HasPrefix(ref, mcpconn.RecipeAccountPrefix) && connectorsFor(d).Hub != nil && os.Getenv("RUNTIME_HUB_CUTOVER_NEW") != "off" {
+			pairs = append(pairs, mcpconn.Pair{Name: "Storage", Value: "Hub: trigger definition and cursor. The selected account stays on its machine."})
 		}
 		pairs = append(pairs, versionPairs...)
 		return mcpconn.TriggerPlan{Name: name, Pairs: pairs, Found: samplesText(samples),

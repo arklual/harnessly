@@ -33,7 +33,7 @@ func (s *Service) Move(ctx context.Context, by Caller, connection, machine strin
 		return hubproto.Binding{}, err
 	}
 	if b.Machine == machine {
-		return s.bindingFor(ctx, connection, b.Epoch)
+		return s.bindingFor(ctx, connection, machine, b.Epoch)
 	}
 	beats, err := s.beats(ctx)
 	if err != nil {
@@ -59,11 +59,11 @@ func (s *Service) Move(ctx context.Context, by Caller, connection, machine strin
 }
 
 // bindingFor is the binding of a connection at its epoch, read now.
-func (s *Service) bindingFor(ctx context.Context, connection string, epoch int64) (hubproto.Binding, error) {
+func (s *Service) bindingFor(ctx context.Context, connection, machine string, epoch int64) (hubproto.Binding, error) {
 	var out hubproto.Binding
 	err := s.db.Tx(ctx, func(st store.Store) error {
 		var err error
-		out, err = s.bindingOf(ctx, st.Q(), connection, epoch)
+		out, err = s.bindingOf(ctx, st.Q(), connection, machine, epoch)
 		return err
 	})
 	return out, err

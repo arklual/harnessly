@@ -190,20 +190,27 @@ func (m *Managed) hookLoop(ctx context.Context, src *msrc) {
 			gen := src.gen
 			src.mu.Unlock()
 			ok := m.hookFrame(ctx, src, gen, b.Key, b.Header, b.Body, []string{b.ID})
+			if !ok {
+				// A failed local write is not a malformed payload. Leave the body queued (and
+				// in the hub spool) and retry; cancellation hands it to the next holder.
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(time.Second):
+					continue
+				}
+			}
 			src.mu.Lock()
 			if len(src.bodies) > 0 && src.bodies[0].ID == b.ID {
 				src.bodies = src.bodies[1:]
 			}
 			src.mu.Unlock()
-			if !ok {
-				return
-			}
 		}
 	}
 }
 
 // hookFrame makes the events of one checked request and keeps them as a frame (with the spool's ids, when it came from
-// there); a body that makes no events because it does not parse is unparsed. false when ctx ended.
+// there); a body that makes no events because it does not parse is unparsed. false on cancellation or a storage failure.
 func (m *Managed) hookFrame(ctx context.Context, src *msrc, gen int, key string, header map[string]string, body []byte, spool []string) bool {
 	h := http.Header{}
 	for k, v := range header {
@@ -213,12 +220,12 @@ func (m *Managed) hookFrame(ctx context.Context, src *msrc, gen int, key string,
 	var unparsed []string
 	if err != nil {
 		Trace.Add(src.conn, "webhook", TraceWarn, "webhook body not taken: "+sayOf(err), map[string]any{"source": src.id})
+		if !errors.Is(err, ErrBadArgs) {
+			return false
+		}
 		events, unparsed = nil, spool
 	}
-	src.mu.Lock()
-	cur, memo := src.ch.tip()
-	src.mu.Unlock()
-	return m.appendSpool(ctx, src, gen, events, cur, memo, spool, unparsed)
+	return m.appendBatch(ctx, src, gen, events, "", nil, spool, unparsed, true)
 }
 
 // Hook takes a checked request the hub passes at once (conn.hook, an organization that keeps no bodies): it answers OK

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/ly-solutions/harnessly/internal/hookauth"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -36,6 +37,30 @@ func (s *Service) Cutover(ctx context.Context, by Caller, in hubproto.Cutover) (
 	if in.Origin == "" || len(in.Origin) > 100 || in.Account == "" || !json.Valid(in.Spec) {
 		return ans, httpx.Invalid("cutover", "Подключение без id, аккаунта или спецификации источника")
 	}
+	hook := in.Kind == hubproto.CutoverWebhook
+	local := in.Kind == hubproto.CutoverLocalRecipe
+	if !hook && in.Config["connector"] == ConnectorWebhook || !local && in.Config[hubproto.ConfigLocalAccount] != "" {
+		return ans, httpx.Invalid("kind", "Missing webhook or local recipe cutover kind")
+	}
+	if hook || local {
+		var spec struct {
+			Connector string
+			Config    map[string]string
+		}
+		if json.Unmarshal(in.Spec, &spec) != nil || spec.Connector != in.Config["connector"] || in.Auth != nil {
+			return ans, httpx.Invalid("spec", "Invalid machine source")
+		}
+		if hook && (spec.Connector != ConnectorWebhook || !hookauth.Known(spec.Config["preset"]) || in.Config[SafePrefix+hookauth.SecretKey(spec.Config["preset"])] == "") {
+			return ans, httpx.Invalid("webhook", "Missing webhook preset or signing key")
+		}
+		accountID, exact := strings.CutPrefix(in.Config[hubproto.ConfigLocalAccount], "account:mcp:")
+		if local && (spec.Connector != "mcp-recipe" || in.Class != hubproto.ClassExclusive || !exact || accountID == "") {
+			return ans, httpx.Invalid("recipe", "Missing pinned recipe account")
+		}
+		in.Kind = "connector"
+		// These are distinct endpoints or machine accounts, even if their settings or local IDs match.
+		in.Account = digest(by.Machine + "\n" + in.Origin + "\n" + in.Account)
+	}
 	if in.Kind != "connector" && in.Kind != "mcp" {
 		return ans, httpx.Invalid("kind", "Переезжают коннекторы и рецепты MCP")
 	}
@@ -54,6 +79,24 @@ func (s *Service) Cutover(ctx context.Context, by Caller, in hubproto.Cutover) (
 		if c.Origin == by.Machine && c.Config[hubproto.ConfigOriginID] == in.Origin {
 			mine = &conns[i]
 			break
+		}
+	}
+	// A retry after a lost reply must never reset a live cursor, restart the holder,
+	// or undo a placement decision. Incomplete creations without a binding resume below.
+	if mine != nil && mine.Managed {
+		b, err := s.Binding(ctx, mine.ID)
+		if err != nil {
+			return ans, err
+		}
+		srcs, err := s.Sources(ctx, mine.ID)
+		if err != nil {
+			return ans, err
+		}
+		if (in.NewSource || b.Epoch > 0) && len(srcs) != 0 {
+			if in.NewSource && b.Epoch == 0 {
+				s.syncOwner(ctx, by.User)
+			}
+			return hubproto.CutoverAnswer{Connection: mine.ID, Source: srcs[0].ID, Epoch: b.Epoch}, nil
 		}
 	}
 	if mine == nil {
@@ -106,13 +149,23 @@ func (s *Service) Cutover(ctx context.Context, by Caller, in hubproto.Cutover) (
 		raw, _ := json.Marshal(cfg)
 		araw, _ := json.Marshal(auth)
 		// The class comes with the move again; an exclusive connection is pinned to the machine it comes from now.
-		if _, err := s.db.Exec(ctx, `UPDATE connections SET name = ?, config = ?, auth = ?, source_class = ?, origin = ?, version = version + 1, updated_at = ? WHERE id = ?`,
-			in.Name, string(raw), string(araw), in.Class, by.Machine, store.Ms(s.now()), c.ID); err != nil {
+		if _, err := s.db.Exec(ctx, `UPDATE connections SET kind = ?, name = ?, config = ?, auth = ?, source_class = ?, origin = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+			in.Kind, in.Name, string(raw), string(araw), in.Class, by.Machine, store.Ms(s.now()), c.ID); err != nil {
 			return ans, err
 		}
 	} else {
 		sp, _ := s.db.S().MachineByID(ctx, by.Machine)
-		c, err = s.CreateConnection(ctx, Connection{Owner: by.User, Space: sp.SpaceID, Kind: in.Kind, Name: in.Name, Config: cfg,
+		var requires []string
+		if in.NewSource {
+			requires = []string{hubproto.NativeSourceCap}
+			if in.Kind == "connector" && cfg["connector"] == "telegram-bot" {
+				// Every bot relays proposals; bound replies and button nonces refer to chats and
+				// approvals on its machine. Until those can travel, keep their executor there.
+				requires = append(requires, "machine:"+by.Machine)
+				in.Class = hubproto.ClassAck
+			}
+		}
+		c, err = s.CreateConnection(ctx, Connection{Requires: requires, Owner: by.User, Space: sp.SpaceID, Kind: in.Kind, Name: in.Name, Config: cfg,
 			SourceClass: in.Class, Origin: by.Machine, Auth: auth})
 		if err != nil {
 			return ans, err
@@ -133,9 +186,22 @@ func (s *Service) Cutover(ctx context.Context, by Caller, in hubproto.Cutover) (
 		in.State.Cursor, memo, in.LastOK, store.Ms(s.now()), src.ID); err != nil {
 		return ans, err
 	}
-	if _, err := s.db.Exec(ctx, `UPDATE connections SET managed = 1, updated_at = ? WHERE id = ?`, store.Ms(s.now()), c.ID); err != nil {
+	if err := s.db.TxRetry(ctx, func(st store.Store) error {
+		if hook {
+			if err := addHookAlias(ctx, st.Q(), by.Machine, in.Origin, src.ID, msNow(s)); err != nil {
+				return err
+			}
+		}
+		_, err := st.Q().Exec(ctx, `UPDATE connections SET managed = 1, updated_at = ? WHERE id = ?`, msNow(s), c.ID)
+		return err
+	}); err != nil {
 		return ans, err
 	}
+	if in.NewSource {
+		// A previously idle runtime sends no capability beats until it gets its first list.
+		s.syncOwner(ctx, by.User)
+		return hubproto.CutoverAnswer{Connection: c.ID, Source: src.ID}, nil
+	} // leader Tick selects an online, capable owner machine
 	b, err := s.Bind(ctx, c.ID, by.Machine, CutoverReason)
 	if err != nil {
 		return ans, err
@@ -155,6 +221,13 @@ func (s *Service) Release(ctx context.Context, by Caller, id string) (hubproto.R
 	if err != nil {
 		return out, err
 	}
+	hook := c.Config["connector"] == ConnectorWebhook && c.Config[hubproto.ConfigOriginID] != ""
+	if (hook || c.originOnly()) && by.Machine != c.Origin {
+		return out, httpx.New(http.StatusConflict, "origin_only", "Release this connection on its original machine")
+	}
+	if hook && s.noSpool != nil && s.noSpool(ctx, (hookTarget{conn: c}).org()) {
+		return out, httpx.New(http.StatusConflict, "hook_direct_delivery", "Cannot release a direct-delivery webhook while deliveries may be on the holder")
+	}
 	now := store.Ms(s.now())
 	err = s.db.TxRetry(ctx, func(st store.Store) error {
 		q := st.Q()
@@ -169,6 +242,20 @@ func (s *Service) Release(ctx context.Context, by Caller, id string) (hubproto.R
 		}
 		if _, err := q.Exec(ctx, `UPDATE connections SET managed = 0, version = version + 1, updated_at = ? WHERE id = ?`, now, id); err != nil {
 			return err
+		}
+		if hook {
+			// The managed flag above serializes with admission in spoolHook. A 202 body must reach
+			// commit before ownership (and its stable alias) can be returned to the local runner.
+			var pending int
+			if err := q.QueryRow(ctx, `SELECT COUNT(*) FROM hook_spool WHERE connection_id = ? AND expires_at > ?`, id, now).Scan(&pending); err != nil {
+				return err
+			}
+			if pending != 0 {
+				return httpx.New(http.StatusConflict, "hook_pending", "Wait for the holder to consume the webhook deliveries before releasing it")
+			}
+			if _, err := q.Exec(ctx, `DELETE FROM hook_aliases WHERE machine_id = ? AND local_id = ?`, c.Origin, c.Config[hubproto.ConfigOriginID]); err != nil {
+				return err
+			}
 		}
 		var srcID, spec string
 		err := q.QueryRow(ctx, `SELECT src.id, COALESCE(v.spec, '') FROM sources src LEFT JOIN source_versions v ON v.source_id = src.id AND v.hash = src.approved_version
@@ -193,6 +280,7 @@ func (s *Service) Release(ctx context.Context, by Caller, id string) (hubproto.R
 		return out, err
 	}
 	out.Origin = c.Config[hubproto.ConfigOriginID]
+	out.LocalAccount = c.Config[hubproto.ConfigLocalAccount]
 	s.log.Info("connection released to a machine", "connection", id, "machine", by.Machine)
 	// The holder hears it at its next beat; the owner's machines are told at once.
 	s.syncOwner(ctx, c.Owner)

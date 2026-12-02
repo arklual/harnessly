@@ -101,7 +101,12 @@ const bot: IConnectorConn = {
   warning: '',
   next: null,
   shown: [],
+  hubPending: false,
+  secrets: [],
+  exactRecipe: false,
+  remoteOnly: false,
   hub: {
+    sourceRouting: 'portable',
     managed: true,
     connection: 'hub-bot',
     machine: 'other',
@@ -147,6 +152,7 @@ beforeEach(() => {
       connections: [bot],
       ruled: [],
       hubAvailable: false,
+      hubConfigured: true,
       hubWaiting: [],
     }),
   );

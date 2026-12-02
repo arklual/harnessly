@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"sync"
@@ -204,5 +205,26 @@ func TestDefaultMaterializeMergesTheConfigs(t *testing.T) {
 		hubproto.BoundSource{ID: "s", Spec: json.RawMessage(`{"config":{"url":"https://example.com/f"}}`)})
 	if err != nil || id != "rss" || cfg["url"] != "https://example.com/f" || cfg["every"] != "5" || cfg["connector"] != "" {
 		t.Fatalf("%s %v %v", id, cfg, err)
+	}
+}
+
+func TestManagedExclusiveOriginDirectoryBeforeFirstSignIn(t *testing.T) {
+	svc := New(t.TempDir(), nil, nil)
+	m := svc.Managed()
+	b := hubproto.Binding{Connection: "c1", Epoch: 1, Kind: "connector", Config: map[string]string{"connector": "managed-test", hubproto.ConfigOriginID: "cx1"}, SourceClass: hubproto.ClassExclusive, OnOrigin: true}
+	bs := hubproto.BoundSource{ID: "s1"}
+	dir := func() string {
+		src, err := m.newSource(context.Background(), b, bs, DefaultMaterialize)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return src.in.Dir
+	}
+	if got := dir(); got != svc.dataDir("cx1") {
+		t.Fatal("did not select original directory before first sign-in", got)
+	}
+	b.OnOrigin = false
+	if got := dir(); got != filepath.Join(m.dir, "data", "s1") {
+		t.Fatal("used another machine's original directory", got)
 	}
 }

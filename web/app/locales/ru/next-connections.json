@@ -312,6 +312,7 @@
   "next.connections.accounts.route.agent-config": "Настроен у агента",
   "next.connections.accounts.route.holder": "Назначенная машина",
   "next.connections.accounts.route.no-path": "Нет маршрута",
+  "next.connections.accounts.route.hub-pending": "Ожидает сохранения в хабе",
   "next.connections.accounts.route.waiting": "Ожидает машину",
   "next.connections.accounts.route.offline": "Машина недоступна",
   "next.connections.accounts.route.unknown": "Не указан",
@@ -321,5 +322,7 @@
   "next.connections.accounts.capability.cluster": "Кластеры Kubernetes",
   "next.connections.accounts.capability.ssh": "SSH и узлы",
   "next.connections.accounts.capability.cloud": "Облачные ресурсы",
-  "next.connections.accounts.draft": "Подключи к Harnessly сервис или аккаунт: <укажите название, адрес или документацию>.\n\nСначала проверь, нет ли подходящего подключения. Если нужен новый доступ, определи сервис и способ подключения, объясни нужные права и используй штатный вход или карточку сейфа. Если по ссылке нельзя определить сервис и его возможности, ничего не добавляй и скажи, каких сведений не хватает."
+  "next.connections.accounts.draft": "Подключи к Harnessly сервис или аккаунт: <укажите название, адрес или документацию>.\n\nСначала проверь, нет ли подходящего подключения. Если нужен новый доступ, определи сервис и способ подключения, объясни нужные права и используй штатный вход или карточку сейфа. Если по ссылке нельзя определить сервис и его возможности, ничего не добавляй и скажи, каких сведений не хватает.",
+  "next.connections.trigger.hubWebhook": "Если настроено хранение в хабе, вебхук сохранится в хабе, а его ключ подписи — в сейфе хаба.",
+  "next.connections.trigger.hubRecipe": "Если настроено хранение в хабе, новый триггер сохранится в хабе. Триггер, привязанный к аккаунту этой машины, работает только здесь. Сохранённые данные входа остаются на машине."
 }

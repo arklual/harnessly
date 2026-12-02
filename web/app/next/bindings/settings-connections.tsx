@@ -102,7 +102,7 @@ const mcpOutcome = <T,>(res: TConnOutcome<T>): { value: T } | { error: string } 
 };
 
 /** The part of the page under trackers and wikis: the machine's MCP servers and the catalog. */
-const useMcpSettings = (machine: MachineId, item: string | null) => {
+const useMcpSettings = (machine: MachineId, item: string | null, hubConfigured: boolean | undefined) => {
   const [state, setState] = useState<TMcpLoad>({ k: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -207,7 +207,13 @@ const useMcpSettings = (machine: MachineId, item: string | null) => {
         onRefresh={refresh}
         triggers={(server) => {
           const config = appConfig();
-          return triggerApi(machine, server.id, config.hubLink, config.features['unified-connections']);
+          return triggerApi(
+            machine,
+            server.id,
+            config.hubLink,
+            config.features['unified-connections'],
+            hubConfigured,
+          );
         }}
         onRescan={async () => {
           const got = mcpOutcome(await syncMcp(machine));
@@ -279,24 +285,35 @@ const useConnectorSettings = (machine: MachineId) => {
     setAttempt((n) => n + 1);
   }, []);
 
-  // While a connection waits for a step of the person (a bot's pairing link), the list is read again every few
-  // seconds: the step goes away by itself once the bot got the code. «Check» stays the way to do it at once.
+  // Pairing and hub transfers can finish while this page is open. Do not overlap slow offline
+  // requests, or erase one-time webhook details from the create response on a background refresh.
   const stepOpen = state.k === 'ready' && state.list.connections.some((c) => c.next !== null);
+  const hubPending = state.k === 'ready' && state.list.connections.some((c) => c.hubPending);
+  const pollMs = stepOpen ? STEP_POLL_MS : hubPending ? 15_000 : 0;
   useEffect(() => {
-    if (!stepOpen) return undefined;
+    if (!pollMs) return undefined;
     let live = true;
-    const timer = window.setInterval(() => {
-      void loadConnectors(machine).then((res) => {
-        if (!live) return;
-        const got = connectorOutcome(res);
-        if ('value' in got) setState({ k: 'ready', list: got.value });
-      });
-    }, STEP_POLL_MS);
+    let timer: number;
+    const poll = async () => {
+      const got = connectorOutcome(await loadConnectors(machine));
+      if (!live) return;
+      if ('value' in got)
+        setState((cur) => {
+          if (cur.k !== 'ready') return cur;
+          const shown = new Map(
+            cur.list.connections.filter((c) => c.shown.length).map((c) => [c.id, c.shown]),
+          );
+          const connections = got.value.connections.map((c) => ({ ...c, shown: shown.get(c.id) ?? c.shown }));
+          return { k: 'ready', list: { ...got.value, connections } };
+        });
+      timer = window.setTimeout(() => void poll(), pollMs);
+    };
+    timer = window.setTimeout(() => void poll(), pollMs);
     return () => {
       live = false;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
-  }, [machine, stepOpen]);
+  }, [machine, pollMs]);
 
   const change = (next: (conns: readonly IConnectorConn[]) => readonly IConnectorConn[]) =>
     setState((cur) =>
@@ -370,6 +387,7 @@ const useConnectorSettings = (machine: MachineId) => {
           mode={mode}
           accountId={accountId}
           ruled={state.k === 'ready' ? state.list.ruled : undefined}
+          hubConfigured={state.k === 'ready' && state.list.hubConfigured}
           hubAvailable={state.k === 'ready' && state.list.hubAvailable}
           onHub={setHub}
           onHubMerge={mergeHub}
@@ -495,8 +513,12 @@ const ConnectionsSettings = ({
   unified,
 }: IConnectionsPageProps & { unified: boolean }) => {
   const root = useListScroll(item);
-  const mcp = useMcpSettings(machine, item);
   const connectors = useConnectorSettings(machine);
+  const mcp = useMcpSettings(
+    machine,
+    item,
+    connectors.state.k === 'ready' ? connectors.state.list.hubConfigured : undefined,
+  );
   const cli = useCliSettings(machine, unified);
   const [state, setState] = useState<TLoad>({ k: 'loading' });
   const [attempt, setAttempt] = useState(0);

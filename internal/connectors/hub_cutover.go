@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -39,24 +40,27 @@ type HubLink interface {
 // MCPServerInfo is what a recipe's MCP server is outside this machine: its address, and its key when it signs in with
 // one (a header; an OAuth server signs in through the hub, «Войти через хаб»).
 type MCPServerInfo struct {
-	URL         string
-	HeaderName  string
-	HeaderValue string
-	OAuth       bool
+	// LocalAccount is the immutable account:mcp:<id> reference on the origin. No credentials leave it.
+	LocalAccount string
+	URL          string
+	HeaderName   string
+	HeaderValue  string
+	OAuth        bool
 }
 
 // HubView is where the hub runs a connection, for the page; never kept.
 type HubView struct {
-	Managed     bool   `json:"managed"`
-	Connection  string `json:"connection"`
-	Machine     string `json:"machine"`
-	MachineName string `json:"machineName"`
-	Here        bool   `json:"here"`
-	Online      bool   `json:"online"`
-	Epoch       int64  `json:"epoch"`
-	LastOK      int64  `json:"lastOk"`
-	Waiting     string `json:"waiting"`
-	Auth        string `json:"auth"`
+	SourceRouting string `json:"sourceRouting,omitempty"`
+	Managed       bool   `json:"managed"`
+	Connection    string `json:"connection"`
+	Machine       string `json:"machine"`
+	MachineName   string `json:"machineName"`
+	Here          bool   `json:"here"`
+	Online        bool   `json:"online"`
+	Epoch         int64  `json:"epoch"`
+	LastOK        int64  `json:"lastOk"`
+	Waiting       string `json:"waiting"`
+	Auth          string `json:"auth"`
 }
 
 // NeedConsent refuses a cutover whose keys the owner has not agreed to keep in the hub's safe.
@@ -74,11 +78,11 @@ func (e *MergeOffer) Error() string {
 }
 
 // ErrNotMovable: a connection whose source the managed path does not run does not move to the hub.
-var ErrNotMovable = errors.New("only a connection whose source the hub can run moves to it (RSS, CalDAV, IMAP, a recipe, a Telegram bot, a Telegram account, a folder, Obsidian)")
+var ErrNotMovable = errors.New("only a connection whose source the hub can run moves to it (RSS, CalDAV, IMAP, a recipe, a Telegram bot, a Telegram account, a folder, Obsidian, a webhook)")
 
 // MovableConnectors are the connectors whose sources run on the managed path: cursor ones, the bot (ack, stage 5) and
 // the exclusive ones (pinned to this machine).
-var MovableConnectors = []string{"rss", "caldav", "imap", "mcp-recipe", "telegram-bot", "telegram-account", "folder", "obsidian"}
+var MovableConnectors = []string{"rss", "caldav", "imap", "mcp-recipe", "telegram-bot", "telegram-account", "folder", "obsidian", "webhook"}
 
 // ExclusiveConnectors hold what lives on one machine only (an MTProto session, a folder of its disk): in the hub they are
 // pinned to the machine they came from and move by hand only.
@@ -143,6 +147,21 @@ func (s *Service) ToHub(ctx context.Context, id string, consent bool) (Conn, err
 	if s.Hub == nil {
 		return Conn{}, errors.New("this machine has no hub that keeps connections")
 	}
+	if !s.setMoving(id, true) {
+		return Conn{}, errors.New("the connection is moving already")
+	}
+	var c Conn
+	// The source stops — and is over: a bot's long poll ends here before the hub's path reads the token — and its outbox
+	// goes out first: nothing the machine read is left behind. A batch read and not yet kept was not acknowledged to the
+	// service (the offset moves with the next read only), so the hub's path reads it again.
+	// start refuses a moving connection. Clear the flag before restarting on failure.
+	restart := false
+	defer func() {
+		s.setMoving(id, false)
+		if restart {
+			s.runner.start(c)
+		}
+	}()
 	c, err := s.Get(id)
 	if err != nil {
 		return c, err
@@ -156,39 +175,57 @@ func (s *Service) ToHub(ctx context.Context, id string, consent bool) (Conn, err
 	if len(c.Secrets) > 0 && !consent {
 		return c, &NeedConsent{Fields: slices.Clone(c.Secrets)}
 	}
-	if !s.setMoving(id, true) {
-		return c, errors.New("the connection is moving already")
-	}
-	defer s.setMoving(id, false)
-	// The source stops — and is over: a bot's long poll ends here before the hub's path reads the token — and its outbox
-	// goes out first: nothing the machine read is left behind. A batch read and not yet kept was not acknowledged to the
-	// service (the offset moves with the next read only), so the hub's path reads it again.
-	restart := func() { s.runner.start(c) }
 	pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	stopped := s.runner.stopWait(pctx, id)
 	pushed := stopped && s.runner.drained(pctx, id)
 	cancel()
 	if !pushed {
-		restart()
+		restart = true
 		return c, errors.New("the connection's outbox could not be pushed to the hub now: try again when the hub is reachable")
 	}
-	in, err := s.cutoverOf(ctx, c)
+	in, err := s.cutoverOf(ctx, c, consent)
 	if err != nil {
-		restart()
+		restart = true
 		return c, err
+	}
+	in.NewSource = c.HubPending && !c.HubLegacyMove
+	// A lost reply can also follow an explicitly approved legacy transfer. Fence its
+	// local worker durably before sending, and retry the original operation after restart.
+	if !c.HubPending {
+		next, e := s.update(id, func(x *Conn) { x.HubPending = true; x.HubLegacyMove = true; x.HubError = "waiting_for_hub" })
+		if e != nil {
+			restart = true
+			return c, e
+		}
+		c = next
+		s.changed()
 	}
 	ans, err := s.Hub.Cutover(ctx, in)
 	if err != nil {
-		restart()
+		restart = true
 		return c, err
 	}
 	if ans.Merge != nil {
-		restart()
+		if c.HubLegacyMove {
+			next, e := s.update(id, func(x *Conn) { x.HubPending = false; x.HubLegacyMove = false; x.HubError = "" })
+			if e != nil {
+				return c, e
+			}
+			c = next
+		}
+		restart = true
 		return c, &MergeOffer{Proposal: *ans.Merge}
 	}
-	c, err = s.update(id, func(x *Conn) { x.HubID = ans.Connection })
+	if ans.Connection == "" {
+		restart = true
+		return c, errors.New("empty connection from the hub")
+	}
+	c, err = s.update(id, func(x *Conn) { x.HubID, x.HubPending, x.HubLegacyMove, x.HubError = ans.Connection, false, false, "" })
 	if err != nil {
 		return c, err
+	}
+	if _, ok := s.Hub.(hubCredentials); ok && len(c.Secrets) > 0 {
+		_ = s.secrets.Remove(SecretName(c.ID))
 	}
 	s.forgetCatalog()
 	s.changed()
@@ -196,7 +233,15 @@ func (s *Service) ToHub(ctx context.Context, id string, consent bool) (Conn, err
 }
 
 // cutoverOf is a connection as it goes to the hub, its keys written to the owner's safe there.
-func (s *Service) cutoverOf(ctx context.Context, c Conn) (hubproto.Cutover, error) {
+func (s *Service) cutoverOf(ctx context.Context, c Conn, consent bool) (hubproto.Cutover, error) {
+	if c.HubPending && !c.HubLegacyMove && c.Connector == "telegram-bot" {
+		// The creation response may precede the first assignment. Generate its one-time /start
+		// link before snapshotting the memo, not later against an unassigned local copy.
+		conn, _ := Lookup(c.Connector)
+		if _, ok := conn.(Stepper).Next(ctx, s.ownInstance(c, nil)); !ok {
+			return hubproto.Cutover{}, errors.New("the bot's pairing link is not ready")
+		}
+	}
 	st := s.runner.load(c.ID)
 	memo, _ := os.ReadFile(s.memoFile(c.ID))
 	var lastOK int64
@@ -208,6 +253,11 @@ func (s *Service) cutoverOf(ctx context.Context, c Conn) (hubproto.Cutover, erro
 	}
 	out := hubproto.Cutover{Origin: c.ID, Name: c.Name, Account: AccountDigest(c), FP: fpPrefix(c), Class: ClassOf(c),
 		State: hubproto.SourceState{Cursor: string(st.Cursor), Memo: memo}, LastOK: lastOK, Config: map[string]string{}}
+	// A path or matching preferences do not identify two sessions/accounts. Never
+	// offer to discard another connection on that evidence alone.
+	if out.Class == hubproto.ClassExclusive || len(c.Secrets) > 0 {
+		out.Account = AccountDigest(Conn{Connector: c.Connector, Config: map[string]string{"origin_id": c.ID}})
+	}
 	if len(c.Secrets) > 0 {
 		values := map[string]string{}
 		if raw, err := s.secrets.Reveal(SecretName(c.ID)); err == nil {
@@ -226,6 +276,9 @@ func (s *Service) cutoverOf(ctx context.Context, c Conn) (hubproto.Cutover, erro
 	}
 	if c.Connector != "mcp-recipe" {
 		out.Kind = "connector"
+		if c.Connector == "webhook" {
+			out.Kind = hubproto.CutoverWebhook
+		}
 		out.Config["connector"] = c.Connector
 		spec, _ := json.Marshal(SourceSpec{Connector: c.Connector, Config: c.Config})
 		out.Spec = spec
@@ -239,23 +292,31 @@ func (s *Service) cutoverOf(ctx context.Context, c Conn) (hubproto.Cutover, erro
 	if err != nil {
 		return out, err
 	}
+	if info.LocalAccount != "" {
+		out.Kind, out.Class = hubproto.CutoverLocalRecipe, hubproto.ClassExclusive
+		out.Config["connector"], out.Config[hubproto.ConfigLocalAccount] = c.Connector, info.LocalAccount
+		out.Spec = LocalRecipeSpec(c.Config)
+		return out, nil
+	}
 	if info.URL == "" {
 		return out, errors.New("the recipe's MCP server runs on this machine only (no address): it stays here")
 	}
 	out.Kind = "mcp"
 	out.Config["url"] = info.URL
 	if info.HeaderValue != "" {
-		name := "connector-" + c.ID + "-key"
-		if err := s.Hub.PutSecret(ctx, name, info.HeaderValue); err != nil {
-			return out, fmt.Errorf("the server's key did not reach the hub's safe: %w", err)
+		if !consent {
+			return out, &NeedConsent{Fields: []string{"MCP server key"}}
 		}
-		if strings.EqualFold(info.HeaderName, "Authorization") && strings.HasPrefix(info.HeaderValue, "Bearer ") {
-			if err := s.Hub.PutSecret(ctx, name, strings.TrimPrefix(info.HeaderValue, "Bearer ")); err != nil {
-				return out, err
-			}
+		name := "connector-" + c.ID + "-key"
+		value := info.HeaderValue
+		if strings.EqualFold(info.HeaderName, "Authorization") && strings.HasPrefix(value, "Bearer ") {
+			value = strings.TrimPrefix(value, "Bearer ")
 			out.Auth = &hubproto.CutoverAuth{Kind: hubproto.AuthBearer, Secret: name}
 		} else {
 			out.Auth = &hubproto.CutoverAuth{Kind: hubproto.AuthHeader, Secret: name, Header: info.HeaderName}
+		}
+		if err := s.Hub.PutSecret(ctx, name, value); err != nil {
+			return out, fmt.Errorf("the server's key did not reach the hub's safe: %w", err)
 		}
 	}
 	rest := map[string]string{}
@@ -275,12 +336,25 @@ func (s *Service) FromHub(ctx context.Context, id string) (Conn, error) {
 	if s.Hub == nil {
 		return Conn{}, errors.New("this machine has no hub that keeps connections")
 	}
+	if !s.setMoving(id, true) {
+		return Conn{}, errors.New("connection is changing")
+	}
+	var start *Conn
+	defer func() {
+		s.setMoving(id, false)
+		if start != nil {
+			s.runner.start(*start)
+		}
+	}()
 	c, err := s.Get(id)
 	if err != nil {
 		return c, err
 	}
 	if c.HubID == "" {
 		return c, nil
+	}
+	if err := s.restoreStaging(ctx, c); err != nil {
+		return c, err
 	}
 	rel, err := s.Hub.Release(ctx, c.HubID)
 	if err != nil {
@@ -303,12 +377,18 @@ func (s *Service) FromHub(ctx context.Context, id string) (Conn, error) {
 	} else {
 		_ = os.Remove(s.memoFile(id))
 	}
-	c, err = s.update(id, func(x *Conn) { x.HubID = "" })
+	c, err = s.update(id, func(x *Conn) {
+		x.HubID = ""
+		if x.Connector == "mcp-recipe" && rel.LocalAccount != "" {
+			// A legacy slug may have been reassigned during the move. Never revive that lookup.
+			x.Config["server"] = rel.LocalAccount
+		}
+	})
 	if err != nil {
 		return c, err
 	}
 	s.forgetCatalog()
-	s.runner.start(c)
+	start = &c
 	s.changed()
 	return c, nil
 }
@@ -414,7 +494,7 @@ func (s *Service) HubWaitingHere(ctx context.Context) []HubWaiting {
 	}
 	var out []HubWaiting
 	for _, rc := range cat {
-		if rc.Mine && rc.Waiting != "" && !rc.Held {
+		if rc.Mine && rc.Waiting != "" && !rc.Held && !rc.OriginOnly {
 			out = append(out, HubWaiting{Connection: rc.ID, Name: rc.Name, Kind: rc.Kind, Class: rc.Class, Waiting: rc.Waiting, MachineName: rc.MachineName})
 		}
 	}
@@ -449,13 +529,26 @@ func (s *Service) withHub(ctx context.Context, c *Conn) {
 		return
 	}
 	cat, _ := s.hubCatalog(ctx)
-	v := &HubView{Managed: true, Connection: c.HubID, Online: true}
+	v := &HubView{Managed: true, Connection: c.HubID}
 	for _, rc := range cat {
 		if rc.ID != c.HubID {
 			continue
+		}
+		if rc.Class == hubproto.ClassExclusive || rc.OriginOnly {
+			v.SourceRouting = "exclusive"
+		} else if rc.Class != "" {
+			v.SourceRouting = "portable"
 		}
 		v.Machine, v.MachineName, v.Here, v.Online, v.Epoch, v.LastOK, v.Waiting, v.Auth =
 			rc.Machine, rc.MachineName, rc.Held, rc.Online, rc.Epoch, rc.LastOK, rc.Waiting, rc.Auth
 	}
 	c.Hub = v
+}
+
+// LocalRecipeSpec is the canonical spec for create and compare-and-set edits. The binding selects the account.
+func LocalRecipeSpec(cfg map[string]string) json.RawMessage {
+	rest := maps.Clone(cfg)
+	delete(rest, "server")
+	raw, _ := json.Marshal(SourceSpec{Connector: "mcp-recipe", Config: rest})
+	return raw
 }

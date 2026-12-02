@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -136,6 +137,7 @@ type Action struct {
 
 // Spec describes a connector: the card of the catalog, the form, the tools and the events.
 type Spec struct {
+	SourceRouting string `json:"sourceRouting,omitempty"`
 	// ID is stable and short, [a-z][a-z0-9-]*: "rss", "imap", "caldav". It names the connector in every event.
 	ID      string  `json:"id"`
 	Kind    Kind    `json:"kind"`
@@ -416,6 +418,18 @@ func Catalog() []Spec {
 		out = append(out, c.Spec())
 	}
 	regMu.RUnlock()
+	for i := range out {
+		conn := Conn{Connector: out[i].ID}
+		if Movable(conn) {
+			out[i].SourceRouting = "portable"
+			if out[i].ID == "mcp-recipe" {
+				out[i].SourceRouting = "account"
+			}
+			if slices.Contains(ExclusiveConnectors, out[i].ID) || out[i].ID == "telegram-bot" {
+				out[i].SourceRouting = "exclusive"
+			}
+		}
+	}
 	order := map[Kind]int{}
 	for i, k := range Kinds {
 		order[k] = i

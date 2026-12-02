@@ -129,6 +129,7 @@ func (m *Managed) watchLoop(ctx context.Context, c *mconn, src *msrc) {
 			return m.watchEmit(wctx, src, gen, events, next)
 		})
 		close(guard)
+		interrupted := wctx.Err() != nil
 		cancel()
 		if ctx.Err() != nil {
 			return
@@ -137,7 +138,7 @@ func (m *Managed) watchLoop(ctx context.Context, c *mconn, src *msrc) {
 			src.tried(m.now(), err)
 			Trace.Add(src.conn, "source", TraceError, "managed watcher stopped: "+sayOf(err), map[string]any{"source": src.id})
 		}
-		if errors.Is(err, errChainReset) || wctx.Err() != nil {
+		if errors.Is(err, errChainReset) || interrupted {
 			continue // at once: a reset or a pause of the hub, not the service
 		}
 		t := time.NewTimer(dur(m.Restart, watchRestart))
@@ -157,7 +158,10 @@ func (m *Managed) watchEmit(ctx context.Context, src *msrc, gen int, events []Ev
 	memo := src.memo
 	src.mu.Unlock()
 	if !m.appendFrames(ctx, src, gen, events, string(next), memo) {
-		return ctx.Err()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("the watcher frame could not be kept")
 	}
 	src.mu.Lock()
 	if src.gen != gen {
@@ -209,21 +213,37 @@ func (m *Managed) memoOf(connection string) (load, store func(v any) error, ok b
 			}
 		}
 	}
-	ctx := m.ctx
+	var ctx context.Context
+	if c != nil {
+		ctx = c.ctx
+	}
 	m.mu.Unlock()
 	if src == nil || ctx == nil {
 		return nil, nil, false
 	}
-	store = func(v any) error {
-		if err := src.in.Store(v); err != nil {
+	return src.in.Load, m.memoWriter(ctx, src), true
+}
+
+// memoWriter is tied to this binding's lifetime and source, not a future holder or revision.
+func (m *Managed) memoWriter(ctx context.Context, src *msrc) func(any) error {
+	return func(v any) error {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		src.mu.Lock()
-		gen, memo := src.gen, src.memo
-		cur, _ := src.ch.tip()
+		gen := src.gen
 		src.mu.Unlock()
-		m.appendFrames(ctx, src, gen, nil, cur, memo)
-		return nil
+		if err := src.in.Store(v); err != nil {
+			return err
+		}
+		if !m.appendBatch(ctx, src, gen, nil, "", nil, nil, nil, true) {
+			return errors.New("the source record could not be kept")
+		}
+		src.mu.Lock()
+		defer src.mu.Unlock()
+		if src.gen != gen {
+			return errChainReset
+		}
+		return ctx.Err()
 	}
-	return src.in.Load, store, true
 }

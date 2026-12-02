@@ -273,7 +273,7 @@ func (conn) Discover(_ context.Context, _ connectors.Instance, field string) ([]
 	}
 	var out []connectors.Choice
 	for _, s := range list {
-		out = append(out, connectors.Choice{Value: s.Slug, Label: connectors.T(s.Name, s.Name)})
+		out = append(out, connectors.Choice{Value: mcpconn.RecipeAccountPrefix + s.ID, Label: connectors.T(s.Name, s.Name)})
 	}
 	return out, nil
 }

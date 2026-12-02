@@ -64,7 +64,12 @@ export interface IConnectorField {
   generate: boolean;
 }
 
+export type TSourceRouting = 'exclusive' | 'portable' | 'account';
+const readRouting = (v: unknown): TSourceRouting | null =>
+  v === 'exclusive' || v === 'portable' || v === 'account' ? v : null;
+
 export interface IConnectorSpec {
+  sourceRouting: TSourceRouting | null;
   id: string;
   kind: TConnectorKind;
   title: string;
@@ -91,7 +96,14 @@ export interface IConnectorConn {
   next: IConnectorStep | null;
   /** What the person sees once, right after a connect or a reissue: the address, a generated secret. */
   shown: readonly IConnectorShown[];
-  /** How the hub runs it (HRN-1822); null when the hub does not. */
+  /** Names only, for reviewing an explicit transfer of existing credentials. */
+  secrets: readonly string[];
+  exactRecipe: boolean;
+  remoteOnly: boolean;
+  /** A new connection authorized hub storage, but ownership has not been confirmed yet. */
+  hubPending: boolean;
+  hubError?: string;
+  /** The execution assignment, when reported by the hub. */
   hub: IConnectorHub | null;
 }
 
@@ -108,6 +120,7 @@ export type THubAuth = (typeof HUB_AUTH)[keyof typeof HUB_AUTH];
 
 /** The hub's side of a connection: it keeps the state and picks the machine that runs it. */
 export interface IConnectorHub {
+  sourceRouting: TSourceRouting | null;
   managed: boolean;
   connection: string;
   machine: string;
@@ -250,6 +263,7 @@ export const fieldShown = (
 export const readSpec = (v: unknown): IConnectorSpec => {
   const o = obj(v, 'spec');
   return {
+    sourceRouting: readRouting(o.sourceRouting),
     id: str(o.id, 'spec.id'),
     kind: kindOf(o.kind),
     title: word(o.title, 'spec.title'),
@@ -279,7 +293,19 @@ export const readConnectorConn = (v: unknown): IConnectorConn => {
       const so = obj(v, 'shown');
       return { label: word(so.label, 'shown.label'), value: str(so.value, 'shown.value') };
     }),
-    hub: readHub(o.hub),
+    remoteOnly: o.remoteOnly === true,
+    secrets: list(o.secrets, 'secrets', (v) => str(v, 'secret field')),
+    exactRecipe:
+      o.connector === 'mcp-recipe' &&
+      typeof o.config === 'object' &&
+      o.config !== null &&
+      'server' in o.config &&
+      typeof o.config.server === 'string' &&
+      o.config.server.startsWith('account:mcp:'),
+    hubPending: o.hubPending === true,
+    hubError: optStr(o.hubError, 'hubError'),
+    // Write responses may have the durable hub ID without the live assignment from the listing.
+    hub: readHub(o.hub ?? (o.hubId ? { managed: true, connection: o.hubId } : null)),
   };
 };
 
@@ -289,6 +315,7 @@ const readHub = (v: unknown): IConnectorHub | null => {
   if (v === undefined || v === null) return null;
   const o = obj(v, 'hub');
   return {
+    sourceRouting: readRouting(o.sourceRouting),
     managed: o.managed === true,
     connection: optStr(o.connection, 'hub.connection'),
     machine: optStr(o.machine, 'hub.machine'),
@@ -372,7 +399,9 @@ export interface IConnectorsList {
   connections: readonly IConnectorConn[];
   /** The connectors that have default rules (internal/connectors/rules). */
   ruled: readonly string[];
-  /** This machine's hub keeps connections: the «Hub runs it» switch is shown. */
+  /** The runtime supports hub storage for new sources, independent of reachability. */
+  hubConfigured: boolean;
+  /** The hub is answering now (manual storage changes are available). */
   hubAvailable: boolean;
   /** The person's connections the hub keeps that wait for a machine (an exclusive one whose machine is away): this
    * machine may take one by hand (HRN-1822, stage 5). */
@@ -401,6 +430,7 @@ const readListing = orRefusal((o): IConnectorsList => ({
   catalog: list(o.catalog, 'catalog', readSpec),
   connections: list(o.connections, 'connections', readConnectorConn),
   ruled: o.ruled === undefined ? [] : list(o.ruled, 'ruled', (v) => str(v, 'ruled')),
+  hubConfigured: o.hubConfigured === true,
   hubAvailable: o.hubAvailable === true,
   hubWaiting:
     o.hubWaiting === undefined || o.hubWaiting === null
@@ -441,6 +471,8 @@ export const loadConnectors = (machine: MachineId) =>
   getPage(path(machine, '/connectors'), readListing, TIMEOUT_MS);
 
 export interface IConnectorInput {
+  /** Set only by a create form that disclosed the hub safe before submission. */
+  hubStorage?: true;
   connector: string;
   name: string;
   values: Readonly<Record<string, string>>;

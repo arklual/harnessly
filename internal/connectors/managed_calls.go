@@ -55,6 +55,17 @@ type toolsOf struct {
 
 // Call answers a call the hub passed on, only at the required holder epoch and configuration revision.
 func (m *Managed) Call(ctx context.Context, call hubproto.ConnCall) hubproto.ConnCallResult {
+	return m.callWith(ctx, call, m.Caller, "read:")
+}
+
+// CallApproved is used only by the separate authenticated approval dispatch operation.
+func (m *Managed) CallApproved(ctx context.Context, call hubproto.ConnCall, run Caller) hubproto.ConnCallResult {
+	if call.Version <= 0 || call.Epoch <= 0 {
+		return hubproto.ConnCallResult{Outcome: hubproto.CallChanged}
+	}
+	return m.callWith(ctx, call, run, "action:")
+}
+func (m *Managed) callWith(ctx context.Context, call hubproto.ConnCall, caller Caller, namespace string) hubproto.ConnCallResult {
 	now := m.now()
 	m.mu.Lock()
 	c := m.conns[call.Connection]
@@ -79,7 +90,8 @@ func (m *Managed) Call(ctx context.Context, call hubproto.ConnCall) hubproto.Con
 			}
 		}
 	}
-	if x := m.calls[call.CallID]; x != nil && x.conn == call.Connection {
+	cacheKey := namespace + call.Connection + ":" + call.CallID
+	if x := m.calls[cacheKey]; x != nil && x.conn == call.Connection {
 		m.mu.Unlock()
 		select {
 		case <-x.done:
@@ -90,9 +102,8 @@ func (m *Managed) Call(ctx context.Context, call hubproto.ConnCall) hubproto.Con
 	}
 	x := &callMemo{conn: call.Connection, at: now, done: make(chan struct{})}
 	if call.CallID != "" {
-		m.calls[call.CallID] = x
+		m.calls[cacheKey] = x
 	}
-	caller := m.Caller
 	m.mu.Unlock()
 
 	// An unbind or replacement stops in-flight work as well as new calls at this epoch.

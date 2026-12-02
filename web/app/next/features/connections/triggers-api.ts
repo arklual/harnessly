@@ -291,6 +291,7 @@ export const saveTrigger = (
 
 /** What the trigger panel needs: the calls bound to one machine and connection. */
 export interface ITriggerApi {
+  hubConfigured?: boolean;
   load: () => Promise<TTriggerAnswer<ICandidate[]>>;
   draft: (input: IDraftInput) => Promise<TTriggerAnswer<{ recipe: IRecipe; samples: ISample[] }>>;
   test: (
@@ -321,7 +322,9 @@ export const triggerApi = (
   id: string,
   hubUrl: string | null,
   requiresPreview: boolean,
+  hubConfigured: boolean | undefined,
 ): ITriggerApi => ({
+  hubConfigured,
   requiresPreview,
   load: () => loadCandidates(machine, id),
   presets: () => loadPresets(machine, id),
