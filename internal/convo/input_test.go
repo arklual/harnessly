@@ -155,6 +155,53 @@ func TestAntigravityACPStatusAndContext(t *testing.T) {
 	window(29060, 1048576)
 }
 
+// Antigravity chats running over the ACP bridge deliver images and mid-turn steer over the structured channel;
+// the terminal typist's screen check (which refuses images/steer for raw terminal TUI) must not hold them in agent-busy.
+func TestAntigravityStructuredImagesAndSteerBypassTerminalScreen(t *testing.T) {
+	in := &fakeInput{}
+	r := newRig(t)
+	r.deps = func(d *Deps) {
+		d.Input = in
+		d.Uploads = fakeUploads{
+			"up_PIC": {ID: "up_PIC", Name: "shot.png", Kind: wire.AttachmentImage, Mime: "image/png"},
+		}
+	}
+	r.rt = r.runtime()
+	// Screen that raw terminal typist would reject for images and steer.
+	r.pane.screen = "antigravity-acp bridge log\n"
+	r.rt.Import([]ImportTab{{ID: r.id, Session: "s1", Provider: wire.ProviderAntigravity}}, nil)
+	r.hook("session-start")
+	if err := r.rt.InputTurnEnded(r.id, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	res := r.do(wire.SendCmd{
+		OpID:           "m1",
+		ConversationID: r.id,
+		ClientID:       "m1",
+		Text:           "посмотри скрин",
+		AttachmentIDs:  []string{"up_PIC"},
+		Mode:           wire.ModeQueue,
+		Kind:           wire.KindPrompt,
+	})
+	if res.R != wire.ResultQueued && res.R != wire.ResultAccepted {
+		t.Fatalf("send image: %+v", res)
+	}
+	r.tick(time.Second)
+	if len(in.got) != 1 || len(in.got[0].Images) != 1 {
+		t.Fatalf("image was not delivered to ACP input: %+v (msg=%+v)", in.got, r.message("m1"))
+	}
+
+	// While a turn is running, a steer message with text also goes straight to ACP instead of stalling.
+	if err := r.rt.InputTurnStarted(r.id); err != nil {
+		t.Fatal(err)
+	}
+	r.send("m-steer", "дополню промпт", wire.ModeSteer)
+	r.tick(time.Second)
+	if len(in.got) != 2 || in.got[1].Text != "дополню промпт" || !in.got[1].Steer {
+		t.Fatalf("steer was not delivered to ACP input: %+v (msg=%+v)", in.got, r.message("m-steer"))
+	}
+}
+
 // A channel that fails before the agent took anything loses no message: the same one is typed in the terminal, once,
 // and the conversation stays with the terminal.
 func TestAFailedChannelFallsBackToTyping(t *testing.T) {
