@@ -239,8 +239,8 @@ func newV2Live(d deps, c *core) *v2Live {
 			}
 			return 0, 0
 		}),
-		Cost:        v2Cost(&history.Stats{Dir: filepath.Join(d.DataDir, "session-stats")}),
-		Compact:     v2Compact(agentFiles(d.Home), filepath.Join(env("CODEX_HOME", filepath.Join(d.Home, ".codex")), "config.toml")),
+		Cost:    v2Cost(&history.Stats{Dir: filepath.Join(d.DataDir, "session-stats")}),
+		Compact: v2Compact(agentFiles(d.Home), filepath.Join(env("CODEX_HOME", filepath.Join(d.Home, ".codex")), "config.toml")),
 		AutoContinue: func() (bool, bool) {
 			s := runtimeSettings.RuntimeSettings()
 			return s.LimitContinue != wire.Off, s.RestartContinue != wire.Off

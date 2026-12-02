@@ -41,11 +41,11 @@ type Reply struct {
 
 // State is what the bridge's session is now.
 type State struct {
-	Session    string `json:"session"`
-	Transcript string `json:"transcript,omitempty"`
-	Model      string `json:"model,omitempty"`
-	Effort     string `json:"effort,omitempty"`
-	Mode       string `json:"mode,omitempty"`
+	Session       string `json:"session"`
+	Transcript    string `json:"transcript,omitempty"`
+	Model         string `json:"model,omitempty"`
+	Effort        string `json:"effort,omitempty"`
+	Mode          string `json:"mode,omitempty"`
 	Busy          bool   `json:"busy"`
 	ContextUsed   int64  `json:"contextUsed,omitempty"`
 	ContextWindow int64  `json:"contextWindow,omitempty"`

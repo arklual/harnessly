@@ -103,26 +103,26 @@ type Bridge struct {
 	cmd  *exec.Cmd
 	errs *tail
 
-	mu          sync.Mutex
-	session     string
-	options     []configOption
-	mode        string // the protocol's mode: ask, plan, bypass
-	busy        bool
-	outstanding int
-	lastStop    string
-	lastErr     string
-	turnTail    string // the end of what the agent wrote in the running turn
-	retries     int    // continuations sent after a passing server error in this turn
-	cancelled   bool   // the person stopped the running turn
-	delivered   []string
-	seen        map[string]bool
-	asks        map[string]*pendingAsk
-	askOrder    []string
-	clients     map[*client]bool
+	mu            sync.Mutex
+	session       string
+	options       []configOption
+	mode          string // the protocol's mode: ask, plan, bypass
+	busy          bool
+	outstanding   int
+	lastStop      string
+	lastErr       string
+	turnTail      string // the end of what the agent wrote in the running turn
+	retries       int    // continuations sent after a passing server error in this turn
+	cancelled     bool   // the person stopped the running turn
+	delivered     []string
+	seen          map[string]bool
+	asks          map[string]*pendingAsk
+	askOrder      []string
+	clients       map[*client]bool
 	context       string // the share of the context window in use, "" unknown
 	contextUsed   int64
 	contextWindow int64
-	ttyN        int
+	ttyN          int
 
 	exit chan error
 }
