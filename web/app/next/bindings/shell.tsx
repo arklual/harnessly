@@ -115,7 +115,7 @@ import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
 import { PeopleBlock } from '@/next/bindings/asks';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useShellKeys } from '@/next/bindings/shell-keys';
-import { keepScreensOnPhone, TabScopeContext, useTabs, useTopTabs } from '@/next/stores/tabs';
+import { keepScreensOnPhone, OpenTabContext, TabScopeContext, useTabs, useTopTabs } from '@/next/stores/tabs';
 import { deviceKeptScreensMax, keptScreens } from '@/next/features/shell/kept-screens';
 import {
   CHAT_RECORD_WAIT_MS,
@@ -1798,7 +1798,7 @@ const Shell = ({ owner }: IShellProps) => {
     reveal: machineReveal,
   };
 
-  return (
+  const frame = (
     <RailFrame
       drawerOpen={drawerOpen}
       onDrawerChange={setDrawerOpen}
@@ -2066,6 +2066,7 @@ const Shell = ({ owner }: IShellProps) => {
       <RailFollowsPane />
     </RailFrame>
   );
+  return <OpenTabContext value={tabs.enabled ? openInNewTab : null}>{frame}</OpenTabContext>;
 };
 
 export default Shell;
