@@ -165,7 +165,7 @@ func TestDesignResourceAccessThroughHubAndRuntime(t *testing.T) {
 	s.Eventually("the owner mailed about the request", func() bool {
 		for _, n := range s.Mail.Notices() {
 			if n.To == "owner@example.com" && strings.Contains(n.Subject, "просит правку «shop»") && n.Body == "Нужно поправить шапку" &&
-				strings.HasSuffix(n.Link, "/m/"+a.MachineID+"/designly/shop?access=requests") {
+				strings.HasSuffix(n.Link, "/agents/designly/shop?access=requests") && !strings.Contains(n.Link, "/m/") {
 				return true
 			}
 		}

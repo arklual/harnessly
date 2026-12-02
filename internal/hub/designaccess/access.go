@@ -997,8 +997,10 @@ func (s *Service) directory(ctx context.Context, m store.Machine, email, query s
 
 // ---- notices ------------------------------------------------------------------------------------------------------
 
-func (s *Service) pageURL(m store.Machine, project, access string) string {
-	u := s.hubURL + "/m/" + m.ID + "/designly/" + url.PathEscape(project)
+// pageURL is the design's page in the hub's workspace: never a machine's address (/m/<id>), which the reader may not
+// be let into; the workspace finds a machine of theirs by itself (proxy.anchorOf).
+func (s *Service) pageURL(project, access string) string {
+	u := s.hubURL + "/agents/designly/" + url.PathEscape(project)
 	if access != "" {
 		u += "?access=" + access
 	}
@@ -1057,7 +1059,7 @@ func (s *Service) noticeRequest(m store.Machine, project, asker string, rq reque
 		what = "правку"
 	}
 	subject := clip(t.w.displayName(asker), 60) + " просит " + what + " «" + clip(project, 80) + "»"
-	link := s.pageURL(m, project, "requests")
+	link := s.pageURL(project, "requests")
 	for addr := range to {
 		s.send(m.ID, addr, "access-request:"+rq.ID, subject, clip(rq.Message, 180), link)
 	}
@@ -1070,7 +1072,7 @@ func (s *Service) noticeDecision(m store.Machine, project, actor string, rq requ
 	}
 	title := "«" + clip(project, 80) + "»"
 	if rq.Status == "allowed" {
-		s.send(m.ID, rq.Email, "access-decision:"+rq.ID, "Доступ выдан", title, s.pageURL(m, project, ""))
+		s.send(m.ID, rq.Email, "access-decision:"+rq.ID, "Доступ выдан", title, s.pageURL(project, ""))
 		return
 	}
 	s.send(m.ID, rq.Email, "access-decision:"+rq.ID, "Отклонён", "Запрос доступа к "+title+" отклонён", "")

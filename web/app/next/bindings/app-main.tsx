@@ -47,6 +47,7 @@ import { useDefaultCwd } from '@/next/stores/projects';
 import { useTabTitle } from '@/next/stores/tabs';
 import { toast } from '@/next/ui/toast';
 import { appBasePath } from '@/platform/config';
+import { hubAddress } from '@/next/core/hub-address';
 import { DOCS_APP, docsReaderPath } from '@/platform/router';
 import { claimSpaceOpens } from '@/next/features/pane/space-claim';
 import { BOARDS_APP } from '@/next/features/pane/board-link';
@@ -414,8 +415,8 @@ const AppStagePage = ({
   // What the app shows now: the object of the address, or the board or document opened inside its view, which never
   // reaches the address. «Поделиться» shares that, not the app's home.
   const current = object ?? inView[id] ?? null;
-  // The page's own base (/m/<machine> on the hub) goes into the link, as the chat's «Скопировать ссылку» does.
-  const appLink = `${window.location.origin}${appBasePath()}${routePath({ kind: ROUTE.app, id, ...(current ? { object: current } : {}) })}`;
+  // The hub's address, never the machine's (/m/<id>): the reader may not open that machine.
+  const appLink = hubAddress(routePath({ kind: ROUTE.app, id, ...(current ? { object: current } : {}) }));
   // A board or a document is shared as in Sinopia, with its people and links (HRN-1519); the app's home and other apps
   // copy the link to the app.
   const [sharing, setSharing] = useState<{ kind: TShareKind; slug: string } | null>(null);

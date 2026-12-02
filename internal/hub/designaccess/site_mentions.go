@@ -72,7 +72,7 @@ func (s *Service) ringSiteMentions(t *txn, p project, m store.Machine, projectID
 	if c.Parent != "" {
 		thread = c.Parent
 	}
-	link := s.hubURL + "/m/" + m.ID + "/designly/" + url.PathEscape(projectID) + "?comment=" + url.QueryEscape(thread)
+	link := s.pageURL(projectID, "") + "?comment=" + url.QueryEscape(thread)
 	who := c.By.Name
 	if who == "" {
 		who = "Кто-то"

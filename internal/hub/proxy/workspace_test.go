@@ -4,6 +4,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -72,8 +73,16 @@ var navigate = []string{"Accept", "text/html", "Sec-Fetch-Mode", "navigate", "Se
 
 func TestWorkspaceIsDarkWithoutTheFlag(t *testing.T) {
 	w := setupWorkspace(t)
-	if r := w.owner.Do("GET", "/agents/", nil, navigate...); r.Code != 404 {
-		t.Errorf("page: %s", r)
+	// A link the hub gave out still opens: on the person's machine, never the workspace's page.
+	if r := w.owner.Do("GET", "/agents/", nil, navigate...); r.Code != 302 || (r.Header.Get("Location") != "/m/"+w.home+"/" && r.Header.Get("Location") != "/m/"+w.other+"/") {
+		t.Errorf("page: %s %q", r, r.Header.Get("Location"))
+	}
+	c := "/agents/?c=" + url.QueryEscape("agent:"+w.other+":tab-1")
+	if r := w.owner.Do("GET", c, nil, navigate...); r.Code != 302 || r.Header.Get("Location") != "/m/"+w.other+"/?c="+url.QueryEscape("agent:"+w.other+":tab-1") {
+		t.Errorf("chat: %s %q", r, r.Header.Get("Location"))
+	}
+	if r := w.owner.Do("GET", "/agents/designly/p1?comment=c1", nil, "Accept", "application/json"); r.Code != 302 && r.Code != 404 {
+		t.Errorf("design: %s", r)
 	}
 	if r := w.owner.Do("GET", "/agents/api/platform/bootstrap", nil); r.Code != 404 {
 		t.Errorf("bootstrap: %s", r)

@@ -6,7 +6,8 @@
 import { useCallback } from 'react';
 import { DocShareDialog, type TDocShareKind } from '@/next/features/app-main/doc-share-dialog';
 import { useLinkCardMeta } from '@/next/features/chat/link-card-meta';
-import { appBasePath, appConfig } from '@/platform/config';
+import { appConfig } from '@/platform/config';
+import { hubAddress } from '@/next/core/hub-address';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 
@@ -18,7 +19,7 @@ export const objectAddress = (kind: TShareKind, slug: string): string => {
   const config = appConfig();
   const base = kind === 'board' ? config.boardsUrl : config.artifactsUrl;
   if (base) return `${base.replace(/\/+$/, '')}/${kind === 'board' ? 'b' : 'a'}/${encodeURIComponent(slug)}`;
-  return `${window.location.origin}${appBasePath()}/docs/${encodeURIComponent(slug)}`;
+  return hubAddress(`/docs/${encodeURIComponent(slug)}`);
 };
 
 export interface IObjectShareProps {

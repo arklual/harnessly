@@ -4,7 +4,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { shortModelName } from '@/next/features/composer/agents';
 import { useBeta } from '@/next/stores/beta';
-import { appBasePath } from '@/platform/config';
+import { hubChatAddress } from '@/next/core/hub-address';
 import {
   createFavGroup,
   createProject,
@@ -360,8 +360,7 @@ export const terminalStopText = (c: Pick<Conversation, 'state' | 'terminalStop'>
 };
 
 /** The chat's address in the new interface, for «Скопировать ссылку». */
-export const chatUrl = (id: string) =>
-  `${window.location.origin}${appBasePath()}${routePath({ kind: ROUTE.chat, id })}`;
+export const chatUrl = (id: string) => hubChatAddress(routePath({ kind: ROUTE.chat, id }), id);
 
 /** A chat's status and what it waits for: the one reading of a conversation that the sidebar's row, the tab over the
  *  window and the header all draw, so no two of them say different things about the same chat. */

@@ -120,6 +120,12 @@ func (s *Service) serveWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	// The page: only for a person whose organization has the fleet, so a hub without it keeps /agents/ answering 404.
 	if _, err := s.fleet(r.Context(), p.User.ID, true); err != nil {
+		// Links the hub gives out lead here (a design's notice, a copied chat): without the fleet the same page of a
+		// machine of the person's opens them.
+		if to := s.machinePageOf(r, p.User.ID, rest); to != "" {
+			http.Redirect(w, r, to, http.StatusFound)
+			return
+		}
 		s.fail(w, r, err)
 		return
 	}
@@ -549,4 +555,44 @@ func (s *Service) anchorOf(ctx context.Context, userID, rest string) string {
 		}
 	}
 	return ""
+}
+
+// machinePageOf is the page of a workspace address on a machine the person may open, for a hub without the fleet:
+// the machine the address names (?c=agent:<machine>:… or ?machine=), else the one that holds the design, else the
+// first machine of theirs they may open; "" when they have none.
+func (s *Service) machinePageOf(r *http.Request, userID, rest string) string {
+	if !isNavigation(r) {
+		return ""
+	}
+	ctx := r.Context()
+	q := r.URL.Query()
+	id := q.Get("machine")
+	if c, ok := strings.CutPrefix(q.Get("c"), "agent:"); ok {
+		if m, _, found := strings.Cut(c, ":"); found {
+			id = m
+		}
+	}
+	if id != "" {
+		if _, _, err := s.admitView(ctx, userID, id); err != nil {
+			id = ""
+		}
+	}
+	if id == "" {
+		id = s.anchorOf(ctx, userID, rest)
+	}
+	if id == "" {
+		id, _ = s.ownPlace(r, userID)
+	}
+	if id == "" || !machineID.MatchString(id) {
+		return ""
+	}
+	q.Del("machine")
+	to := "/m/" + id + rest
+	if to == "/m/"+id {
+		to += "/"
+	}
+	if enc := q.Encode(); enc != "" {
+		to += "?" + enc
+	}
+	return to
 }

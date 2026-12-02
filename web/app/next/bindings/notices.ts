@@ -4,7 +4,7 @@
 // snapshot (the browser's cache) and what a chat stood at when first seen are no news. Opening the chat clears its
 // notice; so does the chat moving past it (the question answered elsewhere, the answer read on another device).
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
-import { appBasePath } from '@/platform/config';
+import { hubChatAddress } from '@/next/core/hub-address';
 import { noticeEventOf } from '@/next/features/notifications/notice-events';
 import {
   playSound,
@@ -241,7 +241,7 @@ export const useNotices = ({ person, currentId, onOpenChat }: INoticesOptions) =
         key: notice.key,
         title: notice.title,
         text: notice.text,
-        url: `${appBasePath().replace(/\/+$/, '')}${routePath({ kind: ROUTE.chat, id: notice.chatId })}`,
+        url: hubChatAddress(routePath({ kind: ROUTE.chat, id: notice.chatId }), notice.chatId),
         onClick: () => open.current(notice.chatId),
       });
   }, [convs]);
