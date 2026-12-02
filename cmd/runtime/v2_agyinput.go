@@ -33,8 +33,8 @@ type agyInput struct {
 	convOf func(tab string) string
 
 	mu    sync.Mutex
-	bound map[string]string    // conversation → the session told last
-	usage map[string][2]int64  // sessionID → [used, window] from ACP usage_update
+	bound map[string]string   // conversation → the session told last
+	usage map[string][2]int64 // sessionID → [used, window] from ACP usage_update
 }
 
 func newAgyInput(dataDir string) *agyInput {
