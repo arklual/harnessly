@@ -11,7 +11,6 @@
   "next.assistant.stop": "Stop: {title}",
   "next.assistant.letGo": "Stop managing: {title}",
   "next.assistant.placeholder": "Message the assistant",
-  "next.assistant.send": "Send",
   "next.assistant.state.working": "working",
   "next.assistant.state.asks": "waiting for an answer",
   "next.assistant.state.permission": "waiting for permission",

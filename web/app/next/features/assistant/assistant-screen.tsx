@@ -1,19 +1,21 @@
-// The voice assistant's screen (/assistant, HRN-1867, docs/voice-assistant.md): its pinned talk as a feed, the bar of
-// the chats it runs, and at the bottom a text field with the slot of the voice button.
+// The voice assistant's screen (/assistant, HRN-1867, docs/voice-assistant.md), put together from the chat's own parts
+// as the ChatGPT screen is: the bar at the top, the chat's feed and its field at the bottom (the voice button in the
+// field's tools), and beside them the chats the assistant runs — a column on a wide screen, a strip on a narrow one.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createConversation, interrupt } from '@/next/commands';
 import { startFolder } from '@/next/bindings/home-composer';
 import { followChat, setFocus, unfollowChat } from '@/next/features/assistant/api';
-import AssistantComposer from '@/next/features/assistant/assistant-composer';
 import ChatsBar from '@/next/features/assistant/assistant-chats';
-import Feed, { AssistantMark } from '@/next/features/assistant/assistant-feed';
+import Feed from '@/next/features/assistant/assistant-feed';
 import {
   loadOlderLines,
   sendAssistantText,
   setAssistantMachine,
   useAssistantTalk,
+  useAssistantVoiceSlot,
   useLiveLine,
 } from '@/next/features/assistant/store';
+import Composer from '@/next/features/composer/composer';
 import { t } from '@/next/i18n';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
@@ -35,11 +37,16 @@ const SUGGESTIONS = [
   { key: 'new', icon: 'plus', fill: true },
 ];
 
-const AssistantScreen = ({ machine, onOpenDrawer, voice = null }: IScreenProps) => {
+const MAX_TEXT = 20_000;
+const nothing = () => undefined;
+
+const AssistantScreen = ({ machine, onOpenDrawer, voice: own = null }: IScreenProps) => {
   const talk = useAssistantTalk(machine);
   const live = useLiveLine();
+  const registered = useAssistantVoiceSlot();
+  const voice = own ?? registered;
   const [busy, setBusy] = useState(false);
-  const [fill, setFill] = useState<{ text: string; n: number } | null>(null);
+  const [text, setText] = useState('');
 
   useEffect(() => {
     setAssistantMachine(machine);
@@ -49,6 +56,14 @@ const AssistantScreen = ({ machine, onOpenDrawer, voice = null }: IScreenProps) 
   const titles = useMemo(() => Object.fromEntries(talk.chats.map((c) => [c.conv, c.title])), [talk.chats]);
   const openChat = (conv: string) => goTo({ kind: ROUTE.chat, id: conv });
   const quiet = (p: Promise<unknown>) => p.catch(() => undefined);
+
+  const say = (words: string) => void quiet(Promise.resolve(sendAssistantText(words)));
+  const submit = () => {
+    const value = text.trim();
+    if (!value) return;
+    setText('');
+    say(value);
+  };
 
   const newChat = async () => {
     setBusy(true);
@@ -67,6 +82,27 @@ const AssistantScreen = ({ machine, onOpenDrawer, voice = null }: IScreenProps) 
   };
 
   const empty = talk.loaded && talk.lines.length === 0 && !live;
+  const hello = empty && (
+    <div className="hx-hello hx-asst__hello">
+      <div className="hx-hello__title">{t('next.assistant.greeting')}</div>
+      <div className="hx-hello__sub">{t('next.assistant.hint')}</div>
+      <div className="hx-asst-suggest" role="group" aria-label={t('next.assistant.suggestions')}>
+        {SUGGESTIONS.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            className="hx-asst-suggest__btn"
+            onClick={() =>
+              s.fill ? setText(t('next.assistant.newChatDraft')) : say(t(`next.assistant.suggest.${s.key}`))
+            }
+          >
+            <Icon name={s.icon} size="sm" />
+            {t(`next.assistant.suggest.${s.key}`)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <div className="hx-asst">
@@ -79,7 +115,6 @@ const AssistantScreen = ({ machine, onOpenDrawer, voice = null }: IScreenProps) 
         >
           <Icon name="menu" />
         </button>
-        <Icon name="mic" />
         <h1 className="hx-asst__title">{t('next.assistant.title')}</h1>
       </header>
       <div className="hx-asst__body">
@@ -93,40 +128,38 @@ const AssistantScreen = ({ machine, onOpenDrawer, voice = null }: IScreenProps) 
           onLetGo={(conv) => void quiet(unfollowChat(machine, conv))}
           onNew={() => void newChat()}
         />
-        {empty ? (
-          <div className="hx-asst-empty">
-            <AssistantMark large />
-            <h2 className="hx-asst-empty__title">{t('next.assistant.greeting')}</h2>
-            <p className="hx-asst-empty__hint">{t('next.assistant.hint')}</p>
-            <div className="hx-asst-suggest" role="group" aria-label={t('next.assistant.suggestions')}>
-              {SUGGESTIONS.map((s) => (
-                <button
-                  key={s.key}
-                  type="button"
-                  className="hx-asst-suggest__btn"
-                  onClick={() =>
-                    s.fill
-                      ? setFill({ text: t('next.assistant.newChatDraft'), n: Date.now() })
-                      : void quiet(Promise.resolve(sendAssistantText(t(`next.assistant.suggest.${s.key}`))))
-                  }
-                >
-                  <Icon name={s.icon} size="sm" />
-                  {t(`next.assistant.suggest.${s.key}`)}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
+        <div className="hx-chat hx-asst__chat">
           <Feed
             lines={talk.lines}
             live={live}
             titles={titles}
             complete={talk.complete}
+            hello={hello || null}
             onOpenChat={openChat}
             onNeedOlder={() => void quiet(loadOlderLines(machine))}
           />
-        )}
-        <AssistantComposer voice={voice} fill={fill} />
+          <div className="hx-dock" data-screen data-kind="talk">
+            <Composer
+              value={text}
+              onChange={setText}
+              onSubmit={submit}
+              mode={empty ? 'new' : 'idle'}
+              placeholder={t('next.assistant.placeholder')}
+              onStop={() => Promise.resolve()}
+              picker={null}
+              plain
+              tools={voice}
+              attachments={[]}
+              onFiles={nothing}
+              onRemoveAttachment={nothing}
+              onRetryAttachment={nothing}
+              recording={null}
+              onCancelRecording={nothing}
+              onFinishRecording={nothing}
+              maxText={MAX_TEXT}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

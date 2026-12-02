@@ -3,16 +3,11 @@
 // focus, actions) and the pinned row of the sidebar.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import Feed from '@/next/features/assistant/assistant-feed';
+import Feed, { blocksOf } from '@/next/features/assistant/assistant-feed';
 import ChatsBar from '@/next/features/assistant/assistant-chats';
-import AssistantComposer from '@/next/features/assistant/assistant-composer';
 import { chatStateOf } from '@/next/features/assistant/chat-state';
 import { AssistantRow } from '@/next/features/sidebar/sidebar';
-import {
-  resetAssistantStore,
-  setAssistantLive,
-  setAssistantTextHandler,
-} from '@/next/features/assistant/store';
+import { resetAssistantStore, setAssistantLive } from '@/next/features/assistant/store';
 import { conversationsStore } from '@/next/stores/conversations';
 import type { Conversation, ConvId } from '@/next/protocol/v2';
 import { ROUTE } from '@/next/routes/routes';
@@ -55,15 +50,13 @@ describe('feed', () => {
       />,
     );
 
-  it('puts people on the right, the assistant on the left, and shows the live line', () => {
+  it("draws the person's lines as the chat's bubbles and the assistant's as one answer with its steps", () => {
     draw();
-    expect(screen.getByText('Сделай лендинг').closest('.hx-asst-msg')?.getAttribute('data-role')).toBe(
-      'user',
-    );
-    expect(screen.getByText('Завожу чат').closest('.hx-asst-msg')?.getAttribute('data-role')).toBe(
-      'assistant',
-    );
-    expect(screen.getByText('говорю…').closest('.hx-asst-msg')?.getAttribute('data-live')).toBe('true');
+    expect(screen.getByText('Сделай лендинг').closest('.hx-msg')?.getAttribute('data-kind')).toBe('user');
+    const turn = screen.getByText('Завожу чат').closest('.hx-msg');
+    expect(turn?.getAttribute('data-kind')).toBe('turn');
+    expect(turn?.contains(screen.getByText('Отправлено в чат'))).toBe(true);
+    expect(screen.getByText('говорю…').closest('.hx-msg-user')?.hasAttribute('data-live')).toBe(true);
   });
 
   it('keeps an event folded and opens its detail on a click', () => {
@@ -139,15 +132,18 @@ describe('bar of the chats', () => {
   });
 });
 
-describe('composer', () => {
-  it('sends typed text to the registered handler and shows the voice slot', () => {
-    const handler = vi.fn();
-    setAssistantTextHandler(handler);
-    render(<AssistantComposer voice={<button type="button">голос</button>} />);
-    expect(screen.getByText('голос')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Message the assistant'), { target: { value: ' сделай ' } });
-    fireEvent.click(screen.getByLabelText('Send'));
-    expect(handler).toHaveBeenCalledWith('сделай');
+describe('blocks of the feed', () => {
+  const MIN = 60_000;
+  it('runs the assistant and its steps on as one answer and puts the time after a pause', () => {
+    const b = blocksOf([
+      { id: 'a', at: 0, role: 'user', text: 'привет' },
+      { id: 'b', at: MIN, role: 'assistant', text: 'привет' },
+      { id: 'c', at: 2 * MIN, role: 'event', kind: 'created', text: 'чат' },
+      { id: 'd', at: 3 * MIN, role: 'assistant', text: 'готово' },
+      { id: 'e', at: 60 * MIN, role: 'assistant', text: 'снова привет' },
+    ]);
+    expect(b.map((x) => x.k)).toEqual(['when', 'user', 'turn', 'when', 'turn']);
+    expect(b[2].k === 'turn' && b[2].lines.map((l) => l.id)).toEqual(['b', 'c', 'd']);
   });
 });
 

@@ -1,11 +1,16 @@
-// The assistant's talk as a feed like ChatGPT's (HRN-1867): the person's lines on the right in a bubble, the
-// assistant's on the left, an event one folded line with an icon, the chat it is about as a chip and its long part
-// (`detail`) opened by a click. The live partial line sits at the bottom.
-import { useLayoutEffect, useRef, useState } from 'react';
+// The assistant's talk (HRN-1867), drawn with the chat's own parts as the ChatGPT screen is (chat.css): the person's
+// lines are the chat's bubbles, the assistant's lines run on as one answer in the chat's Markdown, no avatars; what it
+// did (started a chat, sent to one, read one, looked in memory) sits in the answer as the chat's folded step line, its
+// long part (`detail`) opened by a click, the chat it is about as a link. A pause of half an hour or more puts the time
+// between the lines. The live partial line sits at the bottom.
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { IAssistantLine, TAssistantEvent } from '@/next/features/assistant/api';
 import type { ILiveLine } from '@/next/features/assistant/store';
-import { t } from '@/next/i18n';
+import { locale, t } from '@/next/i18n';
+import { clock, startOfDay } from '@/next/i18n/format';
 import Icon from '@/next/ui/icon';
+
+const Markdown = lazy(() => import('@/next/features/chat/markdown'));
 
 const EVENT_ICON: Record<TAssistantEvent, string> = {
   created: 'plus',
@@ -15,15 +20,37 @@ const EVENT_ICON: Record<TAssistantEvent, string> = {
   done: 'circle-check',
   asked: 'circle-question-mark',
   failed: 'triangle-alert',
-  note: 'info',
+  note: 'eye',
 };
 
-/** The round mark of the assistant at the left of its lines (and in the empty state). */
-export const AssistantMark = ({ large = false }: { large?: boolean }) => (
-  <span className="hx-asst-mark" data-large={large ? 'true' : undefined} title={t('next.assistant.mark')}>
-    <Icon name="sparkles" size={large ? 'md' : 'sm'} />
-  </span>
-);
+/** A pause this long between two lines shows the time of the next one. */
+const PAUSE_MS = 30 * 60_000;
+
+type TBlock =
+  | { k: 'when'; id: string; at: number }
+  | { k: 'user'; id: string; line: IAssistantLine }
+  | { k: 'turn'; id: string; lines: IAssistantLine[] };
+
+/** The lines as the feed shows them: the person's one by one, the assistant's and its events run on as one answer. */
+export const blocksOf = (lines: readonly IAssistantLine[]): TBlock[] => {
+  const out: TBlock[] = [];
+  let prev: IAssistantLine | null = null;
+  for (const line of lines) {
+    if (!prev || line.at - prev.at >= PAUSE_MS) out.push({ k: 'when', id: `when-${line.id}`, at: line.at });
+    const last = out[out.length - 1];
+    if (line.role === 'user') out.push({ k: 'user', id: line.id, line });
+    else if (last?.k === 'turn') last.lines.push(line);
+    else out.push({ k: 'turn', id: line.id, lines: [line] });
+    prev = line;
+  }
+  return out;
+};
+
+const whenText = (at: number, now: number): string => {
+  if (at >= startOfDay(now)) return clock(at);
+  const date = new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(at);
+  return `${date}, ${clock(at)}`;
+};
 
 interface IEventProps {
   line: IAssistantLine;
@@ -35,11 +62,11 @@ export const EventLine = ({ line, chatTitle, onOpenChat }: IEventProps) => {
   const [open, setOpen] = useState(false);
   const kind = line.kind ?? 'note';
   return (
-    <div className="hx-asst-event" data-kind={kind} data-open={open ? 'true' : undefined}>
+    <div className="hx-asst-event" data-kind={kind} data-open={open || undefined}>
       <div className="hx-asst-event__row">
         <button
           type="button"
-          className="hx-asst-event__main"
+          className="hx-work__head hx-asst-event__main"
           aria-expanded={line.detail ? open : undefined}
           disabled={!line.detail}
           onClick={() => setOpen((v) => !v)}
@@ -55,28 +82,48 @@ export const EventLine = ({ line, chatTitle, onOpenChat }: IEventProps) => {
             onClick={() => onOpenChat(line.chat as string)}
             aria-label={t('next.assistant.openChat')}
           >
-            <Icon name="message-square" size="sm" />
             {chatTitle || t('next.assistant.chatChip')}
+            <Icon name="arrow-up-right" size="sm" />
           </button>
         )}
       </div>
-      {open && line.detail && <pre className="hx-asst-event__detail">{line.detail}</pre>}
+      {open && line.detail && <div className="hx-asst-event__detail">{line.detail}</div>}
     </div>
   );
 };
+
+const Said = ({ text }: { text: string }) => (
+  <Suspense fallback={<div className="hx-md">{text}</div>}>
+    <Markdown md={text} />
+  </Suspense>
+);
+
+const Bubble = ({ text, live = false }: { text: string; live?: boolean }) => (
+  <div className="hx-msg" data-kind="user">
+    <div className="hx-msg-user hx-asst-user" data-send="sent" data-live={live || undefined}>
+      <div className="hx-bubble">
+        {text.split('\n').map((p, i) => (
+          <p key={i}>{p}</p>
+        ))}
+      </div>
+    </div>
+  </div>
+);
 
 interface IFeedProps {
   lines: readonly IAssistantLine[];
   live: ILiveLine | null;
   titles: Record<string, string>;
   complete: boolean;
+  /** What an empty talk shows in its place (the greeting and what to ask). */
+  hello?: ReactNode;
   onOpenChat: (conv: string) => void;
   onNeedOlder: () => void;
 }
 
 const NEAR_PX = 120;
 
-const Feed = ({ lines, live, titles, complete, onOpenChat, onNeedOlder }: IFeedProps) => {
+const Feed = ({ lines, live, titles, complete, hello = null, onOpenChat, onNeedOlder }: IFeedProps) => {
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const prevHeight = useRef(0);
@@ -96,9 +143,20 @@ const Feed = ({ lines, live, titles, complete, onOpenChat, onNeedOlder }: IFeedP
     prevHeight.current = el.scrollHeight;
   }, [lines, live, first]);
 
+  const [now] = useState(() => Date.now());
+  const blocks = blocksOf(lines);
+  const lastTurn = blocks[blocks.length - 1]?.k === 'turn';
+
+  const liveAnswer = live?.role === 'assistant' && (
+    <p className="hx-asst-live">
+      {live.text}
+      <span className="hx-asst-live__dots" aria-hidden="true" />
+    </p>
+  );
+
   return (
     <div
-      className="hx-asst-feed"
+      className="hx-feed hx-asst-feed"
       ref={box}
       role="log"
       aria-live="polite"
@@ -109,35 +167,45 @@ const Feed = ({ lines, live, titles, complete, onOpenChat, onNeedOlder }: IFeedP
         if (el.scrollTop < 40 && !complete) onNeedOlder();
       }}
     >
-      <div className="hx-asst-feed__in">
-        {lines.map((line) =>
-          line.role === 'event' ? (
-            <EventLine
-              key={line.id}
-              line={line}
-              chatTitle={line.chat ? titles[line.chat] : undefined}
-              onOpenChat={onOpenChat}
-            />
-          ) : (
-            <div key={line.id} className="hx-asst-msg" data-role={line.role}>
-              {line.role !== 'user' && <AssistantMark />}
-              <p className="hx-asst-msg__text">{line.text}</p>
+      <div className="hx-feed__inner">
+        <div className="hx-thread hx-asst-thread">
+          {hello}
+          {blocks.map((b, i) => {
+            if (b.k === 'when')
+              return (
+                <div key={b.id} className="hx-asst-when">
+                  {whenText(b.at, now)}
+                </div>
+              );
+            if (b.k === 'user') return <Bubble key={b.id} text={b.line.text} />;
+            const tail = i === blocks.length - 1;
+            return (
+              <div key={b.id} className="hx-msg hx-asst-turn" data-kind="turn">
+                {b.lines.map((line) =>
+                  line.role === 'event' ? (
+                    <EventLine
+                      key={line.id}
+                      line={line}
+                      chatTitle={line.chat ? titles[line.chat] : undefined}
+                      onOpenChat={onOpenChat}
+                    />
+                  ) : (
+                    <div key={line.id} className="hx-asst-said" data-role={line.role}>
+                      <Said text={line.text} />
+                    </div>
+                  ),
+                )}
+                {tail && liveAnswer}
+              </div>
+            );
+          })}
+          {live?.role === 'assistant' && !lastTurn && (
+            <div className="hx-msg hx-asst-turn" data-kind="turn">
+              {liveAnswer}
             </div>
-          ),
-        )}
-        {live && (
-          <div className="hx-asst-msg" data-role={live.role} data-live="true">
-            {live.role !== 'user' && <AssistantMark />}
-            <p className="hx-asst-msg__text">
-              {live.text}
-              <span className="hx-asst-dots" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>
-            </p>
-          </div>
-        )}
+          )}
+          {live?.role === 'user' && <Bubble text={live.text} live />}
+        </div>
       </div>
     </div>
   );

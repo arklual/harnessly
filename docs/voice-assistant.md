@@ -65,15 +65,17 @@ Setting focus to a chat not under control also takes it under control. Bad input
 ## Page
 
 - Route `/assistant` (`ROUTE.assistant`), a pinned row «Ассистент» at the top of the sidebar.
-- Screen: an empty talk greets with «Чем заняться?» and suggestions; the talk is a ChatGPT-like feed (the person's
-  lines on the right, the assistant's on the left with its mark, events as one folded pill with an icon and a link to
-  the chat; `detail` opens on a click; «Посмотрел чат …» and «Посмотрел в памяти …» are `note` events, the memory
-  lines in their detail); the live partial line while someone speaks; the chats under control as a column on a wide
-  screen and a strip of chips on a narrow one (title, state: работает / ждёт ответа / ждёт разрешения / готов /
-  ошибка; the focus marked; open, focus, stop, let go; «Новый чат»); at the bottom a growing text field (Enter sends,
-  Shift+Enter is a new line) with the voice button. Typed text during a call
-  goes into the talk as the person's words; without a call it goes through the router like a voice task and the plan's
-  result is written as an assistant line.
+- Screen: built from the chat's own parts as the ChatGPT screen is (`.hx-chat`, `.hx-feed`, `.hx-thread`, the
+  chat's bubbles and Markdown, `.hx-dock` with the shared `Composer` in its `plain` form, the voice button in its
+  tools). An empty talk greets with «Чем заняться?» (`.hx-hello`) and suggestions. The person's lines are bubbles;
+  the assistant's lines and its events that follow one another run on as one answer with no avatar; an event is the
+  chat's folded step line (icon, text, a chevron when it has `detail`, which opens on a click) with a link to its
+  chat; «Посмотрел чат …» and «Посмотрел в памяти …» are `note` events, the memory lines in their detail. A pause of
+  30 minutes or more between lines puts the time between them, so the talks of separate calls read apart. The live
+  partial line while someone speaks. The chats under control are a column on a wide screen and a strip of chips on
+  a narrow one (title, state: работает / ждёт ответа / ждёт разрешения / готов / ошибка; the focus marked; open,
+  focus, stop, let go; «Новый чат»). Typed text during a call goes into the talk as the person's words; without a
+  call it goes through the router like a voice task and the plan's result is written as an assistant line.
 - The voice: `VoiceLiveAssistant` (web/app/next/bindings/voice-live-assistant.tsx), mounted by the voice layer for the
   conv id `assistant:` (`ASSISTANT_CONV`). It runs wherever the person is; its tasks go through the hands with no chat
   of their own; what the hands send to a chat is recorded as an event, not as a line of the talk.

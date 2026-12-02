@@ -72,11 +72,16 @@ for (const device of [
         await page.goto(new URL('assistant', page.url()).href);
       }
       const screen = page.locator('.hx-asst');
-      await expect(screen.locator('.hx-asst-msg', { hasText: 'sales report for November' })).toBeVisible();
-      await expect(screen.locator('.hx-asst-msg', { hasText: 'I will tell you when' })).toBeVisible();
+      // The chat's own parts: the person's words a bubble, the assistant's an answer with no avatar.
+      await expect(
+        screen.locator('.hx-msg[data-kind=user] .hx-bubble', { hasText: 'sales report for November' }),
+      ).toBeVisible();
+      const turn = screen.locator('.hx-msg[data-kind=turn]', { hasText: 'I will tell you when' });
+      await expect(turn).toBeVisible();
+      await expect(screen.locator('.hx-dock .hx-composer')).toBeVisible();
 
       // The prompt to the agent is one folded line; its text shows only on a click.
-      const event = screen.locator('.hx-asst-event[data-kind=created]');
+      const event = turn.locator('.hx-asst-event[data-kind=created]');
       await expect(event).toBeVisible();
       await expect(screen.getByText('revenue by day')).toHaveCount(0);
       await expect(event.locator('.hx-asst-event__chip')).toContainText('Sales report');
