@@ -89,6 +89,7 @@ const SettingsScreen = ({ machine, section, connect, item, name, onOpenDrawer }:
   const pages = useAgentPages(machine, {
     claude: active === 'claude' || active === 'accounts' || active === 'skills',
     codex: active === 'codex' || active === 'accounts' || active === 'skills',
+    antigravity: active === 'antigravity' || active === 'accounts' || active === 'skills',
   });
 
   const machineName = view?.machine.name ?? machine;
@@ -147,7 +148,7 @@ const SettingsScreen = ({ machine, section, connect, item, name, onOpenDrawer }:
         agentModels={{ claude: modelsOf('claude'), codex: modelsOf('codex') }}
       />
     );
-  else if (active === 'claude' || active === 'codex')
+  else if (active === 'claude' || active === 'codex' || active === 'antigravity')
     body = (
       <AgentPage
         key={active}
