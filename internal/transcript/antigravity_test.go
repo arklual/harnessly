@@ -211,7 +211,7 @@ func TestAntigravityMultiEditSearchSubagentAndLinks(t *testing.T) {
 		`{"name":"search_web","args":{"query":"\"go 1.25\"","domain":"\"go.dev\""}},`+
 		`{"name":"invoke_subagent","args":{"TypeName":"\"research\"","Role":"\"Code Reviewer\"","Prompt":"\"check diff\"","Model":"\"flash\""}},`+
 		`{"name":"run_command","args":{"CommandLine":"\"git push\""}}]}`) +
-		line(`{"step_index":5,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Created At: 2026-12-02T17:00:00Z\nCommand exited with code 0.\n\nCommand output:\nhttps://gitlab.ticksly.ru/harnessly/harnessly/-/merge_requests/42"}`)
+		line(`{"step_index":5,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Created At: 2026-12-02T17:00:00Z\nCommand exited with code 0.\n\nCommand output:\nhttps://git.example.com/acme/app/-/merge_requests/42"}`)
 	entries := ParseAntigravityContent(content)
 	if len(entries) != 5 {
 		t.Fatalf("entries: %d", len(entries))
@@ -228,7 +228,7 @@ func TestAntigravityMultiEditSearchSubagentAndLinks(t *testing.T) {
 	if ag, _ := entries[2].Get("agent"); ag == nil {
 		t.Fatal("invoke_subagent missing agent metadata")
 	}
-	if links, _ := entries[4].Get("links"); !reflect.DeepEqual(links, []any{"https://gitlab.ticksly.ru/harnessly/harnessly/-/merge_requests/42"}) {
+	if links, _ := entries[4].Get("links"); !reflect.DeepEqual(links, []any{"https://git.example.com/acme/app/-/merge_requests/42"}) {
 		t.Fatalf("result links = %#v", links)
 	}
 }
