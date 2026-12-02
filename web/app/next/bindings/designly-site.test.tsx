@@ -57,11 +57,12 @@ vi.mock('@/next/features/designly/versions/versions-api', async (original) => ({
   ...(await original<typeof import('@/next/features/designly/versions/versions-api')>()),
   fetchProjectKit: () => Promise.resolve({ pin: null, update: null }),
 }));
-// The people's threads and the boards' shared settings are read apart from the slot (HRN-1764).
+// The people's threads, the boards' shared settings and the design's opening device are read apart from the slot (HRN-1764).
 vi.mock('@/next/features/designly/panel/api', async (original) => ({
   ...(await original<typeof import('@/next/features/designly/panel/api')>()),
   fetchSiteComments: () => Promise.resolve([]),
   fetchSiteProps: () => Promise.resolve({}),
+  fetchDesignDevice: () => Promise.resolve(''),
 }));
 vi.mock('@/next/features/designly/site-view', () => ({
   default: (props: {
