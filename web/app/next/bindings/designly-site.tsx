@@ -970,6 +970,7 @@ const DesignlySiteInner = ({
     owner: project?.design.owner?.name ?? null,
     onPagesChanged: () => setAttempt((n) => n + 1),
     hrefOf: (page) => designAddress(id, page, card) ?? '',
+    card,
   });
   // The versions of the project and of its kit: «Версии» opens the side panel's tab, the kit's band over the view.
 
