@@ -94,6 +94,7 @@ type builder struct {
 	entries []wire.Entry
 	offsets []int64
 	byID    map[string]int
+	agySeen map[string]bool
 	tools   map[string]string // tool use id → entry id
 	jobs    map[string]string // harnessly picture job id → the entry of the call that started it
 	gates   map[string]string // tool use id → gate id of a question, a plan or an approval

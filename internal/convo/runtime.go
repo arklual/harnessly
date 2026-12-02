@@ -773,6 +773,17 @@ func (r *Runtime) Hook(id string, h Hook) error {
 	})
 }
 
+// InputReady: the conversation's structured channel connected, so queued/steered messages can be sent over it again.
+func (r *Runtime) InputReady(id string) {
+	if a := r.loaded(id); a != nil {
+		_ = r.on(a, func(c *conv, now time.Time) {
+			c.inputOff = false
+			c.inputTurns = true
+			c.pump(now)
+		})
+	}
+}
+
 // InputTurnStarted is the start of a turn as the conversation's structured channel tells it (e.g. Antigravity ACP
 // bridge): moves the conversation into working so the sidebar spinner and transcript polling stay active immediately.
 func (r *Runtime) InputTurnStarted(id string) error {
@@ -781,6 +792,7 @@ func (r *Runtime) InputTurnStarted(id string) error {
 		return ErrNotFound
 	}
 	return r.on(a, func(c *conv, now time.Time) {
+		c.inputOff = false
 		c.inputTurns = true
 		c.quietSince = time.Time{}
 		switch c.rec.State.K {

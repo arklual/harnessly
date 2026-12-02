@@ -21,6 +21,11 @@ func (c *conv) armTitle(now time.Time) {
 	if c.d.Titler == nil || c.titleTried || !c.titleDueAt.IsZero() || c.rec.TitleSource != wire.TitleFromFirstMessage {
 		return
 	}
+	if c.rec.Provider == wire.ProviderAntigravity {
+		// Antigravity never writes an ai-title to its transcript: name it right after the first answer.
+		c.titleDueAt = now
+		return
+	}
 	c.titleDueAt = now.Add(titleWait)
 }
 

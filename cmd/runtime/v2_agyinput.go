@@ -122,6 +122,9 @@ func (a *agyInput) State(conv string, st acpbridge.State) {
 			a.bind(conv, st)
 		}
 	}
+	if rt, convID := a.rt.Load(), a.conv(conv); rt != nil && convID != "" {
+		rt.InputReady(convID)
+	}
 	if st.Busy {
 		a.TurnStarted(conv)
 	}

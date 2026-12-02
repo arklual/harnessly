@@ -79,20 +79,23 @@ func TestAntigravityDoneDoesNotEndTurnOrSettleTool(t *testing.T) {
 	if b.open == nil {
 		t.Fatal("turn became idle")
 	}
-	if len(b.entries) != 4 {
+	if len(b.entries) != 3 {
 		t.Fatalf("entries: %d", len(b.entries))
 	}
-	if b.entries[1].OK != nil || b.entries[2].OK != nil {
+	if b.entries[1].OK != nil {
 		t.Fatal("synthetic successful tool completion")
 	}
-	if img := b.entries[2].Images; img == nil || len(img.Done) != 1 || img.Done[0] != "/tmp/mug.jpg" {
+	if img := b.entries[1].Images; img == nil || len(img.Done) != 1 || img.Done[0] != "/tmp/mug.jpg" {
 		t.Fatal(img)
+	}
+	if b.entries[1].Output == nil {
+		t.Fatal("expected GENERIC output attached to generate_image tool call")
 	}
 	// Replaying native bytes cannot create duplicate entries.
 	for _, e := range entries {
 		b.add(e, 0)
 	}
-	if len(b.entries) != 4 {
+	if len(b.entries) != 3 {
 		t.Fatal("replay duplicated entries")
 	}
 }
