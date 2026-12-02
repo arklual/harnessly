@@ -162,12 +162,7 @@ const must = (v: ISiteComment | null): ISiteComment => {
   return v;
 };
 
-export const addSiteComment = async (
-  m: MachineId,
-  artifact: string,
-  draft: ICommentDraft,
-  card?: string,
-) => {
+export const addSiteComment = async (m: MachineId, artifact: string, draft: ICommentDraft, card?: string) => {
   const { drawing, ...rest } = draft;
   const shapes = drawing?.map((sh) => ({
     kind: sh.kind,

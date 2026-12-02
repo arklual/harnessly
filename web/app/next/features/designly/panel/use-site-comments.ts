@@ -55,7 +55,8 @@ export const useSiteComments = (
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const now = new AbortController();
-    const read = () => fetchSiteComments(machine, project, now.signal, card).then(setComments, () => undefined);
+    const read = () =>
+      fetchSiteComments(machine, project, now.signal, card).then(setComments, () => undefined);
     void read();
     const timer = setInterval(() => {
       if (!document.hidden) void read();

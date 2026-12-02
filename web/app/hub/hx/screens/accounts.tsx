@@ -186,7 +186,8 @@ const Form = ({
 }) => {
   const { api, shell, scope } = useOrg();
   const canOrgScope = shell.viewer.adminScope === 'org' || shell.viewer.adminScope === 'instance';
-  const defaultTenant = a.tenantId ?? (canOrgScope ? null : scope.kind === 'tenant' ? scope.tenant.id : (tenants[0]?.id ?? null));
+  const defaultTenant =
+    a.tenantId ?? (canOrgScope ? null : scope.kind === 'tenant' ? scope.tenant.id : (tenants[0]?.id ?? null));
   const plans = PLANS.filter((p) => p.provider === a.provider);
   const [label, setLabel] = useState(a.discovered ? '' : a.label);
   const [plan, setPlan] = useState(a.plan);
