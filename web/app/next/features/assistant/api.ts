@@ -10,7 +10,8 @@ export const ASSISTANT_CONV = 'assistant:' as ConvId;
 export const isAssistantConv = (conv: string): boolean => conv === ASSISTANT_CONV;
 
 export type TAssistantRole = 'user' | 'assistant' | 'event';
-export type TAssistantEvent = 'created' | 'sent' | 'focused' | 'stopped' | 'done' | 'asked' | 'failed' | 'note';
+export type TAssistantEvent =
+  'created' | 'sent' | 'focused' | 'stopped' | 'done' | 'asked' | 'failed' | 'note';
 
 export interface IAssistantLine {
   id: string;
