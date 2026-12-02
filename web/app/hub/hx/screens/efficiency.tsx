@@ -117,7 +117,7 @@ const Channels = ({ channels }: { channels: EffChannel[] }) => {
       <div className="ch">
         <h3>Откуда расходы</h3>
         <div className="hd-r">
-          <span className="mut2 sm">канал запуска · за MR</span>
+          <span className="mut2 sm">сессии, начатые за период · за MR</span>
         </div>
       </div>
       <div className="efx-chl">
@@ -457,7 +457,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                       {nowLabel} против {prevLabel} · {d.scopeLabel}
                     </div>
                   </div>
-                  {channels.data && <Channels channels={channels.data} />}
+                  {channels.fresh && channels.data && <Channels channels={channels.data} />}
                 </div>
                 {pulse && <Pulse pulse={pulse} onSaved={setPulseSaved} />}
               </div>
