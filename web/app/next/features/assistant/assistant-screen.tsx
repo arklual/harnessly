@@ -1,7 +1,7 @@
 // The voice assistant's screen (/assistant, HRN-1867, docs/voice-assistant.md), put together from the chat's own parts
 // as the ChatGPT screen is: the bar at the top, the chat's feed and its field at the bottom (the voice button in the
 // field's tools), and beside them the chats the assistant runs — a column on a wide screen, a strip on a narrow one.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createConversation, interrupt } from '@/next/commands';
 import { startFolder } from '@/next/bindings/home-composer';
 import { followChat, setFocus, unfollowChat } from '@/next/features/assistant/api';
@@ -47,6 +47,7 @@ const AssistantScreen = ({ machine, onOpenDrawer, voice: own = null }: IScreenPr
   const voice = own ?? registered;
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
+  const dock = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setAssistantMachine(machine);
@@ -58,6 +59,16 @@ const AssistantScreen = ({ machine, onOpenDrawer, voice: own = null }: IScreenPr
   const quiet = (p: Promise<unknown>) => p.catch(() => undefined);
 
   const say = (words: string) => void quiet(Promise.resolve(sendAssistantText(words)));
+  /** A draft put into the field is for the person to finish: the caret goes to its end. */
+  const draft = (words: string) => {
+    setText(words);
+    requestAnimationFrame(() => {
+      const field = dock.current?.querySelector('textarea');
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(field.value.length, field.value.length);
+    });
+  };
   const submit = () => {
     const value = text.trim();
     if (!value) return;
@@ -93,7 +104,7 @@ const AssistantScreen = ({ machine, onOpenDrawer, voice: own = null }: IScreenPr
             type="button"
             className="hx-asst-suggest__btn"
             onClick={() =>
-              s.fill ? setText(t('next.assistant.newChatDraft')) : say(t(`next.assistant.suggest.${s.key}`))
+              s.fill ? draft(t('next.assistant.newChatDraft')) : say(t(`next.assistant.suggest.${s.key}`))
             }
           >
             <Icon name={s.icon} size="sm" />
@@ -138,7 +149,7 @@ const AssistantScreen = ({ machine, onOpenDrawer, voice: own = null }: IScreenPr
             onOpenChat={openChat}
             onNeedOlder={() => void quiet(loadOlderLines(machine))}
           />
-          <div className="hx-dock" data-screen data-kind="talk">
+          <div className="hx-dock" data-screen data-kind="talk" ref={dock}>
             <Composer
               value={text}
               onChange={setText}

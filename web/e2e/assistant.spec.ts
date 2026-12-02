@@ -62,6 +62,12 @@ for (const device of [
       await expect(page.getByText('What shall we do?')).toBeVisible();
       await expect(page.getByRole('button', { name: 'What are the chats doing now?' })).toBeVisible();
       await page.screenshot({ path: test.info().outputPath(`assistant-${device.name}-empty.png`) });
+      // «Start a new chat…» is a draft for the person to finish: it lands in the field, the caret in it.
+      await page.getByRole('button', { name: 'Start a new chat…' }).click();
+      const field = page.locator('.hx-dock .hx-composer textarea');
+      await expect(field).toBeFocused();
+      await expect(field).not.toHaveValue('');
+      await field.fill('');
 
       await seed(page, rt);
 
