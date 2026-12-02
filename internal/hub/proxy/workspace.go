@@ -257,12 +257,8 @@ func (s *Service) workspaceEmpty(ctx context.Context, userID string) error {
 	return httpx.ErrNotFound
 }
 
-// workspacePage serves the device viewer, the bundle's files and the workspace shell.
+// workspacePage serves the bundle's files and, for any other path, the page itself.
 func (s *Service) workspacePage(w http.ResponseWriter, r *http.Request, u store.User, rest string) {
-	if rest == webstatic.DeviceFramePath {
-		webstatic.ServeDeviceFrame(w, r)
-		return
-	}
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "same-origin")

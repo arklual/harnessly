@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -729,6 +730,9 @@ func TestSignIn(t *testing.T) {
 			srv := signIn(t, s, as, ts)
 			if srv.State != StateOK || len(srv.Tools) != 3 {
 				t.Fatalf("server %+v", srv)
+			}
+			if !slices.Equal(srv.Scopes, []string{"read", "write"}) {
+				t.Fatalf("scopes = %v, want [read write]", srv.Scopes)
 			}
 			var c cred
 			if err := json.Unmarshal([]byte(sec.m["mcp-"+srv.ID]), &c); err != nil || c.OAuth == nil {

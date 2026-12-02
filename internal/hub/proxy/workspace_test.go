@@ -121,25 +121,6 @@ func TestWorkspaceServesTheRuntimePageWithTheHomeMachinesSettings(t *testing.T) 
 	}
 }
 
-func TestWorkspaceServesTheDeviceFrameWithoutForwardingToAMachine(t *testing.T) {
-	w := setupWorkspace(t, fleetOn)
-	const viewer = "/agents/__hl/device-frame.html"
-	r := w.owner.Do("GET", viewer, nil)
-	if r.Code != 200 || !strings.Contains(string(r.Body), `frame.setAttribute('sandbox', 'allow-forms allow-scripts')`) {
-		t.Fatalf("device viewer: %s", r)
-	}
-	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'sha256-") ||
-		!strings.Contains(csp, "frame-ancestors 'self'") || strings.Contains(csp, "allow-same-origin") {
-		t.Errorf("device viewer policy: %q", csp)
-	}
-	if r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("Referrer-Policy") != "no-referrer" {
-		t.Errorf("device viewer headers: %v", r.Header)
-	}
-	if r := w.owner.Do("HEAD", viewer, nil); r.Code != 200 || len(r.Body) != 0 {
-		t.Errorf("device viewer HEAD: %s", r)
-	}
-}
-
 func TestWorkspaceFilesAreSentGzipped(t *testing.T) {
 	script := strings.Repeat("export const answer = 42; // padding padding padding\n", 200)
 	w := setupWorkspace(t, fleetOn, hubtest.WithOptions(func(o *api.Options) {

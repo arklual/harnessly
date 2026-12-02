@@ -113,10 +113,6 @@ func (u *ui) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.URL.Path == webstatic.DeviceFramePath {
-		webstatic.ServeDeviceFrame(w, r)
-		return
-	}
 	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 	// Hidden directories aren't UI routes, even if the last segment has no extension.
 	if strings.HasPrefix(name, ".") || strings.Contains(name, "/.") {

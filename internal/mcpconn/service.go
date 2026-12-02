@@ -519,6 +519,7 @@ func (s *Service) FinishSignIn(ctx context.Context, state, code, errParam string
 	}
 	tools, cerr := s.inspect(ctx, srv, http.Header{"Authorization": {"Bearer " + o.AccessToken}})
 	return s.update(srv.ID, func(x *Server) error {
+		x.Scopes = strings.Fields(o.Scope)
 		s.applyCheck(x, tools, cerr)
 		return nil
 	})
@@ -546,7 +547,7 @@ func (s *Service) SetHeader(ctx context.Context, id, name, value string) (Server
 	}
 	s.dropFlows(id)
 	return s.update(id, func(x *Server) error {
-		x.Auth, x.HeaderName = AuthHeader, hname
+		x.Auth, x.HeaderName, x.Scopes = AuthHeader, hname, nil
 		s.applyCheck(x, tools, cerr)
 		return nil
 	})

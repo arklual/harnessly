@@ -84,6 +84,8 @@ type Server struct {
 	State   State  `json:"state"`
 	// Me is who or what the server signs in as, when known.
 	Me string `json:"me,omitempty"`
+	// Scopes are the OAuth scopes granted by the last sign-in, when the server reports them.
+	Scopes []string `json:"scopes,omitempty"`
 	// Command starts a local server (transport stdio), from its catalog entry.
 	Command []string `json:"command,omitempty"`
 	// FixedEnv is set in a local server's environment as its catalog entry says.

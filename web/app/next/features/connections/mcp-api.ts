@@ -122,6 +122,8 @@ export interface IMcpServer {
   state: string;
   /** Who or what it signs in as; empty when the server does not say. */
   me: string;
+  /** OAuth scopes granted by the last sign-in, when the server reported them. */
+  scopes?: readonly string[];
   tools: readonly IMcpTool[];
   /** Signs in with OAuth but lets no new app register: it takes a typed token here. */
   oauthUnavailable: boolean;
@@ -305,6 +307,7 @@ export const readMcpServer = (v: unknown): IMcpServer => {
     enabled: o.enabled === true,
     state: str(o.state, 'state'),
     me: optStr(o.me, 'me'),
+    scopes: strings(o.scopes, 'scopes'),
     tools: list(o.tools, 'tools', readTool),
     oauthUnavailable: o.oauthUnavailable === true,
     env: readEnv(o.env),

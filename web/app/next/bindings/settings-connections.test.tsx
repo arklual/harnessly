@@ -153,14 +153,14 @@ afterEach(() => {
 const accountRows = (name: string) =>
   screen
     .queryAllByRole('button', { name: new RegExp(name) })
-    .filter((el) => el.classList.contains('hx-acct-row'));
+    .filter((el) => el.classList.contains('hx-ca-row'));
 
 describe('Settings → Connections', () => {
   it('keeps the old settings when the flag is off', async () => {
     stub.unified = false;
     render(<ConnectionsPage machine="m" />);
     await screen.findByRole('button', { name: /Actions for.*Jira Work/ });
-    expect(screen.queryByRole('button', { name: 'My connections' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /My connections/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Connect in chat' })).toBeNull();
   });
 
@@ -169,11 +169,10 @@ describe('Settings → Connections', () => {
     await waitFor(() => expect(accountRows('Jira Work')).toHaveLength(2));
     expect(screen.queryByRole('button', { name: 'Manage connection' })).toBeNull();
     fireEvent.click(accountRows('Jira Work')[1]!);
-    const details = screen.getByRole('heading', { name: 'Jira Work' }).parentElement!.parentElement!
-      .parentElement!;
-    expect(within(details).getByText('Tools: 1')).toBeTruthy();
-    expect(within(details).getByText(/does not report grants/)).toBeTruthy();
-    expect(details.textContent).not.toContain('private=value');
+    const item = accountRows('Jira Work')[1]!.closest('.hx-ca-item')! as HTMLElement;
+    expect(within(item).getByText('Tools: 1')).toBeTruthy();
+    expect(within(item).getByText('Not reported by provider')).toBeTruthy();
+    expect(item.textContent).not.toContain('private=value');
     fireEvent.click(screen.getByRole('button', { name: 'Manage connection' }));
     expect(stub.goTo).toHaveBeenCalledWith({
       kind: ROUTE.settings,
@@ -191,6 +190,19 @@ describe('Settings → Connections', () => {
     expect(accountRows('Telegram bot')).toHaveLength(1);
   });
 
+  it('reports OAuth scopes and connector confirmation grants separately from unknown grants', async () => {
+    stub.loadMcp.mockResolvedValueOnce(
+      ready({ servers: [{ ...mcp, auth: 'oauth', scopes: ['read:issues', 'write:comments'] }], catalog: [] }),
+    );
+    render(<ConnectionsPage machine="m" />);
+    await waitFor(() => expect(accountRows('Jira Work')).toHaveLength(2));
+    fireEvent.click(accountRows('Jira Work')[1]!);
+    expect(screen.getByText('read:issues')).toBeTruthy();
+    expect(screen.getByText('write:comments')).toBeTruthy();
+    fireEvent.click(accountRows('Telegram bot')[0]!);
+    expect(screen.getByText('Reading; external actions require confirmation in chat')).toBeTruthy();
+  });
+
   it('reports a route problem separately from declared operations and retries only the failing feed', async () => {
     stub.loadMcp.mockResolvedValueOnce({ r: 'failed', code: 'http', status: 500 });
     render(<ConnectionsPage machine="m" />);
@@ -199,7 +211,7 @@ describe('Settings → Connections', () => {
     expect(within(row).getByText('No route')).toBeTruthy();
     fireEvent.click(row);
     expect(screen.getByText('Send through the bot')).toBeTruthy();
-    expect(screen.getByText(/does not report grants/)).toBeTruthy();
+    expect(screen.getByText('Reading; external actions require confirmation in chat')).toBeTruthy();
     expect(stub.loadMcp).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(accountRows('Jira Work')).toHaveLength(2));
