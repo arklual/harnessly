@@ -241,11 +241,17 @@ const Inner = ({
         </>
       }
     >
-      <div className="md-res ps-stats ps-stats--grid2">
-        {stats.map((x) => (
-          <div key={x.k}>
-            <b>{x.v}</b>
-            <small>{x.k}</small>
+      <div
+        className="t-card viz-card dash-tile hd-card an-strip"
+        style={{
+          marginBottom: 14,
+          gridTemplateColumns: `repeat(${Math.min(3, stats.length)}, minmax(0, 1fr))`,
+        }}
+      >
+        {stats.slice(0, 3).map((x) => (
+          <div key={x.k} className="an-kc">
+            <span className="an-kc__l">{x.k}</span>
+            <span className="an-kc__v num">{x.v}</span>
           </div>
         ))}
       </div>
@@ -253,8 +259,10 @@ const Inner = ({
       {isPerson && (
         <>
           <div className="md-sec">
-            <div className="md-sec__t">Команда и роль</div>
-            <div className="row sp" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <div className="row sp" style={{ marginBottom: 10 }}>
+              <div className="md-sec__t" style={{ margin: 0 }}>
+                Команда и роль
+              </div>
               <div ref={teamPopRef} style={{ position: 'relative' }}>
                 <button
                   type="button"
@@ -264,15 +272,15 @@ const Inner = ({
                   aria-haspopup="menu"
                   onClick={teamPop.toggle}
                 >
-                  <span>{teamItems.find((t) => t.id === teamNow)?.label ?? 'Без команды'}</span>
-                  <Icon i="chevron-down" size="sm" />
+                  <Icon i="plus" size="sm" />
+                  <span>{teamNow ? 'Сменить команду' : 'Добавить в команду'}</span>
                 </button>
                 {teamPop.mounted && (
                   <div
                     className="hb-pop"
                     data-closing={teamPop.attr}
                     role="menu"
-                    style={{ left: 0, right: 'auto', width: 268 }}
+                    style={{ right: 0, left: 'auto', width: 268 }}
                   >
                     <label className="hb-pop__search">
                       <Icon i="search" size="sm" />
@@ -308,15 +316,35 @@ const Inner = ({
                   </div>
                 )}
               </div>
-              <Seg
-                items={[
-                  { id: 'member' as MemberRole, label: 'Участник' },
-                  { id: 'lead' as MemberRole, label: 'Лид' },
-                ]}
-                value={roleNow}
-                disabled={!person!.can.role}
-                onPick={setRoleDraft}
-              />
+            </div>
+            <div className="t-card viz-card dash-tile hd-card flat">
+              <div className="v2-list">
+                <div className="v2-chg-row">
+                  <div className="row" style={{ minWidth: 0, flex: 1 }}>
+                    <span
+                      className="v2-tmark"
+                      style={{
+                        background: 'color-mix(in srgb, #7b61ff 15%, transparent)',
+                        color: '#7b61ff',
+                      }}
+                    >
+                      {initial(teamItems.find((t) => t.id === teamNow)?.label ?? '—')}
+                    </span>
+                    <span className="nm sm">
+                      {teamItems.find((t) => t.id === teamNow)?.label ?? 'Без команды'}
+                    </span>
+                  </div>
+                  <Seg
+                    items={[
+                      { id: 'member' as MemberRole, label: 'Участник' },
+                      { id: 'lead' as MemberRole, label: 'Лид' },
+                    ]}
+                    value={roleNow}
+                    disabled={!person!.can.role}
+                    onPick={setRoleDraft}
+                  />
+                </div>
+              </div>
             </div>
             {(!person!.can.role || !person!.can.team) && (
               <p className="md-note">

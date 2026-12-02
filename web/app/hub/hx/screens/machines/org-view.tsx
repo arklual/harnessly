@@ -1,45 +1,25 @@
-// The machines of the whole organization for an admin: the tenants with trouble first, a filter of tenants, a search,
-// and the next part loads when the end of the list comes into view.
+// The machines of the whole organization: 1-in-1 with hab-harnessly-v2 (compact fleet ribbon, collapsible attention,
+// clean filter bar, 4-column compute list).
 import { useMemo, useState } from 'react';
 
 import { useNow } from '../../../lib/hooks';
-import { navigate } from '../../../lib/router';
 import type { MachinesList } from '../../../org/api/machines';
 import { useOrg } from '../../../org/context';
 import { seatsOn } from '../../flag';
 import { Icon } from '../../ui';
-import {
-  filterByStep,
-  flatRows,
-  groupLimit,
-  machinesTiles,
-  num,
-  rowLimit,
-  searchGroups,
-  type StepFilter,
-  stepCounts,
-} from './calc';
+import { flatRows, machineSignals, rowLimit } from './calc';
 import { MachineAttention } from './attention';
 import {
   AddCta,
-  Group,
+  FleetRibbon,
   MachineRows,
-  MlLink,
   SearchBox,
   Seg,
-  StepChips,
   TableHead,
-  Tiles,
+  type V2MachineTab,
   useMachineSort,
 } from './parts';
 import { useSentinel } from './use-sentinel';
-
-type View = 'tenant' | 'flat';
-
-const VIEWS = [
-  { id: 'flat', label: 'Списком' },
-  { id: 'tenant', label: 'По командам' },
-] as const;
 
 const Sentinel = ({ rows, onHit, more }: { rows?: boolean; onHit: () => void; more: number }) => {
   const ref = useSentinel(true, onHit, more);
@@ -59,63 +39,89 @@ export const OrgView = ({
 }: {
   list: MachinesList;
   onOpen: (id: string) => void;
-  /** Opens «Добавить машину»; absent for a role that cannot add. */
+  /** Opens «Подключить узел»; absent for a role that cannot add. */
   onAdd?: () => void;
 }) => {
   const { shell } = useOrg();
   const seats = seatsOn(shell.features);
   const now = useNow(60_000);
   const [q, setQ] = useState('');
-  const [view, setView] = useState<View>('flat');
-  const [step, setStep] = useState<StepFilter>('all');
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [tab, setTab] = useState<V2MachineTab>('all');
+  const [attOpen, setAttOpen] = useState(false);
   const [more, setMore] = useState(0);
   const uid = shell.viewer.id;
-  const counts = useMemo(() => stepCounts(list.groups, uid, list.summary.total), [list, uid]);
-  const tiles = useMemo(
-    () =>
-      machinesTiles(list.summary, counts.step).map((t, i) =>
-        i === 0
-          ? { ...t, onPick: () => pickStep('ready') }
-          : i === 3
-            ? { ...t, onPick: () => pickStep('step') }
-            : t,
-      ),
-    [list, counts.step],
-  );
-  const inFilter = useMemo(() => filterByStep(list.groups, step, uid), [list.groups, step, uid]);
-  const shown = useMemo(() => searchGroups(inFilter, q), [inFilter, q]);
+
+  const allFlat = useMemo(() => flatRows(list.groups, ''), [list.groups]);
+  const signals = useMemo(() => machineSignals(list.groups, now), [list.groups, now]);
+
+  const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    return allFlat.filter((m) => {
+      if (tab === 'mine' && !m.mine && m.ownerId !== uid) return false;
+      if (tab === 'team' && m.kind !== 'shared') return false;
+      if (tab === 'cloud' && !m.cloud) return false;
+      if (query) {
+        const hay = [m.name, m.ownerName, m.teamName, m.tenantName, m.os, m.purpose]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [allFlat, tab, q, uid]);
+
   const ms = useMachineSort();
-  const rows = ms.sort(useMemo(() => flatRows(inFilter, q), [inFilter, q]));
+  const rows = ms.sort(filtered);
   const searching = q.trim() !== '';
-  const first = list.groups[0]?.key;
-  const gLimit = groupLimit(more);
   const rLimit = rowLimit(more);
-  const empty = (searching || step !== 'all') && (view === 'tenant' ? shown.length === 0 : rows.length === 0);
+  const empty = (searching || tab !== 'all') && rows.length === 0;
   const next = () => setMore((n) => n + 1);
-  const setQuery = (v: string) => {
-    setQ(v);
-    setMore(0);
-  };
-  function pickStep(f: StepFilter) {
-    setStep(f);
-    setMore(0);
-  }
-  const setViewAnd = (v: View) => {
-    setView(v);
-    setMore(0);
-  };
+
+  const onlineCnt = list.summary.online;
+  const totalCnt = list.summary.total;
+  const avgLoad = list.summary.cpuMean;
+
+  const tabOpts = useMemo(
+    () =>
+      [
+        { id: 'all' as const, label: `Все · ${totalCnt}` },
+        { id: 'mine' as const, label: 'Мои' },
+        { id: 'team' as const, label: 'Командные' },
+        { id: 'cloud' as const, label: 'Облако и билдеры' },
+      ] as const,
+    [totalCnt],
+  );
 
   return (
     <div className="mo">
-      <Tiles tiles={tiles} />
-      <MachineAttention groups={list.groups} onOpen={onOpen} />
-      <div className="mo-bar">
-        <SearchBox value={q} onChange={setQuery} placeholder="Найти машину или человека" />
-        <StepChips value={step} counts={counts} onPick={pickStep} />
-        <span className="hx-spacer" />
-        <MlLink url={list.mlCoreUrl} text="графики и логи всех машин" />
-        <Seg options={VIEWS} value={view} onPick={setViewAnd} label="Вид списка" />
+      <FleetRibbon
+        online={onlineCnt}
+        total={totalCnt}
+        avgLoad={avgLoad}
+        issuesCount={signals.length}
+        attOpen={attOpen}
+        onToggleAtt={() => setAttOpen((o) => !o)}
+      />
+      {attOpen && signals.length > 0 && <MachineAttention groups={list.groups} onOpen={onOpen} />}
+      <div className="v2-bar">
+        <Seg
+          options={tabOpts}
+          value={tab}
+          onPick={(v) => {
+            setTab(v);
+            setMore(0);
+          }}
+          label="Фильтр машин"
+        />
+        <SearchBox
+          value={q}
+          onChange={(v) => {
+            setQ(v);
+            setMore(0);
+          }}
+          placeholder="Найти машину или владельца…"
+        />
       </div>
       {empty && (
         <div className="hd-empty">
@@ -126,57 +132,24 @@ export const OrgView = ({
           <span>{searching ? `Ничего не нашлось по «${q}».` : 'С таким фильтром ничего не нашлось.'}</span>
         </div>
       )}
-      {view === 'tenant' && shown.length > 0 && (
-        <div className="mo-list">
-          {shown.slice(0, gLimit).map(({ group, rows: groupRows }, i) => {
-            const isOpen = searching ? true : (open[group.key] ?? group.key === first);
-            return (
-              <Group
-                key={group.key}
-                group={group}
-                sub={group.sub}
-                index={i % 10}
-                open={isOpen}
-                word="машин"
-                onToggle={() => setOpen((o) => ({ ...o, [group.key]: !isOpen }))}
-              >
-                <div className="mt mt--in">
-                  <TableHead />
-                  <MachineRows machines={groupRows} mode="group" now={now} onOpen={onOpen} seats={seats} />
-                </div>
-                <button
-                  type="button"
-                  className="mo-more"
-                  data-show={group.total > groupRows.length && group.tenantSlug != null}
-                  onClick={() =>
-                    group.tenantSlug && navigate(`/o/${shell.org.slug}/${group.tenantSlug}/machines`)
-                  }
-                >
-                  Все {num(group.total)} машин
-                  <Icon i="arrow-right" size="sm" />
-                </button>
-              </Group>
-            );
-          })}
-          {shown.length > gLimit && <Sentinel onHit={next} more={more} />}
-        </div>
-      )}
-      {view === 'flat' && rows.length > 0 && (
-        <div className="mt">
+      {rows.length > 0 && (
+        <div className="t-card viz-card dash-tile hd-card flat">
           <TableHead sorting={ms} />
-          <MachineRows
-            machines={rows.slice(0, rLimit)}
-            mode="flat-org"
-            now={now}
-            onOpen={onOpen}
-            seats={seats}
-          />
+          <div className="v2-list">
+            <MachineRows
+              machines={rows.slice(0, rLimit)}
+              mode="flat-org"
+              now={now}
+              onOpen={onOpen}
+              seats={seats}
+            />
+          </div>
           {rows.length > rLimit && <Sentinel rows onHit={next} more={more} />}
         </div>
       )}
-      {!searching && step === 'all' && list.groups.length === 0 && (
+      {!searching && tab === 'all' && list.groups.length === 0 && (
         <div className="mo-empty">
-          В организации пока нет машин
+          В пространстве пока нет машин
           <AddCta onAdd={onAdd} />
         </div>
       )}

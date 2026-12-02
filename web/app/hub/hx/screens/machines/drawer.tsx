@@ -4,13 +4,12 @@ import { type CSSProperties, useState } from 'react';
 import { useNow } from '../../../lib/hooks';
 import { useOrg } from '../../../org/context';
 import type { OrgMachine } from '../../../org/api/machines';
-import { plural } from '../../../org/format/machines';
 import { LoadRow } from '../../charts/spark';
 import { Btn, Drawer, Icon } from '../../ui';
 import { AcceptMachine } from './accept';
 import { AccessSection } from './access';
 import { BuilderSection } from './builder';
-import { canOpen, cardSub, cleanName, readiness, readyHeadline, statusOf } from './calc';
+import { cardSub, cleanName, statusOf } from './calc';
 import { MachineDialogs } from './dialogs';
 import { DebugLog, DebugPanel } from './debug';
 import { type OpenMachine, useOpenMachine } from './open';
@@ -29,7 +28,6 @@ const NEEDS: Record<string, string> = {
 const CARD = 't-card viz-card dash-tile hd-card';
 const AGENT_NAME = { claude: 'Claude Code', codex: 'Codex' } as const;
 const START_CMD = 'harnessly agent start --autostart';
-const LIFE = ['Связь', 'Подтверждение', 'Подготовка', 'Готова к чатам'];
 
 const Skeleton = () => (
   <div className="mx-skel-card" role="status" aria-label="Загрузка">
@@ -104,7 +102,6 @@ export const MachineDrawer = ({
     const setup = d.setup ?? null;
     const needsTrust = !off && setup?.runtime === 'needs_trust';
     const preparing = !off && !needsTrust && setup?.env != null && setup.env.applied < setup.env.total;
-    const li = off ? 0 : needsTrust ? 1 : preparing ? 2 : 4;
     const copyCmd = () => {
       void navigator.clipboard?.writeText(START_CMD).then(
         () => {
@@ -126,23 +123,16 @@ export const MachineDrawer = ({
           () => setReapply('fail'),
         );
     };
-    const opened = ws.error?.id === id && !ws.error.ownWork ? ws.error : null;
-    const ready = readiness(m, setup, opened, now);
-    const headline = readyHeadline(ready);
     const pill =
       st.st === 'busy'
         ? { cls: 'info', label: st.label }
         : st.st === 'on'
           ? m.runnerOutdated
             ? { cls: 'warn', label: 'Нужно обновить' }
-            : {
-                cls: headline === 'Готова к чатам' ? 'ok' : 'warn',
-                label: headline === 'Готова к чатам' ? headline : 'Агент на связи',
-              }
+            : needsTrust
+              ? { cls: 'warn', label: 'Ждёт подтверждения' }
+              : { cls: 'ok', label: 'Готова' }
           : { cls: st.st === 'off' ? 'bad' : '', label: st.label };
-    const chatsLine = m.chats
-      ? `${m.chats} ${plural(m.chats, 'чат идёт', 'чата идут', 'чатов идут')} сейчас`
-      : 'Сейчас свободна';
     const fix =
       st.st === 'busy' ? (
         <div className="fixbox ok">
@@ -172,8 +162,7 @@ export const MachineDrawer = ({
         <div className="fixbox bad">
           <b>{st.label}</b>
           <div className="mut sm" style={{ marginTop: 6 }}>
-            {st.hint}. Чаты на ней недоступны. Проверьте, что машина включена и у неё есть сеть: хаб увидит её
-            сам. Если машина включена, а агент на ней не запущен, запустите его на самой машине:
+            {st.hint}. Проверьте сеть или запустите агента на узле:
           </div>
           <div className="row" style={{ margin: '8px 0 10px', gap: 8 }}>
             <code className="hd-code" style={{ flex: 1, overflowX: 'auto', whiteSpace: 'nowrap' }}>
@@ -189,12 +178,11 @@ export const MachineDrawer = ({
         </div>
       ) : needsTrust ? (
         <div className="fixbox">
-          <b>Машина ждёт подтверждения</b>
+          <b>Узел ждёт подтверждения</b>
           <div className="mut sm" style={{ margin: '6px 0 10px' }}>
-            Хаб открывает страницу машины на своём адресе, поэтому пускает только подтверждённые машины.{' '}
             {m.canAdmin
-              ? 'Если вы подключили её сами, подтвердите, что она ваша.'
-              : 'Подтвердить её может владелец тенанта: попросите его.'}
+              ? 'Подтвердите, что узел ваш — после этого на нём смогут работать агенты.'
+              : 'Подтвердить узел может администратор пространства.'}
           </div>
           {m.canAdmin && (
             <Btn
@@ -204,23 +192,22 @@ export const MachineDrawer = ({
               busy={ws.busyId === m.id}
               onClick={() => void ws.trust(m.id).then(() => card.reload())}
             >
-              Это моя машина — подтвердить
+              Подтвердить узел
             </Btn>
           )}
         </div>
       ) : preparing && setup?.env ? (
         <div className="fixbox">
-          <b>Машина готовится</b>
+          <b>Синхронизация окружения</b>
           <div className="mut sm" style={{ marginTop: 6 }}>
-            Окружение команды стоит на {setup.env.applied} из {setup.env.total}: чаты уже можно открывать,
-            остальное ставится при следующем обновлении.
+            Применено {setup.env.applied} из {setup.env.total}.
           </div>
         </div>
       ) : m.runnerOutdated ? (
         <div className="fixbox">
           <b>Раннер устарел: {m.runnerVersion}</b>
           <div className="mut sm" style={{ margin: '6px 0 10px' }}>
-            Раннер подхватит новую версию при перезапуске: выберем «Раннер» и подтвердим.
+            Обновится при мягком перезапуске раннера.
           </div>
           <Btn
             variant="primary"
@@ -233,28 +220,7 @@ export const MachineDrawer = ({
             Обновить раннер
           </Btn>
         </div>
-      ) : (
-        <div className="fixbox ok">
-          <div className="row sp">
-            <div>
-              <b>{st.label === 'Простаивает' ? 'Простаивает' : headline}</b>
-              <div className="mut sm">{card.done ?? chatsLine}</div>
-            </div>
-            {canOpen(m) && (
-              <Btn
-                variant="primary"
-                size="sm"
-                icon="external-link"
-                busy={ws.busyId === m.id}
-                disabled={busy != null}
-                onClick={() => void ws.open(m.id)}
-              >
-                Открыть
-              </Btn>
-            )}
-          </div>
-        </div>
-      );
+      ) : null;
     return (
       <>
         {ws.error?.id === id && ws.error.untrusted && !card.error && (
@@ -322,39 +288,72 @@ export const MachineDrawer = ({
             </Btn>
           </div>
         </div>
-        <div className="life">
-          {LIFE.map((s, i) => {
-            const done = i < li || li === 4;
-            return (
-              <div key={s} className={`st ${done ? 'done' : i === li ? 'cur' : ''}`}>
-                <b>{s}</b>
-                {done ? 'готово' : i === li ? 'сейчас здесь' : 'дальше'}
-              </div>
-            );
-          })}
-        </div>
-        <div style={{ height: 14 }} />
         <AcceptMachine m={m} onAccept={card.accept} />
         {fix}
-        <div className="sec">
-          <h4>Готовность по частям</h4>
-          <div className={CARD}>
-            {ready.map((r) => (
-              <div key={r.key} style={{ marginBottom: 8 }}>
-                <div className="row">
-                  <b>{r.label}</b>
-                  <span className={`pill ${r.tone === 'unknown' ? '' : r.tone}`}>
-                    <span className="hd-d" />
-                    {r.tone === 'ok' ? 'в порядке' : r.tone === 'unknown' ? 'не известно' : 'есть проблема'}
-                  </span>
+        {(m.runnerVersion || (setup && setup.agents.length > 0)) && (
+          <div className="sec" style={{ marginTop: 4 }}>
+            <h4>Агенты и авторизация</h4>
+            <div className={`${CARD} flat`}>
+              {setup?.agents.map((a) => {
+                const acc = setup.accounts.find((c) => c.provider === a.provider);
+                const statusPill = !a.installed
+                  ? { cls: '', text: 'Не установлен' }
+                  : a.login === 'out'
+                    ? { cls: 'warn', text: 'Не авторизован' }
+                    : acc
+                      ? { cls: 'ok', text: `Авторизован · ${acc.label}` }
+                      : a.login === 'in'
+                        ? { cls: 'ok', text: 'Авторизован' }
+                        : { cls: '', text: 'Установлен' };
+                return (
+                  <div key={a.provider} className="v2-ag-row">
+                    <div className="row" style={{ minWidth: 0, flex: 1 }}>
+                      <span className={`v2-ag-row__ic v2-ag-row__ic--${a.provider}`}>
+                        {a.provider === 'claude' ? 'C' : 'X'}
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                          <span className="nm sm">{AGENT_NAME[a.provider]}</span>
+                          {a.version && <span className="mut2 sm num">v{a.version}</span>}
+                        </div>
+                        <div style={{ marginTop: 4 }}>
+                          <span className={`pill ${statusPill.cls}`}>{statusPill.text}</span>
+                        </div>
+                        {a.installed && a.login === 'out' && (m.canAdmin || m.mine) && !off && (
+                          <div style={{ marginTop: 8 }}>
+                            <AgentSignIn
+                              machineId={m.id}
+                              tenantId={m.tenantId}
+                              provider={a.provider}
+                              onPoll={card.reload}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              {m.runnerVersion && (
+                <div className="v2-ag-row">
+                  <div className="row" style={{ minWidth: 0 }}>
+                    <span className="v2-ag-row__ic">H</span>
+                    <div>
+                      <div className="row" style={{ gap: 6 }}>
+                        <span className="nm sm">Раннер harnessly</span>
+                        <span className={`pill ${m.runnerOutdated ? 'warn' : 'ok'}`}>
+                          v{m.runnerVersion}
+                          {m.runnerOutdated ? ' · устарел' : ''}
+                        </span>
+                      </div>
+                      {m.os && <div className="mut2 sm">{m.os}</div>}
+                    </div>
+                  </div>
                 </div>
-                <div className="mut sm" style={{ marginTop: 2 }}>
-                  {r.text}
-                </div>
-              </div>
-            ))}
+              )}
+            </div>
           </div>
-        </div>
+        )}
         {mlUrl && (
           <a className="md-ext" href={mlUrl} target="_blank" rel="noopener noreferrer">
             <span className="md-ext__ic">
@@ -375,10 +374,7 @@ export const MachineDrawer = ({
                 <div className="hd-t">
                   {m.ownerName
                     ? `Владелец — ${m.ownerName}`
-                    : `Общая машина${m.teamName ? ` команды ${m.teamName}` : ''}`}
-                </div>
-                <div className="hd-d">
-                  Машина, подготовленная админом для сотрудника, становится его: с тем же id, ключом и чатами.
+                    : `Общий узел${m.teamName ? ` команды ${m.teamName}` : ''}`}
                 </div>
               </div>
               {m.canAdmin && (
@@ -399,11 +395,8 @@ export const MachineDrawer = ({
             <div className="set" style={{ padding: '12px 0 0' }}>
               <div>
                 <div className="hd-t">
-                  Тенант — {m.tenantName}
-                  {m.teamName ? ` · команда ${m.teamName}` : ''}
-                </div>
-                <div className="hd-d">
-                  Машина сохранит id и ключ. Перед переносом покажем, что изменится: команда, доступ и лимиты.
+                  {m.tenantName}
+                  {m.teamName ? ` · ${m.teamName}` : ''}
                 </div>
               </div>
               {m.canAdmin && (
@@ -422,66 +415,6 @@ export const MachineDrawer = ({
           onCancel={() => url.setTab(null)}
           onSave={saveAccess}
         />
-        {(m.runnerVersion || (setup && setup.agents.length > 0)) && (
-          <div className="sec">
-            <h4>Агенты на машине</h4>
-            <div className={CARD}>
-              {setup?.agents.map((a) => {
-                const acc = setup.accounts.find((c) => c.provider === a.provider);
-                const login = !a.installed
-                  ? 'не поставлен'
-                  : a.login === 'out'
-                    ? 'вход не выполнен'
-                    : acc
-                      ? `работает на подписке «${acc.label}»`
-                      : a.login === 'in'
-                        ? 'вход выполнен'
-                        : null;
-                return (
-                  <div key={a.provider} style={{ marginBottom: 8 }}>
-                    <div className="row">
-                      <b>{AGENT_NAME[a.provider]}</b>
-                      <span className={`pill ${!a.installed ? '' : a.login === 'out' ? 'warn' : 'ok'}`}>
-                        <span className="hd-d" />
-                        {a.installed ? (a.version ?? 'поставлен') : 'не поставлен'}
-                      </span>
-                    </div>
-                    {login && (
-                      <div className="mut sm" style={{ marginTop: 2 }}>
-                        {login}
-                      </div>
-                    )}
-                    {a.installed && a.login === 'out' && (m.canAdmin || m.mine) && !off && (
-                      <AgentSignIn
-                        machineId={m.id}
-                        tenantId={m.tenantId}
-                        provider={a.provider}
-                        onPoll={card.reload}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-              {m.runnerVersion && (
-                <div className="row sp">
-                  <div className="row">
-                    <b>Раннер harnessly</b>
-                    <span className={`pill ${m.runnerOutdated ? 'warn' : 'ok'}`}>
-                      <span className="hd-d" />
-                      {m.runnerVersion}
-                      {m.runnerOutdated ? ' · устарел' : ''}
-                    </span>
-                  </div>
-                </div>
-              )}
-              {m.os && (
-                <div className="mut sm" style={{ marginTop: 4 }}>
-                  {m.os}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
         {setup && (
           <div className="sec">
             <h4>Окружение и подписка</h4>

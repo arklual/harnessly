@@ -502,16 +502,16 @@ const Screen = () => {
     <>
       <Head
         title="Модели и подписки"
-        lead="На чём работают агенты: подписки Claude и Codex, ключи API и свой шлюз моделей"
         acts={
           canManage ? (
             <Btn
               className="hd-btn"
+              size="sm"
               variant="primary"
               icon="plus"
               onClick={() => navigate(`${base}/env?add=provider`)}
             >
-              Добавить подписку или ключ
+              Добавить подписку
             </Btn>
           ) : null
         }
@@ -562,15 +562,17 @@ const Screen = () => {
           ))}
           {known.length > 0 && (
             <div className="t-card viz-card dash-tile hd-card flat">
+              <div className="ch">
+                <h3>Подписки и ключи API</h3>
+              </div>
               <table className="tbl">
                 <thead>
                   <tr>
-                    <th>Подписка или ключ</th>
-                    <th>Вид</th>
-                    <th>Расход за месяц</th>
-                    <th>Кто платит</th>
+                    <th>Аккаунт</th>
                     <th>Кто на ней</th>
+                    <th>Расход за месяц</th>
                     <th className="num">Платёж</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -587,20 +589,10 @@ const Screen = () => {
                       <td>
                         <div className="nm">{a.label}</div>
                         <div className="mut2 sm">
-                          {[providerName(a.provider), planName(a) || null].filter(Boolean).join(' · ')}
+                          {[providerName(a.provider), planName(a) || KIND_PILL[a.kind], FUNDING[a.funding]]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </div>
-                      </td>
-                      <td>
-                        <span className="pill">{KIND_PILL[a.kind]}</span>
-                      </td>
-                      <td style={{ width: '20%' }}>
-                        <Meter pct={(a.monthRub / top) * 100} />
-                        <div className="mut2 sm" style={{ marginTop: 4 }}>
-                          {rub(a.monthRub)} по прайсу
-                        </div>
-                      </td>
-                      <td>
-                        <span className="mut sm">{FUNDING[a.funding]}</span>
                       </td>
                       <td>
                         <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
@@ -618,8 +610,23 @@ const Screen = () => {
                           )}
                         </div>
                       </td>
+                      <td style={{ width: '24%' }}>
+                        <Meter pct={(a.monthRub / top) * 100} />
+                        <div className="mut2 sm" style={{ marginTop: 4 }}>
+                          {rub(a.monthRub)} по прайсу
+                        </div>
+                      </td>
                       <td className="num">
                         {a.kind === 'subscription' && a.feeUsd > 0 ? `${fromUsdExact(a.feeUsd)}/мес` : '—'}
+                      </td>
+                      <td className="num" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          className="v2-rbtn"
+                          onClick={() => url.open({ a: a.id, dlg: null, f: null })}
+                        >
+                          Настроить
+                        </button>
                       </td>
                     </tr>
                   ))}

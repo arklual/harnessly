@@ -3,7 +3,6 @@ import { type CSSProperties, Fragment, type ReactNode, useState } from 'react';
 
 import type { MachineGroup, OrgMachine } from '../../../org/api/machines';
 import { Bars } from '../../charts/bars';
-import { Meter } from '../../charts/meter';
 import { Strip } from '../../charts/strip';
 import { Count, useLive } from '../../live';
 import { type SortKey, useListView } from '../../sort-bar';
@@ -255,19 +254,109 @@ export const useMachineSort = () => {
   return { view, sort };
 };
 
-const HEAD: [string | null, string][] = [
-  ['name', 'Узел'],
-  ['cpu', 'Состояние и ресурсы'],
-  ['week', 'За неделю'],
-  [null, ''],
-];
+export type V2MachineTab = 'all' | 'mine' | 'team' | 'cloud';
+
+/** Compact 1-row fleet status ribbon (1-in-1 with hab-harnessly-v2). */
+export const FleetRibbon = ({
+  online,
+  total,
+  avgLoad,
+  issuesCount,
+  attOpen,
+  onToggleAtt,
+}: {
+  online: number;
+  total: number;
+  avgLoad: number | null;
+  issuesCount: number;
+  attOpen: boolean;
+  onToggleAtt: () => void;
+}) => (
+  <div className="t-card viz-card dash-tile hd-card v2-ribbon">
+    <span className="v2-ribbon__item">
+      <span className="pill ok" style={{ height: 20, padding: '0 8px' }}>
+        <span className="hd-d" />
+        {online} из {total}
+      </span>{' '}
+      готовы
+    </span>
+    {avgLoad !== null && (
+      <>
+        <span className="v2-ribbon__sep" />
+        <span className="v2-ribbon__item">
+          <Icon i="cpu" size="sm" /> Средняя загрузка <b>{Math.round(avgLoad)}%</b>
+        </span>
+      </>
+    )}
+    <span className="hx-spacer" />
+    {issuesCount > 0 ? (
+      <button
+        type="button"
+        className="pill warn"
+        style={{ cursor: 'pointer', border: 0 }}
+        aria-expanded={attOpen}
+        onClick={onToggleAtt}
+      >
+        <span className="hd-d" />
+        Требуют внимания: {issuesCount} {attOpen ? '▴' : '▾'}
+      </button>
+    ) : (
+      <span className="pill ok">Все узлы здоровы</span>
+    )}
+  </div>
+);
+
+const machineSpecLine = (m: OrgMachine): string => {
+  const parts: string[] = [];
+  if (m.os) parts.push(m.os);
+  if (m.hw.cores > 0 || m.hw.ramGb > 0) {
+    const hw = [m.hw.cores > 0 ? `${m.hw.cores} vCPU` : '', m.hw.ramGb > 0 ? `${m.hw.ramGb} ГБ` : '']
+      .filter(Boolean)
+      .join(' / ');
+    if (hw) parts.push(hw);
+  }
+  if (parts.length === 0 && m.purpose) parts.push(m.purpose);
+  if (m.runnerVersion) parts.push(`v${m.runnerVersion}`);
+  return parts.join(' · ') || rowSub(m, 'flat-org');
+};
+
+const machineAccessLine = (m: OrgMachine): string => {
+  if (m.kind === 'personal') {
+    return m.ownerName ? `Личная · ${m.ownerName}` : 'Личная';
+  }
+  const base = m.cloud ? 'Облако' : 'Общий сервер';
+  const where = m.teamName || m.tenantName;
+  return where ? `${base} · ${where}` : base;
+};
+
+const statusPillOf = (m: OrgMachine, now: number): { cls: string; label: string } => {
+  if (m.pending || m.awaitsOwner) return { cls: 'warn', label: 'Ждёт подтверждения' };
+  const st = rowSt(m);
+  if (st === 'off') return { cls: 'bad', label: m.state === 'disabled' ? 'Отключена' : 'Не на связи' };
+  if (m.runnerOutdated) return { cls: 'warn', label: 'Нужно обновить' };
+  if (st === 'idle') return { cls: 'warn', label: rowStLabel(m, now) };
+  return { cls: 'ok', label: 'Готова' };
+};
+
+const rowActionOf = (m: OrgMachine): { label: string; acc?: boolean } | null => {
+  if (m.pending || m.awaitsOwner) return { label: 'Подтвердить', acc: true };
+  if (m.state === 'offline') return { label: 'Проверить' };
+  if (m.runnerOutdated) return { label: 'Обновить' };
+  return null;
+};
 
 export const TableHead = ({ sorting }: { sorting?: ReturnType<typeof useMachineSort> }) => {
   const live = useLive();
   const view = live ? sorting?.view : undefined;
+  const cols: [string | null, string][] = [
+    ['name', 'Узел'],
+    [null, 'Доступ и места'],
+    ['cpu', 'Состояние и ресурсы'],
+    [null, ''],
+  ];
   return (
-    <div className="mt-row mt-head">
-      {HEAD.map(([id, label]) =>
+    <div className="v2-list__head">
+      {cols.map(([id, label]) =>
         view && id ? (
           <span key={label}>
             <button
@@ -292,7 +381,6 @@ export const TableHead = ({ sorting }: { sorting?: ReturnType<typeof useMachineS
 
 export const MachineRow = ({
   m,
-  mode,
   now,
   onOpen,
   seat,
@@ -309,11 +397,13 @@ export const MachineRow = ({
   const cpu = liveLoad(m, m.cpu);
   const ram = liveLoad(m, m.ram);
   const peak = cpu != null || ram != null ? Math.max(cpu ?? 0, ram ?? 0) : null;
+  const pill = statusPillOf(m, now);
+  const act = rowActionOf(m);
   return (
     <div
       role="button"
       tabIndex={0}
-      className="mt-row mt-row--v2"
+      className="v2-mrow"
       data-st={st}
       data-seat={seat ? '1' : undefined}
       onClick={() => onOpen(m.id)}
@@ -324,35 +414,70 @@ export const MachineRow = ({
         }
       }}
     >
-      <span className="mt-name">
-        <span className="mo-dot" data-st={st} />
-        <span className="mt-name__t">
-          <b>{m.name}</b>
-          <small>{rowSub(m, mode)}</small>
-        </span>
-      </span>
-      <span className="mt-res-col">
-        <span className="mt-st" data-st={st}>
-          {rowStLabel(m, now)}
-        </span>
-        {!seat && !off && peak !== null && (
-          <span className="mt-res-line">
-            <Meter pct={peak} off={off} />
-            <span className="mut2 sm num">
-              {cpu != null ? `${Math.round(cpu)}%` : '—'} · {ram != null ? `${Math.round(ram)}%` : '—'}
+      <div className="v2-mrow__col">
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <span className="nm">{m.name}</span>
+          {m.cloud && (
+            <span className="pill acc" style={{ height: 19, padding: '0 7px' }}>
+              Облако
             </span>
+          )}
+          {m.runnerOutdated && (
+            <span className="v2-ag-chip v2-ag-chip--warn">
+              <i />
+              {verText(m)}
+            </span>
+          )}
+        </div>
+        <div
+          className="mut2 sm"
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }}
+        >
+          {machineSpecLine(m)}
+        </div>
+      </div>
+      <div className="v2-mrow__col v2-mrow__acc">
+        <div className="sm">{machineAccessLine(m)}</div>
+        {weekText(m) !== '—' && <div className="mut2 sm">{weekText(m)} / нед</div>}
+      </div>
+      <div className="v2-mrow__col v2-mrow__res">
+        <div className="v2-res-stack">
+          <span className={`pill ${pill.cls}`}>
+            <span className="hd-d" />
+            {pill.label}
           </span>
+          {seat ? null : off || peak === null ? (
+            <span className="mut2 sm">нет данных</span>
+          ) : (
+            <div className="row" style={{ gap: 7, width: '100%' }}>
+              <span
+                className="hd-meter"
+                data-t={peak > 85 ? 'bad' : peak > 68 ? 'warn' : 'ok'}
+                style={{ '--w': `${Math.max(3, Math.min(100, Math.round(peak)))}%` } as CSSProperties}
+              >
+                <i />
+              </span>
+              <span className="sm num mut">
+                {cpu != null ? `CPU ${Math.round(cpu)}%` : '—'}
+                {ram != null ? ` · RAM ${Math.round(ram)}%` : ''}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="v2-mrow__act" onClick={(e) => e.stopPropagation()}>
+        {act ? (
+          <button
+            type="button"
+            className={act.acc ? 'v2-rbtn v2-rbtn--acc' : 'v2-rbtn'}
+            onClick={() => onOpen(m.id)}
+          >
+            {act.label}
+          </button>
+        ) : (
+          <Icon i="chevron-right" size="sm" className="mut2" />
         )}
-      </span>
-      <span className="mt-meta-col">
-        <span className="mt-week">{weekText(m)}</span>
-        <span className="mt-ver" data-old={m.runnerOutdated ? '1' : '0'}>
-          {verText(m)}
-        </span>
-      </span>
-      <span className="mt-act-col">
-        <Icon i="chevron-right" size="sm" className="mut2" />
-      </span>
+      </div>
     </div>
   );
 };
@@ -375,11 +500,12 @@ const ServerLine = ({
   const cpu = liveLoad(m, m.cpu);
   const ram = liveLoad(m, m.ram);
   const peak = cpu != null || ram != null ? Math.max(cpu ?? 0, ram ?? 0) : null;
+  const pill = statusPillOf(m, now);
   return (
     <div
       role="button"
       tabIndex={0}
-      className="mt-row mt-row--v2"
+      className="v2-mrow"
       data-st={st}
       data-server="1"
       aria-expanded={open}
@@ -391,34 +517,59 @@ const ServerLine = ({
         }
       }}
     >
-      <span className="mt-name">
-        <span className="mo-dot" data-st={st} />
-        <span className="mt-name__t">
-          <b>{m.name}</b>
-          <small>{m.purpose}</small>
-        </span>
-        <Icon i="chevron-right" size="sm" className="mt-chev" />
-      </span>
-      <span className="mt-res-col">
-        <span className="mt-st" data-st={st}>
-          {rowStLabel(m, now)}
-        </span>
-        {!off && peak !== null && (
-          <span className="mt-res-line">
-            <Meter pct={peak} off={off} />
-            <span className="mut2 sm num">
-              {cpu != null ? `${Math.round(cpu)}%` : '—'} · {ram != null ? `${Math.round(ram)}%` : '—'}
-            </span>
+      <div className="v2-mrow__col">
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <span className="nm">{m.name}</span>
+        </div>
+        <div
+          className="mut2 sm"
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }}
+        >
+          {machineSpecLine(m)}
+        </div>
+      </div>
+      <div className="v2-mrow__col v2-mrow__acc">
+        <div className="sm">{machineAccessLine(m)}</div>
+        <button
+          type="button"
+          className="pill acc"
+          style={{ marginTop: 4, cursor: 'pointer', height: 21, border: 0 }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle();
+          }}
+        >
+          {s.seats.length} мест {open ? '▴' : '▾'}
+        </button>
+      </div>
+      <div className="v2-mrow__col v2-mrow__res">
+        <div className="v2-res-stack">
+          <span className={`pill ${pill.cls}`}>
+            <span className="hd-d" />
+            {pill.label}
           </span>
-        )}
-      </span>
-      <span className="mt-meta-col">
-        <span className="mt-week">{weekText(m)}</span>
-        <span className="mt-ver" data-old={m.runnerOutdated ? '1' : '0'}>
-          {verText(m)}
-        </span>
-      </span>
-      <span className="mt-act-col" />
+          {off || peak === null ? (
+            <span className="mut2 sm">нет данных</span>
+          ) : (
+            <div className="row" style={{ gap: 7, width: '100%' }}>
+              <span
+                className="hd-meter"
+                data-t={peak > 85 ? 'bad' : peak > 68 ? 'warn' : 'ok'}
+                style={{ '--w': `${Math.max(3, Math.min(100, Math.round(peak)))}%` } as CSSProperties}
+              >
+                <i />
+              </span>
+              <span className="sm num mut">
+                {cpu != null ? `CPU ${Math.round(cpu)}%` : '—'}
+                {ram != null ? ` · RAM ${Math.round(ram)}%` : ''}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="v2-mrow__act">
+        <Icon i={open ? 'chevron-down' : 'chevron-right'} size="sm" className="mut2" />
+      </div>
     </div>
   );
 };

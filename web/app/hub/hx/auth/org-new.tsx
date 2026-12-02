@@ -80,24 +80,32 @@ export const HxOrgNew = () => {
           if (canCreate) void create();
         }}
       >
-        <div className="hx-set__seg" role="radiogroup" aria-label="Как вы планируете работать">
+        <div className="v2-pick" role="radiogroup" aria-label="Как вы планируете работать">
           <button
             type="button"
-            className="hx-set__seg-item"
+            className={`v2-pick__c${useCase === 'solo' ? ' is-on' : ''}`}
             role="radio"
             aria-checked={useCase === 'solo'}
             onClick={() => setUseCase('solo')}
           >
-            Для себя
+            <div className="row sp">
+              <b>Для себя</b>
+              <span className="pill ok">Личное</span>
+            </div>
+            <span className="mut sm">Без команд и лишних настроек.</span>
           </button>
           <button
             type="button"
-            className="hx-set__seg-item"
+            className={`v2-pick__c${useCase === 'team' ? ' is-on' : ''}`}
             role="radio"
             aria-checked={useCase === 'team'}
             onClick={() => setUseCase('team')}
           >
-            С командой
+            <div className="row sp">
+              <b>С командой</b>
+              <span className="pill">От 2 чел.</span>
+            </div>
+            <span className="mut sm">Общие машины, окружение слоями, бюджеты и аналитика.</span>
           </button>
         </div>
 

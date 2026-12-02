@@ -5,7 +5,7 @@ import './teams/teams.css';
 import { Fragment, type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useNow } from '../../lib/hooks';
-import { Redirect } from '../../lib/router';
+import { navigate, Redirect } from '../../lib/router';
 import { useOrg } from '../../org/context';
 import type { TenantInvite } from '../../org/api/tenant';
 import { orgErrorText } from '../../org/api/errors';
@@ -24,6 +24,13 @@ const CARDS = ['p', 't', 'dlg'] as const;
 type Tab = 'teams' | 'people' | 'invites';
 const TABS: Tab[] = ['teams', 'people', 'invites'];
 
+const PALETTE = ['#7b61ff', '#25a897', '#c8830b', '#3b82f6', '#d6409f', '#24ae56', '#e5484d'] as const;
+const hueOf = (s: string): string => {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return PALETTE[h % PALETTE.length]!;
+};
+
 const Meter = ({ spent, limit }: { spent: number; limit: number | null }) => {
   const tone = toneOf(spent, limit);
   const w = limit && limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
@@ -37,13 +44,6 @@ const Meter = ({ spent, limit }: { spent: number; limit: number | null }) => {
     </span>
   );
 };
-
-const Spent = ({ spent, limit }: { spent: number; limit: number | null }) => (
-  <td className="num">
-    {kRub(spent)}
-    {limit !== null && <span className="mut2"> / {kNum(limit)}</span>}
-  </td>
-);
 
 /** The invitations of the open tenants; they count in the tab and fill it. */
 const useInvites = (tenants: { id: string; name: string }[], tick: number) => {
@@ -82,7 +82,7 @@ const useInvites = (tenants: { id: string; name: string }[], tick: number) => {
 };
 
 const List = () => {
-  const { scope, shell, api } = useOrg();
+  const { scope, shell, api, base } = useOrg();
   const slug = scope.kind === 'org' ? 'all' : scope.tenant.slug;
   const { view, error, reload, refresh, problem, clearProblem, apply } = useTeams(slug);
   const url = useUrl(CARDS);
@@ -160,6 +160,9 @@ const List = () => {
   const teamsTable = () => {
     if (!view) return null;
     const blocks = view.teams.filter((t) => t.id !== null);
+    const noTeam = view.teams.find((t) => t.id === null);
+    const allPeople = view.teams.flatMap((t) => t.people);
+    const admins = allPeople.filter((p) => p.adminScope != null);
     const groups = tenants
       .map((t) => ({
         tenant: t,
@@ -170,29 +173,62 @@ const List = () => {
       .filter((g) => g.teams.length > 0 || scope.kind === 'tenant');
     const known = new Set(groups.flatMap((g) => g.teams.map((b) => b.id)));
     const orphans = blocks.filter((b) => !known.has(b.id));
-    const machinesOf = (b: (typeof blocks)[number]) => b.people.reduce((n, p) => n + (p.machines ?? 0), 0);
-    const toggleTeam = (id: string) => setExpanded((e) => ({ ...e, [id]: !e[id] }));
-    const teamRow = (b: (typeof blocks)[number], nested: boolean) => {
+    const showTenants = groups.length > 1 || scope.kind === 'tenant';
+    const firstTeamId = blocks[0]?.id ?? null;
+    const isTeamOpen = (id: string) => (expanded[id] !== undefined ? expanded[id]! : id === firstTeamId);
+    const toggleTeam = (id: string) => setExpanded((e) => ({ ...e, [id]: !isTeamOpen(id) }));
+
+    const renderTeamNode = (b: (typeof blocks)[number], depth: number) => {
       const id = b.id!;
-      const open = !!expanded[id];
+      const open = isTeamOpen(id);
+      const col = hueOf(b.name);
+      const padLeft = 20 + depth * 22;
+      const mrs = b.people.reduce((n, p) => n + (p.mrsWeek ?? 0), 0);
       return (
-        <Fragment key={id}>
-          <tr className="click" onClick={() => toggleTeam(id)}>
-            <td>
-              <div className="row" style={{ paddingLeft: nested ? 22 : 0 }}>
-                <Icon i={open ? 'chevron-down' : 'chevron-right'} size="sm" className="mut2" />
-                <span className="hd-gmark">{initial(b.name)}</span>
-                <span className="nm">{b.name}</span>
+        <div key={id} className="v2-tnode">
+          <div className="v2-thead" style={{ paddingLeft: padLeft }} onClick={() => toggleTeam(id)}>
+            <div className="v2-tname">
+              <span className="v2-tchev">
+                <Icon i={open ? 'chevron-down' : 'chevron-right'} size="sm" />
+              </span>
+              <span
+                className="v2-tmark"
+                style={{
+                  background: `color-mix(in srgb, ${col} 15%, transparent)`,
+                  color: col,
+                }}
+              >
+                {initial(b.name)}
+              </span>
+              <div>
+                <div className="nm">{b.name}</div>
+                <div className="mut2 sm">
+                  {b.people.length} чел.{b.leadName ? ` · ${b.leadName}` : ''}
+                </div>
               </div>
-            </td>
-            <td>{b.leadName ?? '—'}</td>
-            <td className="num">{b.people.length}</td>
-            <td className="num">{b.people.some((p) => p.machines != null) ? machinesOf(b) : '—'}</td>
-            <td style={{ width: '20%' }}>
+            </div>
+            <div className="v2-tbud">
+              <div className="row sp" style={{ gap: 6 }}>
+                <b className="sm num">{kRub(b.spentRub)}</b>
+                {b.limitRub !== null && <span className="mut2 sm num">/ {kNum(b.limitRub)}</span>}
+              </div>
               <Meter spent={b.spentRub} limit={b.limitRub} />
-            </td>
-            <Spent spent={b.spentRub} limit={b.limitRub} />
-            <td className="num" onClick={(e) => e.stopPropagation()}>
+            </div>
+            <div className="v2-tmr" style={{ textAlign: 'right' }}>
+              <span className="pill acc num">{mrs > 0 ? `${mrs} MR` : `${b.people.length} чел.`}</span>
+            </div>
+            <div
+              style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Btn
+                variant="ghost"
+                size="sm"
+                shape="icon"
+                icon="layers"
+                aria-label={`Окружение «${b.name}»`}
+                onClick={() => navigate(`${base}/env`)}
+              />
               <Btn
                 variant="ghost"
                 size="sm"
@@ -201,113 +237,259 @@ const List = () => {
                 aria-label={`Настроить «${b.name}»`}
                 onClick={() => url.open({ t: id, dlg: 'limit', p: null })}
               />
-            </td>
-          </tr>
-          {open &&
-            b.people.map((p) => (
-              <tr
-                key={`${id}:${p.id}`}
-                className="click"
-                style={{ background: 'color-mix(in srgb, var(--hx-bg-hover) 55%, transparent)' }}
-                onClick={() => url.open({ p: p.id, t: null, dlg: null })}
-              >
-                <td colSpan={2}>
-                  <div className="row" style={{ paddingLeft: nested ? 54 : 32 }}>
-                    <span className="hx-avatar hd-av sm">{initial(p.name)}</span>
-                    <span className="nm sm">{p.name}</span>
-                    {p.role === 'lead' && <span className="pill acc">Лид</span>}
-                    {p.invited && <span className="pill warn">Приглашён</span>}
-                  </div>
-                </td>
-                <td className="num mut2 sm">{p.mrsWeek ?? '—'} MR</td>
-                <td className="num mut2 sm">{p.machines ?? '—'}</td>
-                <td />
-                <Spent spent={p.spentRub} limit={p.limitRub} />
-                <td className="num" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    className="v2-rbtn v2-rbtn--ghost"
-                    onClick={() => url.open({ p: p.id, t: null, dlg: null })}
-                  >
-                    Настроить
-                  </button>
-                </td>
-              </tr>
-            ))}
-        </Fragment>
+            </div>
+          </div>
+          {open && (
+            <div className="v2-tpeople" style={{ paddingLeft: padLeft + 26 }}>
+              {b.people.length === 0 ? (
+                <div className="mut2 sm" style={{ padding: '8px 10px' }}>
+                  В команде пока никого нет
+                </div>
+              ) : (
+                b.people.map((p) => {
+                  const pCol = hueOf(p.name);
+                  const limit = p.effective.source === 'tenant' ? null : p.effective.amountRub;
+                  return (
+                    <div
+                      key={`${id}:${p.id}`}
+                      className="v2-prow"
+                      onClick={() => url.open({ p: p.id, t: null, dlg: null })}
+                    >
+                      <div className="row" style={{ minWidth: 0 }}>
+                        <span className="hx-avatar hd-av sm" style={{ '--c': pCol } as CSSProperties}>
+                          {initial(p.name)}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            className="nm sm"
+                            style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                          >
+                            {p.name}
+                          </div>
+                          <div className="mut2 sm">
+                            {p.invited ? 'приглашён' : seenOf(p, now).text}
+                            {p.machines != null ? ` · ${p.machines} узл.` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="v2-prow__roles">
+                        {p.role === 'lead' ? (
+                          <span className="pill acc">Лид · {b.name}</span>
+                        ) : (
+                          <span className="pill">Участник</span>
+                        )}
+                        {p.invited && <span className="pill warn">Приглашён</span>}
+                      </div>
+                      <div className="v2-pnum sm num" style={{ textAlign: 'right' }}>
+                        <b>{kRub(p.spentRub)}</b>
+                        {limit !== null && <span className="mut2"> / {kNum(limit)}</span>}
+                      </div>
+                      <div
+                        style={{ display: 'flex', justifyContent: 'flex-end' }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          className="v2-rbtn v2-rbtn--ghost"
+                          onClick={() => url.open({ p: p.id, t: null, dlg: null })}
+                        >
+                          Настроить
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
       );
     };
+
     return (
-      <div className="t-card viz-card dash-tile hd-card flat">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Команда</th>
-              <th>Лид</th>
-              <th className="num">Люди</th>
-              <th className="num">Узлы</th>
-              <th>Бюджет</th>
-              <th className="num">Потрачено</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map(({ tenant, teams }) => {
-              const spent =
-                scope.kind === 'tenant' ? view.scope.spentRub : teams.reduce((n, b) => n + b.spentRub, 0);
-              const limit =
-                scope.kind === 'tenant' && view.scope.limitRub !== null
-                  ? view.scope.limitRub
-                  : teams.some((b) => b.limitRub !== null)
-                    ? teams.reduce((n, b) => n + (b.limitRub ?? 0), 0)
-                    : null;
-              const ppl =
-                scope.kind === 'tenant' ? view.total : teams.reduce((n, b) => n + b.people.length, 0);
-              const mach = teams.reduce((n, b) => n + machinesOf(b), 0);
-              const known = teams.some((b) => b.people.some((p) => p.machines != null));
-              const own = scope.kind === 'tenant';
-              return (
-                <Fragment key={tenant.id}>
-                  <tr
-                    className={own ? 'click' : undefined}
-                    onClick={own ? () => url.open({ dlg: 'tenant' }) : undefined}
-                  >
-                    <td>
-                      <div className="row">
-                        <span className="hd-gmark">{initial(tenant.name)}</span>
-                        <span className="nm">{tenant.name}</span>
-                        {teams.length > 0 && <span className="pill">{teams.length} внутри</span>}
+      <>
+        {admins.length > 0 && (
+          <div className="t-card viz-card dash-tile hd-card" style={{ marginBottom: 14 }}>
+            <div className="ch">
+              <h3>Администраторы пространства</h3>
+              {view.can.invite && tenants.length > 0 && (
+                <Btn size="sm" variant="outline" icon="plus" onClick={() => url.open({ dlg: 'invite' })}>
+                  Добавить
+                </Btn>
+              )}
+            </div>
+            <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
+              {admins.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  className="v2-seat"
+                  onClick={() => url.open({ p: a.id, t: null, dlg: null })}
+                >
+                  <div className="row">
+                    <span className="hx-avatar hd-av sm" style={{ '--c': hueOf(a.name) } as CSSProperties}>
+                      {initial(a.name)}
+                    </span>
+                    <div style={{ textAlign: 'left' }}>
+                      <div className="nm sm">{a.name}</div>
+                      <div className="mut2 sm">
+                        {a.adminScope === 'org' || a.adminScope === 'instance'
+                          ? 'Админ пространства'
+                          : 'Админ ветки'}
                       </div>
-                    </td>
-                    <td>—</td>
-                    <td className="num">{ppl}</td>
-                    <td className="num">{known ? mach : '—'}</td>
-                    <td style={{ width: '20%' }}>
-                      <Meter spent={spent} limit={limit} />
-                    </td>
-                    <Spent spent={spent} limit={limit} />
-                    <td />
-                  </tr>
-                  {teams.map((b) => teamRow(b, true))}
-                </Fragment>
-              );
-            })}
-            {orphans.map((b) => teamRow(b, false))}
-          </tbody>
-        </table>
-      </div>
+                    </div>
+                  </div>
+                  <span className="pill ok">Всё дерево</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="t-card viz-card dash-tile hd-card flat">
+          <div className="ch">
+            <h3>Структура команд</h3>
+          </div>
+          <div className="v2-tree">
+            {showTenants
+              ? groups.map(({ tenant, teams }) => {
+                  const spent =
+                    scope.kind === 'tenant' ? view.scope.spentRub : teams.reduce((n, b) => n + b.spentRub, 0);
+                  const limit =
+                    scope.kind === 'tenant' && view.scope.limitRub !== null
+                      ? view.scope.limitRub
+                      : teams.some((b) => b.limitRub !== null)
+                        ? teams.reduce((n, b) => n + (b.limitRub ?? 0), 0)
+                        : null;
+                  const ppl =
+                    scope.kind === 'tenant' ? view.total : teams.reduce((n, b) => n + b.people.length, 0);
+                  const col = hueOf(tenant.name);
+                  const own = scope.kind === 'tenant';
+                  return (
+                    <Fragment key={tenant.id}>
+                      <div className="v2-tnode">
+                        <div
+                          className="v2-thead"
+                          onClick={own ? () => url.open({ dlg: 'tenant' }) : undefined}
+                        >
+                          <div className="v2-tname">
+                            <span className="v2-tchev">
+                              <Icon i="chevron-down" size="sm" />
+                            </span>
+                            <span
+                              className="v2-tmark"
+                              style={{
+                                background: `color-mix(in srgb, ${col} 15%, transparent)`,
+                                color: col,
+                              }}
+                            >
+                              {initial(tenant.name)}
+                            </span>
+                            <div>
+                              <div className="nm">{tenant.name}</div>
+                              <div className="mut2 sm">
+                                {ppl} чел.{teams.length > 0 ? ` · ${teams.length} команд` : ''}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="v2-tbud">
+                            <div className="row sp" style={{ gap: 6 }}>
+                              <b className="sm num">{kRub(spent)}</b>
+                              {limit !== null && <span className="mut2 sm num">/ {kNum(limit)}</span>}
+                            </div>
+                            <Meter spent={spent} limit={limit} />
+                          </div>
+                          <div className="v2-tmr" style={{ textAlign: 'right' }}>
+                            <span className="pill">{teams.length} внутри</span>
+                          </div>
+                          <div />
+                        </div>
+                      </div>
+                      {teams.map((b) => renderTeamNode(b, 1))}
+                    </Fragment>
+                  );
+                })
+              : groups.flatMap(({ teams }) => teams.map((b) => renderTeamNode(b, 0)))}
+            {orphans.map((b) => renderTeamNode(b, 0))}
+            {noTeam && noTeam.people.length > 0 && (
+              <div className="v2-tnode">
+                <div className="v2-thead" onClick={() => toggleTeam('__none__')}>
+                  <div className="v2-tname">
+                    <span className="v2-tchev">
+                      <Icon i={expanded.__none__ ? 'chevron-down' : 'chevron-right'} size="sm" />
+                    </span>
+                    <span
+                      className="v2-tmark"
+                      style={{ background: 'var(--hx-bg-hover)', color: 'var(--hx-fg-3)' }}
+                    >
+                      —
+                    </span>
+                    <div>
+                      <div className="nm">Без команды</div>
+                      <div className="mut2 sm">{noTeam.people.length} чел.</div>
+                    </div>
+                  </div>
+                  <div className="v2-tbud">
+                    <b className="sm num">{kRub(noTeam.spentRub)}</b>
+                  </div>
+                  <div />
+                  <div />
+                </div>
+                {expanded.__none__ && (
+                  <div className="v2-tpeople" style={{ paddingLeft: 46 }}>
+                    {noTeam.people.map((p) => (
+                      <div
+                        key={p.id}
+                        className="v2-prow"
+                        onClick={() => url.open({ p: p.id, t: null, dlg: null })}
+                      >
+                        <div className="row" style={{ minWidth: 0 }}>
+                          <span
+                            className="hx-avatar hd-av sm"
+                            style={{ '--c': hueOf(p.name) } as CSSProperties}
+                          >
+                            {initial(p.name)}
+                          </span>
+                          <div className="nm sm">{p.name}</div>
+                        </div>
+                        <div className="v2-prow__roles">
+                          <span className="pill">Участник</span>
+                        </div>
+                        <div className="v2-pnum sm num" style={{ textAlign: 'right' }}>
+                          <b>{kRub(p.spentRub)}</b>
+                        </div>
+                        <div
+                          style={{ display: 'flex', justifyContent: 'flex-end' }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            className="v2-rbtn v2-rbtn--ghost"
+                            onClick={() => url.open({ p: p.id, t: null, dlg: null })}
+                          >
+                            Настроить
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </>
     );
   };
 
   const peopleTable = () => (
     <>
-      <div className="row" style={{ marginBottom: 14 }}>
+      <div className="v2-bar">
         <label className="mo-search">
           <Icon i="search" size="sm" />
           <input
             type="search"
-            placeholder="Найти человека или команду"
-            aria-label="Найти человека или команду"
+            placeholder="Поиск по имени или команде…"
+            aria-label="Поиск по имени или команде"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
@@ -322,56 +504,67 @@ const List = () => {
         </label>
       </div>
       <div className="t-card viz-card dash-tile hd-card flat">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Человек</th>
-              <th>Команда</th>
-              <th>Роль</th>
-              <th>Активность</th>
-              <th>Лимит на месяц</th>
-              <th className="num">Потрачено</th>
-              <th className="num">Машины</th>
-            </tr>
-          </thead>
-          <tbody>
-            {flat.length === 0 && (
-              <tr>
-                <td colSpan={7} className="hd-empty">
-                  Никого не нашли
-                </td>
-              </tr>
-            )}
-            {flat.map(({ person: p, team }) => {
+        <div className="v2-pdir-head">
+          <span>Человек</span>
+          <span>Команды и роли</span>
+          <span style={{ textAlign: 'right' }}>Расход / лимит</span>
+          <span />
+        </div>
+        <div className="v2-list">
+          {flat.length === 0 ? (
+            <div className="hd-empty">Никого не нашли</div>
+          ) : (
+            flat.map(({ person: p, team }) => {
               const r = rowOf(p, now, null);
               const limit = p.effective.source === 'tenant' ? null : p.effective.amountRub;
               return (
-                <tr key={p.id} className="click" onClick={() => url.open({ p: p.id })}>
-                  <td>
-                    <div className="row">
-                      <span className="hd-av">{r.ini}</span>
-                      <div className="nm">{p.name}</div>
-                    </div>
-                  </td>
-                  <td>{team}</td>
-                  <td>
-                    <span className={`pill${p.adminScope || p.role === 'lead' ? ' info' : ''}`}>
-                      {r.role}
+                <div key={p.id} className="v2-pdir-row" onClick={() => url.open({ p: p.id })}>
+                  <div className="row" style={{ minWidth: 0 }}>
+                    <span className="hx-avatar hd-av sm" style={{ '--c': hueOf(p.name) } as CSSProperties}>
+                      {r.ini}
                     </span>
-                  </td>
-                  <td className="mut">
-                    {p.invited ? <span className="pill warn">не входил(а)</span> : seenOf(p, now).text}
-                  </td>
-                  <td style={{ width: '16%' }}>
-                    <Meter spent={p.spentRub} limit={limit} />
-                  </td>
-                  {p.invited ? <td className="num">—</td> : <Spent spent={p.spentRub} limit={limit} />}
-                  <td className="num">{p.machines ?? '—'}</td>
-                </tr>
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        className="nm sm"
+                        style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                      >
+                        {p.name}
+                      </div>
+                      <div className="mut2 sm">
+                        {p.invited ? 'не входил(а)' : seenOf(p, now).text}
+                        {p.machines != null ? ` · ${p.machines} узл.` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="v2-prow__roles">
+                    {p.adminScope && <span className="pill ok">Админ</span>}
+                    {team && team !== '—' && (
+                      <span className={`pill${p.role === 'lead' ? ' acc' : ''}`}>
+                        {p.role === 'lead' ? `Лид · ${team}` : team}
+                      </span>
+                    )}
+                    {p.invited && <span className="pill warn">Приглашён</span>}
+                  </div>
+                  <div className="v2-pdir-bud v2-tbud">
+                    <div className="row sp" style={{ gap: 6 }}>
+                      <b className="sm num">{p.invited ? '—' : kRub(p.spentRub)}</b>
+                      {!p.invited && limit !== null && <span className="mut2 sm num">/ {kNum(limit)}</span>}
+                    </div>
+                    {!p.invited && <Meter spent={p.spentRub} limit={limit} />}
+                  </div>
+                  <div
+                    style={{ display: 'flex', justifyContent: 'flex-end' }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button type="button" className="v2-rbtn" onClick={() => url.open({ p: p.id })}>
+                      Настроить
+                    </button>
+                  </div>
+                </div>
               );
-            })}
-          </tbody>
-        </table>
+            })
+          )}
+        </div>
       </div>
     </>
   );
