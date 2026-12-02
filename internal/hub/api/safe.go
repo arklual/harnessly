@@ -291,6 +291,19 @@ func (h *Hub) connCaller(r *http.Request, m store.Machine) (sources.Caller, erro
 	return sources.Caller{Machine: m.ID, User: m.CreatedBy, Org: sp.OrgID}, nil
 }
 
+// localToolsOn says a machine may publish its connections with their keys left on it (HRN-1873): the rollout switch
+// connections-local-tools, by the machine's owner and the machine.
+func (h *Hub) localToolsOn(ctx context.Context, by sources.Caller) bool {
+	if h.Switches == nil {
+		return false
+	}
+	u, err := h.db.S().UserByID(ctx, by.User)
+	if err != nil {
+		return false
+	}
+	return h.Switches.On(ctx, switches.ConnectionsLocalTools, u.Email, by.Machine)
+}
+
 // hookSecret reads a managed webhook's signing secret from its owner's folder of the hub's safe (HRN-1822 stage 4): the
 // hub checks the signature itself. A secret that is not there is sources.ErrNotFound (the sender gets 401).
 func (h *Hub) hookSecret(ctx context.Context, owner, name string) (string, error) {

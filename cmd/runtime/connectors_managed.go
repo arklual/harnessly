@@ -39,11 +39,18 @@ func startManaged(d deps, s *connectors.Service, header string) {
 	safe := agent.LocalSafe{DataDir: d.DataDir, TokenHeader: header}
 	m.ConnSecret = safe.ConnSecret
 	m.ConnField = safe.ConnField
+	m.LocalTools = true
 	m.Materialize = managedMaterialize
 	m.BindingContext = func(ctx context.Context, b hubproto.Binding) context.Context {
 		return managedBindingContext(ctx, d, safe.BoundConnSecret, b)
 	}
 	m.Caller = func(ctx context.Context, b hubproto.Binding, tool string, args json.RawMessage) (json.RawMessage, error) {
+		if b.Config[hubproto.ConfigLocal] != "" {
+			if _, err := safe.BoundConnSecret(ctx, b); err != nil {
+				return nil, connectors.Sayf("the hub did not authorize this holder")
+			}
+			return callLocal(ctx, d, b, tool, args)
+		}
 		if b.Kind == "connector" {
 			if _, err := safe.BoundConnSecret(ctx, b); err != nil {
 				return nil, connectors.Sayf("the hub did not authorize this holder")
@@ -64,6 +71,9 @@ func startManaged(d deps, s *connectors.Service, header string) {
 		return out, err
 	}
 	m.ListTools = func(ctx context.Context, b hubproto.Binding) ([]hubproto.ConnTool, error) {
+		if b.Config[hubproto.ConfigLocal] != "" {
+			return localTools(ctx, d, b)
+		}
 		if b.Kind == "connector" {
 			return connectors.NativeReadTools(b), nil
 		}
@@ -192,7 +202,7 @@ func portableRecipeURL(address string) bool {
 }
 
 func managedBindingContext(ctx context.Context, d deps, read bindingSecret, b hubproto.Binding) context.Context {
-	if b.Kind != "mcp" {
+	if b.Kind != "mcp" || b.Config[hubproto.ConfigLocal] != "" {
 		if b.Kind == "connector" && b.OnOrigin && b.SourceClass == hubproto.ClassExclusive && b.Config[hubproto.ConfigLocalAccount] != "" {
 			return mcprecipe.WithMCP(ctx, mcpFor(d))
 		}
@@ -207,6 +217,9 @@ func managedBindingContext(ctx context.Context, d deps, read bindingSecret, b hu
 
 // managedMaterialize builds a recipe against the binding's exact ID, not a locally connected server of the same URL.
 func managedMaterialize(ctx context.Context, b hubproto.Binding, src hubproto.BoundSource) (string, map[string]string, error) {
+	if b.Config[hubproto.ConfigLocal] != "" {
+		return "", nil, errors.New("a published local connection has no sources")
+	}
 	if b.Kind != "mcp" {
 		id, cfg, err := connectors.DefaultMaterialize(ctx, b, src)
 		if err != nil || id != mcprecipe.ID {

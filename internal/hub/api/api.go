@@ -540,7 +540,8 @@ func New(o Options) (*Hub, error) {
 			Secret: h.hookSecret, NoSpool: func(ctx context.Context, org string) bool { return h.Features.On(ctx, org, features.HooksNoSpool) },
 			OAuth:       sources.OAuthNet{AllowPrivate: cfg.OAuthAllowPrivate, RootCAs: o.OAuthRootCAs, Route: cfg.OAuthRoute},
 			CallbackURL: strings.TrimRight(cfg.PublicURL, "/") + sources.CallbackPath,
-			Transport:   func(id string) http.RoundTripper { return h.Proxy.Transport(id) }})
+			Transport:   func(id string) http.RoundTripper { return h.Proxy.Transport(id) },
+			LocalTools:  h.localToolsOn})
 		h.Automations.UseHooks(h.Sources)
 		sourcesSink = h.Sources
 		h.sourcesManual = o.SourcesManual

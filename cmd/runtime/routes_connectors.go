@@ -94,6 +94,9 @@ func connectorsFor(d deps) *connectors.Service {
 	s := connectors.New(filepath.Join(d.DataDir, "connectors"), sec, connections.NewHTTP(nil).Client)
 	header := os.Getenv("RUNTIME_AGENT_TOKEN_HEADER")
 	wireCutover(d, s, header)
+	if h, ok := s.Hub.(hubLink); ok {
+		go publishLocalLoop(d, h)
+	}
 	s.Start(context.Background(),
 		connectors.Hub(func(ctx context.Context, source, fingerprint string, event json.RawMessage) error {
 			err := agent.SendAutomationEvent(ctx, d.DataDir, header, source, fingerprint, event)

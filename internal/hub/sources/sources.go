@@ -57,6 +57,9 @@ type Deps struct {
 	// Transport reaches a machine's runtime through a tunnel of its link (on this replica or over the owner replica's
 	// hop): where the hub reads an answer of a call too large for a frame. nil: such answers are refused.
 	Transport func(machine string) http.RoundTripper
+	// LocalTools says a person's machine may publish its connections with their keys left on it (HRN-1873, the rollout
+	// switch connections-local-tools). nil: publish_local is refused.
+	LocalTools func(ctx context.Context, by Caller) bool
 }
 
 // Timings of the protocol (docs/hub/sources.md, «Перепривязка»).
@@ -91,6 +94,7 @@ type Service struct {
 	oauthHTTP   *http.Client
 	callbackURL string
 	transport   func(machine string) http.RoundTripper
+	localTools  func(ctx context.Context, by Caller) bool
 
 	mu sync.Mutex
 	// leaderSince is when this replica began to lead the rebinding (zero while it does not).
@@ -113,7 +117,8 @@ func New(d Deps) *Service {
 	}
 	return &Service{db: d.DB, bus: d.Bus, link: d.Link, log: d.Log.With("part", "sources"), now: d.Now, memo: newSealer(d.MasterKey),
 		secret: d.Secret, noSpool: d.NoSpool,
-		oauthNet: d.OAuth, oauthHTTP: d.OAuth.client(), callbackURL: d.CallbackURL, transport: d.Transport}
+		oauthNet: d.OAuth, oauthHTTP: d.OAuth.client(), callbackURL: d.CallbackURL, transport: d.Transport,
+		localTools: d.LocalTools}
 }
 
 // ErrNotFound is a connection or a source that is not there.

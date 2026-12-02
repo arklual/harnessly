@@ -47,6 +47,8 @@ type ConnRequest struct {
 	// Cutover is the connection of cutover; OAuth the settings of oauth_set.
 	Cutover *Cutover       `json:"cutover,omitempty"`
 	OAuth   *OAuthSettings `json:"oauth,omitempty"`
+	// Publish is the connection of publish_local.
+	Publish *PublishLocal `json:"publish,omitempty"`
 }
 
 // RemoteConn is a managed connection as an agent sees it: its name, its tools as the holder published them, and
@@ -75,6 +77,9 @@ type RemoteConn struct {
 	Class      string `json:"class,omitempty"`
 	OriginOnly bool   `json:"originOnly,omitempty"` // placement, independent of ack/cursor fencing
 	Mine       bool   `json:"mine,omitempty"`
+	// Local is LocalMCP or LocalConn for a connection published with its keys left on its machine (HRN-1873): that
+	// machine lists its own record of it and hides this one.
+	Local string `json:"local,omitempty"`
 }
 
 // ConnAnswer is the hub's answer: the connections (tools) or the call's result (call).
@@ -88,6 +93,8 @@ type ConnAnswer struct {
 	Release *Release       `json:"release,omitempty"`
 	// Moved is the binding a move made.
 	Moved *Binding `json:"moved,omitempty"`
+	// Published is the id of the connection publish_local made or found.
+	Published string `json:"published,omitempty"`
 }
 
 // Refusals of a call, as the error code of the hub's answer.

@@ -24,7 +24,30 @@ const (
 	// ConnOpMove moves a managed connection to the machine that asks, by hand (stage 5: the only way an exclusive
 	// connection moves): Connection in, Binding out.
 	ConnOpMove = "move"
+	// ConnOpPublishLocal publishes a connection whose keys stay on this machine (HRN-1873): its own MCP server or API
+	// ("mcp") or a tracker or wiki ("conn"). The hub keeps only its name and pins it here; the agents of the person's
+	// other machines call it through the hub, and this machine answers with its own keys. PublishLocal in, the
+	// connection's id out (Published). ConnOpRelease of that id takes it back.
+	ConnOpPublishLocal = "publish_local"
+	// LocalToolsCap is the capability of a runtime that answers the calls of published local connections.
+	LocalToolsCap = "local-tools-v1"
 )
+
+// Config keys of a published local connection: what it is on its machine (LocalMCP or LocalConn) under ConfigLocal,
+// and its id there under ConfigOriginID.
+const (
+	ConfigLocal = "local"
+	LocalMCP    = "mcp"
+	LocalConn   = "conn"
+)
+
+// PublishLocal is a connection of this machine published with its keys left here.
+type PublishLocal struct {
+	// Origin is its id on this machine; Kind LocalMCP or LocalConn; Name what the person called it.
+	Origin string `json:"origin"`
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+}
 
 // Separate cutover kinds let an older hub refuse moves it cannot safely complete.
 // Both are stored as ordinary connector sources once accepted.

@@ -150,6 +150,13 @@ and path), then the documents provider (`resolve`, see [documents and boards](do
 
 The agent's `open` command refuses a `link` answer with the same words instead of starting the browser.
 
+## From the person's other machines (HRN-1873)
+
+With the hub's switch `connections-local-tools` on, a machine publishes its trackers and wikis (and its own MCP servers)
+to the hub without their keys, and the agents of the person's other machines read them through the hub: `projects`,
+`search_issues`, `issue`, `search_pages`, `page`. Only the machine that keeps the keys answers; while it is off the call
+says so and waits. Details: docs/hub/sources.md «Подключения машины для других машин».
+
 ## For agents
 
 ```

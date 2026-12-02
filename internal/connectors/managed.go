@@ -91,6 +91,9 @@ type Managed struct {
 	Every      time.Duration // when set, every source polls this often (tests)
 	// Caps are what this machine can run, for the hub's requirements; found on PATH when nil.
 	Caps []string
+	// LocalTools: Caller and ListTools answer this machine's published local connections (HRN-1873), and the beat says
+	// so with hubproto.LocalToolsCap.
+	LocalTools bool
 	// Caller calls a tool of a held connection for an agent of another machine (conn.call); ListTools lists the tools
 	// the holder publishes; ConnSecret reads a held connection's key from the hub's safe. nil: none of it here.
 	Caller     Caller
@@ -1028,6 +1031,9 @@ func (m *Managed) batch() (hubproto.SourcesBatch, map[string]*msrc) {
 	beatDue := m.lastBeat.IsZero() || now.Sub(m.lastBeat) >= dur(m.BeatEvery, time.Minute)
 	var beat hubproto.Beat
 	beat.Caps = append(slices.Clone(m.Caps), hubproto.NativeSourceCap)
+	if m.LocalTools {
+		beat.Caps = append(beat.Caps, hubproto.LocalToolsCap)
+	}
 	beat.Sources = []hubproto.BeatSource{}
 	for _, c := range m.conns {
 		for _, src := range c.srcs {

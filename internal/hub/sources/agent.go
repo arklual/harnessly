@@ -176,6 +176,13 @@ func (s *Service) ConnHandler(admit Admit, who func(r *http.Request, m store.Mac
 				return err
 			}
 			ans.Cutover = &a
+		case hubproto.ConnOpPublishLocal:
+			if req.Publish == nil {
+				return httpx.Invalid("publish", "Нет подключения")
+			}
+			if ans.Published, err = s.PublishLocal(r.Context(), by, *req.Publish); err != nil {
+				return err
+			}
 		case hubproto.ConnOpMove:
 			b, err := s.Move(r.Context(), by, req.Connection, by.Machine)
 			if err != nil {

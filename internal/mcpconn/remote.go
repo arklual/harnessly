@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -32,7 +33,9 @@ func (h *Hub) remotes(ctx context.Context) []hubproto.RemoteConn {
 		return nil
 	}
 	list, _ := h.Remote.Catalog(ctx)
-	return list
+	// This machine's own connections published for the person's other machines (HRN-1873) are already here as
+	// themselves: their copy in the hub would show them twice.
+	return slices.DeleteFunc(list, func(c hubproto.RemoteConn) bool { return c.Held && c.Local != "" })
 }
 
 // resolveToolAccount gives exact IDs priority. A display name or catalog service is usable only when it names one
