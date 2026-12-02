@@ -222,6 +222,7 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 		b.late = nil
 		return s
 	case "assistant-message":
+		b.settleAntigravityTools(&s)
 		if m := str(o, "model"); m != "" && m != "<synthetic>" {
 			b.model = m
 		}
@@ -943,6 +944,7 @@ func (b *builder) endTurn(s *step, at wire.Ms, st wire.TurnStatus) {
 	if b.open == nil {
 		return
 	}
+	b.settleAntigravityTools(s)
 	t := b.open
 	b.open = nil
 	end := at

@@ -409,10 +409,18 @@ func (b *Bridge) prompt(id, text string, images, files []string) error {
 	blocks := []map[string]any{}
 	if strings.TrimSpace(text) != "" {
 		blocks = append(blocks, map[string]any{"type": "text", "text": text})
+	} else if len(images) > 0 || len(files) > 0 {
+		// Ensure session/prompt always carries a text block alongside attachments.
+		blocks = append(blocks, map[string]any{"type": "text", "text": "See attached files."})
 	}
 	for _, p := range images {
 		block, err := imageBlock(p)
 		if err != nil {
+			// Fall back to a file resource_link instead of failing the whole prompt when an image cannot be inlined.
+			if abs, aerr := filepath.Abs(p); aerr == nil {
+				blocks = append(blocks, map[string]any{"type": "resource_link", "uri": (&url.URL{Scheme: "file", Path: abs}).String(), "name": filepath.Base(abs)})
+				continue
+			}
 			return err
 		}
 		blocks = append(blocks, block)

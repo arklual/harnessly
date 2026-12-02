@@ -82,8 +82,8 @@ func TestAntigravityDoneDoesNotEndTurnOrSettleTool(t *testing.T) {
 	if len(b.entries) != 3 {
 		t.Fatalf("entries: %d", len(b.entries))
 	}
-	if b.entries[1].OK != nil {
-		t.Fatal("synthetic successful tool completion")
+	if b.entries[1].OK == nil || !*b.entries[1].OK {
+		t.Fatal("expected tool call settled after GENERIC response")
 	}
 	if img := b.entries[1].Images; img == nil || len(img.Done) != 1 || img.Done[0] != "/tmp/mug.jpg" {
 		t.Fatal(img)

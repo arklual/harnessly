@@ -56,9 +56,38 @@ func (s *AntigravitySource) Since() transcript.Incremental {
 	return inc
 }
 
+// antigravityResultFailed detects obvious tool execution error prefixes in native GENERIC outputs.
+func antigravityResultFailed(stdout string) bool {
+	s := strings.TrimSpace(stdout)
+	return strings.HasPrefix(s, "Encountered error in tool execution") ||
+		strings.HasPrefix(s, "Error:") ||
+		strings.HasPrefix(s, "error:")
+}
+
+// settleAntigravityTools marks any still-open tool calls in the current turn as completed so spinners stop once
+// Antigravity moves on to an assistant answer or ends the turn.
+func (b *builder) settleAntigravityTools(s *step) {
+	if b.provider != wire.ProviderAntigravity || b.open == nil {
+		return
+	}
+	for _, eid := range b.open.entries {
+		i, ok := b.byID[eid]
+		if !ok {
+			continue
+		}
+		e := b.entries[i]
+		if e.T != wire.EntryTool || e.OK != nil {
+			continue
+		}
+		e.OK = okOf(true)
+		e.Rev++
+		b.entries[i] = e
+		s.updated = append(s.updated, i)
+	}
+}
+
 // antigravityResult attaches a native GENERIC tool response to the earliest tool call in the open turn without output
-// yet (Antigravity emits responses in call order), avoiding orphan "antigravity-result" cards in the chat feed.
-// OK stays nil because native GENERIC records do not prove success or failure.
+// yet (Antigravity emits responses in call order), avoiding orphan "antigravity-result" cards and stopping spinners.
 func (b *builder) antigravityResult(s *step, o *jsvalue.Object, id string, at wire.Ms, offset int64) {
 	if b.agySeen[id] {
 		return
@@ -81,7 +110,7 @@ func (b *builder) antigravityResult(s *step, o *jsvalue.Object, id string, at wi
 				continue
 			}
 			e := b.entries[i]
-			if e.T != wire.EntryTool || e.Tool == "output" || e.Output != nil || e.Images != nil {
+			if e.T != wire.EntryTool || e.Tool == "output" || e.Output != nil || e.Images != nil || e.OK != nil {
 				continue
 			}
 			if stdout != "" {
@@ -90,20 +119,18 @@ func (b *builder) antigravityResult(s *step, o *jsvalue.Object, id string, at wi
 			if len(imgPaths) > 0 {
 				e.Images = &wire.ImageGen{Count: len(imgPaths), State: "done", Done: imgPaths}
 			}
-			if e.Output != nil || e.Images != nil {
-				e.Rev++
-				b.entries[i] = e
-				s.updated = append(s.updated, i)
-				return
-			}
+			e.OK = okOf(!antigravityResultFailed(stdout))
+			e.Rev++
+			b.entries[i] = e
+			s.updated = append(s.updated, i)
+			return
 		}
 	}
-	if strings.TrimSpace(stdout) == "" && len(imgPaths) == 0 {
+	// Do not spawn stray "output" cards for generic records that have no images (e.g. internal/background records).
+	if len(imgPaths) == 0 {
 		return
 	}
-	e := wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryTool, ToolUseID: id, Tool: "output", Summary: firstLine(stdout), Output: b.output(id, stdout)}
-	if len(imgPaths) > 0 {
-		e.Images = &wire.ImageGen{Count: len(imgPaths), State: "done", Done: imgPaths}
-	}
+	e := wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryTool, ToolUseID: id, Tool: "output", Summary: firstLine(stdout), Output: b.output(id, stdout), OK: okOf(true)}
+	e.Images = &wire.ImageGen{Count: len(imgPaths), State: "done", Done: imgPaths}
 	b.push(s, e, offset)
 }
