@@ -103,6 +103,8 @@ type Model struct {
 	Label string `json:"label,omitempty"`
 	// Efforts are the reasoning efforts the model takes (wire.Efforts, in their order); none: the model has no choice.
 	Efforts []string `json:"efforts,omitempty"`
+	// EffortKnown distinguishes an explicit lack of selectable levels from an ID-only model list.
+	EffortKnown bool `json:"effortKnown,omitempty"`
 	// DefaultEffort is the one of Efforts a chat starts on; "" is the model's own.
 	DefaultEffort string `json:"defaultEffort,omitempty"`
 	// Window is the model's context window in tokens, as the provider lists it or the person typed it; 0: unknown
@@ -117,7 +119,7 @@ type Model struct {
 // Equal says whether two models are the same in every field.
 func (m Model) Equal(o Model) bool {
 	return m.ID == o.ID && m.Label == o.Label && slices.Equal(m.Efforts, o.Efforts) && m.DefaultEffort == o.DefaultEffort && m.Window == o.Window &&
-		m.Manual == o.Manual && m.Edited == o.Edited
+		m.Manual == o.Manual && m.Edited == o.Edited && m.EffortKnown == o.EffortKnown
 }
 
 // ModelEfforts are the efforts a model may be given, in their order: those of the wire.
@@ -164,6 +166,8 @@ type Provider struct {
 	// KeyRef names the secret of the safe that holds the key; "" for a provider that takes none (a local server).
 	KeyRef string  `json:"keyRef,omitempty"`
 	Models []Model `json:"models"`
+	// ManagedModels are the IDs explicitly offered by the environment item. Empty lets the provider supply the list.
+	ManagedModels []string `json:"managedModels,omitempty"`
 	// ModelsAt is when the models were last taken from the provider (ms); 0 when they never were.
 	ModelsAt int64 `json:"modelsAt,omitempty"`
 	// Env are the variables the provider adds to the launch of an agent on it (launchenv.go).
