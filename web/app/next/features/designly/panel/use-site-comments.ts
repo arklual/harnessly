@@ -22,6 +22,11 @@ const POLL_MS = 8000;
 /** `@harnessly` in a comment calls the agent of the chat. */
 export const AGENT_MENTION = /(^|\s)@harnessly\b/i;
 
+/** Whether a comment may call the agent at all. Off by default: which agent should answer a comment (the chat beside
+ *  the board, the one that made it, nobody's when it is opened alone) is not settled, and a call that reaches nobody
+ *  says nothing. The code stays; true brings @harnessly back to the list and the hint. */
+export const AGENT_IN_COMMENTS = false;
+
 export interface ISiteComments {
   threads: IThread[];
   /** The threads of one board, the open ones and the resolved ones. */
@@ -116,7 +121,7 @@ export const useSiteComments = (
           {
             ...draft,
             parent: '',
-            agent: AGENT_MENTION.test(draft.text),
+            agent: AGENT_IN_COMMENTS && AGENT_MENTION.test(draft.text),
           },
           card,
         );
@@ -142,7 +147,7 @@ export const useSiteComments = (
             text,
             parent: thread,
             mentions,
-            agent: AGENT_MENTION.test(text),
+            agent: AGENT_IN_COMMENTS && AGENT_MENTION.test(text),
           },
           card,
         );

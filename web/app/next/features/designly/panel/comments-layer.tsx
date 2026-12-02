@@ -13,7 +13,7 @@ import { readBridgeMessage, type IPicked } from '@/next/features/designly/page-b
 import { GUEST_ORIGIN } from '@/next/features/designly/bridge-origin';
 import type { ICommentsLayerSlot } from '@/next/features/designly/site-view';
 import { REACTIONS, type IPerson, type IThread } from '@/next/features/designly/panel/api';
-import { useSiteCommentsContext } from '@/next/features/designly/panel/use-site-comments';
+import { AGENT_IN_COMMENTS, useSiteCommentsContext } from '@/next/features/designly/panel/use-site-comments';
 import Avatar from '@/next/features/designly/panel/avatar';
 import { authorOf } from '@/next/features/designly/panel/comments-tab';
 import { whenOf } from '@/next/features/designly/panel/when';
@@ -51,11 +51,10 @@ export const mentionQuery = (text: string): string | null => {
   return m ? m[2] : null;
 };
 
-/** The people (and the agent) a typed word finds, the agent first. */
+/** The people (and the agent, when comments may call it) a typed word finds, the agent first. */
 export const mentionMatches = (people: readonly IMentionable[], query: string): IMentionable[] => {
   const q = query.toLowerCase();
-  const agent = { name: 'harnessly', email: '' };
-  const all = [agent, ...people];
+  const all = AGENT_IN_COMMENTS ? [{ name: 'harnessly', email: '' }, ...people] : [...people];
   return all.filter((p) => p.name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q)).slice(0, 6);
 };
 
@@ -463,7 +462,7 @@ const Draft = ({
           onSubmit={() => void send()}
           onCancel={onCancel}
           people={people}
-          placeholder={t('next.ds.comments.hint')}
+          placeholder={t(AGENT_IN_COMMENTS ? 'next.ds.comments.hint' : 'next.ds.comments.hintPeople')}
           multiline
           autoFocus
         />

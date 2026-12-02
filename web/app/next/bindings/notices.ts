@@ -128,6 +128,31 @@ export const settledDrops = (
   return drop;
 };
 
+/** A news of the hub that came while the page is open (a request for access to a design, a comment or a mention on
+ *  it): no chat makes it, so the chats' watch below never pings for it. It sounds in a page in front, and in one in the
+ *  background it is a notification of the system that opens the page it is about. */
+export const pingArrived = (doc: INotice): void => {
+  if (doc.chatId || doc.kind !== 'access') return;
+  const settings = notifySnapshot();
+  if (!settings.kinds.access) return;
+  if (document.visibilityState === 'visible') {
+    if (soundOn(settings, 'wait') && firstToPing(doc.key)) playSound('wait');
+    return;
+  }
+  if (!settings.system) return;
+  const url = doc.link ?? '';
+  void showSystem({
+    key: doc.key,
+    title: doc.title,
+    text: doc.text,
+    url,
+    always: true,
+    onClick: () => {
+      if (url) window.location.assign(url);
+    },
+  });
+};
+
 export interface INoticesOptions {
   /** Whose notices: one list per person on this browser. */
   person: string;
@@ -143,7 +168,11 @@ export const useNotices = ({ person, currentId, onOpenChat }: INoticesOptions) =
   const machine = useStore(activeMachineStore);
   useEffect(() => {
     if (!machine) return;
-    return startNoticesSync({ base: runtimePath(platformPath('/notifications'), machine), person });
+    return startNoticesSync({
+      base: runtimePath(platformPath('/notifications'), machine),
+      person,
+      onArrive: pingArrived,
+    });
   }, [machine, person]);
   const convs = useConversationList(null);
   /** Each chat's event at the last look; absent: not looked at yet, so what it stands at is not news. */

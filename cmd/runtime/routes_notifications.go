@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,6 +20,8 @@ import (
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/notices"
 	"github.com/ly-solutions/harnessly/internal/noticeslot"
+	"github.com/ly-solutions/harnessly/internal/push"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 )
 
@@ -152,7 +156,15 @@ func notificationRoutes(d deps) []gate.Route {
 	return []gate.Route{
 		{Match: func(r *http.Request) bool {
 			return pathIs(r, base) || pathIs(r, "/agents"+base) || strings.HasPrefix(r.URL.Path, base+"/") || strings.HasPrefix(r.URL.Path, "/agents"+base+"/")
-		}, Handler: guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, strip(r)) }))},
+		}, Handler: guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			in := strip(r)
+			news := hubNewsOf(in)
+			rec := &statusTap{ResponseWriter: w}
+			handler.ServeHTTP(rec, in)
+			if news != nil && rec.status < 300 {
+				pushHubNews(d, *news)
+			}
+		}))},
 		{Match: func(r *http.Request) bool { return pathIs(r, stream) || pathIs(r, "/agents"+stream) },
 			Handler: guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if !svc.Stream(w, r, slotPerson) {
@@ -174,4 +186,78 @@ func noticePerson(d deps, r *http.Request) string {
 		}
 	}
 	return "local"
+}
+
+// hubNews is a news the hub put into this machine's notices for a person (a request for access to a design, a comment
+// or a mention on it, internal/hub/api/machine_notice.go): no chat makes it, so no turn of an agent pushes it.
+type hubNews struct {
+	Key   string
+	Title string
+	Text  string
+	Link  string
+}
+
+// hubNewsOf reads a POST /items of the hub (from "hub", kind "access"); nil for every other request. The body is put back.
+func hubNewsOf(r *http.Request) *hubNews {
+	if r.Method != http.MethodPost || r.URL.Path != "/items" || r.Body == nil {
+		return nil
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	if err != nil {
+		return nil
+	}
+	var in struct {
+		From string `json:"from"`
+		Doc  struct {
+			Key, Kind, Title, Text, Link, ChatID string
+		} `json:"doc"`
+	}
+	if json.Unmarshal(raw, &in) != nil || in.From != "hub" || in.Doc.Kind != "access" || in.Doc.Key == "" {
+		return nil
+	}
+	return &hubNews{Key: in.Doc.Key, Title: in.Doc.Title, Text: in.Doc.Text, Link: in.Doc.Link}
+}
+
+// pushHubNews sends the news to the person's browsers subscribed to this machine that are not looking at the app now
+// (the page in front sounds it itself): a tap opens the page it is about.
+func pushHubNews(d deps, n hubNews) {
+	h := hookConfigFromEnv(d.ConfigFile)
+	if h.PushSubject == "" || h.PushTagPrefix == "" {
+		return
+	}
+	sender := newSharedPusher(d.DataDir, h)
+	msg := push.Message{Kind: "access", Title: push.Clip(n.Title, 90), Body: push.Clip(n.Text, 180), ConversationTitle: n.Title,
+		Detail: push.Clip(n.Text, 180), Tag: sender.TagPrefix() + "hub-" + n.Key, At: time.Now().UnixMilli(), URL: n.Link}
+	safego.Go("hub news push", func() {
+		for _, sub := range push.SelectTargets(sender.Store.Subscriptions(), sender.Store.Visible()) {
+			if st, _ := sender.Send(sub, msg); st == http.StatusGone || st == http.StatusNotFound {
+				_ = sender.Store.Remove(sub.Endpoint)
+			}
+		}
+	})
+}
+
+// statusTap keeps the status the store answered.
+type statusTap struct {
+	http.ResponseWriter
+	status int
+}
+
+func (t *statusTap) WriteHeader(code int) {
+	t.status = code
+	t.ResponseWriter.WriteHeader(code)
+}
+
+func (t *statusTap) Write(b []byte) (int, error) {
+	if t.status == 0 {
+		t.status = http.StatusOK
+	}
+	return t.ResponseWriter.Write(b)
+}
+
+func (t *statusTap) Flush() {
+	if f, ok := t.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }

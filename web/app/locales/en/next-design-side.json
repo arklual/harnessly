@@ -92,5 +92,6 @@
   "next.ds.overview.owner": "Owner",
   "next.ds.overview.opening": "How the link opens",
   "next.ds.overview.openDevice": "Device",
-  "next.ds.overview.openingHint": "One setting for every link and viewer. A page can open on its own device in Pages. A viewer can switch devices for themselves."
+  "next.ds.overview.openingHint": "One setting for every link and viewer. A page can open on its own device in Pages. A viewer can switch devices for themselves.",
+  "next.ds.comments.hintPeople": "A comment for the team. @ to call a person"
 }

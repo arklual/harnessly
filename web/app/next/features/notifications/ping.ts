@@ -169,13 +169,15 @@ export const showSystem = async (notice: {
   text: string;
   url: string;
   onClick: () => void;
+  /** A news no web push carries (a request for access to a design): shown even where the browser is subscribed. */
+  always?: boolean;
 }): Promise<void> => {
   if (systemPermission() !== SYSTEM_PERMISSION.granted) return;
   const reg = await registration();
   try {
     if (reg) {
       const subscribed = await reg.pushManager?.getSubscription().catch(() => null);
-      if (subscribed) return;
+      if (subscribed && !notice.always) return;
       await reg.showNotification(notice.title, {
         body: notice.text,
         tag: notice.key,

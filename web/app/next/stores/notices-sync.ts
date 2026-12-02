@@ -49,6 +49,8 @@ export interface INoticesSyncOptions {
   device?: string;
   /** Reads the list every so many ms instead of the stream: by default over HTTP/1.1, 0 (the stream) otherwise. */
   pollMs?: number;
+  /** A notice that came while the page was open (not with its first list): the page may ping for it. */
+  onArrive?: (doc: INotice) => void;
 }
 
 /** Starts the sync; returns its stop. A failed answer leaves the cache alone and tries again at the next change. */
@@ -82,9 +84,13 @@ export const startNoticesSync = (o: INoticesSyncOptions): (() => void) => {
       applying = false;
     }
   };
+  /** The first list is what the person missed, not news arriving: only what comes after it pings. */
+  let loaded = false;
   const take = (item: IItem) => {
     known.add(item.key);
-    if (!noticesSnapshot().some((n) => n.key === item.key)) apply(() => pushNotice(item.doc));
+    if (noticesSnapshot().some((n) => n.key === item.key)) return;
+    apply(() => pushNotice(item.doc));
+    if (loaded) o.onArrive?.(item.doc);
   };
 
   const onList = () => {
@@ -133,6 +139,7 @@ export const startNoticesSync = (o: INoticesSyncOptions): (() => void) => {
         rev = st.settings.rev;
         if (newer && st.settings.doc) apply(() => applyRemoteNotify(st.settings.doc));
         onList(); // what this page has and the database lacks goes up
+        loaded = true;
       })
       .catch(() => undefined);
   void load();

@@ -15,6 +15,7 @@ import (
 //   - each person the comment calls by @, whether or not the project is open to them: the link opens the board on the
 //     thread for whoever may see it, and the «no access» page with its request button for anyone else (the request
 //     then rings those who run the access, noticeRequest);
+//   - on a reply, everyone who wrote in its thread before (the design open to them);
 //   - the owner and everyone who may edit the project, called or not.
 // Never the author, and each person once.
 
@@ -49,6 +50,10 @@ type siteMentioned struct {
 		Name  string `json:"name"`
 		Email string `json:"email"`
 	} `json:"mentions"`
+	// ThreadBy are the people who wrote in the thread before, on a reply.
+	ThreadBy []struct {
+		Email string `json:"email"`
+	} `json:"threadBy"`
 }
 
 func (s *Service) ringSiteMentions(t *txn, p project, m store.Machine, projectID, author string, rec *answerRecorder) {
@@ -89,6 +94,18 @@ func (s *Service) ringSiteMentions(t *txn, p project, m store.Machine, projectID
 			say = who + " позвал(а) вас в комментарии. Чтобы прочитать, запросите доступ к макету по ссылке"
 		}
 		s.send(m.ID, email, "mention:"+projectID+":"+c.ID, "Вас упомянули в комментарии к макету", say, link)
+	}
+	// A reply reaches everyone who wrote in its thread, whatever their role: they are in the talk.
+	for _, by := range c.ThreadBy {
+		email := normEmail(by.Email)
+		if email == "" || seen[email] {
+			continue
+		}
+		seen[email] = true
+		if f, err := t.fold(p, email); err != nil || f.Role == "" {
+			continue
+		}
+		s.send(m.ID, email, "reply:"+projectID+":"+c.ID, "Ответ в обсуждении макета", body, link)
 	}
 	for _, email := range siteEditors(t, p, projectID) {
 		if seen[email] {

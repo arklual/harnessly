@@ -14,8 +14,8 @@ describe('@ in a comment (HRN-1764)', () => {
     expect(mentionQuery('@Анна готово')).toBeNull();
   });
 
-  it('offers the agent first, then the people the word finds', () => {
-    expect(mentionMatches(people, '').map((p) => p.name)).toEqual(['harnessly', 'Анна', 'Пётр']);
+  it('offers the people the word finds; the agent is not called from comments while that is off', () => {
+    expect(mentionMatches(people, '').map((p) => p.name)).toEqual(['Анна', 'Пётр']);
     expect(mentionMatches(people, 'пёт').map((p) => p.name)).toEqual(['Пётр']);
   });
 

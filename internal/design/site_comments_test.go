@@ -71,3 +71,21 @@ func TestSiteCommentThread(t *testing.T) {
 		t.Fatalf("cleared: %+v", p)
 	}
 }
+
+// A reply reaches the people of its thread: the answer names them, its first comment's author first.
+func TestSiteReplyNamesTheThreadsPeople(t *testing.T) {
+	l, _ := migratedLibrary(t)
+	anna := DeckPerson{Name: "Anna", Email: "Anna@Example.com"}
+	petr := DeckPerson{Name: "Petr", Email: "petr@example.com"}
+	root, err := l.AddSiteComment("admin", anna, SiteCommentSpec{Board: "All.dc.html", X: 1, Y: 1, Text: "Почему так?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.AddSiteComment("admin", petr, SiteCommentSpec{Parent: root.ID, Text: "Так задумано"}); err != nil {
+		t.Fatal(err)
+	}
+	got := l.threadPeople("admin", root.ID)
+	if len(got) != 2 || got[0].Email != "anna@example.com" || got[1].Email != "petr@example.com" {
+		t.Fatalf("%+v", got)
+	}
+}

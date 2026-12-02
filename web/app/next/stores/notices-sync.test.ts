@@ -105,4 +105,24 @@ describe('notices sync (HRN-1421)', () => {
     expect(noticesSnapshot().map((x) => x.key)).toEqual(['k3']);
     stop();
   });
+
+  it('pings for a notice that arrives while the page is open, not for the ones its first list brings', async () => {
+    const s = setup([{ key: 'old', chatId: '', at: 1, doc: notice('old') }]);
+    const arrived: string[] = [];
+    const stop = startNoticesSync({
+      base: '/n',
+      person: 'p',
+      fetchImpl: s.fetchImpl,
+      stream: s.stream,
+      device: 'A',
+      onArrive: (doc) => arrived.push(doc.key),
+    });
+    await settle();
+    expect(noticesSnapshot().map((x) => x.key)).toEqual(['old']);
+    s.emit('new', {
+      item: { key: 'req', chatId: '', at: 2, doc: { ...notice('req'), chatId: '', kind: 'access' } },
+    });
+    expect(arrived).toEqual(['req']);
+    stop();
+  });
 });

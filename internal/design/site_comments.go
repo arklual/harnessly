@@ -63,6 +63,35 @@ type SiteReaction struct {
 type SiteComment struct {
 	DeckComment
 	Reactions []SiteReaction `json:"reactions"`
+	// ThreadBy, on the answer to a new reply, are the people who wrote in its thread before (the first comment's author
+	// first): the hub tells them of the reply (internal/hub/designaccess/site_mentions.go).
+	ThreadBy []DeckPerson `json:"threadBy,omitempty"`
+}
+
+// threadPeople are the people who wrote in a thread, its first comment's author first, each once; the agent is none.
+func (l *Library) threadPeople(id, root string) []DeckPerson {
+	all, _ := l.ReadDeckComments(id)
+	out := []DeckPerson{}
+	seen := map[string]bool{}
+	add := func(c DeckComment) {
+		email := strings.ToLower(strings.TrimSpace(c.By.Email))
+		if c.ByAgent || email == "" || seen[email] {
+			return
+		}
+		seen[email] = true
+		out = append(out, DeckPerson{Name: c.By.Name, Email: email})
+	}
+	for _, c := range all {
+		if c.View == DeckCommentSite && c.ID == root {
+			add(c)
+		}
+	}
+	for _, c := range all {
+		if c.View == DeckCommentSite && c.Parent == root {
+			add(c)
+		}
+	}
+	return out
 }
 
 func cleanBoardPath(s string) (string, bool) {
@@ -339,5 +368,9 @@ func (a *API) SiteComments(r *http.Request) Answer {
 	if err != nil {
 		return a.deckFail(r, err, "save the comment")
 	}
-	return JSON(r, http.StatusOK, a.L.siteView(c, me), noStore())
+	view := a.L.siteView(c, me)
+	if c.Parent != "" {
+		view.ThreadBy = a.L.threadPeople(id, c.Parent)
+	}
+	return JSON(r, http.StatusOK, view, noStore())
 }
