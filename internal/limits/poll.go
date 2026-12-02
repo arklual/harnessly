@@ -17,10 +17,12 @@ type Pollers struct {
 	Client      *http.Client
 	URL         string // the Codex usage endpoint
 	// ClaudeDirs are the folders of the machine's Claude sign-in, in order (HRN-1538); none: no Claude usage poller.
-	ClaudeDirs []string
-	ClaudeURL  string
-	Clock      func() float64
-	RunCLI     RunCodexbar
+	ClaudeDirs     []string
+	ClaudeURL      string
+	AntigravityBin string // path to `agy`, or empty for no Antigravity usage poller
+	Clock          func() float64
+	RunCLI         RunCodexbar
+	RunAntigravity RunCodexbar
 	// Warn gets the failures that are only worth a log line.
 	Warn func(msg string, err error)
 }
@@ -75,7 +77,23 @@ func (p *Pollers) Run(ctx context.Context) {
 			p.runClaudeUsage(ctx)
 		}()
 	}
+	if p.AntigravityBin != "" {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			every(ctx, AntigravityUsageInterval, func() { p.pollAntigravityUsage(ctx) })
+		}()
+	}
 	wg.Wait()
+}
+
+func (p *Pollers) pollAntigravityUsage(ctx context.Context) {
+	if cached := p.Cache.Read()["antigravity"]; cached != nil && cached["source"] == SourceAntigravityUsage &&
+		p.clock()-num(cached["ts"]) < AntigravityUsageInterval.Seconds()/2 {
+		return
+	}
+	_, err := PollAntigravityUsageOnce(ctx, p.AntigravityBin, p.RunAntigravity, p.Cache, p.clock)
+	p.warn("failed to read antigravity usage", err)
 }
 
 func (p *Pollers) pollCodexUsage(ctx context.Context) {

@@ -540,7 +540,7 @@ export interface OtherLimits {
   limits: ProviderLimits;
 }
 
-const AGENTS = ['claude', 'codex'] as const satisfies readonly Provider[];
+const AGENTS = ['claude', 'codex', 'antigravity'] as const satisfies readonly Provider[];
 
 /** Every subscription of the machine that has something to show, but the owner's own. Providers added by API are
  *  left to Settings: a chat does not run on them. */
@@ -550,7 +550,7 @@ export const otherLimitsOf = (limits: MachineLimits, owner: LimitsOwner): OtherL
   const out: OtherLimits[] = [];
   for (const provider of AGENTS) {
     const own = owner.profile === null && owner.provider === provider;
-    const l = limits[provider];
+    const l = limits[provider] ?? null;
     if (!own && shown(l)) out.push({ key: provider, name: null, provider, limits: l });
   }
   for (const [key, l] of Object.entries(limits.profiles)) {

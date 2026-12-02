@@ -86,7 +86,7 @@ func parseRecordGeneral(line string) (Record, bool) {
 		return Record{}, false
 	}
 	p := v["p"]
-	if !finite(v["t"]) || (p != "claude" && p != "codex") {
+	if !finite(v["t"]) || !knownProvider(p) {
 		return Record{}, false
 	}
 	r := Record{T: v["t"].(float64), P: p.(string)}
@@ -212,7 +212,7 @@ func fastRecord(line string) (r Record, ok, sure bool) {
 	if sc.i != len(sc.s) {
 		return r, false, false
 	}
-	if !hasT || !hasP || !hasW || (p != "claude" && p != "codex") {
+	if !hasT || !hasP || !hasW || !knownProvider(p) {
 		return Record{}, false, true
 	}
 	r.T, r.P = t, p

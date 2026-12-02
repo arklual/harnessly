@@ -21,7 +21,11 @@ import (
 type Data = map[string]any
 
 // Providers are the entries rate-limits.json holds.
-var Providers = []string{"claude", "codex"}
+var Providers = []string{"claude", "codex", "antigravity"}
+
+func knownProvider(p any) bool {
+	return p == "claude" || p == "codex" || p == "antigravity"
+}
 
 // Sources.
 const (
@@ -36,11 +40,13 @@ const PrecedenceSec = 180
 var windowKeys = []string{"five_hour", "seven_day"}
 
 func polled(source any) bool {
-	return source == SourceCodexbar || source == SourceCodexUsage || source == SourceClaudeUsage
+	return source == SourceCodexbar || source == SourceCodexUsage || source == SourceClaudeUsage || source == SourceAntigravityUsage
 }
 
 // complete: the source lists every window the plan has, so one it leaves out is gone.
-func complete(source any) bool { return source == SourceCodexUsage || source == SourceClaudeUsage }
+func complete(source any) bool {
+	return source == SourceCodexUsage || source == SourceClaudeUsage || source == SourceAntigravityUsage
+}
 
 // num is a field as a number; NaN when it is not one (JavaScript arithmetic on undefined gives NaN too).
 func num(v any) float64 {

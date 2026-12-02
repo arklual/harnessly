@@ -83,7 +83,7 @@ func parseProviderWindows(raw []byte, now time.Time) (hubproto.LimitsWindows, bo
 	}
 	out := hubproto.LimitsWindows{Providers: map[string]hubproto.ProviderWindows{}, At: now.UnixMilli()}
 	for _, m := range ans.Machines {
-		for _, provider := range []string{"claude", "codex"} {
+		for _, provider := range []string{"claude", "codex", "antigravity"} {
 			var p rawProvider
 			if json.Unmarshal(m.Limits[provider], &p) != nil {
 				continue

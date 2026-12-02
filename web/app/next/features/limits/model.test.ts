@@ -11,6 +11,7 @@ import {
   limitsOfOwner,
   modelName,
   money,
+  otherLimitsOf,
   profileLimitsOf,
   readLimitsOf,
   readMachineLimits,
@@ -311,5 +312,24 @@ describe("the limits of the vendors' profiles", () => {
 
   it('is empty for a machine that lists none', () => {
     expect(readLimitsOf({ claude: null, codex: null })?.profiles).toEqual({});
+  });
+
+  it('reads Antigravity limits for its chats and lists it among other subscriptions', () => {
+    const limits = readLimitsOf({
+      claude: { fiveHour: { usedPct: 20, resetsAt: 1_900_000_000 } },
+      codex: null,
+      antigravity: {
+        fiveHour: { usedPct: 11, resetsAt: 1_900_000_000 },
+        sevenDay: { usedPct: 15, resetsAt: 1_900_500_000 },
+      },
+    });
+    if (!limits) throw new Error('no limits');
+    expect(limitsOfOwner(limits, { provider: 'antigravity', profile: null })?.fiveHour?.usedPct).toBe(11);
+    expect(otherLimitsOf(limits, { provider: 'claude', profile: null }).map((o) => o.key)).toContain(
+      'antigravity',
+    );
+    expect(otherLimitsOf(limits, { provider: 'antigravity', profile: null }).map((o) => o.key)).toEqual([
+      'claude',
+    ]);
   });
 });

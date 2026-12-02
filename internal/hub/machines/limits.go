@@ -9,7 +9,7 @@ import (
 )
 
 // providerNames and windowNames are the only keys the hub keeps; an agent's other keys are ignored.
-var providerNames = []string{"claude", "codex"}
+var providerNames = []string{"claude", "codex", "antigravity"}
 
 // onLimits keeps a machine's subscription windows. The hub keeps the last reading of each; the history of the numbers
 // stays on the machine.

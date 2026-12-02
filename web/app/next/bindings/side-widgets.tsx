@@ -86,6 +86,7 @@ const limitRows = (limits: MachineLimits): { key: string; name: string; limits: 
   const rows: { key: string; name: string; limits: ProviderLimits }[] = [];
   if (limits.claude) rows.push({ key: 'claude', name: 'Claude', limits: limits.claude });
   if (limits.codex) rows.push({ key: 'codex', name: 'Codex', limits: limits.codex });
+  if (limits.antigravity) rows.push({ key: 'antigravity', name: 'Antigravity', limits: limits.antigravity });
   for (const [key, p] of Object.entries(limits.profiles))
     rows.push({
       key,

@@ -35,8 +35,9 @@ type Machine struct {
 }
 
 type MachineLimits struct {
-	Claude *ProviderLimits `json:"claude"`
-	Codex  *ProviderLimits `json:"codex"`
+	Claude      *ProviderLimits `json:"claude"`
+	Codex       *ProviderLimits `json:"codex"`
+	Antigravity *ProviderLimits `json:"antigravity,omitempty"`
 	// ClaudeSpend is what Claude cost lately, for a machine that pays it by the API; apart from Claude's limits, which
 	// such a machine may not have at all.
 	ClaudeSpend *Spend `json:"claudeSpend,omitempty"`
@@ -432,8 +433,9 @@ func (s *Snapshot) Limits(now float64) MachineLimits {
 		}
 	}
 	out := MachineLimits{
-		Claude: BuildProviderLimits(getOr(raw, "claude"), samples("claude"), now, activity["claude"]),
-		Codex:  BuildProviderLimits(getOr(raw, "codex"), samples("codex"), now, activity["codex"]),
+		Claude:      BuildProviderLimits(getOr(raw, "claude"), samples("claude"), now, activity["claude"]),
+		Codex:       BuildProviderLimits(getOr(raw, "codex"), samples("codex"), now, activity["codex"]),
+		Antigravity: BuildProviderLimits(getOr(raw, "antigravity"), samples("antigravity"), now, activity["antigravity"]),
 	}
 	out.Profiles = s.profileLimits(now)
 	if s.cfg.LimitsAsked != nil {

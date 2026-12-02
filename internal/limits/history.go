@@ -193,7 +193,7 @@ func recordTime(line string) (float64, bool) {
 		return 0, false
 	}
 	p := v["p"]
-	if !finite(v["t"]) || (p != "claude" && p != "codex") {
+	if !finite(v["t"]) || !knownProvider(p) {
 		return 0, false
 	}
 	switch v["w"].(type) {

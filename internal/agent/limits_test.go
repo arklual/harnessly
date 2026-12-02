@@ -10,6 +10,7 @@ func TestParseProviderWindows(t *testing.T) {
 	raw := []byte(`{"machines":[{"id":"a","limits":{
 		"claude":{"fiveHour":{"usedPct":12.5,"resetsAt":1700003600,"forecast":{}},"sevenDay":{"usedPct":140,"resetsAt":1700500000}},
 		"codex":{"fiveHour":null,"sevenDay":{"usedPct":null,"resetsAt":5}},
+		"antigravity":{"fiveHour":{"usedPct":11,"resetsAt":1700003600},"sevenDay":{"usedPct":15,"resetsAt":1700500000}},
 		"claudeSpend":{"usd":3}}},
 		{"id":"b","limits":{"claude":{"sevenDay":{"usedPct":30,"resetsAt":9}}}}]}`)
 	w, ok := parseProviderWindows(raw, now)
@@ -23,6 +24,9 @@ func TestParseProviderWindows(t *testing.T) {
 	// The fullest reading wins and a percentage is held to 0..100.
 	if c.SevenDay == nil || c.SevenDay.UsedPct != 100 || c.SevenDay.ResetsAt != 1700500000 {
 		t.Fatalf("seven day %+v", c.SevenDay)
+	}
+	if agy := w.Providers["antigravity"]; agy.FiveHour == nil || agy.FiveHour.UsedPct != 11 || agy.SevenDay == nil || agy.SevenDay.UsedPct != 15 {
+		t.Fatalf("antigravity %+v", agy)
 	}
 	if _, has := w.Providers["codex"]; has {
 		t.Fatalf("codex has no numbers: %+v", w.Providers["codex"])
