@@ -8,13 +8,17 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/files"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
 	"github.com/ly-solutions/harnessly/internal/mediagen"
+	"github.com/ly-solutions/harnessly/internal/voice/realtime"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 // Video and pictures made by a media provider (internal/mediagen, Higgsfield): the jobs an agent's generate_video, a Sinopia
@@ -37,6 +41,7 @@ func mediaDir(d deps) string { return filepath.Join(d.DataDir, "media") }
 func mediaJobs(d deps) *mediagen.Service {
 	mediaJobsOnce.Do(func() {
 		mediaJobsSvc = &mediagen.Service{
+			Realtime: realtime.QwenAudioTurn,
 			Dir:      mediaDir(d),
 			Registry: extProvidersFor(d),
 			Secrets:  extSecrets{store: safeFor(d).store},
@@ -75,8 +80,14 @@ func (h higgsfieldConn) Call(ctx context.Context, tool string, args map[string]a
 func mediaRoutes(d deps) []gate.BodyRoute {
 	return []gate.BodyRoute{{
 		Slice: "fsread",
-		Match: func(r *http.Request) bool { return files.RouteIs(r, platformAPI+"/media") },
+		Match: func(r *http.Request) bool {
+			return files.RouteIs(r, platformAPI+"/media") || files.RouteIs(r, "/api/cli/media")
+		},
 		Serve: func(w http.ResponseWriter, r *http.Request) {
+			if files.RouteIs(r, "/api/cli/media") {
+				serveMediaCLI(d, mediaJobs(d), w, r)
+				return
+			}
 			if _, _, _, no := d.APIRefusal(r); no {
 				files.WriteUnauthorized(w)
 				return
@@ -85,28 +96,148 @@ func mediaRoutes(d deps) []gate.BodyRoute {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			serveMedia(mediaJobs(d), pictureReadable(d, workspaceAccess(d)), w, r)
+			svc := mediaJobs(d)
+			serveMedia(svc, mediaInputs(d, svc, "").read, w, r)
 		},
+	}}
+}
+
+func serveMediaCLI(d deps, svc *mediagen.Service, w http.ResponseWriter, r *http.Request) {
+	if d.CLI == nil || !d.CLI.OK(r) {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	scope := ""
+	if launch, walled := d.CLI.AgentOf(r); walled {
+		_, scope = apps.Open(d.DataDir).Grant(launch)
+		if scope == "" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+	}
+	serveMediaFor(svc, mediaInputs(d, svc, scope).read, w, r, scope)
+}
+
+// A machine credential can read the usual viewer files and uploads. A chat grant can read its working folder,
+// files explicitly attached to its own messages, and artifacts from its own completed media jobs.
+type mediaFileAccess struct {
+	read, write func(string) bool
+}
+
+func mediaInputs(d deps, s *mediagen.Service, chat string) mediaFileAccess {
+	access := workspaceAccess(d)
+	uploads := wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads")}
+	viewer := pictureReadable(d, access)
+	if chat == "" {
+		return mediaFileAccess{read: func(p string) bool {
+			return viewer(p) || saveFolderOK(access, p, uploads.Dir, uploadsDir(d))
+		}}
+	}
+	lookup := func(upload string) (string, bool) {
+		if d.MediaChat == nil {
+			return "", false
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return d.MediaChat(ctx, chat, upload)
+	}
+	cwd := sync.OnceValue(func() string { dir, _ := lookup(""); return dir })
+	// The runtime's data remains private even if the person opened a parent folder as the chat's cwd.
+	ownFolder := func(p string) bool {
+		real, ok := resolveExisting(p)
+		if !ok {
+			return false
+		}
+		if data, ok := resolveExisting(d.DataDir); ok && (real == data || strings.HasPrefix(real, data+string(filepath.Separator))) {
+			return false
+		}
+		return saveFolderOK(access, p, cwd())
+	}
+	return mediaFileAccess{write: func(p string) bool { return ownFolder(p) && saveFolderOK(access, p, d.WorkspaceRoot, sharedProjects) }, read: func(p string) bool {
+		if ownFolder(p) && viewer(p) {
+			return true
+		}
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil || access.Secret(real) || access.Secret(p) {
+			return false
+		}
+		if saveFolderOK(access, real, uploads.Dir) {
+			base := filepath.Base(real)
+			id := strings.TrimSuffix(base, filepath.Ext(base))
+			_, attached := lookup(id)
+			if !attached {
+				return false
+			}
+			_, file, ok := uploads.Get(id)
+			if !ok {
+				return false
+			}
+			expected, err := filepath.EvalSymlinks(file)
+			return err == nil && expected == real
+		}
+		if !saveFolderOK(access, real, mediaDir(d)) {
+			return false
+		}
+		job, ok := s.Get(filepath.Base(filepath.Dir(real)))
+		if !ok || job.Conv != chat {
+			return false
+		}
+		for _, f := range job.Files {
+			if expected, err := filepath.EvalSymlinks(f.Path); err == nil && expected == real {
+				return true
+			}
+		}
+		return false
 	}}
 }
 
 // serveMedia answers <platform>/media: GET ?id= one job, GET ?conv=&owner= the jobs of a chat or an owner; POST {kind, model,
 // prompt, frames, seconds, …} a new job, with ?estimate=1 only its price, and {cancel: <id>} a cancel.
 func serveMedia(s *mediagen.Service, readable func(string) bool, w http.ResponseWriter, r *http.Request) {
+	serveMediaFor(s, readable, w, r, "")
+}
+
+func serveMediaFor(s *mediagen.Service, readable func(string) bool, w http.ResponseWriter, r *http.Request, scope string) {
 	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
 	switch r.Method {
 	case http.MethodGet:
+		if q.Get("catalog") == "1" {
+			models, err := s.Catalog()
+			if err != nil {
+				writeMediaError(w, err)
+				return
+			}
+			type row struct {
+				mediagen.CatalogModel
+				ProfileID string `json:"profileId"`
+				ChatModel string `json:"chatModel"`
+			}
+			rows := make([]row, 0, len(models))
+			for _, m := range models {
+				chatModel := m.Model
+				if m.Proxied {
+					chatModel = extAlias(m.Provider, m.Model)
+				}
+				rows = append(rows, row{m, extProfileID(m.Provider), chatModel})
+			}
+			writeImagesJSON(w, http.StatusOK, map[string]any{"models": rows})
+			return
+		}
 		if id := q.Get("id"); id != "" {
 			snap, ok := s.Get(id)
-			if !ok {
+			if !ok || (scope != "" && snap.Conv != scope) {
 				writeImagesJSON(w, http.StatusNotFound, map[string]string{"error": "no such job"})
 				return
 			}
 			writeImagesJSON(w, http.StatusOK, snap)
 			return
 		}
-		writeImagesJSON(w, http.StatusOK, map[string]any{"jobs": s.List(q.Get("conv"), q.Get("owner"))})
+		conv := q.Get("conv")
+		if scope != "" {
+			conv = scope
+		}
+		writeImagesJSON(w, http.StatusOK, map[string]any{"jobs": s.List(conv, q.Get("owner"))})
 	case http.MethodPost:
 		if site, present := fetchSite(r); present && site != "same-origin" && site != "none" {
 			writeImagesJSON(w, http.StatusForbidden, map[string]string{"error": "cross-site request"})
@@ -127,6 +258,12 @@ func serveMedia(s *mediagen.Service, readable func(string) bool, w http.Response
 		ctx, stop := context.WithTimeout(r.Context(), 30*time.Second)
 		defer stop()
 		if body.Cancel != "" {
+			if scope != "" {
+				if snap, ok := s.Get(body.Cancel); !ok || snap.Conv != scope {
+					writeImagesJSON(w, http.StatusNotFound, map[string]string{"error": "no such job"})
+					return
+				}
+			}
 			snap, err := s.Cancel(ctx, body.Cancel)
 			if err != nil {
 				writeImagesJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
@@ -136,6 +273,9 @@ func serveMedia(s *mediagen.Service, readable func(string) bool, w http.Response
 			return
 		}
 		req := body.Request
+		if scope != "" {
+			req.Conv, req.Owner = scope, ""
+		}
 		req.CopyTo, req.Name, req.SaveOK, req.FrameOK = "", "", nil, readable
 		if q.Get("estimate") != "" {
 			p, err := s.Estimate(ctx, req)
@@ -143,7 +283,7 @@ func serveMedia(s *mediagen.Service, readable func(string) bool, w http.Response
 				writeMediaError(w, err)
 				return
 			}
-			writeImagesJSON(w, http.StatusOK, map[string]any{"usd": p.USD, "credits": p.Credits, "model": p.Model, "via": p.Via})
+			writeImagesJSON(w, http.StatusOK, map[string]any{"usd": p.USD, "credits": p.Credits, "model": p.Model, "via": p.Via, "billing": p.Billing})
 			return
 		}
 		snap, err := s.Start(req)
