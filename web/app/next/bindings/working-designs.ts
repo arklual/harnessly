@@ -1,11 +1,14 @@
 // The sidebar's designs at work on the open machine: the library as the last read left it at once, then read anew when
 // the machine changes, the link comes back or the person goes to Sinopia Design (`fresh` changes), kept to the ones the
 // live chats work on and the open one. null until the first read; a failed read keeps what is shown.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchLibrary, keptLibrary, type IDesign } from '@/next/features/designly/api';
 import { liveChats, workingDesigns, type IWorkingDesign } from '@/next/features/designly/working';
 import { useLinkRestored } from '@/next/stores/connection';
 import type { Conversation, MachineId } from '@/next/protocol/v2';
+
+/** Minimum gap between route-triggered library reads when not navigating into a design screen. */
+const ROUTE_MIN_GAP_MS = 15_000;
 
 interface IRead {
   machine: MachineId;
@@ -23,9 +26,22 @@ export const useWorkingDesigns = (
   // The day of the live chats counts back from the last read (or from the first look, while the kept library shows).
   const [shown] = useState(() => Date.now());
   const restored = useLinkRestored(machine);
+  const lastFetch = useRef<{ machine: MachineId; restored: number; at: number } | null>(null);
   useEffect(() => {
     if (machine === null) return;
+    const prev = lastFetch.current;
+    const force = fresh === 'designly' || fresh === 'site';
+    if (
+      !force &&
+      prev !== null &&
+      prev.machine === machine &&
+      prev.restored === restored &&
+      Date.now() - prev.at < ROUTE_MIN_GAP_MS
+    ) {
+      return;
+    }
     const abort = new AbortController();
+    lastFetch.current = { machine, restored, at: Date.now() };
     fetchLibrary(machine, abort.signal).then(
       (library) => setRead({ machine, designs: library.designs, at: Date.now() }),
       () => undefined,

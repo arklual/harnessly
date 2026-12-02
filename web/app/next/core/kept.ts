@@ -57,6 +57,6 @@ export function useKeptItems<T extends object>(
   const [kept, setKept] = useState({ from: next, out: next });
   if (kept.from === next) return kept.out;
   const out = keepItems(kept.out, next, keyOf, same);
-  setKept({ from: next, out });
+  if (out !== kept.out) setKept({ from: next, out });
   return out;
 }

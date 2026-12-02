@@ -79,6 +79,53 @@ export function useMachineLoads(ids: readonly MachineId[]): readonly (MachineLoa
   return useSyncExternalStore(subscribe, get, get);
 }
 
+const ALERT_STEP_BYTES = Math.round(1024 ** 3 / 10);
+
+const sameAlertLoad = (a: MachineLoad | undefined, b: MachineLoad | undefined): boolean => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    Math.round(a.diskFree / ALERT_STEP_BYTES) === Math.round(b.diskFree / ALERT_STEP_BYTES) &&
+    a.diskTotal === b.diskTotal &&
+    Math.round(a.memUsed / ALERT_STEP_BYTES) === Math.round(b.memUsed / ALERT_STEP_BYTES) &&
+    a.memTotal === b.memTotal
+  );
+};
+
+/**
+ * Coarse loads for critical machine banners: changes only when displayed diskFree/memUsed figures (0.1 GB steps) or
+ * totals move, so 2 s CPU/RAM jitter never re-renders the shell.
+ */
+export function useMachineAlertLoads(ids: readonly MachineId[]): readonly (MachineLoad | undefined)[] {
+  const key = ids.join('\n');
+  const subscribe = useCallback(
+    (fn: () => void) => {
+      if (!key) return () => {};
+      const want = new Set(key.split('\n'));
+      return machineLoadStore.subscribeAll((changed) => {
+        for (const id of changed) if (want.has(id)) return fn();
+      });
+    },
+    [key],
+  );
+  const last = useRef<{ key: string; loads: readonly (MachineLoad | undefined)[] } | null>(null);
+  const get = () => {
+    const loads = ids.map((id) => machineLoadStore.get(id));
+    const was = last.current;
+    if (
+      was &&
+      was.key === key &&
+      was.loads.length === loads.length &&
+      was.loads.every((x, i) => sameAlertLoad(x, loads[i]))
+    ) {
+      return was.loads;
+    }
+    last.current = { key, loads };
+    return loads;
+  };
+  return useSyncExternalStore(subscribe, get, get);
+}
+
 export const machineOrderStore = createStore<MachineId[] | null>(null);
 /** The machine whose chat is open: it holds machine, convs and the open conv; the rest hold only convs. */
 export const activeMachineStore = createStore<MachineId | null>(null);

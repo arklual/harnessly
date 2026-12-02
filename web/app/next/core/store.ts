@@ -21,13 +21,17 @@ const frame: Scheduler = (run) => {
   if (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined' && !document.hidden) {
     // A hidden tab gets no frames: a timer keeps its stores current for the moment it comes back.
     let done = false;
+    let rafId = 0;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
     const once = () => {
       if (done) return;
       done = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (timerId !== null) clearTimeout(timerId);
       run();
     };
-    requestAnimationFrame(once);
-    setTimeout(once, 100);
+    rafId = requestAnimationFrame(once);
+    timerId = setTimeout(once, 100);
   } else {
     queueMicrotask(run);
   }

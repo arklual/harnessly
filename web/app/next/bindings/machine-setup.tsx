@@ -22,6 +22,8 @@ import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 
 export const SETUP_POLL_MS = 4000;
+/** Once setup is complete or hidden, check only rarely instead of polling every 4 s forever. */
+export const SETUP_IDLE_POLL_MS = 60_000;
 /** «Машина настроена» stays this long after the last step is done, then the card leaves. */
 export const DONE_SHOWN_MS = 4000;
 const EXIT_MS = 240;
@@ -83,28 +85,49 @@ export const MachineSetup = ({
     });
   });
 
+  const view = seen && seen.machine === machine ? seen.view : null;
+  const doneKey = view?.done ? view.hash : '';
+  const settledQuiet =
+    view !== null && (view.done || !view.allowed || view.items.length === 0 || view.hash === hidden);
+  const pollMs = settledQuiet ? SETUP_IDLE_POLL_MS : SETUP_POLL_MS;
+
   useEffect(() => {
     if (!machine) return;
     const clock = pageClock();
     let timer: unknown = null;
     let looking = false;
-    const again = () => {
+    let live = true;
+    const schedule = () => {
       clock.clearTimeout(timer);
-      timer = clock.setTimeout(again, SETUP_POLL_MS);
-      if (looking || document.visibilityState !== 'visible') return;
+      if (!live || document.visibilityState !== 'visible') {
+        timer = null;
+        return;
+      }
+      timer = clock.setTimeout(again, pollMs);
+    };
+    const again = () => {
+      if (!live || looking || document.visibilityState !== 'visible') return;
       looking = true;
       void look(machine)
         .catch(() => undefined)
         .finally(() => {
           looking = false;
+          schedule();
         });
     };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') again();
+      else clock.clearTimeout(timer);
+    };
+    document.addEventListener('visibilitychange', onVisible);
     again();
-    return () => clock.clearTimeout(timer);
-  }, [machine, nudge]);
+    return () => {
+      live = false;
+      clock.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [machine, nudge, pollMs]);
 
-  const view = seen && seen.machine === machine ? seen.view : null;
-  const doneKey = view?.done ? view.hash : '';
   useEffect(() => {
     if (!doneKey) return;
     const clock = pageClock();

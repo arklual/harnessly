@@ -17,6 +17,8 @@ interface IEntry {
   listeners: Set<() => void>;
   timer: ReturnType<typeof setTimeout> | null;
   inFlight: boolean;
+  lastFetchedAt: number;
+  onVisible: (() => void) | null;
 }
 
 const entries = new Map<MachineId, IEntry>();
@@ -24,7 +26,7 @@ const entries = new Map<MachineId, IEntry>();
 const entryOf = (machine: MachineId): IEntry => {
   let e = entries.get(machine);
   if (!e) {
-    e = { asks: null, listeners: new Set(), timer: null, inFlight: false };
+    e = { asks: null, listeners: new Set(), timer: null, inFlight: false, lastFetchedAt: 0, onVisible: null };
     entries.set(machine, e);
   }
   return e;
@@ -32,9 +34,12 @@ const entryOf = (machine: MachineId): IEntry => {
 
 const emit = (e: IEntry) => e.listeners.forEach((fn) => fn());
 
+const sameAsks = (a: TAsks, b: readonly IAsk[]): boolean =>
+  a !== null && a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
+
 const schedule = (machine: MachineId, e: IEntry) => {
   if (e.timer) clearTimeout(e.timer);
-  if (e.listeners.size === 0) {
+  if (e.listeners.size === 0 || (typeof document !== 'undefined' && document.hidden)) {
     e.timer = null;
     return;
   }
@@ -46,12 +51,16 @@ const schedule = (machine: MachineId, e: IEntry) => {
 export const refreshAsks = async (machine: MachineId): Promise<void> => {
   const e = entryOf(machine);
   if (e.inFlight) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
   e.inFlight = true;
+  e.lastFetchedAt = Date.now();
   const res = await loadAsks(machine);
   e.inFlight = false;
   if ('ok' in res && !isAskRefusal(res.value)) {
-    e.asks = res.value;
-    emit(e);
+    if (!sameAsks(e.asks, res.value)) {
+      e.asks = res.value;
+      emit(e);
+    }
   }
   schedule(machine, e);
 };
@@ -75,11 +84,23 @@ export const useAsks = (machine: MachineId | null): TAsks => {
       if (!machine) return () => {};
       const e = entryOf(machine);
       e.listeners.add(fn);
+      if (!e.onVisible && typeof document !== 'undefined') {
+        e.onVisible = () => {
+          if (!document.hidden && e.listeners.size > 0) void refreshAsks(machine);
+        };
+        document.addEventListener('visibilitychange', e.onVisible);
+      }
       return () => {
         e.listeners.delete(fn);
-        if (e.listeners.size === 0 && e.timer) {
-          clearTimeout(e.timer);
-          e.timer = null;
+        if (e.listeners.size === 0) {
+          if (e.timer) {
+            clearTimeout(e.timer);
+            e.timer = null;
+          }
+          if (e.onVisible && typeof document !== 'undefined') {
+            document.removeEventListener('visibilitychange', e.onVisible);
+            e.onVisible = null;
+          }
         }
       };
     },
@@ -91,7 +112,11 @@ export const useAsks = (machine: MachineId | null): TAsks => {
     () => NONE,
   );
   useEffect(() => {
-    if (machine) void refreshAsks(machine);
+    if (!machine) return;
+    const e = entryOf(machine);
+    if (e.asks === null || Date.now() - e.lastFetchedAt >= WAITING_POLL_MS) {
+      void refreshAsks(machine);
+    }
   }, [machine]);
   return asks;
 };

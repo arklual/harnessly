@@ -75,7 +75,11 @@ import type {
 const convOf = (ch: ConvChannel): ConvId => ch.slice(5) as ConvId;
 
 function patchMachine(id: MachineId, fn: (m: Machine) => Machine): void {
-  machinesStore.patch(id, (v) => (v ? { ...v, machine: fn(v.machine) } : v));
+  machinesStore.patch(id, (v) => {
+    if (!v) return v;
+    const next = fn(v.machine);
+    return next === v.machine ? v : { ...v, machine: next };
+  });
 }
 
 /**
@@ -162,13 +166,24 @@ const ownRecord = (machine: MachineId, id: ConvId): boolean =>
 export function applyMachineEvent(machine: MachineId, e: MachineEvent): void {
   if (e.type === 'machine_status') {
     // A source that does not judge the health (a gateway telling a reach) leaves the one the page holds.
-    patchMachine(machine, (m) => ({
-      ...m,
-      reach: e.reach,
-      runtime: e.runtime,
-      agents: e.agents,
-      ...(e.health ? { health: e.health } : {}),
-    }));
+    patchMachine(machine, (m) => {
+      const nextHealth = e.health ?? m.health;
+      if (
+        m.reach === e.reach &&
+        m.runtime === e.runtime &&
+        JSON.stringify(m.agents) === JSON.stringify(e.agents) &&
+        JSON.stringify(m.health) === JSON.stringify(nextHealth)
+      ) {
+        return m;
+      }
+      return {
+        ...m,
+        reach: e.reach,
+        runtime: e.runtime,
+        agents: e.agents,
+        ...(e.health ? { health: e.health } : {}),
+      };
+    });
     if (e.appsAt) noteAppsChanged(machine);
   } else {
     machineLoadStore.set(machine, e.load);

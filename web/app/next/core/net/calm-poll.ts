@@ -90,12 +90,12 @@ export const calmPoll = (o: ICalmPoll): (() => void) => {
     step = busyStep(step, o);
     if (was > step && !looking && timer !== null) schedule(Math.max(0, lastLook + step - clock.now()));
   };
-  /** The window was focused: back to the base step, not sooner than it after the last look. */
+  /** The window was focused: back to the busy step (not a 2 s burst across all polls at once). */
   const focus = () => {
     if (!live) return;
     const was = step;
-    step = o.base;
-    if (was > o.base && !looking && timer !== null) schedule(Math.max(0, lastLook + o.base - clock.now()));
+    step = busyStep(step, o);
+    if (was > step && !looking && timer !== null) schedule(Math.max(0, lastLook + step - clock.now()));
   };
   /** The page came back (shown again, the network back): a look at once. */
   const now = () => {

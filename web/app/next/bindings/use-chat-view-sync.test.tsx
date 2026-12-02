@@ -6,11 +6,24 @@ import type { TRoute } from '@/next/routes/routes';
 const sendView = vi.fn();
 const view = { current: undefined as Record<string, unknown> | undefined };
 const background: { id: string; machineId: string; view: Record<string, unknown> }[] = [];
+const storeListeners = new Set<(changed: ReadonlySet<string>) => void>();
+const allConvs = () => [{ id: 'tab-1', machineId: 'm1', view: view.current }, ...background];
+const notifyStore = (ids: string[]) => {
+  const set = new Set(ids);
+  for (const fn of storeListeners) fn(set);
+};
 vi.mock('@/next/commands', () => ({ setConversationView: (...a: unknown[]) => sendView(...a) }));
 vi.mock('@/next/stores/machines', () => ({ hasFeature: () => true }));
 vi.mock('@/next/stores/conversations', () => ({
   useConversation: () => ({ id: 'tab-1', machineId: 'm1', view: view.current }),
-  useConversationList: () => [{ id: 'tab-1', machineId: 'm1', view: view.current }, ...background],
+  conversationsStore: {
+    values: () => allConvs().values(),
+    get: (id: string) => allConvs().find((c) => c.id === id),
+    subscribeAll: (fn: (changed: ReadonlySet<string>) => void) => {
+      storeListeners.add(fn);
+      return () => storeListeners.delete(fn);
+    },
+  },
 }));
 
 import { EXPORT_MS, useChatViewSync } from '@/next/bindings/use-chat-view-sync';
@@ -96,6 +109,7 @@ describe('the chat view on the machine', () => {
 
       for (let i = 0; i < MAX_CHATS; i++)
         background.push({ id: `tab-bg-${i}`, machineId: 'm2', view: { at: Date.now() } });
+      notifyStore(background.map((c) => c.id));
       rerender(key);
       expect(result.current).toMatchObject({ open: true, tabs: [file], active: file.id });
       expect(chatPaneOf('tab-1').width).toBe(480);

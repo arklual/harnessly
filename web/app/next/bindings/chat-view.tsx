@@ -49,7 +49,8 @@ import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
 import { hub, useConversationChannel } from '@/next/core/realtime/hub';
 import AppBackground from '@/next/features/app-views/background';
-import type { ConvId, MachineId, TurnOutput } from '@/next/protocol/v2';
+import type { ConvId, Conversation, MachineId, TurnOutput } from '@/next/protocol/v2';
+import { sameItems, useAll } from '@/next/core/store';
 import { useFeedKinds } from '@/next/stores/feed-kinds';
 import { downloadUrl, viewUrl } from '@/next/features/pane/delivered';
 import { saveFrom } from '@/next/features/pane/download';
@@ -63,7 +64,7 @@ import { ImageHost, type IImageHost } from '@/next/features/chat/image-card';
 import { MockupHost, type IMockupHost } from '@/next/features/chat/mockup-to-design';
 import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pictures';
 import { useAgentState } from '@/next/stores/chat-state';
-import { conversationsStore, useConversation, useConversationList } from '@/next/stores/conversations';
+import { conversationsStore, useConversation } from '@/next/stores/conversations';
 import { convOfRef, parsePeer, PeerActions, type IPeerActions } from '@/next/features/chat/peer';
 import { AskSource, type IAskSource } from '@/next/features/asks/parse';
 import { AppViewHost, type IAppViewHost } from '@/next/features/app-views/host';
@@ -376,14 +377,42 @@ const ChatView = ({
     [canRewind, turnPrompt, firstTurn, agentBusy, machine, conv],
   );
 
-  // The chats this chat's agent delegated: each card stands under the turn that started it.
-  const machineChats = useConversationList(machine);
+  // The chats this chat's agent delegated (and their descendants for WaitingBelow): only these belong to this chat,
+  // so activity in unrelated chats on the same machine does not re-render the open feed and dock.
+  const subchatTree = useAll(
+    conversationsStore,
+    (store) => {
+      const byParent = new Map<string, Conversation[]>();
+      for (const c of store.values()) {
+        if (c.machineId !== machine || c.parentId === undefined) continue;
+        const list = byParent.get(c.parentId);
+        if (list) list.push(c);
+        else byParent.set(c.parentId, [c]);
+      }
+      const out: Conversation[] = [];
+      const seen = new Set<string>([conv]);
+      let level = byParent.get(conv) ?? [];
+      for (let depth = 0; depth < 6 && level.length > 0; depth++) {
+        const next: Conversation[] = [];
+        for (const c of level) {
+          if (seen.has(c.id)) continue;
+          seen.add(c.id);
+          out.push(c);
+          const kids = byParent.get(c.id);
+          if (kids) next.push(...kids);
+        }
+        level = next;
+      }
+      return out;
+    },
+    sameItems,
+  );
   const delegated = useMemo(
-    () => (machineChats ?? []).filter((c) => c.parentId === conv).sort((a, b) => a.createdAt - b.createdAt),
-    [machineChats, conv],
+    () => subchatTree.filter((c) => c.parentId === conv).sort((a, b) => a.createdAt - b.createdAt),
+    [subchatTree, conv],
   );
   // The chats below the subchats that wait for the person: their cards here say so (HRN-1634).
-  const below = useMemo(() => waitingBelow(machineChats ?? [], conv), [machineChats, conv]);
+  const below = useMemo(() => waitingBelow(subchatTree, conv), [subchatTree, conv]);
   // What the subchats made: their merge requests under a finished task, the rest under each card «Поручено»; asked
   // again as the subchats move, so the card fills while they work (HRN-1450): at most once in ten seconds of their
   // steps, not on each one (HRN-1875).
