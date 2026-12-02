@@ -31,8 +31,8 @@ export const CliManage = ({ account, onCheck, onLogin }: ICliManageProps) => {
     setBusy(null);
   };
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault();
     if (!token.trim()) return;
     setBusy('login');
     setError(null);
@@ -95,21 +95,16 @@ export const CliManage = ({ account, onCheck, onLogin }: ICliManageProps) => {
             />
           </label>
           <div className="hx-ca-cli__actions">
-            <SetButton tone="primary" type="submit" disabled={busy !== null || !token.trim()}>
+            <SetButton tone="primary" disabled={busy !== null || !token.trim()} onClick={() => void submit()}>
               {label('cliSignInSubmit')}
             </SetButton>
-            <SetButton
-              tone="ghost"
-              type="button"
-              disabled={busy !== null}
-              onClick={() => setLoginOpen(false)}
-            >
+            <SetButton tone="ghost" disabled={busy !== null} onClick={() => setLoginOpen(false)}>
               {t('next.connections.cancel')}
             </SetButton>
           </div>
         </form>
       )}
-      {error && <FormError text={error} />}
+      {error && <FormError>{error}</FormError>}
     </div>
   );
 };

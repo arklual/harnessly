@@ -31,13 +31,13 @@ func TestListDetectsInstalledToolsAndScopes(t *testing.T) {
 		handle: func(_ string, name string, args []string) (string, string, error) {
 			switch name {
 			case "glab":
-				return "", "gitlab.example.ru\n  ✓ Logged in to gitlab.example.ru as rsk (/home/vibe/.config/glab-cli/config.yml)\n", nil
+				return "", "gitlab.example.test\n  ✓ Logged in to gitlab.example.test as alice (/home/alice/.config/glab-cli/config.yml)\n", nil
 			case "gh":
-				return "", "github.com\n  ✓ Logged in to github.com account K0ras1K (keyring)\n  - Token scopes: 'repo', 'read:org', 'workflow'\n", nil
+				return "", "github.com\n  ✓ Logged in to github.com account alice (keyring)\n  - Token scopes: 'repo', 'read:org', 'workflow'\n", nil
 			case "kubectl":
-				return "tl.ticksly.ru-ticksly-selectel\n", "", nil
+				return "cluster-prod.example.test\n", "", nil
 			case "tsh":
-				return "Cluster: tl.ticksly.ru\nLogged in as: rsk\nValid until: EXPIRED\n", "", errors.New("exit 1")
+				return "Cluster: bastion.example.test\nLogged in as: alice\nValid until: EXPIRED\n", "", errors.New("exit 1")
 			}
 			return "", "", errors.New("unexpected")
 		},
@@ -51,16 +51,16 @@ func TestListDetectsInstalledToolsAndScopes(t *testing.T) {
 	for _, a := range got {
 		byID[a.ID] = a
 	}
-	if a := byID["glab"]; a.State != StateOK || a.Host != "gitlab.example.ru" || a.Identity != "rsk" || !a.CanLogin {
+	if a := byID["glab"]; a.State != StateOK || a.Host != "gitlab.example.test" || a.Identity != "alice" || !a.CanLogin {
 		t.Fatalf("glab = %+v", a)
 	}
-	if a := byID["gh"]; a.State != StateOK || a.Host != "github.com" || a.Identity != "K0ras1K" || !slices.Equal(a.Scopes, []string{"repo", "read:org", "workflow"}) {
+	if a := byID["gh"]; a.State != StateOK || a.Host != "github.com" || a.Identity != "alice" || !slices.Equal(a.Scopes, []string{"repo", "read:org", "workflow"}) {
 		t.Fatalf("gh = %+v", a)
 	}
-	if a := byID["kubectl"]; a.State != StateOK || a.Identity != "tl.ticksly.ru-ticksly-selectel" {
+	if a := byID["kubectl"]; a.State != StateOK || a.Identity != "cluster-prod.example.test" {
 		t.Fatalf("kubectl = %+v", a)
 	}
-	if a := byID["tsh"]; a.State != StateSignIn || a.Host != "tl.ticksly.ru" || a.Identity != "rsk" {
+	if a := byID["tsh"]; a.State != StateSignIn || a.Host != "bastion.example.test" || a.Identity != "alice" {
 		t.Fatalf("tsh = %+v", a)
 	}
 }
@@ -72,7 +72,7 @@ func TestLoginPassesTokenViaStdinAndRechecks(t *testing.T) {
 		bins: map[string]bool{"glab": true},
 		handle: func(stdin, name string, args []string) (string, string, error) {
 			if name == "glab" && len(args) >= 2 && args[0] == "auth" && args[1] == "login" {
-				if !slices.Contains(args, "--stdin") || !slices.Contains(args, "gitlab.example.ru") {
+				if !slices.Contains(args, "--stdin") || !slices.Contains(args, "gitlab.example.test") {
 					t.Fatalf("unexpected login args: %v", args)
 				}
 				gotStdin = strings.TrimSpace(stdin)
@@ -81,7 +81,7 @@ func TestLoginPassesTokenViaStdinAndRechecks(t *testing.T) {
 			}
 			if name == "glab" && len(args) >= 2 && args[1] == "status" {
 				if loggedIn {
-					return "", "Logged in to gitlab.example.ru as rsk\n", nil
+					return "", "Logged in to gitlab.example.test as alice\n", nil
 				}
 				return "", "not logged in", errors.New("exit 1")
 			}
@@ -89,14 +89,14 @@ func TestLoginPassesTokenViaStdinAndRechecks(t *testing.T) {
 		},
 	}
 	svc := NewWithRunner(r)
-	acc, err := svc.Login(context.Background(), "glab", "gitlab.example.ru", "glpat-fixture-123")
+	acc, err := svc.Login(context.Background(), "glab", "gitlab.example.test", "glpat-fixture-123")
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
 	if gotStdin != "glpat-fixture-123" {
 		t.Fatalf("stdin = %q, want token", gotStdin)
 	}
-	if acc.State != StateOK || acc.Host != "gitlab.example.ru" || acc.Identity != "rsk" {
+	if acc.State != StateOK || acc.Host != "gitlab.example.test" || acc.Identity != "alice" {
 		t.Fatalf("acc = %+v", acc)
 	}
 	if _, err := svc.Login(context.Background(), "kubectl", "example.com", "x"); !errors.Is(err, ErrUnsupported) {

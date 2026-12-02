@@ -250,7 +250,7 @@ describe('Settings → Connections', () => {
           tool: 'gh',
           name: 'GitHub CLI',
           host: 'github.com',
-          identity: 'K0ras1K',
+          identity: 'alice',
           state: 'ok',
           scopes: ['repo', 'read:org'],
           capabilities: ['code', 'issues'],

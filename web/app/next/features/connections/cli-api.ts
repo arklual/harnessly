@@ -1,5 +1,5 @@
-import { getPage, sendJson, sendPage, type PageOutcome } from '@/next/core/net/http';
-import { platformPath } from '@/next/core/net/machine';
+import { getPage, sendBody, sendPage, type PageOutcome } from '@/next/core/net/http';
+import { platformPath, runtimePath } from '@/next/core/net/machine';
 import { list, obj, optStr, str, type IConnRefusal, type TConnAnswer } from '@/next/features/connections/api';
 import type { MachineId } from '@/next/protocol/v2';
 
@@ -20,6 +20,8 @@ export interface ICliAccount {
 }
 
 export type TCliOutcome<T> = PageOutcome<TConnAnswer<T>>;
+
+const path = (machine: MachineId, suffix: `/${string}`) => runtimePath(platformPath(suffix), machine);
 
 const readStrings = (v: unknown, what: string): readonly string[] =>
   v === undefined || v === null ? [] : list(v, what, (item) => str(item, what));
@@ -50,7 +52,7 @@ const orRefusal =
 
 export const loadCliConnections = (machine: MachineId): Promise<TCliOutcome<readonly ICliAccount[]>> =>
   getPage(
-    platformPath(machine, 'cli-connections'),
+    path(machine, '/cli-connections'),
     orRefusal((v) => list(obj(v, 'cli list').accounts, 'cli.accounts', readCliAccount)),
     TIMEOUT_MS,
   );
@@ -58,7 +60,7 @@ export const loadCliConnections = (machine: MachineId): Promise<TCliOutcome<read
 export const checkCliConnection = (machine: MachineId, id: string): Promise<TCliOutcome<ICliAccount>> =>
   sendPage(
     'POST',
-    platformPath(machine, `cli-connections/${encodeURIComponent(id)}/check`),
+    path(machine, `/cli-connections/${encodeURIComponent(id)}/check`),
     orRefusal((v) => readCliAccount(obj(v, 'cli check').account)),
     TIMEOUT_MS,
   );
@@ -68,9 +70,9 @@ export const loginCliConnection = (
   id: string,
   input: { host: string; token: string },
 ): Promise<TCliOutcome<ICliAccount>> =>
-  sendJson(
+  sendBody(
     'POST',
-    platformPath(machine, `cli-connections/${encodeURIComponent(id)}/login`),
+    path(machine, `/cli-connections/${encodeURIComponent(id)}/login`),
     input,
     orRefusal((v) => readCliAccount(obj(v, 'cli login').account)),
     LOGIN_TIMEOUT_MS,
