@@ -88,6 +88,73 @@ func TestAMessageGoesOverTheStructuredChannel(t *testing.T) {
 	}
 }
 
+func TestAntigravityACPStatusAndContext(t *testing.T) {
+	r := newRig(t)
+	const session = "11111111-2222-4333-8444-555555555555"
+	var used, limit int64
+	r.deps = func(d *Deps) {
+		d.Window = func(provider wire.Provider, id, _ string) (int64, int64) {
+			if provider == wire.ProviderAntigravity && id == session {
+				return used, limit
+			}
+			return 0, 0
+		}
+	}
+	r.rt = r.runtime()
+	r.pane.screen = tui(t, "codex-idle-placeholder.ansi.txt")
+	r.rt.Import([]ImportTab{{ID: r.id, Session: "s1", Provider: wire.ProviderAntigravity, AgentSessionID: session}}, nil)
+	r.hook("session-start")
+	start := func() {
+		t.Helper()
+		if err := r.rt.InputTurnStarted(r.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	window := func(wantUsed, wantLimit int64) {
+		t.Helper()
+		got, err := r.rt.Context(context.Background(), r.id)
+		if err != nil || got.UsedTokens != wantUsed || got.LimitTokens != wantLimit {
+			t.Fatalf("context = %+v, %v; want %d/%d", got, err, wantUsed, wantLimit)
+		}
+	}
+	if got, err := r.rt.Context(context.Background(), r.id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no ACP reading should be a missing context resource: %+v, %v", got, err)
+	}
+	start()
+	if got := r.state().K; got != wire.StateWorking {
+		t.Fatalf("before the first transcript line: %s", got)
+	}
+	r.tick(QuietAfter + time.Second)
+	r.tick(QuietAfter + time.Second)
+	if got := r.state().K; got != wire.StateWorking {
+		t.Fatalf("a quiet ACP turn is still working, got %s", got)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	reply := r.permissionHook(ctx, PermissionAsk{Tool: "Read", Cwd: "/w"})
+	p := r.waitCards(1)[0]
+	start()
+	if got := r.state(); got.K != wire.StateWaitingPermission || got.PermissionID != p.ID {
+		t.Fatalf("a replayed busy state closed the approval: %+v", got)
+	}
+	if res := r.do(wire.DecideCmd{OpID: "d1", ConversationID: r.id, PermissionID: p.ID, OptionID: p.Options[0].ID}); res.R != wire.ResultAccepted {
+		t.Fatalf("decide: %+v", res)
+	}
+	if got := answered(t, reply); !got.ok || got.reply.Behavior != "allow" {
+		t.Fatalf("ACP did not get the approval: %+v", got)
+	}
+	limit = 1048576
+	window(0, 1048576)
+	used = 29060
+	if err := r.rt.InputTurnEnded(r.id, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.state().K; got != wire.StateReady {
+		t.Fatalf("after ACP ended the turn: %s", got)
+	}
+	window(29060, 1048576)
+}
+
 // A channel that fails before the agent took anything loses no message: the same one is typed in the terminal, once,
 // and the conversation stays with the terminal.
 func TestAFailedChannelFallsBackToTyping(t *testing.T) {
