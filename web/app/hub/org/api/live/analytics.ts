@@ -522,7 +522,7 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
     try {
       const r = await contractGet<{
         channels: { channel: EffChannel['id']; sessions: number; costUsd: number; mrs: number }[];
-      }>(orgPath(c.org, '/efficiency/overview'), { scope: c.role === 'member' ? 'me' : 'team', days });
+      }>(orgPath(c.org, '/efficiency/overview'), { scope: c.role === 'member' ? 'me' : scopeParam(c), days });
       return r.channels.map((x) => ({ id: x.channel, sessions: x.sessions, usd: x.costUsd, mrs: x.mrs }));
     } catch (e) {
       if (e instanceof OrgApiError && e.code === 'not_ready') return null;
