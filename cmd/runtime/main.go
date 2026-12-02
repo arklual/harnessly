@@ -593,6 +593,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(envSetupRoutes(d, setupRunners)...)
 	f.Add(basepkgRoutes(d)...)
 	f.Add(connectionRoutes(d)...)
+	f.Add(cliConnectionRoutes(d)...)
 	f.Add(connectorRoutes(d, ref.c)...)
 	f.Add(mcpRoutes(d, ref.c)...)
 	f.Add(journalRoutes(d)...)
