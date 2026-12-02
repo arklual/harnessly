@@ -9,7 +9,7 @@ import { Redirect } from '../../lib/router';
 import { useOrg } from '../../org/context';
 import type { TenantInvite } from '../../org/api/tenant';
 import { orgErrorText } from '../../org/api/errors';
-import { people as peopleText, kRub } from '../../org/format/teams';
+import { kRub } from '../../org/format/teams';
 import { Btn, Icon, initial } from '../ui';
 import { Head } from '../shell';
 import { InviteSheet, NewTeamSheet } from './teams/extra';
@@ -21,35 +21,8 @@ import { useTeams } from './teams/use-teams';
 import { useUrl } from './teams/url';
 
 const CARDS = ['p', 't', 'dlg'] as const;
-type Tab = 'teams' | 'people' | 'invites' | 'roles';
-const TABS: Tab[] = ['teams', 'people', 'invites', 'roles'];
-
-const ROLES_ROWS = [
-  ['Видит', 'всю организацию', 'свой тенант и команды', 'свою команду', 'свои экраны и лимиты'],
-  [
-    'Люди и команды',
-    'создаёт команды, назначает роли и лимиты',
-    'приглашает в тенант, назначает лидов, ставит лимиты ниже',
-    'ставит личные лимиты участникам команды',
-    'только свой профиль',
-  ],
-  [
-    'Машины',
-    'подтверждает любые, переносит, отключает',
-    'управляет машинами тенанта',
-    'подтверждает машины команды',
-    'подключает и подтверждает свои',
-  ],
-  ['Окружение', 'слой организации', 'слой тенанта', 'слой своей команды', 'своё, поверх команды'],
-  [
-    'Подписки',
-    'добавляет и раздаёт на организацию или тенант',
-    'управляет подписками своего тенанта',
-    'видит подписки команды',
-    'видит свою',
-  ],
-  ['Настройки организации', 'да', 'нет', 'нет', 'нет'],
-];
+type Tab = 'teams' | 'people' | 'invites';
+const TABS: Tab[] = ['teams', 'people', 'invites'];
 
 const Meter = ({ spent, limit }: { spent: number; limit: number | null }) => {
   const tone = toneOf(spent, limit);
@@ -117,6 +90,7 @@ const List = () => {
   const [q, setQ] = useState('');
   const [tick, setTick] = useState(0);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const raw = url.get('tab');
   const tab: Tab = TABS.find((t) => t === raw) ?? 'teams';
@@ -156,29 +130,27 @@ const List = () => {
 
   const people = view ? view.teams.reduce((n, t) => n + t.people.length, 0) : 0;
   const nobody = view !== null && view.total === 0 && teamCount === 0;
-  const orgName = shell.org.name;
 
   const tabs: [Tab, string][] = [
     ['teams', 'Команды'],
     ['people', `Люди · ${view ? people : ''}`.replace(/ · $/, '')],
     ['invites', `Приглашения · ${invites ? invites.length : (view?.notAccepted ?? 0)}`],
-    ['roles', 'Роли и доступ'],
   ];
 
   const acts = view ? (
     <>
       {scope.kind === 'tenant' && (
         <Btn size="sm" icon="settings" data-variant="outline" onClick={() => url.open({ dlg: 'tenant' })}>
-          Тенант
+          Настройки
         </Btn>
       )}
       {view.can.createTeam && tenants.length > 0 && (
-        <Btn icon="plus" data-variant="outline" onClick={() => url.open({ dlg: 'new' })}>
+        <Btn size="sm" icon="plus" data-variant="outline" onClick={() => url.open({ dlg: 'new' })}>
           Новая команда
         </Btn>
       )}
       {view.can.invite && tenants.length > 0 && (
-        <Btn variant="primary" icon="plus" onClick={() => url.open({ dlg: 'invite' })}>
+        <Btn size="sm" variant="primary" icon="plus" onClick={() => url.open({ dlg: 'invite' })}>
           Пригласить
         </Btn>
       )}
@@ -188,7 +160,6 @@ const List = () => {
   const teamsTable = () => {
     if (!view) return null;
     const blocks = view.teams.filter((t) => t.id !== null);
-    const none = view.teams.find((t) => t.id === null);
     const groups = tenants
       .map((t) => ({
         tenant: t,
@@ -200,25 +171,72 @@ const List = () => {
     const known = new Set(groups.flatMap((g) => g.teams.map((b) => b.id)));
     const orphans = blocks.filter((b) => !known.has(b.id));
     const machinesOf = (b: (typeof blocks)[number]) => b.people.reduce((n, p) => n + (p.machines ?? 0), 0);
-    const teamRow = (b: (typeof blocks)[number], nested: boolean) => (
-      <tr key={b.id} className="click" onClick={() => url.open({ t: b.id, dlg: 'limit', p: null })}>
-        <td>
-          <div className="row" style={{ paddingLeft: nested ? 26 : 0 }}>
-            {nested && <span className="mut2">└</span>}
-            <span className="hd-gmark">{initial(b.name)}</span>
-            <span className="nm">{b.name}</span>
-          </div>
-        </td>
-        <td>{b.leadName ?? '—'}</td>
-        <td className="num">{b.people.length}</td>
-        <td className="num">{b.people.some((p) => p.machines != null) ? machinesOf(b) : '—'}</td>
-        <td style={{ width: '22%' }}>
-          <Meter spent={b.spentRub} limit={b.limitRub} />
-        </td>
-        <Spent spent={b.spentRub} limit={b.limitRub} />
-      </tr>
-    );
-    const lone = none && none.people.length > 0 ? none.people.length : 0;
+    const toggleTeam = (id: string) => setExpanded((e) => ({ ...e, [id]: !e[id] }));
+    const teamRow = (b: (typeof blocks)[number], nested: boolean) => {
+      const id = b.id!;
+      const open = !!expanded[id];
+      return (
+        <Fragment key={id}>
+          <tr className="click" onClick={() => toggleTeam(id)}>
+            <td>
+              <div className="row" style={{ paddingLeft: nested ? 22 : 0 }}>
+                <Icon i={open ? 'chevron-down' : 'chevron-right'} size="sm" className="mut2" />
+                <span className="hd-gmark">{initial(b.name)}</span>
+                <span className="nm">{b.name}</span>
+              </div>
+            </td>
+            <td>{b.leadName ?? '—'}</td>
+            <td className="num">{b.people.length}</td>
+            <td className="num">{b.people.some((p) => p.machines != null) ? machinesOf(b) : '—'}</td>
+            <td style={{ width: '20%' }}>
+              <Meter spent={b.spentRub} limit={b.limitRub} />
+            </td>
+            <Spent spent={b.spentRub} limit={b.limitRub} />
+            <td className="num" onClick={(e) => e.stopPropagation()}>
+              <Btn
+                variant="ghost"
+                size="sm"
+                shape="icon"
+                icon="sliders-horizontal"
+                aria-label={`Настроить «${b.name}»`}
+                onClick={() => url.open({ t: id, dlg: 'limit', p: null })}
+              />
+            </td>
+          </tr>
+          {open &&
+            b.people.map((p) => (
+              <tr
+                key={`${id}:${p.id}`}
+                className="click"
+                style={{ background: 'color-mix(in srgb, var(--hx-bg-hover) 55%, transparent)' }}
+                onClick={() => url.open({ p: p.id, t: null, dlg: null })}
+              >
+                <td colSpan={2}>
+                  <div className="row" style={{ paddingLeft: nested ? 54 : 32 }}>
+                    <span className="hx-avatar hd-av sm">{initial(p.name)}</span>
+                    <span className="nm sm">{p.name}</span>
+                    {p.role === 'lead' && <span className="pill acc">Лид</span>}
+                    {p.invited && <span className="pill warn">Приглашён</span>}
+                  </div>
+                </td>
+                <td className="num mut2 sm">{p.mrsWeek ?? '—'} MR</td>
+                <td className="num mut2 sm">{p.machines ?? '—'}</td>
+                <td />
+                <Spent spent={p.spentRub} limit={p.limitRub} />
+                <td className="num" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="v2-rbtn v2-rbtn--ghost"
+                    onClick={() => url.open({ p: p.id, t: null, dlg: null })}
+                  >
+                    Настроить
+                  </button>
+                </td>
+              </tr>
+            ))}
+        </Fragment>
+      );
+    };
     return (
       <div className="t-card viz-card dash-tile hd-card flat">
         <table className="tbl">
@@ -227,9 +245,10 @@ const List = () => {
               <th>Команда</th>
               <th>Лид</th>
               <th className="num">Люди</th>
-              <th className="num">Машины</th>
-              <th>Бюджет на месяц</th>
+              <th className="num">Узлы</th>
+              <th>Бюджет</th>
               <th className="num">Потрачено</th>
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -263,23 +282,17 @@ const List = () => {
                     <td>—</td>
                     <td className="num">{ppl}</td>
                     <td className="num">{known ? mach : '—'}</td>
-                    <td style={{ width: '22%' }}>
+                    <td style={{ width: '20%' }}>
                       <Meter spent={spent} limit={limit} />
                     </td>
                     <Spent spent={spent} limit={limit} />
+                    <td />
                   </tr>
                   {teams.map((b) => teamRow(b, true))}
                 </Fragment>
               );
             })}
             {orphans.map((b) => teamRow(b, false))}
-            <tr>
-              <td colSpan={6} className="mut sm">
-                {lone > 0
-                  ? `${peopleText(lone)} без команды: действуют лимиты тенанта. Они видны во вкладке «Люди».`
-                  : `Людей без команды нет. Новые люди без команды попадают в «${orgName}» напрямую и видны здесь.`}
-              </td>
-            </tr>
           </tbody>
         </table>
       </div>
@@ -409,47 +422,9 @@ const List = () => {
     </>
   );
 
-  const rolesTable = () => (
-    <>
-      <div className="t-card viz-card dash-tile hd-card flat">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th />
-              <th>Админ организации</th>
-              <th>Админ тенанта</th>
-              <th>Лид команды</th>
-              <th>Участник</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ROLES_ROWS.map((r) => (
-              <tr key={r[0]}>
-                <td className="nm">{r[0]}</td>
-                <td>{r[1]}</td>
-                <td>{r[2]}</td>
-                <td>{r[3]}</td>
-                <td>{r[4]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="mut sm" style={{ marginTop: 12 }}>
-        Роль даётся на организацию (админ организации), на тенант (владелец или админ тенанта) или на команду
-        (лид). Администратор хаба управляет установкой целиком и может задавать бюджеты сверху. Бюджет своей
-        области меняет только администратор уровнем выше.
-      </div>
-    </>
-  );
-
   return (
     <>
-      <Head
-        title="Люди и команды"
-        lead="Команды вложены друг в друга: отдел → команда. Других контейнеров нет."
-        acts={acts}
-      />
+      <Head title="Команды и люди" acts={acts} />
       <nav className="hx-set__nav hb-tabs hd-tabs">
         {tabs.map(([id, label]) => (
           <button
@@ -479,7 +454,6 @@ const List = () => {
             ))}
           {tab === 'people' && peopleTable()}
           {tab === 'invites' && invitesTable()}
-          {tab === 'roles' && rolesTable()}
         </div>
       )}
 

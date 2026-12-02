@@ -51,7 +51,7 @@ export const TenantView = ({
   const uid = shell.viewer.id;
   const now = useNow(60_000);
   const [q, setQ] = useState('');
-  const [view, setView] = useState<View>('team');
+  const [view, setView] = useState<View>('flat');
   const [step, setStep] = useState<StepFilter>('all');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const tiles = useMemo(
@@ -124,7 +124,7 @@ export const TenantView = ({
       )}
       {!searching && list.groups.length === 0 && (
         <div className="mo-empty">
-          В тенанте пока нет машин
+          Пока нет машин
           <AddCta onAdd={onAdd} lead />
         </div>
       )}

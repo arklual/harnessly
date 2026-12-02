@@ -1,18 +1,17 @@
 // The card of a person or a team (board `ps`): the month's numbers, role and team of a person, the limit on a slider.
 // Saving applies the changes at once on the screen behind; the drawer closes when the hub has accepted them.
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 
 import type { MemberRole, Person, TeamBlock, TeamsView } from '../../../org/api/teams';
 import { kRub, needsText, people as peopleText } from '../../../org/format/teams';
 import { useOrg } from '../../../org/context';
 import { navigate } from '../../../lib/router';
-import { Btn, Drawer, initial } from '../../ui';
+import { Btn, Drawer, Icon, initial, usePop } from '../../ui';
 import { ConfirmDialog } from './confirm';
 import { LimitSlider } from './slider';
 import {
   colorOf,
   PERSON_STEPS,
-  ROLE_HINT,
   personRoleLabel,
   sliderOf,
   stopsOf,
@@ -94,6 +93,9 @@ const Inner = ({
   const [removing, setRemoving] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [teamQ, setTeamQ] = useState('');
+  const teamPopRef = useRef<HTMLDivElement>(null);
+  const teamPop = usePop(teamPopRef);
   const { shell, base } = useOrg();
   if (isPerson ? !person : !block) return null;
 
@@ -117,18 +119,22 @@ const Inner = ({
     (isPerson && (roleNow !== person!.role || teamNow !== person!.teamId)) ||
     (limit !== null && limit !== baseLimit);
 
+  const limitPct = shownBase && shownBase > 0 ? Math.round((spent / shownBase) * 100) : null;
   const stats = isPerson
     ? [
-        { v: person!.invited ? '—' : kRub(spent), k: 'потрачено в этом месяце' },
+        {
+          v: person!.invited ? '—' : kRub(spent),
+          k: limitPct !== null ? `в месяц (${limitPct}% лимита)` : 'в этом месяце',
+        },
         {
           v: person!.invited || person!.chatsWeek === null ? '—' : String(person!.chatsWeek),
-          k: 'чатов за неделю',
+          k: 'сессий за неделю',
         },
         { v: person!.invited || person!.mrsWeek === null ? '—' : String(person!.mrsWeek), k: 'MR за неделю' },
-        { v: person!.invited || person!.machines == null ? '—' : String(person!.machines), k: 'машин' },
+        { v: person!.invited || person!.machines == null ? '—' : String(person!.machines), k: 'узлов' },
       ]
     : [
-        { v: kRub(spent), k: 'потрачено в этом месяце' },
+        { v: kRub(spent), k: 'в этом месяце' },
         { v: String(block!.people.length), k: 'человек' },
         {
           v: block!.limitRub ? `${Math.round((spent / block!.limitRub) * 100)}%` : '—',
@@ -196,7 +202,7 @@ const Inner = ({
           {isPerson && (
             <ConfirmDialog
               open={confirm}
-              label="Убрать из тенанта"
+              label="Убрать из пространства"
               title={`Убрать ${name} из тенанта?`}
               lead="Человек потеряет доступ к машинам и чатам тенанта. Приглашение можно отправить заново."
               yes="Убрать"
@@ -212,7 +218,7 @@ const Inner = ({
           <div className="md-actions tm-actions">
             {isPerson && person!.can.remove && (
               <Btn variant="ghost" size="sm" className="md-danger" onClick={() => setConfirm(true)}>
-                Убрать из тенанта
+                Убрать из пространства
               </Btn>
             )}
             <span className="hx-spacer" />
@@ -235,7 +241,7 @@ const Inner = ({
         </>
       }
     >
-      <div className="md-res ps-stats">
+      <div className="md-res ps-stats ps-stats--grid2">
         {stats.map((x) => (
           <div key={x.k}>
             <b>{x.v}</b>
@@ -247,57 +253,96 @@ const Inner = ({
       {isPerson && (
         <>
           <div className="md-sec">
-            <div className="md-sec__t">Роль в команде</div>
-            <Seg
-              items={[
-                { id: 'member' as MemberRole, label: 'Участник' },
-                { id: 'lead' as MemberRole, label: 'Лид команды' },
-              ]}
-              value={roleNow}
-              disabled={!person!.can.role}
-              onPick={setRoleDraft}
-            />
-            <p className="md-note">
-              {!person!.can.role
-                ? self
+            <div className="md-sec__t">Команда и роль</div>
+            <div className="row sp" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <div ref={teamPopRef} style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className="v2-rbtn"
+                  disabled={!person!.can.team}
+                  aria-expanded={teamPop.open}
+                  aria-haspopup="menu"
+                  onClick={teamPop.toggle}
+                >
+                  <span>{teamItems.find((t) => t.id === teamNow)?.label ?? 'Без команды'}</span>
+                  <Icon i="chevron-down" size="sm" />
+                </button>
+                {teamPop.mounted && (
+                  <div
+                    className="hb-pop"
+                    data-closing={teamPop.attr}
+                    role="menu"
+                    style={{ left: 0, right: 'auto', width: 268 }}
+                  >
+                    <label className="hb-pop__search">
+                      <Icon i="search" size="sm" />
+                      <input
+                        value={teamQ}
+                        onChange={(e) => setTeamQ(e.target.value)}
+                        placeholder="Найти команду…"
+                        aria-label="Найти команду"
+                      />
+                    </label>
+                    <div style={{ maxHeight: 240, overflowY: 'auto' }}>
+                      {teamItems
+                        .filter(
+                          (t) => !teamQ.trim() || t.label.toLowerCase().includes(teamQ.trim().toLowerCase()),
+                        )
+                        .map((t) => (
+                          <button
+                            key={String(t.id)}
+                            type="button"
+                            className="hb-pop__item"
+                            role="menuitem"
+                            onClick={() => {
+                              setTeam(t.id);
+                              teamPop.close();
+                              setTeamQ('');
+                            }}
+                          >
+                            <span style={{ flex: 1 }}>{t.label}</span>
+                            {t.id === teamNow && <Icon i="check" size="sm" />}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <Seg
+                items={[
+                  { id: 'member' as MemberRole, label: 'Участник' },
+                  { id: 'lead' as MemberRole, label: 'Лид' },
+                ]}
+                value={roleNow}
+                disabled={!person!.can.role}
+                onPick={setRoleDraft}
+              />
+            </div>
+            {(!person!.can.role || !person!.can.team) && (
+              <p className="md-note">
+                {self
                   ? 'Себе менять нельзя'
-                  : needLabel(person!.needs.role)
-                : ROLE_HINT[roleNow]}
-            </p>
+                  : needLabel(!person!.can.team ? person!.needs.team : person!.needs.role)}
+              </p>
+            )}
           </div>
           {person!.openIn && (
             <div className="md-sec">
-              <div className="md-sec__t">Тенант</div>
-              <p className="md-note tm-first">
-                Человек состоит в нескольких тенантах и не входит ни в одну команду, поэтому лимит и удаление
-                относятся к тенанту. Откройте нужный:
-              </p>
+              <div className="md-sec__t">Другие ветки</div>
               <div className="tm-inline">
                 {person!.openIn.map((t) => (
-                  <Btn
+                  <button
                     key={t.slug}
-                    size="sm"
+                    type="button"
+                    className="v2-rbtn"
                     onClick={() => navigate(`/o/${shell.org.slug}/${t.slug}/teams?p=${person!.id}`)}
                   >
                     {t.name}
-                  </Btn>
+                  </button>
                 ))}
               </div>
             </div>
           )}
-          <div className="md-sec">
-            <div className="md-sec__t">Команда</div>
-            <Seg
-              className="ps-teams"
-              items={teamItems}
-              value={teamNow}
-              disabled={!person!.can.team}
-              onPick={setTeam}
-            />
-            {!person!.can.team && (self || !person!.openIn) && (
-              <p className="md-note">{self ? 'Себе менять нельзя' : needLabel(person!.needs.team)}</p>
-            )}
-          </div>
         </>
       )}
 
@@ -311,17 +356,17 @@ const Inner = ({
           disabled={!canLimit}
           onPick={setLimit}
         />
-        <p className="md-note">
-          {!canLimit
-            ? self
-              ? 'Себе менять нельзя: лимит ставит другой администратор'
-              : person?.openIn
-                ? 'Лимит ставится в тенанте человека: откройте его выше'
-                : needLabel(needLimit)
-            : isPerson
-              ? 'Когда лимит кончится, агенты встанут до 1-го числа — или пока лимит не поднимут. На 80% придёт предупреждение.'
+        {(!canLimit || !isPerson) && (
+          <p className="md-note">
+            {!canLimit
+              ? self
+                ? 'Себе менять нельзя'
+                : person?.openIn
+                  ? 'Лимит меняется в ветке выше'
+                  : needLabel(needLimit)
               : teamLimitNote(view, block!, limitNow ?? 0)}
-        </p>
+          </p>
+        )}
         {failed && problem && (
           <p className="md-note tm-err" role="alert">
             {problem}

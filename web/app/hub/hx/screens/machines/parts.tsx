@@ -9,10 +9,7 @@ import { Count, useLive } from '../../live';
 import { type SortKey, useListView } from '../../sort-bar';
 import { sortRows } from '../../sort';
 import { Btn, Icon, initial } from '../../ui';
-import { useRowOpen } from './open';
 import {
-  canOpen,
-  chatsText,
   groupWeek,
   liveLoad,
   machinesWord,
@@ -236,11 +233,9 @@ export const StepChips = ({
 );
 
 const MACHINE_SORTS: SortKey[] = [
-  { id: 'name', label: 'Машина', first: 'asc' },
-  { id: 'chats', label: 'Чаты сейчас' },
+  { id: 'name', label: 'Узел', first: 'asc' },
   { id: 'cpu', label: 'Процессор' },
   { id: 'ram', label: 'Память' },
-  { id: 'disk', label: 'Диск' },
   { id: 'week', label: 'За неделю' },
 ];
 
@@ -252,10 +247,8 @@ export const useMachineSort = () => {
     live && view.sort.key
       ? sortRows(rows, view.sort, {
           name: (m) => m.name,
-          chats: (m) => m.chats ?? -1,
           cpu: (m) => m.cpu ?? -1,
           ram: (m) => m.ram ?? -1,
-          disk: (m) => m.disk ?? -1,
           week: (m) => m.weekCostUsd ?? -1,
         })
       : rows;
@@ -263,14 +256,10 @@ export const useMachineSort = () => {
 };
 
 const HEAD: [string | null, string][] = [
-  ['name', 'Машина'],
-  [null, 'Состояние'],
-  ['chats', 'Чаты сейчас'],
-  ['cpu', 'Процессор'],
-  ['ram', 'Память'],
-  ['disk', 'Диск'],
-  [null, 'Раннер'],
+  ['name', 'Узел'],
+  ['cpu', 'Состояние и ресурсы'],
   ['week', 'За неделю'],
+  [null, ''],
 ];
 
 export const TableHead = ({ sorting }: { sorting?: ReturnType<typeof useMachineSort> }) => {
@@ -317,13 +306,14 @@ export const MachineRow = ({
 }) => {
   const st = rowSt(m);
   const off = st === 'off';
-  const ws = useRowOpen();
-  const shortcut = ws && m.canManage && canOpen(m);
+  const cpu = liveLoad(m, m.cpu);
+  const ram = liveLoad(m, m.ram);
+  const peak = cpu != null || ram != null ? Math.max(cpu ?? 0, ram ?? 0) : null;
   return (
     <div
       role="button"
       tabIndex={0}
-      className="mt-row"
+      className="mt-row mt-row--v2"
       data-st={st}
       data-seat={seat ? '1' : undefined}
       onClick={() => onOpen(m.id)}
@@ -341,42 +331,28 @@ export const MachineRow = ({
           <small>{rowSub(m, mode)}</small>
         </span>
       </span>
-      <span className="mt-st" data-st={st}>
-        {rowStLabel(m, now)}
+      <span className="mt-res-col">
+        <span className="mt-st" data-st={st}>
+          {rowStLabel(m, now)}
+        </span>
+        {!seat && !off && peak !== null && (
+          <span className="mt-res-line">
+            <Meter pct={peak} off={off} />
+            <span className="mut2 sm num">
+              {cpu != null ? `${Math.round(cpu)}%` : '—'} · {ram != null ? `${Math.round(ram)}%` : '—'}
+            </span>
+          </span>
+        )}
       </span>
-      <span className="mt-num">{chatsText(m)}</span>
-      {seat ? (
-        <>
-          <span />
-          <span />
-          <span />
-        </>
-      ) : (
-        <>
-          <Meter pct={liveLoad(m, m.cpu)} off={off} />
-          <Meter pct={liveLoad(m, m.ram)} off={off} />
-          <Meter pct={m.disk} off={off} />
-        </>
-      )}
-      <span className="mt-ver" data-old={m.runnerOutdated ? '1' : '0'}>
-        {verText(m)}
+      <span className="mt-meta-col">
+        <span className="mt-week">{weekText(m)}</span>
+        <span className="mt-ver" data-old={m.runnerOutdated ? '1' : '0'}>
+          {verText(m)}
+        </span>
       </span>
-      <span className="mt-week">{weekText(m)}</span>
-      {shortcut && (
-        <button
-          type="button"
-          className="mt-open"
-          disabled={ws.busyId === m.id}
-          aria-label={`Открыть рабочее пространство ${m.name}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            void ws.open(m.id);
-          }}
-        >
-          <Icon i="external-link" size="sm" />
-          Открыть
-        </button>
-      )}
+      <span className="mt-act-col">
+        <Icon i="chevron-right" size="sm" className="mut2" />
+      </span>
     </div>
   );
 };
@@ -396,11 +372,14 @@ const ServerLine = ({
   const m = s.server;
   const st = rowSt(m);
   const off = st === 'off';
+  const cpu = liveLoad(m, m.cpu);
+  const ram = liveLoad(m, m.ram);
+  const peak = cpu != null || ram != null ? Math.max(cpu ?? 0, ram ?? 0) : null;
   return (
     <div
       role="button"
       tabIndex={0}
-      className="mt-row"
+      className="mt-row mt-row--v2"
       data-st={st}
       data-server="1"
       aria-expanded={open}
@@ -420,17 +399,26 @@ const ServerLine = ({
         </span>
         <Icon i="chevron-right" size="sm" className="mt-chev" />
       </span>
-      <span className="mt-st" data-st={st}>
-        {rowStLabel(m, now)}
+      <span className="mt-res-col">
+        <span className="mt-st" data-st={st}>
+          {rowStLabel(m, now)}
+        </span>
+        {!off && peak !== null && (
+          <span className="mt-res-line">
+            <Meter pct={peak} off={off} />
+            <span className="mut2 sm num">
+              {cpu != null ? `${Math.round(cpu)}%` : '—'} · {ram != null ? `${Math.round(ram)}%` : '—'}
+            </span>
+          </span>
+        )}
       </span>
-      <span className="mt-num">{chatsText(m)}</span>
-      <Meter pct={liveLoad(m, m.cpu)} off={off} />
-      <Meter pct={liveLoad(m, m.ram)} off={off} />
-      <Meter pct={m.disk} off={off} />
-      <span className="mt-ver" data-old={m.runnerOutdated ? '1' : '0'}>
-        {verText(m)}
+      <span className="mt-meta-col">
+        <span className="mt-week">{weekText(m)}</span>
+        <span className="mt-ver" data-old={m.runnerOutdated ? '1' : '0'}>
+          {verText(m)}
+        </span>
       </span>
-      <span className="mt-week">{weekText(m)}</span>
+      <span className="mt-act-col" />
     </div>
   );
 };

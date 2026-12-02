@@ -75,7 +75,8 @@ describe('the answer of the hub', () => {
     expect(navIds('tenant')).not.toContain('settings');
     expect(navIds('tenant')).not.toContain('capabilities');
     expect(navIds('org')).toContain('settings');
-    expect(navIds('org')).toContain('capabilities');
+    // Capabilities live inside Settings as a tab rather than as a separate sidebar item.
+    expect(navIds('org')).not.toContain('capabilities');
   });
 });
 

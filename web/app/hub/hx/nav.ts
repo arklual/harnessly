@@ -53,20 +53,19 @@ export const navOf = (
   extViews = false,
   adminScope?: AdminScope,
 ): HxNavGroup[] => {
-  const live = features.includes('ui.hx.live');
   const orgAdmin = isOrgAdmin(role, adminScope);
-  const items: HxNavItem[] = [item('overview', 'Обзор', 'house', 'overview')];
-  if (role === 'admin') items.push(item('teams', 'Люди и команды', 'users', 'teams'));
-  else if (role === 'lead') items.push(item('team', 'Моя команда', 'users', 'team'));
-  items.push(item('machines', 'Машины', 'server', 'machines'));
+  const items: HxNavItem[] = [
+    item('overview', 'Обзор', 'house', 'overview'),
+    item('machines', 'Машины', 'server', 'machines'),
+    item('analytics', 'Аналитика', 'chart-column', 'analytics'),
+  ];
   if (features.includes('env')) items.push(item('env', 'Окружение', 'layers', 'env'));
-  items.push(item('analytics', 'Аналитика', 'chart-column', 'analytics'));
-  if (live) items.push(item('efficiency', 'Эффективность', 'gauge', 'efficiency'));
+  if (role === 'admin') items.push(item('teams', 'Команды и люди', 'users', 'teams'));
+  else if (role === 'lead') items.push(item('team', 'Команда', 'users', 'team'));
   if (role !== 'member') items.push(item('accounts', 'Модели и подписки', 'cpu', 'accounts'));
   if (extViews && role !== 'member') items.push(item('extensions', 'Расширения', 'blocks', 'extensions'));
-  if (orgAdmin) items.push(item('settings', 'Настройки организации', 'settings', 'settings'));
-  if (orgAdmin) items.push(item('capabilities', 'Возможности', 'sliders-horizontal', 'capabilities'));
-  return [{ label: 'Организация', items }];
+  if (orgAdmin) items.push(item('settings', 'Настройки', 'settings', 'settings'));
+  return [{ label: 'Пространство', items }];
 };
 
 /** The sections a role may open in the new hub; anything else goes to the overview. */

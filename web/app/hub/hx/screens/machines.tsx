@@ -9,7 +9,6 @@ import { useOrg } from '../../org/context';
 import { orgErrorText } from '../../org/api/errors';
 import { Btn } from '../ui';
 import { Titles } from '../shell';
-import { orgLead, tenantLead } from './machines/calc';
 import { ConnectPage, readAdd, useAddUrl } from './machines/connect';
 import { MachineDrawer } from './machines/drawer';
 import { OpenCtx, useOpenMachine } from './machines/open';
@@ -22,8 +21,6 @@ import { useDrawerUrl } from './machines/url';
 import { useMachineList } from './machines/use-machines';
 
 import '../styles/machines.css';
-
-const MEMBER_LEAD = 'Открыть — перейти в рантайм машины';
 
 const Screen = () => {
   const { api, scope, shell } = useOrg();
@@ -49,19 +46,14 @@ const Screen = () => {
   const data = list.data;
   const all = data ? data.groups.flatMap((g) => g.machines) : [];
   const title = 'Машины';
-  const lead = member
-    ? MEMBER_LEAD
-    : org
-      ? orgLead(shell.org.name, data?.summary.total ?? all.length, all)
-      : tenantLead(scope.tenant.name, all);
   const addable = org ? shell.tenants : [scope.tenant];
   const hint = card.shown ? (all.find((m) => m.id === card.shown) ?? null) : null;
 
   // A member's machine is their own and waits for an administrator's confirmation.
   const end = canAdd ? (
     <div className="hb-tools">
-      <Btn variant="outline" size="sm" icon="plus" onClick={() => add.open()}>
-        Подключить машину
+      <Btn variant="primary" size="sm" icon="plus" onClick={() => add.open()}>
+        Подключить узел
       </Btn>
     </div>
   ) : null;
@@ -129,7 +121,7 @@ const Screen = () => {
   return (
     <>
       <div className="hb-head hd-head">
-        <Titles title={title} lead={data || member ? lead : undefined} />
+        <Titles title={title} />
         {end}
       </div>
       {ws.error && !card.shown && (

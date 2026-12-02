@@ -49,15 +49,10 @@ export const MachineAttention = ({
               <span className="at-cell__action hd-att__acts">
                 <button
                   type="button"
-                  className="hx-btn hd-btn"
-                  data-size="sm"
-                  data-variant={i === 0 && s.tone === 'risk' ? 'primary' : 'outline'}
+                  className={i === 0 && s.tone === 'risk' ? 'v2-rbtn v2-rbtn--acc' : 'v2-rbtn'}
                   onClick={() => onOpen(s.machineId)}
                 >
                   {s.action}
-                </button>
-                <button type="button" className="md-link hd-link" onClick={() => onOpen(s.machineId)}>
-                  Карточка машины
                 </button>
               </span>
             </div>

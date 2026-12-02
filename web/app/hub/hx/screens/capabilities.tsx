@@ -58,7 +58,7 @@ const Row = ({
   );
 };
 
-const Screen = () => {
+export const CapabilitiesPanel = ({ embedded = false }: { embedded?: boolean }) => {
   const { api, shell } = useOrg();
   const org = shell.org.slug;
   // null while it loads: a state drawn before the answer would be a guess.
@@ -114,13 +114,11 @@ const Screen = () => {
   const value = loaded && 'value' in loaded ? loaded.value : null;
   return (
     <>
-      <div className="hb-head hd-head">
-        <Titles
-          title="Возможности"
-          lead={`${shell.org.name} · что в хабе включено и что можно включить`}
-          scope={false}
-        />
-      </div>
+      {!embedded && (
+        <div className="hb-head hd-head">
+          <Titles title="Возможности" scope={false} />
+        </div>
+      )}
       <div style={{ maxWidth: 1100 }}>
         {loaded === null && (
           <span className="hx-sk" style={{ display: 'block', width: '100%', height: 120 }} />
@@ -154,5 +152,7 @@ const Screen = () => {
     </>
   );
 };
+
+const Screen = () => <CapabilitiesPanel />;
 
 export default Screen;

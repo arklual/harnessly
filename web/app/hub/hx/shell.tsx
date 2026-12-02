@@ -22,7 +22,7 @@ import { ADMIN_LABEL, ROLE_LABEL, type Viewer } from '../org/types';
 import { fleetWorkspace, liveOn } from './flag';
 import { LiveCtx } from './live';
 import { useHostUI } from './ext/host';
-import { NAV_HINT, navOf } from './nav';
+import { navOf } from './nav';
 import { Btn, Icon, initial, LayerCtx, usePop } from './ui';
 import { withBase } from '../lib/base';
 import { canOpen } from './screens/machines/calc';
@@ -48,7 +48,7 @@ const viewerRoleLabel = (viewer: Viewer) =>
 
 /** The sidebar's switcher, as the design has it: organizations only; the team is picked in the page's head. */
 const OrgSwitcher = ({ onPick }: { onPick: () => void }) => {
-  const { shell, base } = useOrg();
+  const { shell } = useOrg();
   const root = useRef<HTMLDivElement>(null);
   const pop = usePop(root);
   const org = shell.org;
@@ -79,7 +79,7 @@ const OrgSwitcher = ({ onPick }: { onPick: () => void }) => {
       </button>
       {pop.mounted && (
         <div className="hb-pop hb-pop--wide" data-closing={pop.attr} role="menu">
-          <div className="hb-pop__label">Организации</div>
+          <div className="hb-pop__label">Пространства</div>
           {(shell.orgs.length
             ? shell.orgs
             : [{ slug: org.slug, name: org.name, roleLabel: viewerRoleLabel(shell.viewer) }]
@@ -102,11 +102,6 @@ const OrgSwitcher = ({ onPick }: { onPick: () => void }) => {
               {o.slug === org.slug && <Icon i="check" />}
             </button>
           ))}
-          <div className="hb-pop__sep" />
-          <button type="button" className="hb-pop__item" role="menuitem" onClick={() => go(`${base}/map`)}>
-            <Icon i="circle-question-mark" />
-            Что такое организация и команда
-          </button>
         </div>
       )}
     </div>
@@ -121,7 +116,7 @@ export const ScopeBtn = () => {
   const [q, setQ] = useState('');
   const admin = shell.viewer.role === 'admin';
   const isOrg = scope.kind === 'org';
-  const name = isOrg ? 'Вся организация' : scope.tenant.name;
+  const name = isOrg ? 'Всё пространство' : scope.tenant.name;
   const prefix = `/o/${shell.org.slug}`;
   // ⌘K / Ctrl+K opens it on its search.
   const { setOpen } = pop;
@@ -152,7 +147,6 @@ export const ScopeBtn = () => {
         aria-expanded={pop.open}
         aria-haspopup="menu"
         onClick={pop.toggle}
-        title="Что показывать: вся организация или одна команда. Меняет данные на всех экранах сразу."
       >
         <Icon i="users" size="sm" />
         <span>{name}</span>
@@ -163,9 +157,9 @@ export const ScopeBtn = () => {
           className="hb-pop"
           data-closing={pop.attr}
           role="menu"
-          style={{ left: 'auto', right: 0, width: 260, transformOrigin: 'top right' }}
+          style={{ left: 'auto', right: 0, width: 268, transformOrigin: 'top right' }}
         >
-          {shell.tenants.length > 7 && (
+          {shell.tenants.length > 3 && (
             <label className="hb-pop__search">
               <Icon i="search" size="sm" />
               <input
@@ -181,7 +175,7 @@ export const ScopeBtn = () => {
           {admin && !needle && (
             <button type="button" className="hb-pop__item" role="menuitem" onClick={() => go('all')}>
               <Icon i="users" />
-              <span style={{ flex: 1 }}>Вся организация</span>
+              <span style={{ flex: 1 }}>Всё пространство</span>
               {isOrg && <Icon i="check" />}
             </button>
           )}
@@ -223,22 +217,11 @@ interface NavSub {
 }
 
 const SUBS: Partial<Record<string, readonly NavSub[]>> = {
-  machines: [
-    { id: 'chats', label: 'Для чатов', anchor: 'machines' },
-    { id: 'builders', label: 'Билдеры', anchor: 'builders' },
-  ],
   analytics: [
-    { id: 'home', label: 'Главная', query: { s: null, k: null } },
-    { id: 'money', label: 'Деньги', query: { s: 'money', k: null } },
-    { id: 'res', label: 'Результат', query: { s: 'res', k: null } },
-    { id: 'agent', label: 'Работа агента', query: { s: 'agent', k: null } },
-    { id: 'env', label: 'Контекст и кэш', query: { s: 'env', k: null } },
-  ],
-  efficiency: [
-    { id: 'price', label: 'Цена MR', query: { t: null, k: null } },
-    { id: 'mrs', label: 'Смёржено MR', query: { t: 'mrs', k: null } },
-    { id: 'waste', label: 'Потери', query: { t: 'waste', k: null } },
-    { id: 'limit', label: 'Лимит недели', query: { t: 'limit', k: null } },
+    { id: 'home', label: 'Сводка', query: { s: null, k: null } },
+    { id: 'money', label: 'Расходы и квоты', query: { s: 'money', k: null } },
+    { id: 'tools', label: 'Инструменты', query: { s: 'tools', k: null } },
+    { id: 'sessions', label: 'Сессии', query: { s: 'sessions', k: null } },
   ],
 };
 
@@ -299,12 +282,12 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
           {g.label && <div className="hx-group__label hb-static hb-hubnav__h">{g.label}</div>}
           <div className="hx-nav__group">
             {g.items.map((it, k) => {
-              // The page of one team is a part of «Люди и команды» for the admin.
-              const on = it.section === section || (it.section === 'teams' && section === 'team');
-              const subs =
-                it.section && !(it.section === 'machines' && shell.viewer.role === 'member')
-                  ? SUBS[it.section]
-                  : undefined;
+              const on =
+                it.section === section ||
+                (it.section === 'teams' && section === 'team') ||
+                (it.section === 'analytics' && (section === 'efficiency' || section === 'tools')) ||
+                (it.section === 'settings' && section === 'capabilities');
+              const subs = it.section ? SUBS[it.section] : undefined;
               const open = subs ? (folded[it.id] ?? on) : false;
               const btn = (
                 <button
@@ -312,7 +295,6 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
                   className="hx-nav__item"
                   style={{ ['--k' as string]: k }}
                   aria-current={on ? 'page' : 'false'}
-                  title={it.section ? NAV_HINT[it.section] : undefined}
                   onClick={() => {
                     if (!it.section) return;
                     if (subs) setFolded((f) => ({ ...f, [it.id]: true }));
@@ -374,30 +356,6 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
   );
 };
 
-/** «Как устроен хаб»: one page on what the hub is made of (the board's map). */
-const HelpNav = ({ onPick }: { onPick: () => void }) => {
-  const { base, section } = useOrg();
-  return (
-    <div className="hx-nav hd-helpnav">
-      <button
-        type="button"
-        className="hx-nav__item"
-        aria-current={section === 'map' ? 'page' : 'false'}
-        title="Одна страница: из чего состоит хаб и куда делись старые «пространства» и «тенанты»."
-        onClick={() => {
-          onPick();
-          navigate(`${base}/map`);
-        }}
-      >
-        <span className="hx-nav__ic">
-          <Icon i="book-open" />
-        </span>
-        <span className="hx-nav__label">Как устроен хаб</span>
-      </button>
-    </div>
-  );
-};
-
 /**
  * «Рабочее пространство»: back to where the person works with agents. Through the gateway that is its /agents/, and so
  * it is on a hub of its own that serves the fleet (`runtime.fleet`): one workspace over every machine the person may
@@ -440,7 +398,6 @@ const Workspace = ({ onPick }: { onPick: () => void }) => {
           onClick={() => void go()}
           disabled={busy}
           aria-busy={busy}
-          title="Ваша личная кнопка: все ваши машины и чаты в одном окне."
         >
           <span className="hx-nav__ic">
             <Icon i={busy ? 'loader-circle' : 'square-terminal'} />
@@ -469,7 +426,6 @@ const User = ({ onPick }: { onPick: () => void }) => {
         aria-expanded={pop.open}
         aria-haspopup="menu"
         onClick={pop.toggle}
-        title="Ваш профиль, способы входа, тема, выход."
       >
         <span className="hx-avatar hd-av hd-av--me">{initial(viewer.name)}</span>
         <span className="hx-user__text">
@@ -483,7 +439,6 @@ const User = ({ onPick }: { onPick: () => void }) => {
         size="sm"
         shape="icon"
         aria-label="Сменить тему"
-        title="Светлая или тёмная. Запоминается для вас."
         onClick={flip}
       >
         <Icon i={resolved === 'dark' ? 'sun' : 'moon'} size="sm" />
@@ -576,7 +531,6 @@ export const HxShell = ({ children }: { children: ReactNode }) => {
               <OrgSwitcher onPick={close} />
               <Nav onPick={close} />
               <span className="hx-spacer" />
-              <HelpNav onPick={close} />
               <Workspace onPick={close} />
               <User onPick={close} />
             </aside>

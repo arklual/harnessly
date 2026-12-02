@@ -380,8 +380,7 @@ export const Attention = ({ signals, base }: { signals: Signal[]; base: string }
                   {s.action && (
                     <button
                       type="button"
-                      className="hx-btn hd-btn"
-                      data-variant={i === 0 && s.severity === 'critical' ? 'primary' : 'outline'}
+                      className={i === 0 && s.severity === 'critical' ? 'v2-rbtn v2-rbtn--acc' : 'v2-rbtn'}
                       onClick={() => goSignal(base, s.action!)}
                     >
                       {s.action.label}
@@ -389,11 +388,8 @@ export const Attention = ({ signals, base }: { signals: Signal[]; base: string }
                   )}
                   <button
                     type="button"
-                    className="hx-btn hd-btn"
-                    data-variant="ghost"
-                    data-size="sm"
-                    data-shape="icon"
-                    title="Отложить до завтра: уберёт сигнал до завтра. Если проблема останется, он вернётся"
+                    className="v2-rbtn v2-rbtn--ghost"
+                    title="Отложить до завтра"
                     aria-label="Отложить до завтра"
                     onClick={() => put(s, 'day')}
                   >

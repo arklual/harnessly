@@ -4,14 +4,7 @@
 // before the hub began to keep cycles) is said on the screen, never drawn from nothing. Comes with the lively hub (`ui.hx.live`).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import type {
-  AnalyticsFrame,
-  EffChannel,
-  EffPulse,
-  EffPulseMarks,
-  KpiId,
-  LimitHistory,
-} from '../../org/api/analytics';
+import type { AnalyticsFrame, EffChannel, KpiId, LimitHistory } from '../../org/api/analytics';
 import { orgErrorText } from '../../org/api/errors';
 import { useOrg } from '../../org/context';
 import { navigate } from '../../lib/router';
@@ -138,109 +131,6 @@ const Channels = ({ channels }: { channels: EffChannel[] }) => {
   );
 };
 
-const PULSE_ASKS: { key: keyof EffPulseMarks; title: string; hint: string }[] = [
-  { key: 'speed', title: 'Скорость', hint: 'Агенты ускоряли работу' },
-  { key: 'quality', title: 'Доверие', hint: 'Сдавал работу агента без переделки' },
-  { key: 'friction', title: 'Трение', hint: 'Харнес не мешал: 1 — мешал сильно, 5 — не мешал' },
-];
-
-const Pulse = ({ pulse, onSaved }: { pulse: EffPulse; onSaved: (p: EffPulse) => void }) => {
-  const { api } = useOrg();
-  const [marks, setMarks] = useState<Partial<EffPulseMarks>>({});
-  const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const done = pulse.answered && pulse.current && !editing;
-  const left = PULSE_ASKS.filter((a) => !marks[a.key]).length;
-  const save = () => {
-    if (left > 0) return;
-    setBusy(true);
-    setError(null);
-    api
-      .savePulse(marks as EffPulseMarks)
-      .then((r) => {
-        onSaved(r);
-        setEditing(false);
-      })
-      .catch(setError)
-      .finally(() => setBusy(false));
-  };
-  if (done && pulse.current) {
-    const c = pulse.current;
-    return (
-      <div className="t-card viz-card dash-tile hd-card efx-pulse">
-        <div className="ch">
-          <h3>Пульс недели</h3>
-          <div className="hd-r">
-            <span className="pill ok">сохранён</span>
-          </div>
-        </div>
-        <div className="mut">
-          Пульс недели с {dayText(pulse.week)} сохранён: скорость {c.speed}, доверие {c.quality}, трение{' '}
-          {c.friction}.
-        </div>
-        <div className="row" style={{ marginTop: 12 }}>
-          <Btn
-            size="sm"
-            icon="undo-2"
-            onClick={() => {
-              setMarks(c);
-              setEditing(true);
-            }}
-          >
-            Изменить
-          </Btn>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="t-card viz-card dash-tile hd-card efx-pulse">
-      <div className="ch">
-        <h3>Пульс недели</h3>
-        <div className="hd-r">
-          <span className="mut2 sm">30 секунд, раз в неделю</span>
-        </div>
-      </div>
-      <div className="mut sm">
-        Цифры не видят, как вам работается. Ответ видите только вы; в цифры команды он не попадает.
-      </div>
-      <div className="efx-pq">
-        {PULSE_ASKS.map((a) => (
-          <div key={a.key} className="efx-pr">
-            <div>
-              <b>{a.title}</b>
-              <div className="mut2 sm">{a.hint}</div>
-            </div>
-            <div className="hx-set__seg" role="radiogroup" aria-label={a.title}>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className="hx-set__seg-item"
-                  role="radio"
-                  aria-checked={marks[a.key] === n}
-                  onClick={() => setMarks((m) => ({ ...m, [a.key]: n }))}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="row" style={{ marginTop: 14 }}>
-        <Btn variant="primary" size="sm" disabled={left > 0} busy={busy} onClick={save}>
-          Сохранить
-        </Btn>
-        <span className="mut2 sm">
-          {error ? orgErrorText(error) : left === 0 ? 'Готово к сохранению' : `Осталось ответить: ${left}`}
-        </span>
-      </div>
-    </div>
-  );
-};
-
 const Skeleton = () => (
   <div className="ef-sk" aria-hidden="true">
     <div className="hx-sk ef-sk__main" />
@@ -298,7 +188,7 @@ const Scales = () => {
 };
 
 const Body = ({ frame }: { frame: AnalyticsFrame }) => {
-  const { api, shell, base } = useOrg();
+  const { api, shell } = useOrg();
   const staff = shell.viewer.role !== 'member';
   const store = useMemo(() => createStore(api), [api]);
   const p = useParams();
@@ -343,13 +233,6 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
     () => api.efficiencyChannels(query),
     () => undefined,
   );
-  const [pulseSaved, setPulseSaved] = useState<EffPulse | null>(null);
-  const pulseAnswer = useAnswer(
-    `effpulse:${base}`,
-    () => api.efficiencyPulse(),
-    () => undefined,
-  );
-  const pulse = pulseSaved ?? pulseAnswer.data ?? null;
   const chartKpi: KpiId = driver ?? 'moneyPerMr';
   const cKey = chartKey(query, chartKpi);
   const chart = useAnswer(
@@ -412,12 +295,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
   return (
     <>
       <div className="hb-head hd-head">
-        <Titles
-          title="Эффективность"
-          lead={
-            d ? `Цена MR, что чинить первым и что сдвинулось · ${d.scopeLabel} · дни по Москве` : 'Считаем'
-          }
-        />
+        <Titles title="Аналитика" />
         <PeriodControls weeks={frame.weeks} change={frame.lastChange} state={picker} onChange={setPicker} />
       </div>
       <div className="ef-scales">
@@ -459,9 +337,8 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                   </div>
                   {channels.fresh && channels.data && <Channels channels={channels.data} />}
                 </div>
-                {pulse && <Pulse pulse={pulse} onSaved={setPulseSaved} />}
+                {fixCard}
               </div>
-              {pulse && fixCard}
               <section className="ef-main t-card" aria-label="Главный показатель">
                 <div className="ef-tabs" role="tablist" aria-label="Главный показатель">
                   {(
@@ -578,11 +455,6 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
 
               <Changes changes={d.changes} />
               {staff && d.peers && <PeersCard peers={d.peers} teamOrder={teamOrder} />}
-              <p className="ef-foot">
-                Деньги по ценам API: на подписке это мера расхода, а не счёт. Результат — смёржённый MR
-                агента. Сдвиг считается как неделя до против недели после; серым отмечены колебания в пределах
-                обычных.
-              </p>
             </div>
           </div>
         )}

@@ -1,15 +1,20 @@
 // The «Настройки организации» screen of the new hub (admin): the organization's own settings. The rule for apps on
 // its machines (HRN-915), members' own machines (HRN-1695) and the links for the chat (HRN-1426). The switch changes after the hub answered, and the machines get the rule with their list.
 // Its own chunk: it loads when the person opens the section.
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 
 import type { AppsConsent, DesignPolicy } from '../../../hub-api/orgs';
 import { hubCache } from '../../lib/cache';
+import { navigate, useLocation } from '../../lib/router';
 import { orgErrorText, refusedAccess } from '../../org/api/errors';
 import { useOrg } from '../../org/context';
 import { kept } from '../../org/hooks';
 import { Titles } from '../shell';
 import { LinksSection } from './links-section';
+
+const CapabilitiesPanel = lazy(() =>
+  import('./capabilities').then((m) => ({ default: m.CapabilitiesPanel })),
+);
 
 type Loaded = { value: AppsConsent } | { error: string };
 
@@ -225,64 +230,92 @@ const Screen = () => {
     );
   };
 
+  const { path, search } = useLocation();
+  const tab = new URLSearchParams(search).get('tab') === 'capabilities' ? 'capabilities' : 'space';
+  const setTab = (next: 'space' | 'capabilities') => {
+    const q = new URLSearchParams(search);
+    if (next === 'space') q.delete('tab');
+    else q.set('tab', next);
+    const qs = q.toString();
+    navigate(qs ? `${path}?${qs}` : path);
+  };
   return (
     <>
       <div className="hb-head hd-head">
-        <Titles
-          title="Настройки организации"
-          lead={`${shell.org.name} · машины и чаты, проекты Sinopia, ссылки в чатах`}
-          scope={false}
-        />
+        <Titles title="Настройки" scope={false} />
       </div>
-      <div style={{ maxWidth: 1100 }}>
-        <h2 className="hd-sech is-first" data-sec="chats">
-          Машины и чаты
-          <span className="mut2 sm">Кто подключает машины и что можно приложениям на них.</span>
-        </h2>
-        <div className="t-card viz-card dash-tile hd-card flat">
-          <div className="set" data-busy={busy ? 'true' : undefined}>
-            <div>
-              <div className="hd-t" id="apps-consent-label">
-                Не спрашивать разрешений у приложений
+      <nav className="hx-set__nav hb-tabs hd-tabs" aria-label="Разделы настроек">
+        <button
+          type="button"
+          className="hx-set__nav-item"
+          aria-current={tab === 'space'}
+          onClick={() => setTab('space')}
+        >
+          <span>Пространство</span>
+        </button>
+        <button
+          type="button"
+          className="hx-set__nav-item"
+          aria-current={tab === 'capabilities'}
+          onClick={() => setTab('capabilities')}
+        >
+          <span>Возможности</span>
+        </button>
+      </nav>
+      {tab === 'capabilities' ? (
+        <Suspense fallback={<div className="hxh-wait" role="status" aria-label="Загрузка" />}>
+          <CapabilitiesPanel embedded />
+        </Suspense>
+      ) : (
+        <div style={{ maxWidth: 1100 }}>
+          <h2 className="hd-sech is-first" data-sec="chats">
+            Машины и приложения
+          </h2>
+          <div className="t-card viz-card dash-tile hd-card flat">
+            <div className="set" data-busy={busy ? 'true' : undefined}>
+              <div>
+                <div className="hd-t" id="apps-consent-label">
+                  Не спрашивать разрешений у приложений
+                </div>
+                <div className="hd-d">
+                  Приложения на машинах организации получат все права, которые просят, без вопроса. Уже
+                  выданное при выключении остаётся.
+                </div>
               </div>
-              <div className="hd-d">
-                Приложения на машинах организации получат все права, которые просят, без вопроса. Уже выданное
-                при выключении остаётся.
+              <div>
+                {value === null ? (
+                  <span className="hx-sk" style={{ display: 'inline-block', width: 40, height: 24 }} />
+                ) : (
+                  <button
+                    type="button"
+                    className="hx-switch"
+                    role="switch"
+                    aria-checked={value === 'auto' ? 'true' : 'false'}
+                    aria-labelledby="apps-consent-label"
+                    disabled={busy}
+                    onClick={toggle}
+                  >
+                    <i />
+                  </button>
+                )}
               </div>
             </div>
-            <div>
-              {value === null ? (
-                <span className="hx-sk" style={{ display: 'inline-block', width: 40, height: 24 }} />
-              ) : (
-                <button
-                  type="button"
-                  className="hx-switch"
-                  role="switch"
-                  aria-checked={value === 'auto' ? 'true' : 'false'}
-                  aria-labelledby="apps-consent-label"
-                  disabled={busy}
-                  onClick={toggle}
-                >
-                  <i />
-                </button>
-              )}
-            </div>
+            <MemberMachines />
           </div>
-          <MemberMachines />
+          {loaded && 'error' in loaded && (
+            <p className="mut sm" style={{ marginTop: 8 }}>
+              {loaded.error}
+            </p>
+          )}
+          {failed && (
+            <p className="mut sm" style={{ marginTop: 8 }}>
+              {failed}
+            </p>
+          )}
+          <DesignProjects />
+          <LinksSection />
         </div>
-        {loaded && 'error' in loaded && (
-          <p className="mut sm" style={{ marginTop: 8 }}>
-            {loaded.error}
-          </p>
-        )}
-        {failed && (
-          <p className="mut sm" style={{ marginTop: 8 }}>
-            {failed}
-          </p>
-        )}
-        <DesignProjects />
-        <LinksSection />
-      </div>
+      )}
     </>
   );
 };

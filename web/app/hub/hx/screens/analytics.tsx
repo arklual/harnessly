@@ -1,7 +1,7 @@
 // The «Аналитика» screen of the board «Хаб». Its own chunk: it loads when the person opens the section.
 // The period, the comparison, the chosen metric and the way the chart is drawn live in the address, so a link shows what
 // its sender saw. The numbers are asked by the period; the old ones stay (dimmed) until the new ones come.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { AnalyticsData, AnalyticsFrame, AnalyticsQuery, KpiId } from '../../org/api/analytics';
 import { orgErrorText } from '../../org/api/errors';
@@ -15,7 +15,7 @@ import type { ChartMode } from './analytics/chart';
 import { SpendCard, SubsCard, WhereCard } from './analytics/spend';
 import { PeriodControls } from './analytics/header';
 import { Hero } from './analytics/hero';
-import { decodePeriod, encodePeriod, periodNameOf, type PickerState, queryOf } from './analytics/period';
+import { decodePeriod, encodePeriod, type PickerState, queryOf } from './analytics/period';
 import { chartKey, createStore, dataKey, useAnswer } from './analytics/store';
 import {
   AttentionCard,
@@ -46,33 +46,35 @@ const KPI_IDS: readonly KpiId[] = [
 ];
 const FIRST_MODE: ChartMode = 'teams';
 
-/** The sub-tabs of the board (`ASEC`): the address carries `s`, the first one has none. */
+const ToolsPanel = lazy(() => import('./tools').then((m) => ({ default: m.ToolsPanel })));
+
+/** Unified 4-tab Analytics navigation: Сводка · Расходы и квоты · Инструменты · Сессии. */
 const SECTIONS = [
-  ['home', 'Главная'],
-  ['money', 'Деньги'],
-  ['res', 'Результат'],
-  ['agent', 'Работа агента'],
-  ['env', 'Контекст и кэш'],
+  ['home', 'Сводка'],
+  ['money', 'Расходы и квоты'],
+  ['tools', 'Инструменты'],
+  ['sessions', 'Сессии'],
 ] as const;
 type Section = (typeof SECTIONS)[number][0];
-const sectionOf = (s: string | null): Section => SECTIONS.find(([id]) => id === s)?.[0] ?? 'home';
+const sectionOf = (s: string | null): Section => {
+  if (s === 'money') return 'money';
+  if (s === 'tools' || s === 'env') return 'tools';
+  if (s === 'sessions' || s === 'res' || s === 'agent') return 'sessions';
+  return 'home';
+};
 
-/** The big charts of each sub-tab, in the board's order (the ones the hub draws). */
 const CHARTS: Record<Section, readonly KpiId[]> = {
   home: ['moneyPerMr'],
   money: [],
-  res: ['moneyPerMr', 'timeToMr', 'mrSurvival'],
-  agent: ['autonomy', 'waitingP90', 'toolErrors', 'parallel'],
-  env: ['sessionStart', 'cache', 'reread', 'skills'],
+  tools: ['sessionStart', 'cache', 'reread'],
+  sessions: ['autonomy', 'waitingP90', 'toolErrors', 'mrSurvival'],
 };
-/** The strip of figures of each sub-tab; `spend`, `mrs` and `waste` come from the totals, the rest are metrics. */
 type StripId = KpiId | 'spend' | 'mrs' | 'waste' | 'forecast';
 const STRIP: Record<Section, readonly StripId[]> = {
   home: ['spend', 'moneyPerMr', 'mrs', 'yield', 'autonomy', 'waste'],
   money: ['spend', 'forecast', 'waste'],
-  res: ['moneyPerMr', 'mrs', 'yield', 'timeToMr', 'mrPerPerson', 'mrSurvival'],
-  agent: ['autonomy', 'waiting', 'parallel', 'toolErrors', 'waitingP90'],
-  env: ['sessionStart', 'cache', 'cacheWrite1h', 'reread', 'skills'],
+  tools: ['sessionStart', 'cache', 'cacheWrite1h', 'reread', 'skills'],
+  sessions: ['mrs', 'yield', 'timeToMr', 'autonomy', 'toolErrors', 'mrSurvival'],
 };
 
 interface Picked {
@@ -127,16 +129,6 @@ const Failure = ({ title, error, retry }: { title: string; error: unknown; retry
     </Btn>
   </p>
 );
-
-/** The metrics the «Эффективность» screen opens with their own chart. */
-const EFFICIENCY_KPIS: readonly KpiId[] = [
-  'reread',
-  'sessionStart',
-  'cache',
-  'cacheWrite1h',
-  'waiting',
-  'waitingP90',
-];
 
 /** One big chart of the board: it asks for its own series and draws it under the metric's name. */
 const ChartBlock = ({
@@ -308,35 +300,13 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
     navigate(`${location.pathname}${qs ? `?${qs}` : ''}`);
   };
 
-  const nowName = periodNameOf(frame.weeks, picker);
   const d = data.data;
-  const lead = d
-    ? `${d.scopeLabel} · ${nowName.dates}: ${
-        data.fresh
-          ? `${money(d.summary.spendUsd)} · ${d.summary.sessions} ${plural(d.summary.sessions, 'сессия', 'сессии', 'сессий')} · ${d.summary.mrs} MR`
-          : 'считаем'
-      }`
-    : 'Считаем';
-  const label = SECTIONS.find(([id]) => id === sec)?.[1] ?? '';
-  const title =
-    sec === 'home' ? (
-      'Аналитика'
-    ) : (
-      <>
-        <span className="an-crumb" role="button" tabIndex={0} onClick={() => goSection('home')}>
-          Аналитика
-        </span>
-        <span className="an-crumb__s">/</span>
-        {label}
-      </>
-    );
 
   const marker = live ? { value: pinned, set: setPinned } : undefined;
   const chartProps = { query, store, staff, mode, onMode, teamOrder, marker };
   const extra = kpiId && !CHARTS[sec].includes(kpiId) ? kpiId : null;
   const pickChange = live
     ? (id: string) => {
-        // The charts show only the changes of their days: one out of them stays a row to read.
         const next = pinned === id ? null : id;
         setPinned(next);
         if (next)
@@ -345,7 +315,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
             ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     : undefined;
-  const allChanges = () => navigate(`${base}/efficiency`);
+  const allChanges = () => goSection('sessions');
   const changes = d && (
     <ChangesCard
       changes={d.changes}
@@ -360,8 +330,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
   return (
     <>
       <Head
-        title={title}
-        lead={lead}
+        title="Аналитика"
         acts={
           <PeriodControls
             weeks={frame.weeks}
@@ -372,6 +341,19 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
           />
         }
       />
+      <nav className="hx-set__nav hb-tabs hd-tabs" aria-label="Разделы аналитики">
+        {SECTIONS.map(([id, lbl]) => (
+          <button
+            key={id}
+            type="button"
+            className="hx-set__nav-item"
+            aria-current={sec === id}
+            onClick={() => goSection(id)}
+          >
+            <span>{lbl}</span>
+          </button>
+        ))}
+      </nav>
       <div className="dash hb-dash anx" data-busy={d && !data.fresh && !data.error ? '1' : undefined}>
         {data.error && !data.fresh ? (
           <Failure title="Не удалось загрузить аналитику" error={data.error} retry={data.reload} />
@@ -384,8 +366,8 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
               {sec === 'home' && (
                 <>
                   {staff && <AttentionCard signals={d.signals} base={base} />}
-                  {changes}
                   {charts(CHARTS.home)}
+                  {staff && d.waste ? <WasteRows waste={d.waste} /> : null}
                   {staff && d.peers && <HeatCard peers={d.peers} kpis={d.kpis} onGo={onGo} />}
                 </>
               )}
@@ -397,32 +379,24 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                   <SubsCard query={query} />
                 </>
               )}
-              {sec === 'res' && (
+              {sec === 'tools' && (
                 <>
-                  {charts(CHARTS.res)}
+                  {charts(CHARTS.tools)}
+                  {staff && (
+                    <Suspense fallback={<Skeleton />}>
+                      <ToolsPanel embedded />
+                    </Suspense>
+                  )}
+                </>
+              )}
+              {sec === 'sessions' && (
+                <>
+                  {changes}
+                  {charts(CHARTS.sessions)}
                   {staff && d.peers && <HeatCard peers={d.peers} kpis={d.kpis} onGo={onGo} />}
                 </>
               )}
-              {sec === 'agent' && charts(CHARTS.agent)}
-              {sec === 'env' && (
-                <>
-                  {charts(CHARTS.env)}
-                  {changes}
-                </>
-              )}
               {extra && charts([extra])}
-              {extra && live && EFFICIENCY_KPIS.includes(extra) && (
-                <div className="anx-what">
-                  <Btn
-                    size="sm"
-                    icon="gauge"
-                    data-variant="outline"
-                    onClick={() => navigate(`${base}/efficiency?k=${extra}`)}
-                  >
-                    Разрез на экране «Эффективность»
-                  </Btn>
-                </div>
-              )}
             </div>
           </div>
         )}

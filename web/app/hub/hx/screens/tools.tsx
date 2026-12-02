@@ -225,7 +225,7 @@ const Totals = ({ data, list }: { data: ToolsData; list: ToolItem[] }) => {
   );
 };
 
-const Screen = () => {
+export const ToolsPanel = ({ embedded = false }: { embedded?: boolean }) => {
   const { shell, base, scope } = useOrg();
   const p = useParams();
   const today = isoDay(new Date());
@@ -253,7 +253,6 @@ const Screen = () => {
     );
   }, [all, kind, q, sort]);
 
-  const days = data?.days.length ?? 0;
   const few = data !== null && data.calls > 0 && data.calls < FEW_CALLS;
   const reset = () => p.set({ q: null, kind: null });
 
@@ -294,16 +293,11 @@ const Screen = () => {
 
   return (
     <>
-      <div className="hb-head hd-head">
-        <Titles
-          title="Инструменты"
-          lead={
-            data
-              ? `${num(data.calls)} ${plural(data.calls, 'вызов', 'вызова', 'вызовов')} за ${days} ${plural(days, 'день', 'дня', 'дней')}`
-              : 'Какие MCP и скиллы вызывают агенты'
-          }
-        />
-      </div>
+      {!embedded && (
+        <div className="hb-head hd-head">
+          <Titles title="Инструменты" />
+        </div>
+      )}
       <div className="tl-bar">
         <div className="hx-set__seg" role="radiogroup" aria-label="Период">
           {QUICK.map((o) => (
@@ -414,5 +408,7 @@ const Screen = () => {
     </>
   );
 };
+
+const Screen = () => <ToolsPanel />;
 
 export default Screen;

@@ -13,7 +13,7 @@ import { TeamsSpendCard, TopSpendersCard } from './overview/top';
 import { MemberView } from './overview/member';
 import { ActiveDrawer, useOpenActive } from './overview/active';
 import { SpendDrawer, useOpenSpend } from './overview/spend';
-import { overviewLead, PERIODS } from './overview/fmt';
+import { PERIODS } from './overview/fmt';
 import '../styles/overview.css';
 
 /** The period lives in the address (`?period=month`), so a link and a reload keep it; the week is the default. */
@@ -59,9 +59,6 @@ const useKept = <T,>(data: T | null): T | null => {
 
 /** The title with its line and the period switch; the same on every state of the screen. */
 const Head = ({
-  role,
-  tenantName,
-  teamName,
   period,
   onPeriod,
 }: {
@@ -70,18 +67,12 @@ const Head = ({
   teamName: string | null;
   period: OverviewPeriod;
   onPeriod: (p: OverviewPeriod) => void;
-}) => {
-  const { shell } = useOrg();
-  return (
-    <div className="hb-head hd-head">
-      <Titles
-        title="Обзор"
-        lead={overviewLead(role, { tenantName, teamName, orgName: shell.org.name }, period)}
-      />
-      <PeriodSeg value={period} onChange={onPeriod} />
-    </div>
-  );
-};
+}) => (
+  <div className="hb-head hd-head">
+    <Titles title="Обзор" />
+    <PeriodSeg value={period} onChange={onPeriod} />
+  </div>
+);
 
 interface ViewProps {
   period: OverviewPeriod;

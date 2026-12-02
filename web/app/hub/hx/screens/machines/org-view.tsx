@@ -37,8 +37,8 @@ import { useSentinel } from './use-sentinel';
 type View = 'tenant' | 'flat';
 
 const VIEWS = [
-  { id: 'tenant', label: 'По тенантам' },
   { id: 'flat', label: 'Списком' },
+  { id: 'tenant', label: 'По командам' },
 ] as const;
 
 const Sentinel = ({ rows, onHit, more }: { rows?: boolean; onHit: () => void; more: number }) => {
@@ -66,7 +66,7 @@ export const OrgView = ({
   const seats = seatsOn(shell.features);
   const now = useNow(60_000);
   const [q, setQ] = useState('');
-  const [view, setView] = useState<View>('tenant');
+  const [view, setView] = useState<View>('flat');
   const [step, setStep] = useState<StepFilter>('all');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [more, setMore] = useState(0);
@@ -111,7 +111,7 @@ export const OrgView = ({
       <Tiles tiles={tiles} />
       <MachineAttention groups={list.groups} onOpen={onOpen} />
       <div className="mo-bar">
-        <SearchBox value={q} onChange={setQuery} placeholder="Найти машину, тенант или человека" />
+        <SearchBox value={q} onChange={setQuery} placeholder="Найти машину или человека" />
         <StepChips value={step} counts={counts} onPick={pickStep} />
         <span className="hx-spacer" />
         <MlLink url={list.mlCoreUrl} text="графики и логи всех машин" />
@@ -152,7 +152,7 @@ export const OrgView = ({
                     group.tenantSlug && navigate(`/o/${shell.org.slug}/${group.tenantSlug}/machines`)
                   }
                 >
-                  Все {num(group.total)} машин тенанта
+                  Все {num(group.total)} машин
                   <Icon i="arrow-right" size="sm" />
                 </button>
               </Group>

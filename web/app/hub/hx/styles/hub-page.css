@@ -18,6 +18,115 @@ body:has(> #root > .hx-root) {
   line-height: normal;
 }
 
+/* Balanced centering on wide/ultrawide monitors; fills compact laptops cleanly */
+.hb .hx-set__page-in {
+  max-width: 1180px;
+  width: 100%;
+  margin-inline: auto;
+}
+.hb .hd-card.flat,
+.hb .mt,
+.hb .mo-g {
+  overflow: hidden;
+}
+
+.hb .an-heat {
+  min-width: 600px;
+}
+
+.hb .ps-stats--grid2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+
+/* Calm, compact row-action button (no heavy solid-black blobs inside tables) */
+.hb .v2-rbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--hx-border-strong);
+  background: var(--hx-bg-window);
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  transition:
+    background 140ms,
+    border-color 140ms,
+    color 140ms;
+}
+.hb .v2-rbtn:hover {
+  background: var(--hx-bg-hover);
+  border-color: var(--hx-fg-3);
+}
+.hb .v2-rbtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.hb .v2-rbtn--acc {
+  border-color: color-mix(in srgb, #7b61ff 36%, var(--hx-border));
+  background: color-mix(in srgb, #7b61ff 8%, var(--hx-bg-window));
+  color: #5b41d8;
+}
+.hb .v2-rbtn--acc:hover {
+  background: color-mix(in srgb, #7b61ff 14%, var(--hx-bg-window));
+  border-color: color-mix(in srgb, #7b61ff 55%, var(--hx-border));
+}
+.hb .v2-rbtn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--hx-fg-2);
+}
+.hb .v2-rbtn--ghost:hover {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+
+/* Compact inline agent status chips (Claude / Codex) */
+.hb .v2-ag-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.hb .v2-ag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-2);
+}
+.hb .v2-ag-chip i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.hb .v2-ag-chip--ok {
+  background: var(--hx-success-soft);
+  color: var(--hx-success);
+}
+.hb .v2-ag-chip--warn {
+  background: var(--hx-warning-soft);
+  color: var(--hx-warning);
+}
+.hb .v2-ag-chip--bad {
+  background: color-mix(in srgb, var(--hx-danger) 12%, transparent);
+  color: var(--hx-danger);
+}
+
 /* Phone: the menu button and the sidebar as a drawer, movement through transform and opacity only */
 .hxh-menu,
 .hxh-side-scrim {
