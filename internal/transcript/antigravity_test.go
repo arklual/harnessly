@@ -19,14 +19,17 @@ func TestAntigravityNormalization(t *testing.T) {
 	if entries[0].String("text") != "hello" {
 		t.Fatal(entries[0])
 	}
-	want := []string{"user-message", "thinking", "assistant-message", "tool-call", "antigravity-result"}
+	want := []string{"user-message", "thinking", "assistant-message", "tool-call", "tool-result"}
 	for i, e := range entries {
 		if e.String("type") != want[i] {
 			t.Fatal(e)
 		}
-		if e.String("status") != "" {
+		if e.String("status") == "DONE" {
 			t.Fatal("native DONE leaked")
 		}
+	}
+	if entries[3].String("toolUseId") != "agy-2" || entries[4].String("toolUseId") != "agy-2" {
+		t.Fatal("call and result not paired by step", entries[3], entries[4])
 	}
 	if got, _ := entries[4].Get("imagePaths"); !reflect.DeepEqual(got, []any{"/tmp/mug.jpg"}) {
 		t.Fatal(got)
@@ -124,4 +127,79 @@ func TestAntigravityBridgeRetryIsNoUserMessage(t *testing.T) {
 			t.Fatal("the bridge's continuation showed as the person's message")
 		}
 	}
+}
+
+// Native calls are told as Claude Code's tools, each paired with its own result by step, the plan as tasks.
+func TestAntigravityToolsLikeClaude(t *testing.T) {
+	line := func(s string) string { return s + "\n" }
+	content := line(`{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","model":"gemini-test","input_tokens":10,"tool_calls":[`+
+		`{"name":"run_command","args":{"CommandLine":"\"ls -la\"","toolSummary":"\"List files\"","WaitMsBeforeAsync":"500"}},`+
+		`{"name":"read_file","args":{"Path":"\"/srv/example/a.go\"","StartLine":"10","EndLine":"19"}},`+
+		`{"name":"edit_file","args":{"Path":"\"/srv/example/a.go\"","Target":"\"old\"","Replacement":"\"new\\nline\""}},`+
+		`{"name":"call_mcp_tool","args":{"ServerName":"\"tracker\"","ToolName":"\"get_issue\"","Arguments":"{\"id\":\"EX-1\"}"}},`+
+		`{"name":"update_steps","args":{"steps":"[{\"status\":\"done\",\"title\":\"Read code\"},{\"status\":\"in_progress\",\"title\":\"Fix it\"}]"}}]}`) +
+		line(`{"step_index":6,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Created At: 2026-11-18T15:43:36Z\nShowing lines 10-19 of 40\n10: x"}`) +
+		line(`{"step_index":5,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Created At: 2026-11-18T15:43:36Z\nCompleted At: 2026-11-18T15:43:37Z\nCommand exited with code 2.\n\nCommand output:\r\nno such file\r\n"}`) +
+		line(`{"step_index":7,"source":"MODEL","type":"GENERIC","status":"ERROR","error":"target not found"}`)
+	entries := ParseAntigravityContent(content)
+	byUse := map[string][]string{}
+	calls := map[string]string{}
+	var tasks []string
+	for _, e := range entries {
+		switch e.String("type") {
+		case "tool-call":
+			calls[e.String("toolName")] = e.String("toolUseId")
+			byUse[e.String("toolUseId")] = append(byUse[e.String("toolUseId")], e.String("summary"))
+		case "tool-result":
+			byUse[e.String("toolUseId")] = append(byUse[e.String("toolUseId")], e.String("text"))
+		case "task-progress":
+			tasks = append(tasks, e.String("subject")+"="+e.String("status"))
+		case "assistant-message":
+			if e.String("markdown") != "" {
+				t.Fatal("tool step got an answer", e)
+			}
+		}
+	}
+	want := map[string]string{"Bash": "agy-5", "Read": "agy-6", "Edit": "agy-7", "mcp__tracker__get_issue": "agy-8"}
+	if !reflect.DeepEqual(calls, want) {
+		t.Fatal(calls)
+	}
+	if got := byUse["agy-5"]; len(got) != 2 || got[0] != "$ ls -la" || got[1] != "no such file\n" {
+		t.Fatalf("%q", got)
+	}
+	if got := byUse["agy-6"]; len(got) != 2 || got[0] != "Read /srv/example/a.go" || got[1] != "Showing lines 10-19 of 40\n10: x" {
+		t.Fatalf("%q", got)
+	}
+	if got := byUse["agy-7"]; len(got) != 2 || got[0] != "Update /srv/example/a.go (+2, -1)" || got[1] != "target not found" {
+		t.Fatalf("%q", got)
+	}
+	if !reflect.DeepEqual(tasks, []string{"Read code=completed", "Fix it=in_progress"}) {
+		t.Fatal(tasks)
+	}
+	for _, e := range entries {
+		switch e.String("toolUseId") {
+		case "agy-5":
+			if e.String("type") == "tool-call" {
+				call, _ := e.Get("call")
+				if c, _ := call.(interface{ String(string) string }); c == nil || c.String("description") != "List files" {
+					t.Fatal("command lost its description", e)
+				}
+			} else if v, _ := e.Get("exitCode"); v != float64(2) || !truthyResult(e, "isError") {
+				t.Fatal("exit code not carried", e)
+			}
+		case "agy-6":
+			if e.String("type") == "tool-result" && truthyResult(e, "isError") {
+				t.Fatal("read failed", e)
+			}
+		case "agy-7":
+			if e.String("type") == "tool-result" && !truthyResult(e, "isError") {
+				t.Fatal("native ERROR not a failure", e)
+			}
+		}
+	}
+}
+
+func truthyResult(e interface{ Get(string) (any, bool) }, k string) bool {
+	v, _ := e.Get(k)
+	return v == true
 }

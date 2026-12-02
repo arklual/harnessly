@@ -30,6 +30,9 @@ func ParseAntigravityContentAt(content string, start int64) []*jsvalue.Object {
 			break
 		}
 		var r struct {
+			Step     *int64 `json:"step_index"`
+			Status   string `json:"status"`
+			Error    string `json:"error"`
 			Source   string `json:"source"`
 			Type     string `json:"type"`
 			Content  string `json:"content"`
@@ -86,14 +89,23 @@ func ParseAntigravityContentAt(content string, start int64) []*jsvalue.Object {
 				if r.Content != "" || r.Model != "" {
 					add("assistant-message", "markdown", r.Content, "model", r.Model, "usage", jsvalue.NewObject("input_tokens", float64(r.Input), "output_tokens", float64(r.Output), "cache_read_input_tokens", float64(r.Cache)))
 				}
-				for _, c := range r.Calls {
-					if c.Name != "" {
-						add("tool-call", "toolName", c.Name, "summary", string(c.Args))
+				for i, c := range r.Calls {
+					if c.Name == "" {
+						continue
+					}
+					use := ""
+					if r.Step != nil {
+						// The result of the k-th call of a step is the native step k+1 after it.
+						use = antigravityUseID(*r.Step + int64(i) + 1)
+					}
+					for _, e := range antigravityCall(c.Name, c.Args, use) {
+						e.Set("timestamp", at)
+						e.Set("id", wire.OffsetEntryID(start, k))
+						k++
+						out = append(out, e)
 					}
 				}
 			case r.Source == "MODEL" && r.Type == "GENERIC":
-				// Native results have no call id. Do not infer success or attach them to the last call.
-				e := add("antigravity-result", "stdout", r.Content)
 				paths := []any{}
 				for _, m := range r.Media {
 					if strings.HasPrefix(m.MIME, "image/") {
@@ -101,6 +113,24 @@ func ParseAntigravityContentAt(content string, start int64) []*jsvalue.Object {
 							paths = append(paths, u.Path)
 						}
 					}
+				}
+				var e *jsvalue.Object
+				if r.Step != nil {
+					// The step names its call: see antigravityCall.
+					text, exit := antigravityResultText(r.Content)
+					failed := r.Status == "ERROR" || (exit != nil && *exit != 0)
+					if r.Status == "ERROR" && strings.TrimSpace(r.Error) != "" && text == "" {
+						text = r.Error
+					}
+					e = add("tool-result", "toolUseId", antigravityUseID(*r.Step), "isError", failed,
+						"summary", summarizeToolResult(text, failed))
+					setResultText(e, text)
+					if exit != nil {
+						e.Set("exitCode", float64(*exit))
+					}
+				} else {
+					// An older record without a step: no call id, the feed pairs it in call order.
+					e = add("antigravity-result", "stdout", r.Content)
 				}
 				if len(paths) > 0 {
 					e.Set("imagePaths", paths)

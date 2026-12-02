@@ -82,11 +82,11 @@ import Queue from '@/next/features/composer/queue';
 import { inQueueOrder } from '@/next/features/composer/queue-order';
 import type { ComposerMode, DockNotice, QueueRow } from '@/next/features/composer/types';
 import QuestionCard from '@/next/features/questions/question-card';
-import type { AttachmentRef, ConvId, MachineId, PromoteTo } from '@/next/protocol/v2';
+import type { AttachmentRef, ConvId, Conversation, MachineId, PromoteTo } from '@/next/protocol/v2';
 import { reconnectNow, useConnection } from '@/next/stores/connection';
 import { openGates, useFedClients, useGates, useQueue } from '@/next/stores/conversation';
 import { useAgentState } from '@/next/stores/chat-state';
-import { useConversation } from '@/next/stores/conversations';
+import { useConversationOn } from '@/next/stores/conversations';
 import {
   addDraftRef,
   clearDraft,
@@ -194,10 +194,24 @@ const DockField = ({ draftKey, ...props }: Omit<IComposerProps, 'value'> & { dra
   return <ScreenField {...props} value={value} glideIn="chat" />;
 };
 
+/** What the dock reads of its chat's record (here and in useDockStatus): it draws again when one of them changed. */
+const dockView = (c: Conversation) => [
+  c.provider,
+  c.model,
+  c.pendingModel,
+  c.runsIn,
+  c.queue.count,
+  c.lastTurn === null,
+  c.cwd,
+  c.limited,
+  c.goal,
+  c.state.k,
+];
+
 const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProps) => {
   countRender('dock');
   const enterSends = useEnterSends();
-  const record = useConversation(conv);
+  const record = useConversationOn(conv, dockView);
   const machineView = useMachine(machine);
   const bridged = agyBridgedOf(machineView);
   const connection = useConnection(machine);

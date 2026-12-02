@@ -1,7 +1,9 @@
 // The conversations of every machine, from the convs channel: one record per conversation, replaced by rev. Unread
 // is lastTurn.endedAt > seenAt; it is never an agent state.
 
-import { createKeyedStore, sameItems, useAll, useKey } from '@/next/core/store';
+import { useCallback } from 'react';
+
+import { createKeyedStore, sameItems, useAll, useKey, useSlice } from '@/next/core/store';
 import type { ConvId, Conversation, MachineId } from '@/next/protocol/v2';
 
 export const conversationsStore = createKeyedStore<ConvId, Conversation>();
@@ -15,6 +17,23 @@ export const convsLoadedStore = createKeyedStore<MachineId, true>();
 export const convsCachedStore = createKeyedStore<MachineId, true>();
 
 export const useConversation = (id: ConvId | null) => useKey(conversationsStore, id);
+
+const keepRecord = (c: Conversation | undefined) => c;
+
+/**
+ * The record, drawn again only when what `view` takes of it changed: a step of the agent moves lastActivityAt and
+ * the record comes anew up to ten times a second, which a reader of its model or its queue need not draw (HRN-1875).
+ */
+export const useConversationOn = (id: ConvId | null, view: (c: Conversation) => unknown) => {
+  const same = useCallback(
+    (a: Conversation | undefined, b: Conversation | undefined) =>
+      a === b || (a !== undefined && b !== undefined && JSON.stringify(view(a)) === JSON.stringify(view(b))),
+    // The view is a module constant of its reader.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  return useSlice(conversationsStore, id, keepRecord, same);
+};
 
 export const isUnread = (c: Conversation): boolean =>
   c.lastTurn !== null && c.lastTurn.endedAt !== null && c.lastTurn.endedAt > c.seenAt;

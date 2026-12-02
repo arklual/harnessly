@@ -3,6 +3,7 @@
 // too. Files are not: only pages of the catalogue and designs. A row opens the thing in the pane. Read off
 // GET …/made, asked when the chat changes and every half minute while the column is drawn.
 import { useEffect, useState } from 'react';
+import { startQuietPoll } from '@/next/bindings/quiet-poll';
 import { loadMade } from '@/next/commands/pages';
 import type { ConvId, MachineId, MadeItem, TurnOutput } from '@/next/protocol/v2';
 import { hasFeature } from '@/next/stores/machines';
@@ -39,14 +40,15 @@ const useChatDocs = (machine: MachineId, conv: ConvId): readonly MadeItem[] => {
     if (!announced) return;
     let live = true;
     const ask = () =>
-      void loadMade(machine, conv).then((outcome) => {
+      loadMade(machine, conv).then((outcome) => {
         if (live && 'ok' in outcome) setList({ conv, items: outcome.value.items });
       });
-    ask();
-    const timer = window.setInterval(ask, DOCS_EVERY_MS);
+    void ask();
+    // Not asked while the tab is hidden, and never a second ask behind a slow one (HRN-1875).
+    const stop = startQuietPoll(ask, DOCS_EVERY_MS);
     return () => {
       live = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, [machine, conv, announced]);
   return list.conv === conv ? list.items : [];

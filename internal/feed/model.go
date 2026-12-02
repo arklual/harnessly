@@ -236,7 +236,11 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 				}
 			}
 		}
-		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntrySay, MD: str(o, "markdown")}, offset)
+		md := str(o, "markdown")
+		// An Antigravity step of tool calls alone brings the model and the context, not an empty answer bubble.
+		if md != "" || b.provider != wire.ProviderAntigravity {
+			b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntrySay, MD: md}, offset)
+		}
 	case "thinking", "reasoning-summary":
 		// Claude keeps its thinking to itself (a signature, no text): nothing to show, as Legacy shows nothing.
 		text := str(o, "thinking")
@@ -783,6 +787,14 @@ func (b *builder) result(s *step, o *jsvalue.Object, id string, at wire.Ms, offs
 		e.OK = &ok2
 		if b.imagesResult(s, &e, o, ok2) {
 			changed = true
+		}
+		if v, has := o.Get("imagePaths"); has {
+			// Antigravity's pictures come with the result as files.
+			if list, isList := v.([]any); isList && len(list) > 0 {
+				paths := jsvalue.Strings(list)
+				e.Images = &wire.ImageGen{Count: len(paths), State: "done", Done: paths}
+				changed = true
+			}
 		}
 	}
 	if changed {

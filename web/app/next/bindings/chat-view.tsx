@@ -125,6 +125,9 @@ interface IGateOfProps {
   onOpenTerminal: (() => void) | null;
 }
 
+/** How finely the subchats' activity asks again for what they made. */
+const MOVED_STEP_MS = 10_000;
+
 /** A permission's card in the steps of its turn: the answer it was given stays on it as the person's choice. */
 const GateOf = ({ machine, conv, permissionId, onOpenTerminal }: IGateOfProps) => {
   const gates = useGates(conv);
@@ -382,8 +385,9 @@ const ChatView = ({
   // The chats below the subchats that wait for the person: their cards here say so (HRN-1634).
   const below = useMemo(() => waitingBelow(machineChats ?? [], conv), [machineChats, conv]);
   // What the subchats made: their merge requests under a finished task, the rest under each card «Поручено»; asked
-  // again as the subchats move, so the card fills while they work (HRN-1450).
-  const subchatsMoved = `${agentState?.k ?? ''}|${delegated.map((c) => `${c.id}:${c.state.k}:${c.lastActivityAt}`).join(',')}`;
+  // again as the subchats move, so the card fills while they work (HRN-1450): at most once in ten seconds of their
+  // steps, not on each one (HRN-1875).
+  const subchatsMoved = `${agentState?.k ?? ''}|${delegated.map((c) => `${c.id}:${c.state.k}:${Math.floor(c.lastActivityAt / MOVED_STEP_MS)}`).join(',')}`;
   const subchatsMade = useInheritedMade(
     machine,
     conv,

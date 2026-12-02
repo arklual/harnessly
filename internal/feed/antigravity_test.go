@@ -99,3 +99,38 @@ func TestAntigravityDoneDoesNotEndTurnOrSettleTool(t *testing.T) {
 		t.Fatal("replay duplicated entries")
 	}
 }
+
+// Results of a step of several calls land on their own calls whatever their order, a failed one fails its call, and
+// a step of calls alone draws no empty answer.
+func TestAntigravityResultsPairByStep(t *testing.T) {
+	content := `{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>go</USER_REQUEST>"}` + "\n" +
+		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","model":"gemini-test","tool_calls":[` +
+		`{"name":"run_command","args":{"CommandLine":"\"false\""}},{"name":"generate_image","args":{"Prompt":"\"mug\""}}]}` + "\n" +
+		`{"step_index":3,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Generated image","media":[{"mime_type":"image/jpeg","uri":"file:///tmp/mug.jpg"}]}` + "\n" +
+		`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Command exited with code 1.\n\nCommand output:\nboom"}` + "\n"
+	b := newBuilder("test", wire.Provider("antigravity"))
+	for _, e := range transcript.ParseAntigravityContent(content) {
+		b.add(e, 0)
+	}
+	var tools []wire.Entry
+	for _, e := range b.entries {
+		if e.T == wire.EntrySay {
+			t.Fatal("empty answer drawn", e)
+		}
+		if e.T == wire.EntryTool {
+			tools = append(tools, e)
+		}
+	}
+	if len(tools) != 2 || tools[0].Tool != "Bash" || tools[1].Tool != "generate_image" {
+		t.Fatal(tools)
+	}
+	if tools[0].OK == nil || *tools[0].OK || tools[0].Call == nil || tools[0].Call.Exit == nil || *tools[0].Call.Exit != 1 {
+		t.Fatal("failed command not failed", tools[0])
+	}
+	if tools[1].OK == nil || !*tools[1].OK || tools[1].Images == nil || len(tools[1].Images.Done) != 1 {
+		t.Fatal("picture not on its call", tools[1])
+	}
+	if b.model != "gemini-test" {
+		t.Fatal(b.model)
+	}
+}

@@ -900,7 +900,10 @@ const Feed = (props: IFeedProps) => {
     [shown, canShare, props.machine],
   );
 
-  const docs = useMemo(() => docPathsOf(items ?? []), [items]);
+  // The same set while the paths stay the same: a new one each stream event would redraw every row reading refs
+  // (HRN-1875). A path holds no line break.
+  const docsKey = useMemo(() => [...docPathsOf(items ?? [])].join('\n'), [items]);
+  const docs = useMemo<ReadonlySet<string>>(() => new Set(docsKey ? docsKey.split('\n') : []), [docsKey]);
   // The chat's merge requests under a finished task: nothing runs, waits or works.
   const inheritedMrs = props.inheritedMrs;
   const mrs = useMemo(() => chatMrs(items ?? [], inheritedMrs), [items, inheritedMrs]);
