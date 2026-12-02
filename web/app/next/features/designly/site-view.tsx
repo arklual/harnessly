@@ -97,6 +97,8 @@ import { useFrameRetry } from '@/next/features/designly/frame-retry';
 import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-load';
 import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
+import type { ISiteProps } from '@/next/features/designly/panel/use-site-props';
+import { tweakChanged } from '@/next/features/designly/tweaks';
 import { PaneDock } from '@/next/features/designly/site-dock';
 import DeviceMenu from '@/next/features/designly/device-menu';
 import PagePicker, { PICKER_PLACE } from '@/next/features/designly/page-picker';
@@ -311,9 +313,8 @@ export interface ISiteViewProps {
   /** The page alone over the view's whole box: no bar, no device, no zoom (a guest's full screen). */
   full?: boolean;
   /**
-   * The board's settings drawn by the design's panel (HRN-1764, «Макет → Настройки»): the page's offer goes to onOffer
-   * (null while the frame has none) and `send` is set to the way a change goes to the page. With it the floating
-   * «Живые настройки» are not drawn.
+   * The board's settings drawn by the design's panel («Макет → Настройки»): the page's offer goes to onOffer
+   * (null while the frame has none). Both the sidebar and the preview use its change and reset handlers.
    */
   tweaksPort?: ITweaksPort;
   /** A layer over the page (the people's comments, HRN-1764): it is given the frame of the page on screen. */
@@ -482,8 +483,8 @@ const useAreaSize = (ref: React.RefObject<HTMLElement | null>): ISize | null => 
   return size;
 };
 
-/** The board's settings as the design's panel takes them from the view (HRN-1764). */
-export interface ITweaksPort {
+/** The board's settings as the design's panel takes them from the view. */
+export interface ITweaksPort extends ISiteProps {
   onOffer: (controls: ITweak[] | null) => void;
   /** The view hands over the way a change goes to the page on screen. */
   onSend: (send: (name: string, value: TTweakValue) => void) => void;
@@ -1482,9 +1483,10 @@ const SiteView = ({
   const tweaks = offer?.key === frameKey ? offer.controls : null;
   const noTweaks = tweaks === null || tweaks.length === 0;
   // The design's panel draws the settings: it hears the offer of the page on screen and sends its changes through here.
+  const offerControls = tweaksPort?.onOffer;
   useEffect(() => {
-    tweaksPort?.onOffer(tweaks);
-  }, [tweaks, tweaksPort]);
+    offerControls?.(tweaks);
+  }, [tweaks, offerControls]);
   useEffect(() => {
     tweaksPort?.onSend(sendTweak);
   });
@@ -1515,8 +1517,12 @@ const SiteView = ({
     latestDom.current = dom;
     latestReload.current = onReload;
   });
-  const toggleTweaks = () => {
-    if (tweaksOpen || !noTweaks) setTweaksOpen(!tweaksOpen);
+  const settings = {
+    on: tweaksOpen,
+    disabled: noTweaks && !tweaksOpen,
+    toggle: () => {
+      if (tweaksOpen || !noTweaks) setTweaksOpen(!tweaksOpen);
+    },
   };
   // The wait is the whole way: the machine opens the page, then the frame loads it. A design with no board has nothing
   // to wait for; a page that has not loaded for too long is a failure, not a wait.
@@ -1597,6 +1603,14 @@ const SiteView = ({
         icon: 'external-link',
         label: t('next.site.openOutside'),
         pick: closing(onOpenOutside),
+      },
+      {
+        id: 'tweaks',
+        icon: 'sliders-horizontal',
+        label: t('next.site.tweaks.title'),
+        disabled: settings.disabled,
+        on: settings.on,
+        pick: closing(settings.toggle),
       },
       versions && {
         id: 'versions',
@@ -1695,8 +1709,8 @@ const SiteView = ({
     part.filter((item): item is IMoreItem => Boolean(item)).map((item, i) => ({ ...item, sep: i === 0 })),
   );
   if (flat.length > 0) flat[0] = { ...flat[0], sep: false };
-  // A phone's «…» holds what looking needs (HRN-1490): the versions, sharing, the link, the other device, the menu.
-  const PHONE_MORE = ['versions', 'share', 'link', 'phone', 'outside', 'reload', 'drawer'];
+  // A phone's «…» holds what looking needs: the versions, sharing, the link, the other device, the menu.
+  const PHONE_MORE = ['tweaks', 'versions', 'share', 'link', 'phone', 'outside', 'reload', 'drawer'];
   const moreItems = compact
     ? flat
         .filter((item) => PHONE_MORE.includes(item.id))
@@ -1705,14 +1719,6 @@ const SiteView = ({
     : flat;
   // On the phone the bar's menus (pages, device, «…») are bottom sheets: a scrim under them, a swipe down closes them.
   const barMenu = pop.shownPop === POP.pages || pop.shownPop === POP.device || pop.shownPop === POP.more;
-  /** «Настройки страницы»: the tools panel's tab, or the panel over the page where there is no tools panel. */
-  const settings = designPanel
-    ? {
-        on: designPanel.tab === DESIGN_TAB.tweaks,
-        disabled: false,
-        toggle: () => designPanel.open(DESIGN_TAB.tweaks),
-      }
-    : { on: tweaksOpen, disabled: noTweaks && !tweaksOpen, toggle: toggleTweaks };
   // A pane's chat is the one beside it, which has no «Выделить»: the bar keeps it there.
   const selectOnBar =
     guest !== undefined ||
@@ -2007,7 +2013,7 @@ const SiteView = ({
                 </button>
               )}
               {/* Beside a phone the settings are on its pill. */}
-              {!compact && !phonePillOn && (
+              {!phone && (!phonePillOn || phonePillHidden) && (
                 <button
                   type="button"
                   className="hx-head-btn hx-tipped hx-browser__opt"
@@ -2047,7 +2053,7 @@ const SiteView = ({
               <div className="hx-browser__anchor">
                 <button
                   type="button"
-                  className="hx-head-btn hx-tipped"
+                  className="hx-head-btn hx-tipped hx-browser__more"
                   aria-expanded={pop.pop === POP.more || pop.pop === POP.phone}
                   aria-label={t('next.site.more')}
                   onClick={() => pop.toggle(pop.pop === POP.phone ? POP.phone : POP.more)}
@@ -2316,7 +2322,7 @@ const SiteView = ({
                   pages={pages}
                   path={pagePath}
                   onGo={onNavigate}
-                  tweaks={{ on: tweaksOpen, disabled: noTweaks && !tweaksOpen, onToggle: toggleTweaks }}
+                  tweaks={{ on: settings.on, disabled: settings.disabled, onToggle: settings.toggle }}
                   zoom={canvas}
                 />
               )}
@@ -2357,17 +2363,25 @@ const SiteView = ({
                   watch={`${device.id}|${rot}|${foldedNow}|${phoneView.frame}`}
                 />
               )}
+              {tweaksPanel.mounted && (
+                <SiteTweaks
+                  controls={tweaks}
+                  state={tweaksPanel.state}
+                  pos={phone ? null : tweaksPos}
+                  onChange={tweaksPort?.change ?? sendTweak}
+                  onReset={
+                    tweaksPort?.reset ??
+                    (() => {
+                      for (const control of tweaks ?? [])
+                        if (tweakChanged(control) && control.def !== null)
+                          sendTweak(control.name, control.def);
+                    })
+                  }
+                  onClose={() => setTweaksOpen(false)}
+                  onGrab={phone ? undefined : (event) => dragTweaks(event, tweaksPos, setTweaksPos)}
+                />
+              )}
             </div>
-            {!tweaksPort && tweaksPanel.mounted && tweaks && (
-              <SiteTweaks
-                controls={tweaks}
-                state={tweaksPanel.state}
-                pos={tweaksPos}
-                onChange={sendTweak}
-                onClose={() => setTweaksOpen(false)}
-                onGrab={(event) => dragTweaks(event, tweaksPos, setTweaksPos)}
-              />
-            )}
             {devtools && (
               <SiteDevtools
                 machine={devtools.machine}
