@@ -605,6 +605,9 @@ func (c *conv) configureModel(m wire.ModelCmd, diff modelDiff, done func(err err
 		if err == nil {
 			took := modelTook{model: diff.model, effort: diff.effort, permission: diff.permission}
 			if to := took.on(from, m, diff); to != nil {
+				if took.permission && to.Permission != "" {
+					c.rec.RunsIn = to.Permission
+				}
 				c.applied(to, now)
 				if k, ok := c.d.Launcher.(ModeKeeper); ok && took.permission {
 					k.KeepModes(c.rec.Session, to.Fast, to.Permission)

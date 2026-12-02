@@ -1244,12 +1244,23 @@ func (r *Runtime) EntryOutput(ctx context.Context, id, entryID string) (wire.Out
 func (r *Runtime) Context(ctx context.Context, id string) (wire.ConvContext, error) {
 	return live(r, ctx, id, func(c *conv, now time.Time) (wire.ConvContext, error) {
 		if c.rec.Provider == wire.ProviderAntigravity {
-			// ACP is authoritative for both numbers, including a reported zero. Without it there is no known window.
+			// ACP is authoritative for both numbers when connected, including a reported zero.
 			if r.d.Window != nil {
 				used, limit := r.d.Window(c.rec.Provider, c.rec.AgentSessionID, c.rec.TranscriptPath)
 				if limit > 0 && used >= 0 {
 					return wire.ConvContext{UsedTokens: used, LimitTokens: limit}, nil
 				}
+			}
+			// Before ACP reports (or after a restart), fall back to the token count from the native transcript.
+			if used := c.fd.Context(); used > 0 {
+				limit := int64(1 << 20)
+				if m := c.rec.Model; m != nil && strings.HasPrefix(strings.ToLower(m.ID), "claude-") && !strings.HasSuffix(m.ID, "[1m]") && used <= wire.ContextWindow {
+					limit = wire.ContextWindow
+				}
+				if used > limit {
+					limit = used
+				}
+				return wire.ConvContext{UsedTokens: used, LimitTokens: limit}, nil
 			}
 			// The context resource is not available yet. Do not send a zero limit: it is not a valid reading.
 			return wire.ConvContext{}, ErrNotFound

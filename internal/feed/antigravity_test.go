@@ -134,3 +134,49 @@ func TestAntigravityResultsPairByStep(t *testing.T) {
 		t.Fatal(b.model)
 	}
 }
+
+func TestAntigravityTasksReplacePicturesAndSubagentsSettle(t *testing.T) {
+	line := func(s string) string { return s + "\n" }
+	content := line(`{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>go</USER_REQUEST>"}`) +
+		line(`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[`+
+			`{"name":"update_steps","args":{"steps":"[{\"status\":\"in_progress\",\"title\":\"Old step\"},{\"status\":\"pending\",\"title\":\"Drop me\"}]"}},`+
+			`{"name":"invoke_subagent","args":{"TypeName":"\"research\"","Role":"\"Scout\"","Prompt":"\"look\""}},`+
+			`{"name":"generate_image","args":{"Prompt":"\"neon mug\""}}]}`) +
+		line(`{"step_index":3,"source":"MODEL","type":"GENERIC","status":"DONE","content":"started subagent"}`) +
+		line(`{"step_index":4,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Generated image","media":[{"mime_type":"image/jpeg","uri":"file:///tmp/neon.jpg"}]}`) +
+		line(`{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[`+
+			`{"name":"update_steps","args":{"steps":"[{\"status\":\"done\",\"title\":\"Renamed step\"}]"}}]}`)
+	b := newBuilder("test", wire.Provider("antigravity"))
+	for _, e := range transcript.ParseAntigravityContent(content) {
+		b.add(e, 0)
+	}
+	tasks := b.tasks.all()
+	if len(tasks) != 1 || tasks[0].Subject != "Renamed step" || tasks[0].Status != wire.TaskCompleted {
+		t.Fatalf("tasks after replace = %+v", tasks)
+	}
+	if b.open == nil || len(b.open.rec.Pictures) != 1 || b.open.rec.Pictures[0] != "/tmp/neon.jpg" {
+		t.Fatalf("turn pictures = %+v", b.open)
+	}
+	var sub wire.Entry
+	var img *wire.ImageGen
+	for _, e := range b.entries {
+		if e.T == wire.EntrySubagent {
+			sub = e
+		}
+		if e.Tool == "generate_image" {
+			img = e.Images
+		}
+	}
+	if sub.T != wire.EntrySubagent || sub.Description != "Scout" || sub.Status != wire.SubagentRunning {
+		t.Fatalf("subagent while turn open = %+v", sub)
+	}
+	if img == nil || img.Prompt != "neon mug" || len(img.Done) != 1 {
+		t.Fatalf("image card lost prompt = %+v", img)
+	}
+	b.endTurn(&step{}, 0, wire.TurnDone)
+	for _, e := range b.entries {
+		if e.T == wire.EntrySubagent && e.Status != wire.SubagentDone {
+			t.Fatalf("subagent did not settle on turn end = %+v", e)
+		}
+	}
+}

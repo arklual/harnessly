@@ -203,3 +203,32 @@ func truthyResult(e interface{ Get(string) (any, bool) }, k string) bool {
 	v, _ := e.Get(k)
 	return v == true
 }
+
+func TestAntigravityMultiEditSearchSubagentAndLinks(t *testing.T) {
+	line := func(s string) string { return s + "\n" }
+	content := line(`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[`+
+		`{"name":"edit_file","args":{"Path":"\"/srv/a.go\"","Edits":"[{\"Target\":\"a\",\"Replacement\":\"a1\\na2\"},{\"Target\":\"b\",\"Replacement\":\"b1\"}]" }},`+
+		`{"name":"search_web","args":{"query":"\"go 1.25\"","domain":"\"go.dev\""}},`+
+		`{"name":"invoke_subagent","args":{"TypeName":"\"research\"","Role":"\"Code Reviewer\"","Prompt":"\"check diff\"","Model":"\"flash\""}},`+
+		`{"name":"run_command","args":{"CommandLine":"\"git push\""}}]}`) +
+		line(`{"step_index":5,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Created At: 2026-12-02T17:00:00Z\nCommand exited with code 0.\n\nCommand output:\nhttps://gitlab.ticksly.ru/harnessly/harnessly/-/merge_requests/42"}`)
+	entries := ParseAntigravityContent(content)
+	if len(entries) != 5 {
+		t.Fatalf("entries: %d", len(entries))
+	}
+	if entries[0].String("toolName") != "Edit" || entries[0].String("summary") != "Update /srv/a.go (+3, -2)" {
+		t.Fatalf("multi-edit summary = %q", entries[0].String("summary"))
+	}
+	if entries[1].String("toolName") != "WebSearch" || entries[1].String("summary") != "WebSearch go 1.25" {
+		t.Fatalf("search_web = %q %q", entries[1].String("toolName"), entries[1].String("summary"))
+	}
+	if entries[2].String("toolName") != "Agent" {
+		t.Fatalf("invoke_subagent tool = %q", entries[2].String("toolName"))
+	}
+	if ag, _ := entries[2].Get("agent"); ag == nil {
+		t.Fatal("invoke_subagent missing agent metadata")
+	}
+	if links, _ := entries[4].Get("links"); !reflect.DeepEqual(links, []any{"https://gitlab.ticksly.ru/harnessly/harnessly/-/merge_requests/42"}) {
+		t.Fatalf("result links = %#v", links)
+	}
+}

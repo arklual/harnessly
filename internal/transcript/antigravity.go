@@ -118,15 +118,19 @@ func ParseAntigravityContentAt(content string, start int64) []*jsvalue.Object {
 				if r.Step != nil {
 					// The step names its call: see antigravityCall.
 					text, exit := antigravityResultText(r.Content)
-					failed := r.Status == "ERROR" || (exit != nil && *exit != 0)
-					if r.Status == "ERROR" && strings.TrimSpace(r.Error) != "" && text == "" {
-						text = r.Error
+					errMsg := strings.TrimSpace(r.Error)
+					failed := r.Status == "ERROR" || errMsg != "" || (exit != nil && *exit != 0)
+					if errMsg != "" && text == "" {
+						text = errMsg
 					}
 					e = add("tool-result", "toolUseId", antigravityUseID(*r.Step), "isError", failed,
 						"summary", summarizeToolResult(text, failed))
 					setResultText(e, text)
 					if exit != nil {
 						e.Set("exitCode", float64(*exit))
+					}
+					if links := resultLinks(text, failed); len(links) > 0 {
+						e.Set("links", links)
 					}
 				} else {
 					// An older record without a step: no call id, the feed pairs it in call order.

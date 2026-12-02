@@ -3,6 +3,8 @@ package convo
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -259,5 +261,51 @@ func TestCommandsAndChatsWithoutTheChannelAreTyped(t *testing.T) {
 	plain.tick(time.Second)
 	if plain.typed("как раньше") != 1 {
 		t.Fatalf("typed %q", plain.pane.calls)
+	}
+}
+
+type fakeConfigInput struct {
+	fakeInput
+	configured int
+}
+
+func (f *fakeConfigInput) Configure(_ context.Context, _ wire.Conversation, _ string, _ *wire.Effort, _ wire.PermissionMode) error {
+	f.configured++
+	return nil
+}
+
+func TestAntigravityContextFallsBackToTranscriptAndLivePermissionUpdatesRunsIn(t *testing.T) {
+	in := &fakeConfigInput{}
+	r := newRig(t)
+	r.deps = func(d *Deps) { d.Input = in }
+	r.rt = r.runtime()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	const session = "22222222-3333-4444-8555-666666666666"
+	path := filepath.Join(home, ".gemini", "antigravity-cli", "brain", session, ".system_generated", "logs", "transcript.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(
+		`{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-02T17:12:46Z","content":"<USER_REQUEST>hi</USER_REQUEST>"}`+"\n"+
+			`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-02T17:12:47Z","model":"gemini-4-neon-high","input_tokens":3000,"cache_read_tokens":97000,"content":"hello"}`+"\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.rt.Import([]ImportTab{{ID: r.id, Session: "s1", Provider: wire.ProviderAntigravity, AgentSessionID: session,
+		TranscriptPath: path}}, nil)
+	r.rt.LaunchMode(r.id, wire.PermissionAsk)
+	r.hook("session-start")
+	got, err := r.rt.Context(context.Background(), r.id)
+	if err != nil || got.UsedTokens != 100000 || got.LimitTokens != 1<<20 {
+		t.Fatalf("transcript fallback context = %+v, %v; want 100000/%d", got, err, 1<<20)
+	}
+	bypass := wire.PermissionBypass
+	if res := r.do(wire.ModelCmd{OpID: "m-perm", ID: r.id, Model: "gemini-4-neon", Permission: &bypass}); res.R != wire.ResultAccepted {
+		t.Fatalf("model switch = %+v", res)
+	}
+	rec, ok := r.rt.Record(r.id)
+	if !ok || rec.RunsIn != wire.PermissionBypass || in.configured != 1 {
+		t.Fatalf("runsIn after live ACP permission change = %q (configured=%d)", rec.RunsIn, in.configured)
 	}
 }

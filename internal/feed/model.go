@@ -222,7 +222,7 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 		b.late = nil
 		return s
 	case "assistant-message":
-		b.settleAntigravityTools(&s)
+		b.settleAntigravityTools(&s, false)
 		if m := str(o, "model"); m != "" && m != "<synthetic>" {
 			b.model = m
 		}
@@ -792,7 +792,12 @@ func (b *builder) result(s *step, o *jsvalue.Object, id string, at wire.Ms, offs
 			// Antigravity's pictures come with the result as files.
 			if list, isList := v.([]any); isList && len(list) > 0 {
 				paths := jsvalue.Strings(list)
-				e.Images = &wire.ImageGen{Count: len(paths), State: "done", Done: paths}
+				img := wire.ImageGen{Count: len(paths), State: imagecard.Done, Done: paths}
+				if e.Images != nil {
+					img.Prompt, img.Shape = e.Images.Prompt, e.Images.Shape
+				}
+				e.Images = &img
+				b.drew(paths)
 				changed = true
 			}
 		}
@@ -956,7 +961,7 @@ func (b *builder) endTurn(s *step, at wire.Ms, st wire.TurnStatus) {
 	if b.open == nil {
 		return
 	}
-	b.settleAntigravityTools(s)
+	b.settleAntigravityTools(s, true)
 	t := b.open
 	b.open = nil
 	end := at
@@ -1060,6 +1065,12 @@ func (b *builder) settleSubagent(e *wire.Entry, id string, o *jsvalue.Object, ok
 		}
 	}
 	if agent == nil || str(agent, "status") != "completed" && str(agent, "status") != "failed" {
+		if b.provider == wire.ProviderAntigravity && e.Output == nil {
+			if text := str(o, "text"); text != "" {
+				e.Output = b.output(id, text)
+				changed = true
+			}
+		}
 		if ok || e.Status == wire.SubagentFailed {
 			return changed
 		}

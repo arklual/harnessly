@@ -90,10 +90,38 @@ func antigravityTool(name string, args *jsvalue.Object) (string, *jsvalue.Object
 		}
 		return "Read", in
 	case "edit_file":
-		return "Edit", obj("file_path", agyString(args, "Path"), "old_string", agyString(args, "Target"),
-			"new_string", agyString(args, "Replacement"))
+		oldStr, newStr := agyString(args, "Target"), agyString(args, "Replacement")
+		if oldStr == "" && newStr == "" {
+			if rawEdits, ok := args.Get("Edits"); ok {
+				if list, ok := rawEdits.([]any); ok {
+					var olds, news []string
+					for _, item := range list {
+						if eo, ok := item.(*jsvalue.Object); ok {
+							olds = append(olds, agyString(eo, "Target"))
+							news = append(news, agyString(eo, "Replacement"))
+						}
+					}
+					oldStr = strings.Join(olds, "\n---\n")
+					newStr = strings.Join(news, "\n---\n")
+				}
+			}
+		}
+		return "Edit", obj("file_path", agyString(args, "Path"), "old_string", oldStr, "new_string", newStr)
 	case "write_file":
 		return "Write", obj("file_path", agyString(args, "Path"), "content", agyString(args, "Content"))
+	case "search_web":
+		in := obj("query", agyString(args, "query"))
+		if d := agyString(args, "domain"); d != "" {
+			in.Set("allowed_domains", []any{d})
+		}
+		return "WebSearch", in
+	case "invoke_subagent":
+		in := obj("subagent_type", agyString(args, "TypeName"), "description", agyString(args, "Role"),
+			"prompt", agyString(args, "Prompt"), "run_in_background", true)
+		if m := agyString(args, "Model"); m != "" && m != "inherit" {
+			in.Set("model", m)
+		}
+		return "Agent", in
 	case "call_mcp_tool":
 		in, _ := args.Get("Arguments")
 		o, ok := in.(*jsvalue.Object)
@@ -131,8 +159,15 @@ func antigravityCall(name string, raw json.RawMessage, use string) []*jsvalue.Ob
 			if status == "done" {
 				status = "completed"
 			}
-			out = append(out, obj("id", unsetID, "type", "task-progress", "action", "update", "taskId", title,
-				"subject", title, "status", taskStatus(status)))
+			entry := obj("id", unsetID, "type", "task-progress", "action", "update", "taskId", title,
+				"subject", title, "status", taskStatus(status))
+			if len(out) == 0 {
+				entry.Set("reset", true)
+			}
+			out = append(out, entry)
+		}
+		if len(out) == 0 {
+			out = append(out, obj("id", unsetID, "type", "task-progress", "action", "clear"))
 		}
 		return out
 	}
@@ -160,12 +195,18 @@ func antigravityCall(name string, raw json.RawMessage, use string) []*jsvalue.Ob
 	if call := callDetail(tool, input); call != nil {
 		e.Set("call", call)
 	}
+	if tool == "Agent" {
+		e.Set("agent", subagentCall(input))
+	}
+	if name == "generate_image" {
+		e.Set("imageGen", obj("count", float64(1), "prompt", agyString(args, "Prompt"), "shape", ""))
+	}
 	return []*jsvalue.Object{e}
 }
 
 var (
 	agyStampLine = regexp.MustCompile(`^(Created|Completed) At: \S+$`)
-	agyExitLine  = regexp.MustCompile(`^Command exited with code (-?\d+)\.$`)
+	agyExitLine  = regexp.MustCompile(`^Command exited with code (-?\d+)\.?$`)
 )
 
 // antigravityResultText is a native result without the CLI's own frame: the «Created At / Completed At» stamps and
@@ -191,5 +232,6 @@ func antigravityResultText(content string) (string, *int64) {
 		text = strings.TrimLeft(rest, "\n")
 		text = strings.TrimPrefix(text, "Command output:\n")
 	}
+	text = strings.TrimPrefix(text, "Encountered error in step execution: ")
 	return text, exit
 }

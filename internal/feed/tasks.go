@@ -48,9 +48,17 @@ func (l *taskList) put(t *task) {
 // call); an update sets the status of the task it names, and makes the task when it carries a subject and the list does
 // not know it (Codex sends its whole plan each time).
 func (l *taskList) progress(o *jsvalue.Object) {
+	action := str(o, "action")
+	if action == "clear" {
+		l.list, l.byID = nil, nil
+		return
+	}
+	if truthy(o, "reset") {
+		l.list, l.byID = nil, nil
+	}
 	id, subject, use := str(o, "taskId"), str(o, "subject"), str(o, "toolUseId")
 	status := taskStatus(str(o, "status"))
-	if str(o, "action") == "create" {
+	if action == "create" {
 		t := &task{id: id, subject: subject, status: status}
 		if id == "" {
 			t.id = use
