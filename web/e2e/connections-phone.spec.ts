@@ -53,7 +53,7 @@ test('the unified connections screen works on a phone and connects through an un
           detection: {
             kind: 'youtrack',
             baseUrl,
-            deployment: 'server',
+            deployment: 'self-hosted',
             methods: [{ id: 'pat', fields: [{ id: 'token', secret: true }] }],
             capabilities: ['issues'],
           },
@@ -64,11 +64,15 @@ test('the unified connections screen works on a phone and connects through an un
       expect(created.status()).toBe(200);
     }
 
-    // Records and chats the page could make on its way to the draft.
+    // Records and chats the page could make on its way to the draft. The page's own housekeeping (journal, look
+    // state, agents refresh) is not a record of a connection or a chat.
     const writes: string[] = [];
     page.on('request', (request) => {
       const path = new URL(request.url()).pathname;
-      if (request.method() !== 'GET' && /\/api\/(platform|chats?|sessions?)\b/.test(path)) {
+      if (
+        request.method() !== 'GET' &&
+        /\/api\/(platform\/)?(connections|connectors|cli-connections|mcp|chats?|sessions?)\b/.test(path)
+      ) {
         writes.push(`${request.method()} ${path}`);
       }
     });
