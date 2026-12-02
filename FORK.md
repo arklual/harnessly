@@ -93,6 +93,8 @@ v0.16.154 (откачен из-за багов) — `klodik-0.16.154`; v0.16.86 
     go build -trimpath -ldflags "-s -w -X github.com/ly-solutions/harnessly/internal/hlcli.Version=X.Y.Z+fish.1" \
       -o bin/harnessly ./cmd/harnessly                               # браузеру нужна команда `harnessly browser`
     install -m755 bin/harnessly ~/.local/bin/harnessly
+    printf '{"version": "X.Y.Z+fish.1", "commit": "<sha>"}\n' > ~/.local/share/harnessly/release.json
+    # RUNTIME_RELEASE_FILE: /api/health отвечает версией из него, а не из ldflags
     systemctl --user restart harnessly-runtime                      # KillMode=process: вкладки живут
 
 Без Actions можно вынуть страницу из релизного бинаря (`extract_embed.py <релиз>/runtime dist web/dist`) и прогнать
