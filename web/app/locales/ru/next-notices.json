@@ -150,5 +150,6 @@
   "next.smart.stack.openChat": "Открыть чат",
   "next.smart.stack.remove": "Убрать",
   "next.smart.stack.machine": "Машина",
-  "next.smart.stack.details": "Подробнее"
+  "next.smart.stack.details": "Подробнее",
+  "next.notices.settings.pushWhy": "Чтобы уведомления приходили на это устройство, даже когда вкладка закрыта"
 }

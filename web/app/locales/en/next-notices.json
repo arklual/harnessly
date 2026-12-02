@@ -146,5 +146,6 @@
   "next.smart.stack.openChat": "Open chat",
   "next.smart.stack.remove": "Remove",
   "next.smart.stack.machine": "Machine",
-  "next.smart.stack.details": "Details"
+  "next.smart.stack.details": "Details",
+  "next.notices.settings.pushWhy": "To get notifications on this device even when the tab is closed"
 }

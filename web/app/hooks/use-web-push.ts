@@ -27,7 +27,11 @@ const supported = () =>
 const standalone = () =>
   window.matchMedia?.('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
-const iosBrowser = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone();
+// An iPad's Safari says it is a Mac: a touch screen tells it apart.
+const iosBrowser = () =>
+  (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) &&
+  !standalone();
 const android = () => /Android/i.test(navigator.userAgent);
 
 const STEP_TIMEOUT_MS = 15_000;

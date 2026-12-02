@@ -7,12 +7,14 @@ import { useEffect } from 'react';
 import { SYSTEM_PERMISSION, systemPermission } from '@/next/features/notifications/ping';
 import { onPushOfferState, pushOfferState, requestPushEnable } from '@/next/stores/push-offer';
 import { setNotify } from '@/next/stores/notices';
+import { installPlatform, standalone } from '@/next/stores/install-offer';
 
-const ASKED_KEY = 'hx-push-first-visit';
+// The installed app asks on its own first visit: on Android it shares the browser's storage with the tab.
+const askedKey = () => `hx-push-first-visit:${standalone() ? 'app' : 'tab'}`;
 
 const asked = (): boolean => {
   try {
-    return window.localStorage.getItem(ASKED_KEY) !== null;
+    return window.localStorage.getItem(askedKey()) !== null;
   } catch {
     return true;
   }
@@ -20,7 +22,7 @@ const asked = (): boolean => {
 
 const markAsked = () => {
   try {
-    window.localStorage.setItem(ASKED_KEY, String(Date.now()));
+    window.localStorage.setItem(askedKey(), String(Date.now()));
   } catch {
     // A browser that keeps nothing asks again next visit: harmless.
   }
@@ -28,7 +30,8 @@ const markAsked = () => {
 
 export const usePushFirstVisit = () => {
   useEffect(() => {
-    if (asked() || typeof window === 'undefined') return;
+    // A phone's browser tab is offered the app instead (install-offer.tsx): it asks there, once installed.
+    if (asked() || typeof window === 'undefined' || installPlatform() !== null) return;
     let armed = false;
     const ask = () => {
       disarm();

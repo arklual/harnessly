@@ -3,6 +3,7 @@
 // ▶ plays a sound.
 import { useState } from 'react';
 import PushTelegramLink from '@/next/bindings/push-telegram';
+import { PushOffer } from '@/next/bindings/push-offer';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import NoticesSection, { type TNoticeShow } from '@/next/features/settings/notices-section';
 import {
@@ -75,6 +76,9 @@ export const NoticesPage = () => {
           });
         }}
       />
+      {/* What this device lacks to get notifications, and the step that gets it there (an iPhone's Safari tab, a
+          browser that blocks the site): the same card a chat shows, here always. */}
+      <PushOffer reason="settings" why={t('next.notices.settings.pushWhy')} forSend={false} />
       {pushFailure && (
         <div className="hx-setask__fail" role="alert">
           <p>{pushFailure.text}</p>

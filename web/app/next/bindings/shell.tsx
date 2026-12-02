@@ -175,6 +175,7 @@ import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
 import RolloutBanner from '@/next/features/rollout/rollout-banner';
 import { usePushFirstVisit } from '@/next/bindings/push-first-visit';
+import { InstallOffer } from '@/next/bindings/install-offer';
 import { AssistantVoiceSlot } from '@/next/features/voice-live/voice-layer';
 import AssistantScreen from '@/next/features/assistant/assistant-screen';
 import LearnPage from '@/next/features/learn/learn-page';
@@ -1739,6 +1740,7 @@ const Shell = ({ owner }: IShellProps) => {
       <PdfProgressView />
       <ToastHost />
       <RolloutBanner />
+      <InstallOffer />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
       <ReleaseNotice release={update.available ? null : release.release} onDismiss={release.dismiss} />
       <WhatsNew ready={boot.k === 'ready'} updating={update.available} />

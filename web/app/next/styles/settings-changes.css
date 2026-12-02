@@ -131,6 +131,14 @@
   min-width: 0;
 }
 .hx-setask__lead,
+.hx-setask__steps {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: var(--hx-text-sm);
+  color: var(--hx-fg-2);
+}
 .hx-setask__why {
   color: var(--hx-fg-2);
   font-size: var(--hx-text-xs);

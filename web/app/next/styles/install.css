@@ -1,0 +1,211 @@
+/* «Установите harnessly» (features/install/install-sheet.tsx): the app's icon with a soft glow, what installing gives,
+   the steps with the one to tap now lit, and on an iPhone an arrow down to Safari's Share button. */
+.hx-install .hx-sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px 20px calc(20px + env(safe-area-inset-bottom));
+}
+.hx-install__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+.hx-install__app {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 4px;
+  animation: hx-install-float 3.2s ease-in-out infinite;
+}
+.hx-install__app img {
+  position: relative;
+  z-index: 1;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--hx-fg-1) 10%, transparent),
+    0 14px 30px rgba(0, 0, 0, 0.35);
+}
+.hx-install__glow {
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--hx-accent) 45%, transparent), transparent 70%);
+  filter: blur(8px);
+  animation: hx-install-glow 3.2s ease-in-out infinite;
+}
+.hx-install__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--hx-fg-1);
+}
+.hx-install__lead {
+  margin: 0;
+  max-width: 320px;
+  font-size: var(--hx-text-sm);
+  color: var(--hx-fg-2);
+}
+.hx-install__perks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hx-install__perk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 12px 6px;
+  border-radius: 14px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+  font-size: 12px;
+  line-height: 16px;
+  animation: hx-install-in 420ms var(--hx-ease-out) backwards;
+}
+.hx-install__perk[data-i='1'] {
+  animation-delay: 70ms;
+}
+.hx-install__perk[data-i='2'] {
+  animation-delay: 140ms;
+}
+.hx-install__perk-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--hx-accent) 18%, transparent);
+  color: var(--hx-accent);
+}
+.hx-install__steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hx-install__step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--hx-border);
+  border-radius: 14px;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+  transition:
+    border-color 300ms ease,
+    background 300ms ease,
+    color 300ms ease;
+}
+.hx-install__step[data-on] {
+  border-color: color-mix(in srgb, var(--hx-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--hx-accent) 10%, transparent);
+  color: var(--hx-fg-1);
+}
+.hx-install__num {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--hx-bg-hover);
+  font-size: 12px;
+  font-weight: 600;
+}
+.hx-install__step[data-on] .hx-install__num {
+  background: var(--hx-accent);
+  color: #fff;
+}
+.hx-install__step-text {
+  flex: 1;
+  min-width: 0;
+}
+.hx-install__step-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+.hx-install__step[data-on] .hx-install__step-ic {
+  animation: hx-install-tap 1.8s ease-in-out infinite;
+}
+.hx-install__acts {
+  display: grid;
+  gap: 8px;
+}
+.hx-install__acts .hx-btn {
+  width: 100%;
+  min-height: 46px;
+  justify-content: center;
+}
+/* An iPhone: Safari's Share button is at the bottom of the screen, under the sheet. */
+.hx-install__arrow {
+  position: fixed;
+  left: 50%;
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  width: 14px;
+  height: 14px;
+  border-right: 2px solid var(--hx-accent);
+  border-bottom: 2px solid var(--hx-accent);
+  transform: translateX(-50%) rotate(45deg);
+  animation: hx-install-point 1.4s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes hx-install-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes hx-install-glow {
+  50% {
+    opacity: 0.55;
+    transform: scale(1.08);
+  }
+}
+@keyframes hx-install-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes hx-install-tap {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.14);
+  }
+}
+@keyframes hx-install-point {
+  50% {
+    transform: translate(-50%, 6px) rotate(45deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-install__app,
+  .hx-install__glow,
+  .hx-install__perk,
+  .hx-install__step[data-on] .hx-install__step-ic,
+  .hx-install__arrow {
+    animation: none;
+  }
+}
