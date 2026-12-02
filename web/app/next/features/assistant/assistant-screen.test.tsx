@@ -134,7 +134,7 @@ describe('bar of the chats', () => {
     expect(h.onLetGo).toHaveBeenCalledWith('c2');
     fireEvent.click(screen.getByText('Второй'));
     expect(h.onOpen).toHaveBeenCalledWith('c2');
-    fireEvent.click(screen.getByText('+ New chat'));
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
     expect(h.onNew).toHaveBeenCalled();
   });
 });
