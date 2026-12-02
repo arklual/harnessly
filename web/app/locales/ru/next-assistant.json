@@ -1,7 +1,7 @@
 {
   "next.assistant.title": "Ассистент",
   "next.assistant.empty": "Скажите, что сделать, — ассистент заведёт чаты и будет за ними следить",
-  "next.assistant.chats": "Чаты под управлением",
+  "next.assistant.chats": "Чаты",
   "next.assistant.newChat": "Новый чат",
   "next.assistant.untitled": "Новый чат",
   "next.assistant.focus": "в фокусе",
@@ -17,5 +17,15 @@
   "next.assistant.state.permission": "ждёт разрешения",
   "next.assistant.state.ready": "готов",
   "next.assistant.state.failed": "ошибка",
-  "next.assistant.state.stopped": "остановлен"
+  "next.assistant.state.stopped": "остановлен",
+  "next.assistant.greeting": "Чем заняться?",
+  "next.assistant.hint": "Я веду чаты с агентами, читаю их и помню, о чём мы договорились. Скажите или напишите.",
+  "next.assistant.suggest.status": "Что сейчас делают чаты?",
+  "next.assistant.suggest.yesterday": "Что мы решили вчера?",
+  "next.assistant.suggest.new": "Запусти новый чат…",
+  "next.assistant.suggest.focus": "Какому чату нужен я?",
+  "next.assistant.suggestions": "Подсказки",
+  "next.assistant.newChatDraft": "Запусти новый чат: ",
+  "next.assistant.chatsEmpty": "Чатов пока нет. Попросите ассистента завести.",
+  "next.assistant.mark": "Ассистент"
 }

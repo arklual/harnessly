@@ -10,13 +10,20 @@ import Icon from '@/next/ui/icon';
 const EVENT_ICON: Record<TAssistantEvent, string> = {
   created: 'plus',
   sent: 'send',
-  focused: 'crosshair',
-  stopped: 'square',
+  focused: 'pin',
+  stopped: 'circle-stop',
   done: 'circle-check',
-  asked: 'circle-help',
+  asked: 'circle-question-mark',
   failed: 'triangle-alert',
-  note: 'sticky-note',
+  note: 'info',
 };
+
+/** The round mark of the assistant at the left of its lines (and in the empty state). */
+export const AssistantMark = ({ large = false }: { large?: boolean }) => (
+  <span className="hx-asst-mark" data-large={large ? 'true' : undefined} title={t('next.assistant.mark')}>
+    <Icon name="sparkles" size={large ? 'md' : 'sm'} />
+  </span>
+);
 
 interface IEventProps {
   line: IAssistantLine;
@@ -37,7 +44,7 @@ export const EventLine = ({ line, chatTitle, onOpenChat }: IEventProps) => {
           disabled={!line.detail}
           onClick={() => setOpen((v) => !v)}
         >
-          <Icon name={EVENT_ICON[kind] ?? 'sticky-note'} size="sm" />
+          <Icon name={EVENT_ICON[kind] ?? 'info'} size="sm" />
           <span className="hx-asst-event__text">{line.text}</span>
           {line.detail && <Icon name="chevron-right" size="sm" className="hx-asst-event__chev" />}
         </button>
@@ -113,13 +120,22 @@ const Feed = ({ lines, live, titles, complete, onOpenChat, onNeedOlder }: IFeedP
             />
           ) : (
             <div key={line.id} className="hx-asst-msg" data-role={line.role}>
+              {line.role !== 'user' && <AssistantMark />}
               <p className="hx-asst-msg__text">{line.text}</p>
             </div>
           ),
         )}
         {live && (
           <div className="hx-asst-msg" data-role={live.role} data-live="true">
-            <p className="hx-asst-msg__text">{live.text}</p>
+            {live.role !== 'user' && <AssistantMark />}
+            <p className="hx-asst-msg__text">
+              {live.text}
+              <span className="hx-asst-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+            </p>
           </div>
         )}
       </div>

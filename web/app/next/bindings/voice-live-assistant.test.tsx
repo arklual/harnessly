@@ -199,11 +199,23 @@ describe('the assistant voice: where work goes', () => {
     expect(api.setFocus).toHaveBeenCalledWith(M, 'new1');
   });
 
-  it('hands the words to the focus when the router is not there', async () => {
+  it('sends nothing to any chat when the router is not there, and says so', async () => {
     s.talk.focus = 'c2';
     await mount();
-    await hear('допиши выводы');
-    expect(cmd.sendMessage.mock.calls[0][1]).toMatchObject({ conversationId: 'c2', text: 'допиши выводы' });
+    await hear('что там с выводами?');
+    expect(cmd.sendMessage).not.toHaveBeenCalled();
+    expect(cmd.createConversation).not.toHaveBeenCalled();
+    expect(said.some((l) => l.includes('nothing was sent to any chat'))).toBe(true);
+  });
+
+  it('answers a question itself and notes the chats it read', async () => {
+    s.talk.focus = 'c1';
+    router.plan = { ...plan([], 'В лендинге собрана шапка, ждёт цвета.'), read: ['c1'] };
+    await mount();
+    await hear('что там в лендинге?');
+    expect(cmd.sendMessage).not.toHaveBeenCalled();
+    expect(events()).toEqual([expect.objectContaining({ kind: 'note', chat: 'c1' })]);
+    expect(said.some((l) => l.includes('ждёт цвета'))).toBe(true);
   });
 
   it('writes an action as an event: the prompt is its detail, never a line of the talk', async () => {

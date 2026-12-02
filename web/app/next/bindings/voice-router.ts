@@ -59,6 +59,8 @@ export interface IRoutePlan {
   mood?: string;
   actions: IRouteAction[];
   recalled?: string[];
+  /** The chats the router read to answer (the assistant's talk notes them). */
+  read?: string[];
   ms: number;
 }
 

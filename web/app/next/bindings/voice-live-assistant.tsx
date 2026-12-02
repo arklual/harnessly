@@ -138,12 +138,12 @@ const VoiceLiveAssistant = ({ machine, ask = null }: IVoiceLiveAssistantProps) =
         await appendToTalk(machine, [{ role: 'user', text }]);
         typed.current = { said: '' };
         const h = handsRef.current;
-        let done = await h.route(
+        // A plan the router could not make is said so; the person's words never go to an agent on their own.
+        const done = await h.route(
           { id: `typed-${Date.now()}`, text },
           quiet,
           (words) => void h.work(words ?? text),
         );
-        if (!done) done = await h.work(text);
         const said = typed.current.said;
         typed.current = null;
         await appendToTalk(machine, [
@@ -178,13 +178,13 @@ const VoiceLiveAssistant = ({ machine, ask = null }: IVoiceLiveAssistantProps) =
           void say('That was background noise, not the person: ignore it and say nothing.', task.id, false);
           return;
         }
+        // When the router fails nothing goes anywhere: the voice says so, the words never reach an agent unasked.
         void hands
           .route(task, say, (text) => void hands.work(text || words))
-          .then((done) => (done ? true : hands.work(words)))
           .then((done) => {
             if (!done)
               void say(
-                'Nothing was handed over: the chat refused it. Tell the person in a few words.',
+                'It did not work out: nothing was done and nothing was sent to any chat. Tell the person in a few words and ask them to say it again.',
                 task.id,
               );
           });

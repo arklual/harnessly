@@ -36,6 +36,7 @@ const (
 	DoReadAloud = "read_aloud" // source (chat|answer|text|file), chat?, text?, path? → a long reading
 	DoMood      = "mood"       // value → the mascot's mood
 	DoRecall    = "recall"     // query → a second round with the memory and past chats that match (runtime-side)
+	DoReadChat  = "read_chat"  // chat → a second round with that chat's transcript (runtime-side)
 	DoStop      = "stop"       // → the call ends
 	DoFocus     = "focus"      // chat → make that chat the current one (the assistant's focus)
 	DoStopChat  = "stop_chat"  // chat → interrupt that chat's agent
@@ -74,8 +75,10 @@ type Plan struct {
 	Actions []Action `json:"actions"`
 	// Recalled is what the second round was given (the page shows it on the stage when asked); empty without one.
 	Recalled []string `json:"recalled,omitempty"`
-	Model    string   `json:"model,omitempty"`
-	Ms       int64    `json:"ms"`
+	// Read is the ids of the chats whose transcripts the second round was given (the talk notes «looked at …»).
+	Read  []string `json:"read,omitempty"`
+	Model string   `json:"model,omitempty"`
+	Ms    int64    `json:"ms"`
 }
 
 // Chat is one of the person's chats as the page sees it.
@@ -150,10 +153,27 @@ type Asker func(ctx context.Context, instructions, prompt string) (string, error
 // Recaller finds what the person's memory and past chats hold about a query: short lines, best first.
 type Recaller func(ctx context.Context, query string) []string
 
+// ChatReader is a chat's transcript as text, its last turns (the person's words, the agent's answers and steps).
+type ChatReader func(ctx context.Context, id string) (string, error)
+
+// ChatText is a chat's transcript the second round is given.
+type ChatText struct {
+	ID   string
+	Text string
+}
+
+// readMax is how many chats one task may read; readClip how much of each transcript the model is given.
+const (
+	readMax  = 3
+	readClip = 6000
+)
+
 // Router plans the tasks.
 type Router struct {
 	Ask    Asker
 	Recall Recaller
+	// ReadChat reads a chat's transcript for read_chat; nil: the model is not offered it.
+	ReadChat ChatReader
 	// Timeout bounds one plan; 25 s when zero.
 	Timeout time.Duration
 	Now     func() time.Time
@@ -176,8 +196,7 @@ func (r *Router) Route(ctx context.Context, req Request) (Plan, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	instr := InstructionsFor(req)
-	prompt := Prompt(req, nil)
-	raw, err := r.Ask(ctx, instr, prompt)
+	raw, err := r.Ask(ctx, instr, Prompt(req, nil))
 	if err != nil {
 		return Plan{}, err
 	}
@@ -185,12 +204,17 @@ func (r *Router) Route(ctx context.Context, req Request) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	if q := recallOf(plan); q != "" && r.Recall != nil {
-		found := r.Recall(ctx, q)
-		if len(found) == 0 {
+	// A second round when the model asked to look first: the memory, and the chats it named.
+	q := recallOf(plan)
+	var found []string
+	if q != "" && r.Recall != nil {
+		if found = r.Recall(ctx, q); len(found) == 0 {
 			found = []string{"(nothing found for «" + q + "»)"}
 		}
-		raw, err = r.Ask(ctx, instr, Prompt(req, found))
+	}
+	read := r.read(ctx, plan, req)
+	if found != nil || len(read) > 0 {
+		raw, err = r.Ask(ctx, instr, Prompt(req, found, read...))
 		if err != nil {
 			return Plan{}, err
 		}
@@ -198,11 +222,43 @@ func (r *Router) Route(ctx context.Context, req Request) (Plan, error) {
 			return Plan{}, err
 		}
 		plan.Recalled = found
-		plan.Actions = dropRecall(plan.Actions)
+		for _, c := range read {
+			plan.Read = append(plan.Read, c.ID)
+		}
 	}
+	plan.Actions = dropLooks(plan.Actions)
 	plan.Actions = Clean(plan.Actions, req)
 	plan.Ms = now().Sub(start).Milliseconds()
 	return plan, nil
+}
+
+// read is the transcripts of the listed chats the plan asked to read (at most readMax).
+func (r *Router) read(ctx context.Context, p Plan, req Request) []ChatText {
+	if r.ReadChat == nil {
+		return nil
+	}
+	var out []ChatText
+	seen := map[string]bool{}
+	for _, a := range p.Actions {
+		if a.Do != DoReadChat || len(out) >= readMax {
+			continue
+		}
+		id, ok := chatID(a.Chat, req.Chats)
+		if !ok || seen[id] {
+			continue
+		}
+		seen[id] = true
+		text, err := r.ReadChat(ctx, id)
+		if err != nil || strings.TrimSpace(text) == "" {
+			text = "(could not read this chat)"
+		}
+		if rs := []rune(text); len(rs) > readClip {
+			// The end of a chat is what matters: what it did last and where it stands.
+			text = "…" + string(rs[len(rs)-readClip:])
+		}
+		out = append(out, ChatText{ID: id, Text: text})
+	}
+	return out
 }
 
 func recallOf(p Plan) string {
@@ -214,10 +270,11 @@ func recallOf(p Plan) string {
 	return ""
 }
 
-func dropRecall(in []Action) []Action {
+// dropLooks drops the runtime-side looks (recall, read_chat): the page has nothing to do with them.
+func dropLooks(in []Action) []Action {
 	out := in[:0]
 	for _, a := range in {
-		if a.Do != DoRecall {
+		if a.Do != DoRecall && a.Do != DoReadChat {
 			out = append(out, a)
 		}
 	}

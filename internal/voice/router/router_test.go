@@ -176,3 +176,46 @@ func TestAssistantRoutePlansThroughTheRules(t *testing.T) {
 		t.Fatal("chat voice instructions wrong")
 	}
 }
+
+func TestRouteReadsChatsAndAnswersItself(t *testing.T) {
+	var prompts []string
+	var read []string
+	r := Router{
+		Ask: func(_ context.Context, _, prompt string) (string, error) {
+			prompts = append(prompts, prompt)
+			if len(prompts) == 1 {
+				return `{"say":"секунду","actions":[{"do":"read_chat","chat":"Лендинг"},{"do":"read_chat","chat":"zzz"},{"do":"recall","query":"лендинг"}]}`, nil
+			}
+			return `{"say":"В «Лендинге» агент собрал hero и ждёт цвета.","actions":[{"do":"show","what":"chats"}]}`, nil
+		},
+		Recall: func(_ context.Context, q string) []string { return []string{"лендинг: синий бренд"} },
+		ReadChat: func(_ context.Context, id string) (string, error) {
+			read = append(read, id)
+			return "person: собери hero\nagent: собрал hero, какой цвет?", nil
+		},
+	}
+	p, err := r.Route(context.Background(), Request{Task: "что там с лендингом?", Mode: ModeAssistant,
+		Chats: []Chat{{ID: "c1", Title: "Лендинг"}, {ID: "c2", Title: "Бэкенд"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read) != 1 || read[0] != "c1" {
+		t.Fatalf("read %v, want the named chat only", read)
+	}
+	if len(prompts) != 2 || !strings.Contains(prompts[1], "собрал hero, какой цвет?") ||
+		!strings.Contains(prompts[1], "синий бренд") || !strings.Contains(prompts[1], "«Лендинг» (id=c1) as read now") {
+		t.Fatalf("second round did not get the chat and the memory: %v", prompts)
+	}
+	if len(p.Read) != 1 || len(p.Recalled) != 1 || len(p.Actions) != 1 || p.Actions[0].Do != DoShow {
+		t.Fatalf("got %+v", p)
+	}
+}
+
+func TestAssistantRulesAnswerQuestionsThemselves(t *testing.T) {
+	in := InstructionsFor(Request{Mode: ModeAssistant})
+	for _, w := range []string{`{"do":"read_chat"`, "are yours to answer", "Never send a question to an agent"} {
+		if !strings.Contains(in, w) {
+			t.Errorf("assistant rules miss %q", w)
+		}
+	}
+}

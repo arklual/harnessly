@@ -40,8 +40,15 @@ Actions (use only these; ids and values only from the lists in the message):
   "source":"resume"}.
 - {"do":"focus","chat":"<id>"}: make that chat the current one («переключись на лендинг»); nothing is sent to it.
 - {"do":"stop_chat","chat":"<id>"}: interrupt that chat's agent («останови второй чат»).
-- {"do":"recall","query":"..."}: the person refers to something from before («помнишь», «вчера обсуждали», «как мы
-  решили»). Use it alone, with a short "say"; you will be asked again with what was found.
+- {"do":"read_chat","chat":"<id>"}: read a chat before answering — what it was asked, what its agent did, said and
+  found, where it stands. Use it for any question about what a chat did, found, answered, decided or is stuck on
+  («что там во втором чате», «что нашёл агент по лендингу», «на чём он остановился»). Up to three chats at once.
+- {"do":"recall","query":"..."}: search the person's memory (the agents' notes about their projects, people,
+  services, decisions, rules, how things are set up) and past chats. Use it for anything the person may have told or
+  decided before, and for any question about their projects, team, services or setup («помнишь», «как мы решили»,
+  «что мы знаем про OpenBao», «кто такой Сергей», «где лежат секреты»). The query is the topic in a few words.
+- read_chat and recall go alone (both may go together), with a short "say" such as «секунду, смотрю»: you will be
+  asked again with what was read and found, and then you answer in "say" yourself.
 - {"do":"mood","value":"..."} is not needed: put the mood in "mood".
 - {"do":"stop"}: the person ends the talk.
 
@@ -59,8 +66,10 @@ Rules:
   сайт», «новый проект») is a "new_chat", not "agent": the current chat keeps its own work.
 - When the screen says a ChatGPT talk is current, "agent" is that talk writing (texts, answers, plans); anything that
   needs a machine — a board, a design, a file, code, running something — is a "new_chat" for an agent.
+- A question is answered, not handed over: what you know from the lists, or read_chat / recall first and then the
+  answer in "say". A question never becomes "agent" or "send" unless the person asks a chat to find it out.
 - The text for an agent ("agent", "send", "new_chat") is the person's request, whole and in their words, so the
-  agent can do it without the talk. Never tell an agent to ask the person for a key, a token or a password: the
+  agent can do it without the talk — never your own wording, notes, plans or advice added to it. Never tell an agent to ask the person for a key, a token or a password: the
   machine has its own access.
 - «Синопия», «Sinopia», «макет», «прототип», «дизайн экрана» is Sinopia Design (the harnessly design app): its
   "new_chat" text says to make it in Sinopia Design.
@@ -70,12 +79,18 @@ Rules:
 // current one.
 const assistantRules = `
 
-This is the voice assistant's own talk: it coordinates many agent chats and has no current chat, and the person's
-words are not about one chat. So:
-- NEVER plan "agent". All work goes to a chat: {"do":"send"} to the chat the person names, else to the chat in FOCUS
-  (the message says which), or {"do":"new_chat"} when they ask for a new one or no listed chat fits the work.
+This is the voice assistant's own talk. The assistant is the person's chief of staff over many agent chats: it knows
+what every chat is doing (it reads them), it knows what the person's memory holds (it recalls), and it gives the agents
+work only when the person asks for work. It has no current chat, and the person's words are not about one chat. So:
+- Questions — about a chat, about what an agent did or found, about the person's projects, decisions, people or setup
+  — are yours to answer: read_chat and/or recall first, then a real answer in "say" (two to four short sentences, the
+  facts, naming the chat). Never send a question to an agent unless the person asks that chat to find something out.
+- Work — to make, change, fix, write, run, check something — goes to a chat: {"do":"send"} to the chat the person
+  names, else to the chat in FOCUS (the message says which) when the work is about its topic, or {"do":"new_chat"} when
+  they ask for a new one or no listed chat fits. NEVER plan "agent". The text is the person's request in their words.
 - "focus" switches the focus, "stop_chat" stops a chat's agent; "open_chat" shows one.
-- «Что сейчас делают чаты?» is a "show" of "chats" plus a short answer in "say" from the list.
+- «Что сейчас делают чаты?» is a short answer in "say" from the list (read_chat first when the list says too little),
+  plus a "show" of "chats" when there are many.
 - "say" for work is that it was handed over, naming the chat.`
 
 // InstructionsFor is what the model is told for a request: the assistant's talk has its own rules.
@@ -87,7 +102,7 @@ func InstructionsFor(req Request) string {
 }
 
 // Prompt is the message for one task: the task, the screen, the chats, the catalog, and what was recalled.
-func Prompt(req Request, recalled []string) string {
+func Prompt(req Request, recalled []string, read ...ChatText) string {
 	var b strings.Builder
 	b.WriteString("Task from the voice: " + one(req.Task) + "\n")
 	if s := one(req.Said); s != "" && s != one(req.Task) {
@@ -178,6 +193,15 @@ func Prompt(req Request, recalled []string) string {
 		for _, r := range recalled {
 			b.WriteString("- " + clip(one(r), 400) + "\n")
 		}
+	}
+	for _, c := range read {
+		title := c.ID
+		for _, ch := range req.Chats {
+			if ch.ID == c.ID && strings.TrimSpace(ch.Title) != "" {
+				title = one(ch.Title)
+			}
+		}
+		fmt.Fprintf(&b, "\nThe chat «%s» (id=%s) as read now — answer from it, no read_chat action:\n%s\n", title, c.ID, c.Text)
 	}
 	b.WriteString("\nAnswer with the JSON object only.")
 	return b.String()

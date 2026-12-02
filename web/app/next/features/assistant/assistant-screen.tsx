@@ -6,9 +6,10 @@ import { startFolder } from '@/next/bindings/home-composer';
 import { followChat, setFocus, unfollowChat } from '@/next/features/assistant/api';
 import AssistantComposer from '@/next/features/assistant/assistant-composer';
 import ChatsBar from '@/next/features/assistant/assistant-chats';
-import Feed from '@/next/features/assistant/assistant-feed';
+import Feed, { AssistantMark } from '@/next/features/assistant/assistant-feed';
 import {
   loadOlderLines,
+  sendAssistantText,
   setAssistantMachine,
   useAssistantTalk,
   useLiveLine,
@@ -27,10 +28,18 @@ interface IScreenProps {
   voice?: ReactNode;
 }
 
+const SUGGESTIONS = [
+  { key: 'status', icon: 'message-square', fill: false },
+  { key: 'yesterday', icon: 'book-open', fill: false },
+  { key: 'focus', icon: 'pin', fill: false },
+  { key: 'new', icon: 'plus', fill: true },
+];
+
 const AssistantScreen = ({ machine, onOpenDrawer, voice = null }: IScreenProps) => {
   const talk = useAssistantTalk(machine);
   const live = useLiveLine();
   const [busy, setBusy] = useState(false);
+  const [fill, setFill] = useState<{ text: string; n: number } | null>(null);
 
   useEffect(() => {
     setAssistantMachine(machine);
@@ -73,32 +82,52 @@ const AssistantScreen = ({ machine, onOpenDrawer, voice = null }: IScreenProps) 
         <Icon name="mic" />
         <h1 className="hx-asst__title">{t('next.assistant.title')}</h1>
       </header>
-      <ChatsBar
-        chats={talk.chats}
-        focus={talk.focus}
-        busy={busy}
-        onOpen={(conv: ConvId) => openChat(conv)}
-        onFocus={(conv) => void quiet(setFocus(machine, conv))}
-        onStop={(conv) => void quiet(interrupt(machine, conv).done)}
-        onLetGo={(conv) => void quiet(unfollowChat(machine, conv))}
-        onNew={() => void newChat()}
-      />
-      {empty ? (
-        <div className="hx-asst-empty">
-          <Icon name="mic" />
-          <p>{t('next.assistant.empty')}</p>
-        </div>
-      ) : (
-        <Feed
-          lines={talk.lines}
-          live={live}
-          titles={titles}
-          complete={talk.complete}
-          onOpenChat={openChat}
-          onNeedOlder={() => void quiet(loadOlderLines(machine))}
+      <div className="hx-asst__body">
+        <ChatsBar
+          chats={talk.chats}
+          focus={talk.focus}
+          busy={busy}
+          onOpen={(conv: ConvId) => openChat(conv)}
+          onFocus={(conv) => void quiet(setFocus(machine, conv))}
+          onStop={(conv) => void quiet(interrupt(machine, conv).done)}
+          onLetGo={(conv) => void quiet(unfollowChat(machine, conv))}
+          onNew={() => void newChat()}
         />
-      )}
-      <AssistantComposer voice={voice} />
+        {empty ? (
+          <div className="hx-asst-empty">
+            <AssistantMark large />
+            <h2 className="hx-asst-empty__title">{t('next.assistant.greeting')}</h2>
+            <p className="hx-asst-empty__hint">{t('next.assistant.hint')}</p>
+            <div className="hx-asst-suggest" role="group" aria-label={t('next.assistant.suggestions')}>
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  className="hx-asst-suggest__btn"
+                  onClick={() =>
+                    s.fill
+                      ? setFill({ text: t('next.assistant.newChatDraft'), n: Date.now() })
+                      : void quiet(Promise.resolve(sendAssistantText(t(`next.assistant.suggest.${s.key}`))))
+                  }
+                >
+                  <Icon name={s.icon} size="sm" />
+                  {t(`next.assistant.suggest.${s.key}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <Feed
+            lines={talk.lines}
+            live={live}
+            titles={titles}
+            complete={talk.complete}
+            onOpenChat={openChat}
+            onNeedOlder={() => void quiet(loadOlderLines(machine))}
+          />
+        )}
+        <AssistantComposer voice={voice} fill={fill} />
+      </div>
     </div>
   );
 };

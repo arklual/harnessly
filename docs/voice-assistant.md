@@ -42,26 +42,36 @@ Setting focus to a chat not under control also takes it under control. Bad input
 
 ## Voice
 
-- `internal/voice/realtime`: mode `assistant` (`VOICE_MODE.assistant` on the page). Its prompt: the assistant is the
-  coordinator of the person's agent chats; it never does the work and never answers about work itself; every request
-  to do, find, check or look at something is handed over at once as one self-contained instruction; it may answer
-  itself small talk and questions about which chats there are and what they are doing — from the note about its chats
-  the page sends (context). When a chat's result comes back it retells it in one or two sentences, naming the chat.
+- `internal/voice/realtime`: mode `assistant` (`VOICE_MODE.assistant` on the page). The voice is only the mouth and
+  the ears: the client behind it reads the chats and the person's memory, answers questions and gives the agents work.
+  So it hands everything but small talk over at once, in the person's words; a question is answered by the client and
+  is never «passed to an agent» (the voice must not say so); work goes to a chat. The «everything goes to the agent»
+  rule of the other modes (`promptRouting`) is not in this mode.
 - `internal/voice/router`: `Request.Mode` = `"assistant"` and `Request.Focus` (the focused chat id or ""). In that
-  mode there is no "current chat": the `agent` action is never planned; work goes to `send` (to the chat the person
-  names, else the focus) or `new_chat` (when they ask for a new one or there is no fitting chat). New actions, in every
-  mode:
+  mode there is no "current chat" and the rules split questions from work:
+  - a question — about a chat, what an agent did or found, a project, a person, a decision, the setup — is answered
+    by the router itself in `say`, after a look: `{"do":"read_chat","chat":"<id>"}` (up to three chats; the runtime
+    gives the second round each chat's last 40 entries via `deps.ReadChat` → `delegation.Transcript`, clipped to its
+    last 6000 characters) and/or `{"do":"recall","query":"…"}` (the agents' memory files, scored by the words of
+    their description first, eight best). A question never becomes `send`;
+  - work goes to `send` (to the chat the person names, else the focus) or `new_chat`, with the person's words only;
+    the `agent` action is never planned.
+  `Plan.Read` lists the chats read, `Plan.Recalled` what memory gave. Actions in every mode:
   - `{"do":"focus","chat":"<id>"}` — make that chat the current one («переключись на лендинг»);
   - `{"do":"stop_chat","chat":"<id>"}` — interrupt that chat's agent («останови второй чат»).
-  «Что сейчас делают чаты?» is a `show` of `chats` plus a short spoken answer.
+- When the router fails (no sign-in, a timeout), nothing is sent anywhere: the voice says it did not work out. The
+  person's words never go to an agent on their own.
 
 ## Page
 
 - Route `/assistant` (`ROUTE.assistant`), a pinned row «Ассистент» at the top of the sidebar.
-- Screen: the talk as a ChatGPT-like feed (the person's lines on the right, the assistant's on the left, events as one
-  folded line with a link to the chat; `detail` opens on a click); the live partial line while someone speaks; a bar of
-  the chats under control (title, state: работает / ждёт ответа / ждёт разрешения / готов / ошибка; the focus marked;
-  open, focus, stop, let go; «+ Новый чат»); at the bottom the voice button and a text field. Typed text during a call
+- Screen: an empty talk greets with «Чем заняться?» and suggestions; the talk is a ChatGPT-like feed (the person's
+  lines on the right, the assistant's on the left with its mark, events as one folded pill with an icon and a link to
+  the chat; `detail` opens on a click; «Посмотрел чат …» and «Посмотрел в памяти …» are `note` events, the memory
+  lines in their detail); the live partial line while someone speaks; the chats under control as a column on a wide
+  screen and a strip of chips on a narrow one (title, state: работает / ждёт ответа / ждёт разрешения / готов /
+  ошибка; the focus marked; open, focus, stop, let go; «Новый чат»); at the bottom a growing text field (Enter sends,
+  Shift+Enter is a new line) with the voice button. Typed text during a call
   goes into the talk as the person's words; without a call it goes through the router like a voice task and the plan's
   result is written as an assistant line.
 - The voice: `VoiceLiveAssistant` (web/app/next/bindings/voice-live-assistant.tsx), mounted by the voice layer for the

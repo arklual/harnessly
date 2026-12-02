@@ -24,7 +24,7 @@
   "next.voice.assistant.event.failed": "Failed: «{title}»",
   "next.voice.assistant.event.note": "{title}",
   "next.voice.assistant.handed": "Handed over.",
-  "next.voice.assistant.failed": "Could not hand it over: the chat did not take the task.",
+  "next.voice.assistant.failed": "Could not make it out — say it again, please.",
   "next.voice.assistant.plaque": "The assistant listens · this chat is in focus",
   "next.voice.assistant.open": "Open the assistant",
   "next.voice.assistant.button": "Voice assistant: put this chat in focus",
@@ -32,5 +32,7 @@
   "next.voice.assistant.setting.title": "Voice assistant",
   "next.voice.assistant.setting.label": "Voice as an assistant: a separate chat that runs your chats",
   "next.voice.assistant.setting.on": "A chat's voice button calls the assistant and puts that chat in focus; the screen stays.",
-  "next.voice.assistant.setting.off": "As before: the voice talks inside the chat."
+  "next.voice.assistant.setting.off": "As before: the voice talks inside the chat.",
+  "next.voice.assistant.read": "Read the chat «{title}»",
+  "next.voice.assistant.recalled": "Looked in memory: {count} notes"
 }

@@ -24,9 +24,16 @@ export const ChatChip = ({ chat, focused, onOpen, onFocus, onStop, onLetGo }: IC
     <li className="hx-asst-chat" data-focus={focused ? 'true' : undefined} data-state={state}>
       <button type="button" className="hx-asst-chat__main" onClick={() => onOpen(chat.conv)}>
         <span className="hx-asst-chat__dot" aria-hidden="true" />
-        <span className="hx-asst-chat__title">{title}</span>
-        <span className="hx-asst-chat__state">{t(`next.assistant.state.${state}`)}</span>
-        {focused && <span className="hx-asst-chat__mark">{t('next.assistant.focus')}</span>}
+        <span className="hx-asst-chat__text">
+          <span className="hx-asst-chat__title">{title}</span>
+          <span className="hx-asst-chat__state">{t(`next.assistant.state.${state}`)}</span>
+        </span>
+        {focused && (
+          <span className="hx-asst-chat__mark">
+            <Icon name="pin" size="sm" />
+            {t('next.assistant.focus')}
+          </span>
+        )}
       </button>
       <span className="hx-asst-chat__acts">
         {!focused && (
@@ -37,7 +44,7 @@ export const ChatChip = ({ chat, focused, onOpen, onFocus, onStop, onLetGo }: IC
             title={t('next.assistant.makeCurrent', { title })}
             onClick={() => onFocus(chat.conv)}
           >
-            <Icon name="crosshair" size="sm" />
+            <Icon name="pin" size="sm" />
           </button>
         )}
         {state === CHAT_STATE.working && (
@@ -48,7 +55,7 @@ export const ChatChip = ({ chat, focused, onOpen, onFocus, onStop, onLetGo }: IC
             title={t('next.assistant.stop', { title })}
             onClick={() => onStop(chat.conv)}
           >
-            <Icon name="square" size="sm" />
+            <Icon name="circle-stop" size="sm" />
           </button>
         )}
         <button
@@ -78,7 +85,9 @@ interface IBarProps {
 
 const ChatsBar = ({ chats, focus, busy, onOpen, onFocus, onStop, onLetGo, onNew }: IBarProps) => (
   <section className="hx-asst-chats" aria-label={t('next.assistant.chats')}>
+    <h2 className="hx-asst-chats__head">{t('next.assistant.chats')}</h2>
     <ul className="hx-asst-chats__list">
+      {chats.length === 0 && <li className="hx-asst-chats__none">{t('next.assistant.chatsEmpty')}</li>}
       {chats.map((chat) => (
         <ChatChip
           key={chat.conv}

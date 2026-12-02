@@ -55,10 +55,13 @@ func MemoryRecaller(root string, extraDirs ...string) Recaller {
 				continue
 			}
 			desc, body := split(string(raw))
-			have := stems(desc + " " + body)
+			// A word of the description (what the memory is about) weighs more than one met in the body.
+			head, have := stems(desc), stems(body)
 			score := 0
 			for w := range want {
-				if have[w] {
+				if head[w] {
+					score += 2
+				} else if have[w] {
 					score++
 				}
 			}
@@ -66,7 +69,7 @@ func MemoryRecaller(root string, extraDirs ...string) Recaller {
 				continue
 			}
 			line := clip(one(desc), 200)
-			if b := clip(one(body), 300); b != "" {
+			if b := clip(one(body), 500); b != "" {
 				line += ": " + b
 			}
 			if seen[line] {
@@ -78,7 +81,7 @@ func MemoryRecaller(root string, extraDirs ...string) Recaller {
 		sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
 		var out []string
 		for i, h := range hits {
-			if i >= 6 {
+			if i >= recallMax {
 				break
 			}
 			out = append(out, h.line)
@@ -86,6 +89,9 @@ func MemoryRecaller(root string, extraDirs ...string) Recaller {
 		return out
 	}
 }
+
+// recallMax is how many memories one recall gives the model.
+const recallMax = 8
 
 // split is a memory's description (from its front matter) and its body.
 func split(s string) (desc, body string) {

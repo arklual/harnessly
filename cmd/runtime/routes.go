@@ -64,6 +64,8 @@ type deps struct {
 	ChatWork func() chatWork
 	// MediaChat returns the folder of a live conversation and whether its sender attached the named upload.
 	MediaChat func(ctx context.Context, chat, upload string) (cwd string, attached bool)
+	// ReadChat is a live conversation's last turns as text, for the voice assistant to answer from (HRN-1867).
+	ReadChat func(ctx context.Context, chat string) (string, error)
 	// GPTModelsChanged rewrites the running GPT proxy after Codex refreshes its model manifest.
 	GPTModelsChanged func()
 }

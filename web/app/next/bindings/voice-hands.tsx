@@ -359,6 +359,22 @@ export const useVoiceHands = ({
         return false;
       }
     }
+    // What the router looked at before it answered: the assistant's talk notes it, folded.
+    const talk = asst.current;
+    if (isAssistant && talk) {
+      for (const id of plan.read ?? []) {
+        const title = conversationsStore.get(id as ConvId)?.title || t('next.voice.cards.untitled');
+        talk.onChat({ kind: 'note', chat: id as ConvId, title: t('next.voice.assistant.read', { title }) });
+      }
+      const found = (plan.recalled ?? []).filter((r) => !r.startsWith('(nothing found'));
+      if (found.length)
+        talk.onChat({
+          kind: 'note',
+          chat: null,
+          title: t('next.voice.assistant.recalled', { count: found.length }),
+          detail: found.join('\n\n'),
+        });
+    }
     // The assistant has no chat of its own: its «agent» is work for its focus or a new chat (work below).
     const toWork = (text: string) =>
       isAssistant ? void work(text) : away ? toChat(focus, text) : toAgent(text);

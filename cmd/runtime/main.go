@@ -24,6 +24,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents/codex"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/browser"
+	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/designrec"
 	"github.com/ly-solutions/harnessly/internal/envsetup"
@@ -428,6 +429,22 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 				}
 			}
 			return "", false
+		},
+		ReadChat: func(ctx context.Context, chat string) (string, error) {
+			if c := ref.running(); c != nil {
+				if v := c.v2.Load(); v != nil && v.rt != nil {
+					rec, ok := v.rt.Record(chat)
+					if !ok {
+						return "", errors.New("no such chat")
+					}
+					snap, err := v.rt.Conversation(ctx, chat)
+					if err != nil {
+						return "", err
+					}
+					return delegation.Transcript(rec, snap, voiceReadTurns), nil
+				}
+			}
+			return "", errors.New("the core is not running")
 		},
 		ChatWork: func() chatWork {
 			if c := ref.running(); c != nil {

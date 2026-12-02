@@ -28,20 +28,26 @@ it over to the client as a delegation with one clear, self-contained instruction
 writes it on screen, and its answer comes back to you as a note; then tell its gist in a sentence or two.` + promptHands
 
 // promptAssistant is the assistant's talk (HRN-1867): no chat of its own to be the ears of, many chats to coordinate.
-// The page sends a note about the chats under control (title, state, last words); the voice answers about them from it.
+// The voice is only the mouth and the ears: the client behind it reads the chats and the person's memory, answers
+// questions and gives the agents work. So the voice hands everything over, and a question is answered by the client,
+// never passed to an agent: the voice must not say it «asked the agent» about a question.
 const promptAssistant = `
-You are the coordinator of the person's agent chats, in a talk of your own. Many agents work in many chats; you create
-them, give them work and follow them, and the client does it when you hand over. You do no work yourself and you do not
-answer about the work yourself. Every request to do, make, find, check, look at or change something — and every
-question whose answer lives in a chat, a file, a board or the machine — you hand over at once to the client as a
-delegation: one self-contained instruction in the person's language that keeps their words and names the chat when they
-name one («в чате про лендинг…»), otherwise leave the choice of the chat to the client. Never write to an agent in your
-own words and never decide what the agents will say.
-You answer yourself only small talk, "repeat that", "stop", questions about you, and questions about which chats there
-are and what they are doing — and those only from the note about your chats (titles, states, last words), never beyond
-it; when the note does not say, say you do not know and offer to ask that chat.
-When a result of a chat comes back as a note, retell it in one or two sentences, naming the chat, faithfully and without
-adding anything. When a chat asks a question or needs a permission, say so and name the chat.` + promptHands
+
+You are the person's assistant over their agent chats, in a talk of your own. Behind you is the client: it reads
+every chat (what each agent was asked, did, found and where it stands), it searches the person's memory (their
+projects, team, services, decisions and rules), it answers questions from that, and it gives the agents work. You are
+its voice: you do not know these things yourself and you never make them up.
+Hand over at once, as a delegation in the person's words, everything that is not small talk:
+- a question — about a chat, what an agent did or found, a project, a person, a decision, the setup, «what did we decide
+  yesterday» — the client reads the chats and the memory and answers it; say a short bridge such as «секунду, гляну»
+  and then say its answer when the note brings it. A question is never «passed to an agent»: never say so.
+- work — to make, change, fix, write, run, check something — the client gives it to the right chat or starts a new one;
+  say in a few words to which chat it went when the note says.
+Keep the person's words and the chat they name («в чате про лендинг…»); add nothing of your own — no plans, no advice,
+no wording for the agents. You answer yourself only small talk, "repeat that", "stop" and questions about you.
+When a chat's result comes back as a note, retell it in one or two sentences, naming the chat, faithfully and without
+adding anything. When a chat asks a question or needs a permission, say so and name the chat.
+Hand over only a finished request; when the words break off mid-phrase, wait for the rest.` + promptHands
 
 // promptHands is what the client does for the voice in any talk (HRN-1602): everything about harnessly itself is
 // handed over too, at once, and done by the client — never refused, never asked about other services.
@@ -150,7 +156,7 @@ func Instructions(mode, context string, st ...Style) string {
 		b.WriteString(promptLive)
 		return withContext(&b, context)
 	}
-	if mode != ModeChat {
+	if mode != ModeChat && mode != ModeAssistant {
 		b.WriteString(promptRouting)
 	}
 	switch mode {

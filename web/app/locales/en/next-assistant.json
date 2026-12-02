@@ -1,7 +1,7 @@
 {
   "next.assistant.title": "Assistant",
   "next.assistant.empty": "Say what to do — the assistant will start chats and keep an eye on them",
-  "next.assistant.chats": "Chats under control",
+  "next.assistant.chats": "Chats",
   "next.assistant.newChat": "New chat",
   "next.assistant.untitled": "New chat",
   "next.assistant.focus": "in focus",
@@ -17,5 +17,15 @@
   "next.assistant.state.permission": "waiting for permission",
   "next.assistant.state.ready": "ready",
   "next.assistant.state.failed": "error",
-  "next.assistant.state.stopped": "stopped"
+  "next.assistant.state.stopped": "stopped",
+  "next.assistant.greeting": "What shall we do?",
+  "next.assistant.hint": "I run agent chats, read them and remember what we decided. Say it or type it.",
+  "next.assistant.suggest.status": "What are the chats doing now?",
+  "next.assistant.suggest.yesterday": "What did we decide yesterday?",
+  "next.assistant.suggest.new": "Start a new chat…",
+  "next.assistant.suggest.focus": "Which chat needs me?",
+  "next.assistant.suggestions": "Suggestions",
+  "next.assistant.newChatDraft": "Start a new chat: ",
+  "next.assistant.chatsEmpty": "No chats yet. Ask the assistant to start one.",
+  "next.assistant.mark": "Assistant"
 }

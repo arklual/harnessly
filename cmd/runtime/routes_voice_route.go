@@ -34,10 +34,14 @@ func voiceRouter(d deps) *router.Router {
 	claudeDir := env("CLAUDE_CONFIG_DIR", filepath.Join(d.Home, ".claude"))
 	projects := filepath.Join(claudeDir, "projects")
 	return &router.Router{
-		Ask:    router.First(own, router.CodexAsker("", model, "")),
-		Recall: router.MemoryRecaller(projects, memsync.AutoMemoryDir(claudeDir, d.Home)),
+		Ask:      router.First(own, router.CodexAsker("", model, "")),
+		Recall:   router.MemoryRecaller(projects, memsync.AutoMemoryDir(claudeDir, d.Home)),
+		ReadChat: d.ReadChat,
 	}
 }
+
+// voiceReadTurns is how many of a chat's last entries (words, answers, steps) the voice assistant reads to answer about it.
+const voiceReadTurns = 40
 
 func voiceRouteRoutes(d deps) []gate.Route {
 	var routes []gate.Route

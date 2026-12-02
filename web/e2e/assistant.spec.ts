@@ -56,6 +56,13 @@ for (const device of [
       await setup.locator('input[name=confirm]').fill('correct horse');
       await setup.locator('button[type=submit]').click();
       await expect(setup).toBeHidden();
+
+      // An empty talk greets the person and offers what to ask.
+      await page.goto(new URL('assistant', page.url()).href);
+      await expect(page.getByText('What shall we do?')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'What are the chats doing now?' })).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath(`assistant-${device.name}-empty.png`) });
+
       await seed(page, rt);
 
       if (device.name === 'desktop') {
