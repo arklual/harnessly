@@ -33,6 +33,16 @@ describe('viewing a project kit', () => {
     expect(kitToView(null, { id: 'sample', version: '1.0' })?.version).toBe('1.0');
     expect(placeKeyOf('/designly/kit/alpha')).not.toBe(placeKeyOf('/designly/kit/beta'));
   });
+  it('leaves the canvas free when a newer kit version is out', () => {
+    expect(
+      hasKitBand({
+        kit: { pin: { id: 'sample', version: '1.0' }, update: { version: '1.1' } } as never,
+        state: null,
+        reload: vi.fn(),
+        setKit: vi.fn(),
+      }),
+    ).toBe(false);
+  });
   it('leaves the canvas free when the published pin is current', () => {
     expect(
       hasKitBand({

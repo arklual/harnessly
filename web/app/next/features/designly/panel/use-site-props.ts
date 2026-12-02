@@ -1,14 +1,15 @@
-// Apply board state changes to the preview immediately. Editors save shared values in meta/props.json.
-// Viewers can try other values locally. The agent can read and write shared values with `harnessly design props`.
+// Board state (its `tk:tweaks`) is each viewer's own: a change goes on the page at once and is kept in this browser
+// for this person, project and page — nobody else's preview moves, nothing is written for everybody (GitHub #258).
+// The values an agent kept with `harnessly design props` (meta/props.json) are where every viewer starts.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MachineId } from '@/next/protocol/v2';
 import type { ITweak, TTweakValue } from '@/next/features/designly/page-bridge';
-import { fetchSiteProps, putSiteProps, type TSiteProps } from '@/next/features/designly/panel/api';
+import { fetchSiteProps, type TSiteProps } from '@/next/features/designly/panel/api';
 import { tweakChanged } from '@/next/features/designly/tweaks';
-import { toast } from '@/next/features/designly/sdk/toast';
-import { t } from '@/next/i18n';
+import { personKey, useMe } from '@/next/stores/me';
 
 const POLL_MS = 5000;
+const NONE: Record<string, TTweakValue> = {};
 
 /** A value the board's setting takes: one of its options, else of its kind. */
 const fits = (c: ITweak, v: TTweakValue) => {
@@ -36,6 +37,33 @@ export const toApply = (controls: readonly ITweak[], kept: Record<string, TTweak
   return out;
 };
 
+/** Where this viewer's choices for a page are kept in the browser. */
+export const personalKey = (person: string, machine: string, project: string, board: string) =>
+  `hx-design-state:${JSON.stringify([person, machine, project, board])}`;
+
+const readPersonal = (key: string): Record<string, TTweakValue> => {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const v: unknown = raw ? JSON.parse(raw) : null;
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return {};
+    const out: Record<string, TTweakValue> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>))
+      if (typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean') out[k] = x;
+    return out;
+  } catch {
+    return {};
+  }
+};
+
+const writePersonal = (key: string, values: Record<string, TTweakValue>) => {
+  try {
+    if (Object.keys(values).length === 0) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, JSON.stringify(values));
+  } catch {
+    // A browser that keeps nothing: the choice lasts until the page is left.
+  }
+};
+
 export interface ISiteProps {
   change: (name: string, value: TTweakValue) => void;
   reset: () => void;
@@ -47,21 +75,24 @@ export const useSiteProps = (
   board: string | null,
   /** The settings the page offers now; null while it has not said them. */
   controls: readonly ITweak[] | null,
-  mayEdit: boolean,
   send: (name: string, value: TTweakValue) => void,
 ): ISiteProps => {
+  const me = useMe();
+  const person = me.k === 'ready' ? personKey(me.me) : '';
+  const key = board === null ? null : personalKey(person, machine, project, board);
   const [props, setProps] = useState<TSiteProps | null>(null);
-  // A change of this person waits for its write: the poll does not take the old value back over it meanwhile.
-  const writing = useRef(0);
+  const [personal, setPersonal] = useState<{ key: string | null; values: Record<string, TTweakValue> }>(
+    () => ({
+      key,
+      values: key === null ? {} : readPersonal(key),
+    }),
+  );
+  if (personal.key !== key) setPersonal({ key, values: key === null ? {} : readPersonal(key) });
+  const mine = personal.key === key ? personal.values : NONE;
+
   useEffect(() => {
     const now = new AbortController();
-    const read = () =>
-      fetchSiteProps(machine, project, now.signal).then(
-        (p) => {
-          if (writing.current === 0) setProps(p);
-        },
-        () => undefined,
-      );
+    const read = () => fetchSiteProps(machine, project, now.signal).then(setProps, () => undefined);
     void read();
     const timer = setInterval(() => {
       if (!document.hidden) void read();
@@ -72,10 +103,8 @@ export const useSiteProps = (
     };
   }, [machine, project]);
 
-  // The kept values go on the page; each change once per what the page said (a page that refuses one is not pressed).
+  // What the page should stand at goes on it once per what the page said (a page that refuses a value is not pressed).
   const sent = useRef(new Set<string>());
-  // In a read-only preview a local choice lasts until this board is left or reloaded.
-  const local = useRef(new Set<string>());
   const latestSend = useRef(send);
   useEffect(() => {
     latestSend.current = send;
@@ -83,58 +112,44 @@ export const useSiteProps = (
   const offered = controls !== null;
   useEffect(() => {
     sent.current.clear();
-    local.current.clear();
-  }, [machine, project, board, offered, mayEdit]);
+  }, [machine, project, board, offered, person]);
   useEffect(() => {
-    if (props === null || controls === null || board === null) return;
+    if (controls === null || board === null) return;
+    const shared = props?.[board];
     // Nothing kept for a board nobody touched: the page stays as it is drawn (and as an agent's command left it).
-    const kept = props[board];
-    if (kept === undefined) return;
-    for (const { name, value } of toApply(controls, kept)) {
-      const key = `${board}|${name}|${JSON.stringify(value)}`;
-      if (local.current.has(name) || sent.current.has(key)) continue;
-      sent.current.add(key);
+    if (shared === undefined && Object.keys(mine).length === 0) return;
+    for (const { name, value } of toApply(controls, { ...(shared ?? {}), ...mine })) {
+      const k = `${board}|${name}|${JSON.stringify(value)}`;
+      if (sent.current.has(k)) continue;
+      sent.current.add(k);
       latestSend.current(name, value);
     }
-  }, [props, controls, board]);
+  }, [props, controls, board, mine]);
 
-  const write = useCallback(
+  const keep = useCallback(
     (values: Record<string, TTweakValue>) => {
-      if (board === null) return;
-      writing.current += 1;
-      setProps((p) => ({ ...(p ?? {}), [board]: values }));
-      putSiteProps(machine, project, board, values)
-        .then(setProps, (e: unknown) =>
-          toast(t('next.ds.settings.failed'), {
-            tone: 'error',
-            description: e instanceof Error ? e.message : undefined,
-          }),
-        )
-        .finally(() => {
-          writing.current -= 1;
-        });
+      if (key === null) return;
+      writePersonal(key, values);
+      setPersonal({ key, values });
     },
-    [machine, project, board],
+    [key],
   );
 
   return {
     change: (name, value) => {
       send(name, value);
-      if (controls === null) return;
-      if (!mayEdit) {
-        local.current.add(name);
-        return;
-      }
-      const next = controls.map((c) => (c.name === name ? { ...c, value } : c));
-      const key = `${board}|${name}|${JSON.stringify(value)}`;
-      sent.current.add(key);
-      write(keptValues(next));
+      if (board === null) return;
+      sent.current.add(`${board}|${name}|${JSON.stringify(value)}`);
+      keep({ ...mine, [name]: value });
     },
     reset: () => {
-      if (controls === null) return;
-      for (const c of controls) if (tweakChanged(c) && c.def !== null) send(c.name, c.def);
-      if (mayEdit) write({});
-      else for (const c of controls) local.current.add(c.name);
+      keep({});
+      if (controls === null || board === null) return;
+      const shared = props?.[board] ?? {};
+      for (const c of controls) {
+        const want = Object.hasOwn(shared, c.name) ? shared[c.name] : c.def;
+        if (want !== null && want !== undefined && want !== c.value) send(c.name, want);
+      }
     },
   };
 };

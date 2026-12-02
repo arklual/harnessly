@@ -9,15 +9,31 @@ import (
 
 // SitePages is the people's side of the page commands (HRN-1764, «Макет» → «Страницы»): POST {artifact, action, page?,
 // title?} with action create (title), duplicate (page, title?: a variant of it, as `design page create --variant-of`),
-// rename (page, title), device (page, device id, empty to clear) or remove (page). A page is named by its file, id or title, as in the agents' commands
+// rename (page, title), device (page, device id, empty to clear), design-device (device id for every page that names
+// none, empty to clear) or remove (page); GET ?artifact= (view) is {defaultDevice} of the design. A page is named by its file, id or title, as in the agents' commands
 // (CLIPages); the answer is {ok, page}. Whoever may edit the project may do it; the machine does it, not the hub (a
 // removed page goes to the library's trash).
 func (a *API) SitePages(r *http.Request) Answer {
-	body, id, no := a.deckGuarded(r, RoleEdit, http.MethodPost)
+	min := RoleEdit
+	if r.Method == http.MethodGet {
+		min = RoleView
+	}
+	body, id, no := a.deckGuarded(r, min, http.MethodGet, http.MethodPost)
 	if no != nil {
 		return *no
 	}
 	h := noStore()
+	type designDevice struct {
+		OK            bool   `json:"ok"`
+		DefaultDevice string `json:"defaultDevice"`
+	}
+	if r.Method == http.MethodGet {
+		device := ""
+		if m := a.L.ReadModel(id); m != nil {
+			device = m.Meta.DefaultDevice
+		}
+		return JSON(r, http.StatusOK, designDevice{true, device}, h)
+	}
 	page, _ := strField(body, "page")
 	title, _ := strField(body, "title")
 	title = strings.TrimSpace(title)
@@ -71,6 +87,16 @@ func (a *API) SitePages(r *http.Request) Answer {
 			return answer(Page{}, pageErr(400, locale.Pick("A page and device are required", "Укажите страницу и устройство")))
 		}
 		return answer(a.L.SetPageDevice(id, page, device))
+	case "design-device":
+		device, ok := strField(body, "device")
+		if !ok {
+			return answer(Page{}, pageErr(400, locale.Pick("A device is required", "Укажите устройство")))
+		}
+		meta, err := a.L.SetProjectDevice(id, device)
+		if err != nil {
+			return answer(Page{}, err)
+		}
+		return JSON(r, http.StatusOK, designDevice{true, meta.DefaultDevice}, h)
 	case "rename":
 		if no := need(page, title); no != nil {
 			return *no

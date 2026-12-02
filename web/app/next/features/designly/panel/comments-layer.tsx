@@ -6,6 +6,7 @@
 // with its button inside. The layer rides the page's viewport, so the pins scale with it; their places are in the
 // page's CSS pixels and follow its scroll (`tk:scroll`).
 import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import Icon from '@/next/ui/icon';
 import { t, plural } from '@/next/i18n';
 import { readBridgeMessage, type IPicked } from '@/next/features/designly/page-bridge';
@@ -41,6 +42,8 @@ export interface ICommentsLayerInfo {
 export const CommentsLayerInfo = createContext<ICommentsLayerInfo | null>(null);
 
 const CARD_W = 300;
+/** A pin's side, as site-comments.css draws it. */
+const PIN = 30;
 
 /** The word after the last `@` being typed; null when the caret is not in one. */
 export const mentionQuery = (text: string): string | null => {
@@ -169,18 +172,52 @@ const MentionField = ({
   );
 };
 
-/** A card placed by the corner it opens at, kept inside the layer. */
+/** Where a card stands on the screen: beside its pin (x, y in the layer's pixels), on the side that has room, inside
+ *  the window — over the device's case and the canvas, never clipped by the screen it points into (GitHub #259). */
+export const cardPlace = (
+  pin: { left: number; right: number; top: number },
+  card: { w: number; h: number },
+  view: { w: number; h: number },
+) => {
+  const w = Math.min(card.w, view.w - 16);
+  const left = pin.right + 4 + w <= view.w - 8 ? pin.right + 4 : pin.left - w - 4;
+  return {
+    left: Math.max(8, Math.min(left, view.w - w - 8)),
+    top: Math.max(8, Math.min(pin.top, view.h - card.h - 8)),
+    w,
+  };
+};
+
+/** A card placed by its pin and kept in the window: it lives over everything, so it follows the layer as it moves. */
 const useCardPlace = (x: number, y: number, layer: HTMLElement | null) => {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    const w = layer?.clientWidth ?? 0;
-    const h = layer?.clientHeight ?? 0;
-    const left = Math.max(8, Math.min(x + 18, w - CARD_W - 8));
-    const top = Math.max(8, Math.min(y, h - el.offsetHeight - 8));
-    el.style.setProperty('--x', `${left}px`);
-    el.style.setProperty('--y', `${top}px`);
+    if (!el || !layer) return;
+    let last = '';
+    const place = () => {
+      const box = layer.getBoundingClientRect();
+      const scale = layer.clientWidth > 0 ? box.width / layer.clientWidth : 1;
+      const at = cardPlace(
+        { left: box.left + x * scale, right: box.left + (x + PIN) * scale, top: box.top + y * scale },
+        { w: CARD_W, h: el.offsetHeight },
+        { w: window.innerWidth, h: window.innerHeight },
+      );
+      const key = `${at.left}|${at.top}|${at.w}`;
+      if (key === last) return;
+      last = key;
+      el.style.setProperty('--x', `${at.left}px`);
+      el.style.setProperty('--y', `${at.top}px`);
+      el.style.setProperty('--w', `${at.w}px`);
+    };
+    place();
+    let frame = 0;
+    const loop = () => {
+      place();
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
   });
   return ref;
 };
@@ -214,8 +251,13 @@ const Thread = ({
     if (await store.reply(root.id, text, mentionedIn(text, people))) setReply('');
     setSending(false);
   };
-  return (
-    <div ref={ref} className="hx-cm-card" role="dialog" aria-label={t('next.ds.comments.thread')}>
+  return createPortal(
+    <div
+      ref={ref}
+      className="hx-cm-card hx-cm-card--float"
+      role="dialog"
+      aria-label={t('next.ds.comments.thread')}
+    >
       <div className="hx-cm-card__h">
         <div className="hx-cm-card__tt">
           <span className="hx-cm-card__t">{t('next.ds.comments.thread')}</span>
@@ -341,7 +383,8 @@ const Thread = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 
@@ -383,8 +426,13 @@ const Draft = ({
     setSending(false);
     if (c) onSent(c.id);
   };
-  return (
-    <div ref={ref} className="hx-cm-card hx-cm-draft" role="dialog" aria-label={t('next.ds.comments.new')}>
+  return createPortal(
+    <div
+      ref={ref}
+      className="hx-cm-card hx-cm-card--float hx-cm-draft"
+      role="dialog"
+      aria-label={t('next.ds.comments.new')}
+    >
       <div className="hx-cm-card__h">
         <Avatar name={me} className="hx-cm-av" />
         <div className="hx-cm-card__tt">
@@ -430,7 +478,8 @@ const Draft = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 

@@ -43,7 +43,7 @@
   "next.ds.settings.none": "У этого прототипа нет настроек состояния",
   "next.ds.settings.changed": "Изменено",
   "next.ds.settings.reset": "Вернуть как на доске",
-  "next.ds.settings.failed": "Настройка не сохранилась для всех",
+  "next.ds.settings.failed": "Настройка не сохранилась",
   "next.ds.comments.none": "Пока нет обсуждений",
   "next.ds.comments.start": "Оставить комментарий на макете",
   "next.ds.comments.replies": {
@@ -95,5 +95,8 @@
   "next.ds.pages.cancel": "Отмена",
   "next.ds.pages.failed": "Не получилось: {error}",
   "next.ds.pages.current": "открыта сейчас",
-  "next.ds.overview.owner": "Владелец"
+  "next.ds.overview.owner": "Владелец",
+  "next.ds.overview.opening": "Как открывается по ссылке",
+  "next.ds.overview.openDevice": "Устройство",
+  "next.ds.overview.openingHint": "Одна настройка для всех ссылок и зрителей. Страница может открываться на своём устройстве — это в «Страницы». Зритель может сменить устройство у себя."
 }

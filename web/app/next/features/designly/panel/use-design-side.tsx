@@ -40,7 +40,7 @@ import CommentsLayer, {
 import { SiteCommentsContext, useSiteComments } from '@/next/features/designly/panel/use-site-comments';
 import { useSiteProps } from '@/next/features/designly/panel/use-site-props';
 import { whenOf } from '@/next/features/designly/panel/when';
-import { changeSitePages } from '@/next/features/designly/panel/api';
+import { changeSitePages, fetchDesignDevice } from '@/next/features/designly/panel/api';
 import { toast } from '@/next/features/designly/sdk/toast';
 
 export interface IDesignSideOptions {
@@ -162,9 +162,20 @@ export const useDesignSide = (o: IDesignSideOptions) => {
   // The board's settings: the page's offer, the way to send it a change.
   const [controls, setControls] = useState<ITweak[] | null>(null);
   const send = useRef<((name: string, value: TTweakValue) => void) | null>(null);
-  const props = useSiteProps(o.machine, o.id, o.board, controls, o.mayEdit, (name, value) =>
+  const props = useSiteProps(o.machine, o.id, o.board, controls, (name, value) =>
     send.current?.(name, value),
   );
+
+  // How the design opens by its link (one device for everybody): read once per project, written by whoever may edit.
+  const [openDevice, setOpenDevice] = useState<{ id: string; value: string } | null>(null);
+  useEffect(() => {
+    const now = new AbortController();
+    fetchDesignDevice(o.machine, o.id, now.signal).then(
+      (value) => setOpenDevice({ id: o.id, value }),
+      () => undefined,
+    );
+    return () => now.abort();
+  }, [o.machine, o.id]);
 
   const comments = useSiteComments(o.machine, o.id, o.chat, o.card);
   const commentMode: IDesignComments = {
@@ -268,6 +279,21 @@ export const useDesignSide = (o: IDesignSideOptions) => {
             access={accessLine(o.access)}
             onShare={o.onShare}
             links={linksOf(o.address, guests.state.k === 'ready' ? guests.state.links : [])}
+            openDevice={{
+              value: openDevice?.id === o.id ? openDevice.value : null,
+              onChange: o.mayEdit
+                ? async (device) => {
+                    try {
+                      await changeSitePages(o.machine, o.id, { action: 'design-device', device });
+                    } catch (e) {
+                      toast(e instanceof Error ? e.message : t('next.ds.settings.failed'), { tone: 'error' });
+                      throw e;
+                    }
+                    setOpenDevice({ id: o.id, value: device });
+                    o.onPagesChanged?.();
+                  }
+                : null,
+            }}
           />
         );
       case 'tweaks':

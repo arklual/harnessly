@@ -259,22 +259,28 @@ export const fetchSiteProps = async (m: MachineId, artifact: string, signal?: Ab
     }),
   );
 
-/** Puts a board's values whole: a name left out goes back to the board's own; {} the board as it is drawn. */
-export const putSiteProps = async (
-  m: MachineId,
-  artifact: string,
-  board: string,
-  values: Record<string, TTweakValue>,
-) => readProps(await runtimeJson(m, site('/props'), jsonInit('PUT', { artifact, board, values })));
-
 /** What «Макет» → «Страницы» does with a page (internal/design/site_pages.go): the same commands as the agents'
  *  `design page create/rename/remove`, a duplicate being a variant of the page. A page is named by its file. */
 export type TPageAction =
   | { action: 'device'; page: string; device: string }
+  | { action: 'design-device'; device: string }
   | { action: 'create'; title: string }
   | { action: 'duplicate'; page: string }
   | { action: 'rename'; page: string; title: string }
   | { action: 'remove'; page: string };
+
+/** The device every page of the design opens in unless the page names its own ('' when none). */
+export const fetchDesignDevice = async (
+  m: MachineId,
+  artifact: string,
+  signal?: AbortSignal,
+): Promise<string> => {
+  const got = await runtimeJson<unknown>(m, site(`/pages?artifact=${encodeURIComponent(artifact)}`), {
+    signal,
+    cache: 'no-store',
+  });
+  return isRecord(got) && typeof got.defaultDevice === 'string' ? got.defaultDevice : '';
+};
 
 /** Does it; the answer is the page's file. */
 export const changeSitePages = async (m: MachineId, artifact: string, act: TPageAction): Promise<string> => {

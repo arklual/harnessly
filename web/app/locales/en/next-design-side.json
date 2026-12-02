@@ -41,7 +41,7 @@
   "next.ds.settings.none": "This prototype has no state controls",
   "next.ds.settings.changed": "Changed",
   "next.ds.settings.reset": "Back to the board's own",
-  "next.ds.settings.failed": "The setting was not saved for everybody",
+  "next.ds.settings.failed": "The setting was not saved",
   "next.ds.comments.none": "No threads yet",
   "next.ds.comments.start": "Leave a comment on the design",
   "next.ds.comments.replies": {
@@ -89,5 +89,8 @@
   "next.ds.pages.cancel": "Cancel",
   "next.ds.pages.failed": "Did not work: {error}",
   "next.ds.pages.current": "open now",
-  "next.ds.overview.owner": "Owner"
+  "next.ds.overview.owner": "Owner",
+  "next.ds.overview.opening": "How the link opens",
+  "next.ds.overview.openDevice": "Device",
+  "next.ds.overview.openingHint": "One setting for every link and viewer. A page can open on its own device in Pages. A viewer can switch devices for themselves."
 }

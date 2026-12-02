@@ -121,6 +121,14 @@
   animation: hx-cm-card-in 240ms cubic-bezier(0.2, 1.1, 0.3, 1) backwards;
   color-scheme: light;
 }
+/* Thread and new-comment cards live over everything (a portal in <body>): the device's case and the canvas's clip
+   cannot cut them. comments-layer.tsx places them beside the pin, inside the window. */
+.hx-cm-card--float {
+  position: fixed;
+  z-index: 60;
+  width: var(--w, 300px);
+  font-family: var(--hx-font-ui);
+}
 @keyframes hx-cm-card-in {
   from {
     opacity: 0;

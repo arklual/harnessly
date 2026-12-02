@@ -837,3 +837,55 @@ func TestPageDeviceLegacyAndUnregisteredBoards(t *testing.T) {
 		t.Fatal("adopting the board rewrote the HTML")
 	}
 }
+
+func TestProjectDeviceIsInheritedByPagesWithoutTheirOwn(t *testing.T) {
+	l, _ := migratedLibrary(t)
+	own, err := l.SetPageDevice("admin", "All.dc.html", "ipad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.SetProjectDevice("admin", "ip16"); err != nil {
+		t.Fatal(err)
+	}
+	art := l.ReadArtifact("admin")
+	if len(art.Boards) < 2 {
+		t.Fatal("the fixture needs two pages", art.Boards)
+	}
+	for _, b := range art.Boards {
+		want := "ip16"
+		if b.ID == own.ID {
+			want = "ipad"
+		}
+		if b.DefaultDevice != want {
+			t.Fatalf("board %s opens on %q, want %q", b.Path, b.DefaultDevice, want)
+		}
+	}
+	if m := l.ReadModel("admin"); m == nil || m.Meta.DefaultDevice != "ip16" {
+		t.Fatal("the design's device is not kept in meta/project.json")
+	}
+	if _, err := l.SetProjectDevice("admin", "nope"); err == nil {
+		t.Fatal("an unknown device was taken")
+	}
+	if _, err := l.SetProjectDevice("admin", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range l.ReadArtifact("admin").Boards {
+		if b.ID != own.ID && b.DefaultDevice != "" {
+			t.Fatal("clearing the design's device left it on a page", b)
+		}
+	}
+}
+
+// GitHub #259: the hub's working copy runs as a uid no passwd names; the person of a comment comes from the session.
+func TestIdentityOfWithoutAnOSUser(t *testing.T) {
+	l := New(Config{LibraryDir: t.TempDir(), DataDir: t.TempDir()})
+	l.osUser = func() string { return "" }
+	t.Setenv("USER", "")
+	who, err := l.IdentityOf("Ann@Example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if who.PersonID != "ann@example.com" || who.Person != "ann" || who.Runtime == "" {
+		t.Fatalf("%+v", who)
+	}
+}

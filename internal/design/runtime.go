@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -115,7 +116,12 @@ func (l *Library) Identity() (Identity, error) {
 		name0 = u.Username
 	}
 	if name0 == "" {
-		return Identity{}, claimErr(locale.Pick("Could not tell which user this machine runs as", "Не удалось узнать, от какого пользователя работает эта машина"))
+		// A container (the hub's working copy of a shared project) may run as a uid no passwd names: the files are
+		// still written by that uid, and the person comes from the signed-in session, not from the OS.
+		name0 = strings.TrimSpace(os.Getenv("USER"))
+	}
+	if name0 == "" {
+		name0 = "uid-" + strconv.Itoa(os.Getuid())
 	}
 	u := struct{ Username string }{name0}
 	local, _, _ := strings.Cut(l.ownerEmail(), "@")

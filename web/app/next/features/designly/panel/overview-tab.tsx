@@ -10,6 +10,7 @@ import { copyText } from '@/next/features/designly/access/copy-link';
 import { toast } from '@/next/features/designly/sdk/toast';
 import { whenOf, whoOf } from '@/next/features/designly/panel/when';
 import Avatar from '@/next/features/designly/panel/avatar';
+import DesignDevice, { type IDesignDevice } from '@/next/features/designly/panel/design-device';
 
 export interface IOverviewPerson {
   name: string;
@@ -45,6 +46,8 @@ export interface IOverviewTabProps {
   access: string;
   onShare?: () => void;
   links: readonly IOverviewLink[];
+  /** How the design opens by its link: one device for every viewer and every link; absent when unknown. */
+  openDevice?: IDesignDevice;
 }
 
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -165,6 +168,13 @@ const OverviewTab = (p: IOverviewTabProps) => {
           </button>
         </div>
       ))}
+      {p.openDevice && p.openDevice.value !== null && (
+        <>
+          <div className="hx-ds-h">{t('next.ds.overview.opening')}</div>
+          <DesignDevice {...p.openDevice} />
+          <div className="hx-ds-line__m hx-ds-ov__hint">{t('next.ds.overview.openingHint')}</div>
+        </>
+      )}
     </div>
   );
 };

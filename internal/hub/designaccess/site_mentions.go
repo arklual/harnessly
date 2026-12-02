@@ -11,9 +11,12 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
-// A person called by @ in a comment on a site board (HRN-1764) hears of it: the hub saved the comment
-// (site/comments, an edit route), so it rings each person the comment names who has the project open to them — never
-// the author, never anyone the project is closed to — with a link that opens the board on the thread.
+// A comment on a site board (HRN-1764) is heard of: the hub saved it (site/comments, an edit route), so it rings
+//   - each person the comment calls by @, whether or not the project is open to them: the link opens the board on the
+//     thread for whoever may see it, and the «no access» page with its request button for anyone else (the request
+//     then rings those who run the access, noticeRequest);
+//   - the owner and everyone who may edit the project, called or not.
+// Never the author, and each person once.
 
 const siteMentionsMax = 10
 
@@ -53,7 +56,7 @@ func (s *Service) ringSiteMentions(t *txn, p project, m store.Machine, projectID
 		return
 	}
 	var c siteMentioned
-	if json.Unmarshal(rec.body.Bytes(), &c) != nil || c.ID == "" || len(c.Mentions) == 0 {
+	if json.Unmarshal(rec.body.Bytes(), &c) != nil || c.ID == "" {
 		return
 	}
 	text := strings.TrimSpace(c.Text)
@@ -69,19 +72,47 @@ func (s *Service) ringSiteMentions(t *txn, p project, m store.Machine, projectID
 	if who == "" {
 		who = "Кто-то"
 	}
-	seen := map[string]bool{author: true}
+	body := who + ": " + text
+	seen := map[string]bool{normEmail(author): true}
 	for i, mt := range c.Mentions {
 		if i == siteMentionsMax {
 			break
 		}
 		email := normEmail(mt.Email)
-		if email == "" || seen[email] {
+		if email == "" || !strings.Contains(email, "@") || seen[email] {
 			continue
 		}
 		seen[email] = true
+		// The text stays with those the project is open to: anyone else learns only who called them and where to ask.
+		say := body
 		if f, err := t.fold(p, email); err != nil || f.Role == "" {
+			say = who + " позвал(а) вас в комментарии. Чтобы прочитать, запросите доступ к макету по ссылке"
+		}
+		s.send(m.ID, email, "mention:"+projectID+":"+c.ID, "Вас упомянули в комментарии к макету", say, link)
+	}
+	for _, email := range siteEditors(t, p, projectID) {
+		if seen[email] {
 			continue
 		}
-		s.send(m.ID, email, "mention:"+projectID+":"+c.ID, "Вас упомянули в комментарии к макету", who+": "+text, link)
+		seen[email] = true
+		s.send(m.ID, email, "comment:"+projectID+":"+c.ID, "Новый комментарий к макету", body, link)
 	}
+}
+
+// siteEditors are the owner and the people who may edit the project now (their grant has not run out).
+func siteEditors(t *txn, p project, projectID string) []string {
+	out := []string{}
+	if p.Owner != "" {
+		out = append(out, normEmail(p.Owner))
+	}
+	people, err := t.members(projectID)
+	if err != nil {
+		return out
+	}
+	for _, mb := range people {
+		if live(mb.Expires, t.now) && (mb.Role == roleEdit || mb.Role == roleManage) {
+			out = append(out, normEmail(mb.Email))
+		}
+	}
+	return out
 }

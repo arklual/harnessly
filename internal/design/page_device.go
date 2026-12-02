@@ -68,6 +68,36 @@ func (l *Library) SetPageDevice(id, ref, device string) (Page, error) {
 	return p, nil
 }
 
+// SetProjectDevice sets the device every page of the design opens in unless the page names its own ("" clears it).
+func (l *Library) SetProjectDevice(id, device string) (ProjectMeta, error) {
+	if !validPageDevice(device) {
+		return ProjectMeta{}, pageErr(400, locale.Pick("Unknown display device", "Неизвестное устройство просмотра"))
+	}
+	mu := l.lockOf("boards\x00" + id)
+	mu.Lock()
+	defer mu.Unlock()
+	if !IsLibraryID(id) || !isRealDir(l.ProjectDir(id)) {
+		return ProjectMeta{}, pageErr(404, locale.Pick("No such project", "Нет такого проекта"))
+	}
+	m, err := l.requireModel(id)
+	if err != nil {
+		return ProjectMeta{}, err
+	}
+	meta := m.Meta
+	if meta.DefaultDevice == device {
+		return meta, nil
+	}
+	meta.DefaultDevice = device
+	changed, err := l.writeProjectMeta(id, meta)
+	if err != nil {
+		return ProjectMeta{}, err
+	}
+	if changed {
+		l.afterPageChange(id)
+	}
+	return meta, nil
+}
+
 // Older projects store their board list in artifact.json. Keep that format and any extra fields until the project is migrated.
 func (l *Library) setLegacyPageDevice(id, ref, device string) (Page, error) {
 	m := l.MigrationModel(id)

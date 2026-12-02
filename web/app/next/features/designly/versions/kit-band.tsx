@@ -57,9 +57,10 @@ export interface IProjectKitInfo {
 }
 
 /** Whether the band has anything to show for the project: it is on a kit or is a kit's draft. */
+// A newer kit version is no reason to stand over the canvas: the project stays on its pinned version, and the kit's
+// own page offers the update. The band shows only for a draft, where there is something to finish.
 export const hasKitBand = (info: IProjectKitInfo): boolean =>
-  info.kit !== null &&
-  (!!(info.kit.pin?.draft || info.kit.update) || (info.kit.kitDraftOf !== undefined && info.state !== null));
+  info.kit !== null && (!!info.kit.pin?.draft || (info.kit.kitDraftOf !== undefined && info.state !== null));
 
 /** The project's kit and, for the kit's draft, the kit's state; read again while on screen. */
 export const useProjectKit = (machine: MachineId, id: string): IProjectKitInfo => {

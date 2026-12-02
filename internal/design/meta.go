@@ -104,7 +104,9 @@ type ProjectMeta struct {
 	// CanvasKey is the key of canvas.json the project's own data goes under, fixed when meta/ is made so that every
 	// runtime and command builds the same file whatever its settings.
 	CanvasKey string
-	raw       *jsvalue.Object
+	// DefaultDevice is the device every page opens in unless the page names its own ("" keeps the viewer's).
+	DefaultDevice string
+	raw           *jsvalue.Object
 }
 
 // Page is meta/pages/<id>.json: File is the board under project/ (a *.dc.html, or a page with its query).
@@ -192,6 +194,7 @@ func parseProjectMeta(o *jsvalue.Object, fallbackTitle string) ProjectMeta {
 	if s, ok := CleanText(get(o, "canvasKey"), 64); ok && canvasKeyRe.MatchString(s) {
 		m.CanvasKey = s
 	}
+	m.DefaultDevice = pageDeviceOf(o)
 	return m
 }
 
@@ -363,9 +366,12 @@ func (m ProjectMeta) document() []byte {
 	if m.CanvasKey != "" {
 		o.Set("canvasKey", m.CanvasKey)
 	}
+	if m.DefaultDevice != "" {
+		o.Set("defaultDevice", m.DefaultDevice)
+	}
 	if m.raw != nil {
 		for _, k := range m.raw.Keys() {
-			if !o.Has(k) && k != "source" && k != "createdAt" && k != "canvasKey" {
+			if !o.Has(k) && k != "source" && k != "createdAt" && k != "canvasKey" && k != "defaultDevice" {
 				v, _ := m.raw.Get(k)
 				o.Set(k, v)
 			}
@@ -446,12 +452,19 @@ func modelBoards(project string, m *ProjectModel) []Board {
 		named[pageFileOf(p.File)] = true
 		titles[p.Title] = true
 		if exists(filepath.Join(append([]string{project}, strings.Split(pageFileOf(p.File), "/")...)...)) {
-			out = append(out, boardOfPage(p))
+			b := boardOfPage(p)
+			if b.DefaultDevice == "" {
+				b.DefaultDevice = m.Meta.DefaultDevice
+			}
+			out = append(out, b)
 		}
 	}
 	for _, b := range scanBoards(project) {
 		if named[b.Path] || titles[b.Title] || isWrapperFile(filepath.Join(project, b.Path)) {
 			continue
+		}
+		if b.DefaultDevice == "" {
+			b.DefaultDevice = m.Meta.DefaultDevice
 		}
 		out = append(out, b)
 	}

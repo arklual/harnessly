@@ -128,26 +128,31 @@ it.each([false, true])(
   },
 );
 
-it('keeps read-only preview changes local while an editor saves the same board setting', async () => {
+it('keeps state changes personal to the viewer and the page, never written for everybody', async () => {
+  window.localStorage.clear();
   const read = vi.spyOn(settingsApi, 'fetchSiteProps').mockResolvedValue({ page: {} });
-  const put = vi.spyOn(settingsApi, 'putSiteProps').mockResolvedValue({ page: { theme: 'dark' } });
   const send = vi.fn();
   const view = renderHook(
-    ({ mayEdit }) => useSiteProps('m', 'project', 'page', [{ ...theme, value: 'light' }], mayEdit, send),
-    { initialProps: { mayEdit: false } },
+    ({ board }) => useSiteProps('m', 'project', board, [{ ...theme, value: 'light' }], send),
+    { initialProps: { board: 'page' } },
   );
   await act(async () => {
     await read.mock.results[0].value;
   });
   act(() => view.result.current.change('theme', 'dark'));
   expect(send).toHaveBeenLastCalledWith('theme', 'dark');
+  const kept = Object.keys(window.localStorage).filter((k) => k.startsWith('hx-design-state:'));
+  expect(kept).toHaveLength(1);
+  expect(JSON.parse(window.localStorage.getItem(kept[0])!)).toEqual({ theme: 'dark' });
+  // Another page with a control of the same name starts from its own values.
+  send.mockClear();
+  view.rerender({ board: 'other' });
+  expect(send).not.toHaveBeenCalled();
+  // Coming back puts this viewer's choice on the page again.
+  view.rerender({ board: 'page' });
+  expect(send).toHaveBeenLastCalledWith('theme', 'dark');
   act(() => view.result.current.reset());
-  expect(put).not.toHaveBeenCalled();
-  view.rerender({ mayEdit: true });
-  await act(async () => {
-    view.result.current.change('theme', 'dark');
-  });
-  expect(put).toHaveBeenCalledExactlyOnceWith('m', 'project', 'page', { theme: 'dark' });
+  expect(Object.keys(window.localStorage).filter((k) => k.startsWith('hx-design-state:'))).toHaveLength(0);
 });
 
 const renderPageWithOpeningDevice = () => {
