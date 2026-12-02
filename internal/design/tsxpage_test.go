@@ -250,3 +250,50 @@ func TestServePagesForBrowser(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 }
+
+// A board is built against the kit version the project is pinned to (its component ids, its React). Moving the pin
+// rebuilds the project's boards at once, in view mode too: the stale board asked the new bundle for components it
+// does not have and the page stayed a render error (HRN-1870).
+func TestMovingTheKitPinRebuildsTheBuiltBoards(t *testing.T) {
+	l, project := pagesRig(t)
+	kits := l.cfg.KitsDir
+	writeFile(t, filepath.Join(kits, "acme-ds", "1.0.0", "kit.json"), `{"id":"acme-ds","version":"1.0.0"}`)
+	newer := strings.NewReplacer(`"id": "Button"`, `"id": "AButton"`, `"id": "Root"`, `"id": "ARoot"`, `"id": "Chip"`, `"id": "AChip"`,
+		`"version": "1.0.0"`, `"version": "1.1.0"`).Replace(pagesKitManifest)
+	writeFile(t, filepath.Join(kits, "acme-ds", "1.1.0", "kit.json"), `{"id":"acme-ds","version":"1.1.0"}`)
+	writeFile(t, filepath.Join(kits, "acme-ds", "1.1.0", "themes", "plain", "design-system.json"), newer)
+	board := func() string { return readFileT(t, filepath.Join(project, "home.dc.html")) }
+
+	if b := l.BuildPage("x", "home"); b.Status != "built" {
+		t.Fatalf("build: %+v", b)
+	}
+	if got := board(); !strings.Contains(got, `"Root"`) || strings.Contains(got, `"ARoot"`) {
+		t.Fatal("the board is not built against 1.0.0")
+	}
+	l.WatchPages()
+	time.Sleep(300 * time.Millisecond)
+	if _, err := l.UseKitVersion("x", "1.1.0", false); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(board(), `"ARoot"`) {
+		if time.Now().After(deadline) {
+			t.Fatal("the board stayed built against the old kit version after the pin moved")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestOnlyTheKitPinOfTheProjectMetaRebuildsItsPages(t *testing.T) {
+	for rel, want := range map[string]bool{
+		"x/meta/project.json":      true,
+		"x/meta/pages/a.json":      false,
+		"x/meta/other.json":        false,
+		"x/project/pages/a.tsx":    true,
+		"x/project/ds/a/tokens.ts": false,
+	} {
+		if _, got := pageSourceRel(rel); got != want {
+			t.Errorf("%s: %v, want %v", rel, got, want)
+		}
+	}
+}

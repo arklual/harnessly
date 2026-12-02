@@ -770,9 +770,15 @@ func (l *Library) PageSourceProblems(project string) []PageSourceProblem {
 	return out
 }
 
-// pageSourceRel is whether rel (a library path) is a file a page module is built from, and the project it is in.
+// pageSourceRel is whether rel (a library path) is a file a page module is built from (or the project's meta, which
+// holds the kit pin the boards are built against), and the project it is in.
 func pageSourceRel(rel string) (project string, ok bool) {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
+	if len(parts) == 3 && parts[1] == MetaDirname && parts[2] == MetaProjectFile && IsLibraryID(parts[0]) {
+		// The project's kit pin lives here: a board is built against the pinned kit version (its components, its
+		// React, its theme), so moving the pin makes every built board stale (HRN-1870).
+		return parts[0], true
+	}
 	if len(parts) < 3 || parts[1] != ProjectDirname || !IsLibraryID(parts[0]) {
 		return "", false
 	}
