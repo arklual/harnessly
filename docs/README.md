@@ -24,7 +24,7 @@ search and read it with `harnessly docs`. Sections are folders with a `section.j
 | [Connecting machines](hub/machine.md) | Outbound machine tunnels (no open inbound ports), profiles (`dir`, `container`, `full`) |
 | [Organizations & access](hub/orgs.md) | Orgs, spaces, teams, roles, invitations, and sign-in providers |
 | [Routines](hub/routines.md) & [Automations](hub/automations.md) | Recurring agent tasks with cross-run memory, deterministic checks, and event-driven triggers |
-| [Analytics & economics](hub/analytics.md) & [Usage](hub/usage.md) | Org/team spend (`list` vs `paid`), pooled subscriptions, KPIs, and provider limits |
+| [Analytics & economics](hub/analytics.md) & [Usage](hub/usage.md) | Org/team spend (`list` vs `paid`), subscriptions, KPIs, and provider limits |
 | [Environment & catalog](hub/environment.md) | Shared team skills, apps, MCP servers, and rollout presets |
 | [Hub architecture](hub/architecture.md) & [API contract](hub/api.md) | Hub internals, event bus, store replication, and client/agent contracts |
 

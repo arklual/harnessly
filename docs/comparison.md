@@ -11,7 +11,7 @@ did not guess.
   closes, and produce shared deliverables — code, diffs, MRs, clickable prototypes, slide decks, H.264 MP4 videos,
   published sites, scheduled digests, and custom apps — with team auth, roles, and spend/KPI visibility.
 - **Pick Claude Code / Cowork / Claude Design** if you are all-in on Anthropic's hosted ecosystem, want zero
-  self-hosting, and only need Anthropic models under a claude.ai subscription.
+  self-hosting, and only need Claude models (through a Claude plan, the Anthropic API, or Bedrock / Vertex / Foundry).
 - **Pick Cursor** if you want an AI-native desktop code editor (VS Code fork) for interactive local pair programming on
   your laptop.
 - **Pick Hermes Agent or OpenClaw** if you want a personal autonomous agent harness with self-improving Markdown skills
@@ -36,8 +36,8 @@ did not guess.
 | **Prototypes, decks & video** | Sinopia Studio: clickable prototypes with pinned comments, viewer replays & click maps, decks (PDF/PPTX/PNG/HTML), H.264 MP4 video render, published sites with rollback; works with machine off | Claude Design (prototypes & decks; no MP4 video render, no self-host) | No | No | No | No | No | No | No |
 | **Apps, plugins & connectors** | `@harnessly/app-sdk` (Apache-2.0): pane tabs, chat cards, full screens, Day Feed / Inbox (Telegram, IMAP, CalDAV, RSS, Obsidian, Webhooks), Sinopia checks, OAuth MCP | Claude Code plugins & MCP | VS Code extensions & MCP | Self-written Markdown skills & MCP | Markdown skills & folders | TypeScript SDK & `paseo-plugin` | ? | `orca-plugins` marketplace | MCP & automations |
 | **Routines, approvals & secrets** | Scheduled routines with cross-run memory, `harnessly ask approve` with Telegram buttons, Secrets Safe (zero tokens in chat), `agent-guard` hooks | In-app confirmations; no built-in secrets safe or Telegram approval bot | In-IDE confirmations | Cron/background tasks, persistent `MEMORY.md`, Telegram gateway | File-based memory & schedules | Phone/desktop step approval | Per-thread permission modes | Phone/desktop step approval | Phone approval & voice |
-| **Team economics & KPI** | Hub analytics: org/team/personal spend (`list` vs `paid`), pooled subscriptions, KPIs, provider quota forecasts | Anthropic Admin billing | Cursor team usage | Local token logs | ? | ? | Personal usage totals across providers | ? | ? |
-| **Vendor account required** | No (bring your own CLI subscriptions, API keys, or Ollama) | Yes (`claude.ai` Pro/Max/Team/Enterprise) | Yes (Cursor account) | No | No | No | Only for T3 Connect | Only for Orca Relay | Only for hosted relay |
+| **Team economics & KPI** | Hub analytics: org/team/personal spend (`list` vs `paid`), subscriptions and API keys, KPIs, provider quota forecasts | Anthropic Admin billing | Cursor team usage | Local token logs | ? | ? | Personal usage totals across providers | ? | ? |
+| **Vendor account required** | No (each person signs in to each CLI with their own subscription or API key, or uses Ollama) | Yes (a Claude plan, an Anthropic Console API key, or a cloud provider account) | Yes (Cursor account) | No | No | No | Only for T3 Connect | Only for Orca Relay | Only for hosted relay |
 
 ## Honest caveats about harnessly
 
@@ -53,7 +53,8 @@ did not guess.
 - **Claude Code / Cowork / Claude Design** ([claude.com](https://claude.com)). Anthropic's first-party agentic suite:
   Claude Code for engineering (plus `claude remote-control` for up to 32 sessions bridged through Anthropic's servers),
   Cowork for knowledge-work folders and desktop sandboxes, and Claude Design for visual prototyping and slide decks.
-  Deeply integrated, closed-source, and tied to Anthropic's cloud and subscription plans.
+  Deeply integrated and closed-source; Claude Code itself runs locally and signs in with a Claude plan, an Anthropic API key,
+  or a cloud provider (Bedrock, Vertex, Foundry). harnessly runs that same unmodified CLI and does not replace it.
 - **Cursor** ([cursor.com](https://cursor.com)). AI-first VS Code fork for interactive pair programming, codebase
   indexing, and multi-file editing. Different primary job from a server-side team agent hub; many engineers use Cursor
   locally alongside server-side agents.

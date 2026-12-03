@@ -89,6 +89,10 @@ flowchart LR
   other command-line tool.
 - **Bring your own subscriptions, keys & proxies** — Anthropic, OpenAI, Google, Grok, Kimi, GLM, local Ollama, or your
   company's OpenAI/Anthropic-compatible proxy via [model profiles](docs/model-profiles.md), with zero token markup.
+- **Vendor terms** — harnessly runs each CLI as its vendor publishes it and keeps every login method the CLI has. Each
+  person signs in with their own account or API key through the CLI's own flow; harnessly does not resell model usage
+  and does not collect or route claude.ai credentials. See Anthropic's
+  [terms for products that run Claude Code](https://code.claude.com/docs/en/legal-and-compliance).
 
 ---
 
@@ -118,7 +122,7 @@ Run harnessly standalone on one box, or add the **self-hosted Hub** so a whole t
   me on failure"*); the hub schedules runs on your machine, preserves cross-run memory, runs deterministic checks, and
   delivers reports and artifacts ([docs/hub/routines.md](docs/hub/routines.md),
   [docs/hub/automations.md](docs/hub/automations.md)).
-- **Team economics & KPI** — organization, team, and personal spend across API keys and pooled subscriptions (`list` vs
+- **Team economics & KPI** — organization, team, and personal spend across API keys and subscriptions (`list` vs
   reconciled `paid` cost), provider quota forecasts, and session KPIs ([docs/hub/analytics.md](docs/hub/analytics.md)).
 - **Ask a human (Telegram & web)** — agents request decisions or explicit approvals with interactive buttons and wait
   for the answer:
@@ -368,3 +372,7 @@ service, the AGPL asks you to offer its source to the people who use it. Commerc
 The app SDK **`@harnessly/app-sdk`** stays **Apache-2.0**, so apps and plugins built on it are not bound by the AGPL.
 Releases published prior to the license change remain Apache-2.0. Third-party notices:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Claude, Claude Code and Anthropic are trademarks of Anthropic, PBC; Codex and OpenAI are trademarks of OpenAI;
+Antigravity and Gemini are trademarks of Google LLC. harnessly runs these tools but is not built, endorsed or
+sponsored by their vendors.
