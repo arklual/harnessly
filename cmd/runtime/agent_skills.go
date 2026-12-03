@@ -139,8 +139,8 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 	b.WriteString(designPromptText)
 	if !strings.EqualFold(strings.TrimSpace(os.Getenv("RUNTIME_BROWSER")), "off") {
 		b.WriteString("## Browser\n\n")
-		b.WriteString("A Chrome of your own is already available, with or without the person's page: use `chrome_*` tools or " +
-			"`harnessly browser`. Any `browser_*` tools act in the tab the person has open in the right pane instead. " +
+		b.WriteString("The chat has one browser, a Chrome of your own: use `chrome_*` tools or `harnessly browser`. The person " +
+			"sees it in the right pane and opens sites in it too, so a page they opened is one of its tabs (`chrome_tabs`). " +
 			"Install nothing and never ask for passwords in chat. Take a `chrome_snapshot` before acting on elements. " +
 			"To sign in, use `chrome_fill_secret` for an existing safe entry; otherwise use `chrome_request_login`. " +
 			"If you ran JavaScript on a tab, use `chrome_open` to create a fresh tab before entering a secret.\n\n")

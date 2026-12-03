@@ -22,10 +22,6 @@ export const en: Record<Key, Entry> = {
   'landing.orgsOffTitle': 'Organizations are off',
   'landing.orgsOff': 'Organizations are not enabled on this hub. Ask the administrator to turn them on.',
 
-  // ---- remote browser
-  'browser.connecting': 'Connecting to the browser…',
-  'browser.failed': 'Could not connect to the browser.',
-
   // ---- formats
   'fmt.gb': '{n} GB',
   'fmt.mb': '{n} MB',

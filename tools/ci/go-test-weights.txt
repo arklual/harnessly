@@ -21,7 +21,6 @@ internal/secrets/execkv 14
 internal/hub/auth 13
 internal/hub/link 11
 internal/status 11
-internal/browseract 10
 internal/hub/mrsource 10
 internal/hub/relay 10
 internal/filesync 9

@@ -5,7 +5,7 @@
 import type { OpenTarget } from '@/next/protocol/v2';
 
 export interface IOpenPlaceActions {
-  /** The pane's browser is asked for `target` (the live browser starts). */
+  /** The pane's browser is asked for `target` (an outside site goes on to the agent's browser). */
   browser: (target: string) => void;
   /** A native tab of the pane; the id of the tab, or null while the pane cannot show one. */
   show: (tab: Exclude<OpenTarget['tab'], 'browser' | 'link' | 'design'>, target: string) => string | null;

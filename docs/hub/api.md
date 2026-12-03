@@ -486,7 +486,6 @@ The hub never logs request bodies of `…/key`, `…/env`, `…/proxy`, `…/log
 | Path | What |
 | --- | --- |
 | `/m/{machineId}/*` (path mode, on the hub origin) | needs the hub session and membership, and a machine an instance administrator connected (else 403 `machine_untrusted`); otherwise 302 to `/signin?next=…` |
-| `GET /api/machines/{machineId}/browser/ws` | a signed-in person who may open the machine; WebSocket, the machine's browser channel, passed to the machine as `/api/browser/ws`; refused from another site |
 | `GET /design-invites/{token}` | a navigation only: no session sends the person to `/signin?next=…`, a signed-in person is handed to the design access API, which consumes the invite ([design-access.md](design-access.md)) |
 | `GET /api/site-entry` | where a visitor of a team-only site is sent to prove who they are: the hub checks the person is signed in and a member of the site's space, then sends them back to the site with a one-time ticket ([sites.md](sites.md)); present only when sites are on |
 | `GET /api/admin/network`, `PUT /api/admin/network` | an administrator of the installation: read and replace the network policy served at `/dl/network.json`; a policy that is not valid is refused |

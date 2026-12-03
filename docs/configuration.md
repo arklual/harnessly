@@ -124,8 +124,6 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_CODEXBAR_BIN` | the codexbar binary the core polls for Claude's usage limits (unset: none) |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | the agent CLIs' own folders, `~/.claude` and `~/.codex` by default |
 | `RUNTIME_TMUX_BIN` | the tmux program the runtime runs (default: the first `tmux` on an absolute `PATH` entry that is a program, not a guard script) |
-| `RUNTIME_LIVE_BROWSER_BIN`, `RUNTIME_LIVE_BROWSER_ARGS` | the browser the live browser of the right pane runs (default: `google-chrome`, `chromium` and their variants on `PATH`) and extra command-line flags for it |
-| `RUNTIME_LIVE_BROWSER_MAX_TABS`, `RUNTIME_LIVE_BROWSER_IDLE_MIN`, `RUNTIME_LIVE_BROWSER_NICE` | pages open at once (default 4), minutes without a page before the browser closes (3), and the browser's nice value (10) |
 | `RUNTIME_CODEX_MEMORY` | `off`, `0` or `false` starts Codex chats without the memory feature this runtime turns on by default; a `features.memories` in the person's own `config.toml` wins |
 | `RUNTIME_CLI_AUTOUPDATE` | `off` leaves the Claude Code and Codex programs alone: the runtime then does not install new versions beside the running one |
 | `RUNTIME_MACHINE_NAME`, `RUNTIME_FLEET_ID` | the machine's display name for messages between machines (default the host name) and the id the fleet's gateway knows it by (default the host name made of lowercase letters, digits and dashes) |
@@ -565,7 +563,11 @@ tab, issue and pull request links show as chips with their state.
 
 ### Agent browser
 
-The agent browser starts lazily with a project-specific profile, separate from the VNC browser.
+The agent browser is the one browser of a chat: the agent drives it with its `chrome_*` tools, and the person sees it in
+the right pane and opens sites in it too (an outside site typed into the pane's browser tab opens as a tab here; the
+machine's dev servers and the team's own sites stay in the pane's proxied tab). It starts lazily with a
+project-specific profile. Chrome runs with `--disable-blink-features=AutomationControlled`: the debugging pipe alone
+would make it tell every page it is automated (`navigator.webdriver`), and Google's sign-in then refuses it.
 Its detached `browser-host` process keeps Chrome alive across runtime restarts. Managed
 profiles live in `<data>/agent-browser/profiles/<id>/chrome`; metadata and the bounded
 `host.log` live beside that directory. Private sockets live in `<data>/agent-browser/run`,
@@ -579,16 +581,15 @@ The runtime service must use `KillMode=process` to preserve the host on restart.
 | `RUNTIME_BROWSER_CHROME` | optional Chrome executable; otherwise searches system Chrome/Chromium, macOS applications, then the pinned cache; downloads on first use. Snap is the last resort and must pass a private-pipe probe |
 | `RUNTIME_BROWSER_DOWNLOAD` | `off` forbids automatic downloads; system browsers and the verified installed cache remain usable |
 | `RUNTIME_BROWSER_CHROME_URL` | full archive URL for an internal mirror; the pinned SHA-256 is still mandatory |
-| `RUNTIME_BROWSER_MODE` | `auto` (default), `xvfb`, or `headless`; auto uses a private Xvfb when available, otherwise `--headless=new` |
-| `RUNTIME_BROWSER_CHROME_ARGS` | extra whitespace-separated Chrome arguments, also used by the VNC browser; managed agent profiles follow the Settings → Browser sandbox preference, and `--no-sandbox` here turns their sandbox off as well (the container image sets it) |
+| `RUNTIME_BROWSER_MODE` | `auto` (default), `xvfb`, or `headless`; auto uses a private Xvfb when available, otherwise `--headless=new`. Headless Chrome names itself `HeadlessChrome` to sites and Google's sign-in refuses it: keep Xvfb on the machine where people sign in to Google |
+| `RUNTIME_BROWSER_CHROME_ARGS` | extra whitespace-separated Chrome arguments; managed agent profiles follow the Settings → Browser sandbox preference, and `--no-sandbox` here turns their sandbox off as well (the container image sets it) |
 | `RUNTIME_BROWSER_IDLE` | idle shutdown as a Go duration; default `3m`, `0` or `off` keeps browsers running. A profile with no viewers or calls stops and restores its tabs on next use; the host keeps the session cookies across the stop, so sites stay signed in. A host left without a runtime (an update, a crash) closes itself after the same time |
 | `RUNTIME_BROWSER_MAX_HOSTS` | managed agent browsers running at once, default `3`; one more closes the longest idle and is refused while all are busy; `0` is no bound |
 | `RUNTIME_BROWSER_MAX_TABS` | tabs of one agent browser, default `8`; also its `--renderer-process-limit`; `0` is no bound |
 | `RUNTIME_BROWSER_NICE` | priority of the agent browser's Chrome and Xvfb (`nice`), default `10` |
 | `RUNTIME_BROWSER_DOWNLOAD_LIMIT` | largest download in bytes, default 100 MiB; files land in the profile's `downloads/` (never `~/Downloads`), which holds up to five times the limit; `0` or `off` refuses downloads |
 
-The agent browser goes out only through its host's egress proxy (`--proxy-server`, the one the pane's live browser
-uses): it opens public addresses and the hosts of `RUNTIME_PREVIEW_PRIVATE_HOSTS`, and on `localhost` only this
+The agent browser goes out only through its host's egress proxy (`--proxy-server`): it opens public addresses and the hosts of `RUNTIME_PREVIEW_PRIVATE_HOSTS`, and on `localhost` only this
 machine's dev servers (this user's listeners, not the runtime's, the machine agent's or `RUNTIME_RESERVED_PORTS`).
 Private networks, link-local addresses and the machine's own addresses (`RUNTIME_PREVIEW_SELF_IPS`) are refused,
 for every request of a page; a name is checked by the address it resolves to, and the proxy connects to that address.

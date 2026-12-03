@@ -2,7 +2,6 @@
 // the servers that listen on the machine, the chat's own first. The page is the address opened in a preview slot.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { DeviceMenu, MoreMenu, VaultMenu, type IVaultView } from '@/next/features/pane/browser-tools';
-import { AgentCursor, type IAgentCursorAt } from '@/next/features/pane/agent-overlay';
 import SiteDevtools from '@/next/features/designly/site-devtools';
 import type { TDevTab } from '@/next/features/designly/devtools-data';
 import type { IDomBridge } from '@/next/features/designly/use-dom-bridge';
@@ -27,11 +26,6 @@ import type { IListeningPort } from '@/next/core/net/preview';
 import { t } from '@/next/i18n';
 import { SIGN_IN, type TSignIn } from '@/next/features/pane/stand-sign-in';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
-import LiveView, { type ILiveViewProps } from '@/next/features/pane/live-view';
-import NativeView, { paneBrowser } from '@/next/features/pane/native-view';
-
-/** The shell's own browser when it has one, else the machine's live browser. */
-const PageView = paneBrowser() ? NativeView : LiveView;
 
 export interface IBrowserViewProps {
   /** What the bar shows; empty for a new tab. */
@@ -90,14 +84,10 @@ export interface IBrowserViewProps {
   onScreen: (screen: IBrowserScreen) => void;
   /** The page's own address, which the person's browser can open; null for a server of the machine. */
   outsideUrl: string | null;
-  /** The chat's agent acting on the page; null where no agent can. */
-  agent: IBrowserAgentView | null;
   /** DevTools of the page under it; null where there are none. */
   devtools: IBrowserDevtools | null;
   /** The safe's entries for the page's site; null where the safe has none for it. */
   vault: IVaultView | null;
-  /** The page in the machine's live browser (an outside site); null when the page is in a slot. */
-  live: IBrowserLive | null;
 }
 
 export interface IBrowserAnnotations {
@@ -142,14 +132,6 @@ export const idleAnnotations = (over: Partial<IBrowserAnnotations> = {}): IBrows
   ...over,
 });
 
-export interface IBrowserLive {
-  machine: MachineId;
-  tab: string;
-  url: string;
-  onPage: ILiveViewProps['onPage'];
-  onControl: ILiveViewProps['onControl'];
-}
-
 export interface IBrowserDevtools {
   machine: MachineId;
   /** The page's slot (its origin); null while it opens. */
@@ -166,10 +148,6 @@ export interface IBrowserDevtools {
 /** The panel's height, dragged by its top edge (the design's DevTools keep theirs the same way). */
 const DEV_H = { min: 120, max: 520, start: 240 } as const;
 const THROTTLE_OUT_MS = 160;
-
-export interface IBrowserAgentView {
-  cursor: IAgentCursorAt | null;
-}
 
 const translate = (key: string) => t(key);
 
@@ -243,8 +221,6 @@ const BrowserView = (props: IBrowserViewProps) => {
     window.addEventListener('pointerup', up);
   };
   const frame = useRef<HTMLIFrameElement | null>(null);
-  // The live browser's picture: the agent's cursor is placed over it as over the frame.
-  const liveBox = useRef<HTMLDivElement | null>(null);
   const size = screenSize(props.screen);
   const vw = size?.w ?? 0;
   const vh = size?.h ?? 0;
@@ -557,31 +533,12 @@ const BrowserView = (props: IBrowserViewProps) => {
         {address !== '' && error !== null && (
           <LoadFailed title={t('next.load.page')} reason={error} onRetry={props.onReload} />
         )}
-        {address !== '' && error === null && src === null && props.live === null && (
+        {address !== '' && error === null && src === null && (
           <div className="hx-tbrowser__note" role="status" data-busy="true">
             <Spinner /> {t('next.pane.connectingPort')}
           </div>
         )}
-        {address !== '' && props.live !== null && (
-          <div ref={stage} className="hx-tbrowser__stage" data-device={props.screen.device}>
-            {/* The desktop app opens the site in a browser of the person's computer (HRN-1287). */}
-            <PageView
-              key={`${props.live.tab}|${reloadKey}`}
-              machine={props.live.machine}
-              tab={props.live.tab}
-              url={props.live.url}
-              size={size}
-              theme={props.theme}
-              onPage={props.live.onPage}
-              onControl={props.live.onControl}
-              onBox={(el) => {
-                liveBox.current = el;
-              }}
-            />
-            <AgentCursor cursor={props.agent?.cursor ?? null} frame={liveBox} fit={size === null ? 1 : fit} />
-          </div>
-        )}
-        {address !== '' && props.live === null && src !== null && (
+        {address !== '' && src !== null && (
           <div ref={stage} className="hx-tbrowser__stage" data-device={props.screen.device}>
             <ForwardedFrame
               key={JSON.stringify([src, reloadKey])}
@@ -621,7 +578,6 @@ const BrowserView = (props: IBrowserViewProps) => {
               onSend={props.annotations.onSend}
               onClose={props.annotations.onClose}
             />
-            <AgentCursor cursor={props.agent?.cursor ?? null} frame={frame} fit={size === null ? 1 : fit} />
           </div>
         )}
         {address !== '' && props.devtools && (

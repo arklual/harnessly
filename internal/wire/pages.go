@@ -120,12 +120,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.PaneSelection.ServeHTTP(w, r)
-	case p == "pane-act":
-		if s.PaneAct == nil {
-			refuse(w, RefuseNotFound)
-			return
-		}
-		s.PaneAct.ServeHTTP(w, r)
 	case p == "file-bytes":
 		if s.FileBytes == nil {
 			refuse(w, RefuseNotFound)

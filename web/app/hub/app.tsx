@@ -9,7 +9,6 @@ import { errorText } from './lib/errors';
 import { t } from './lib/i18n';
 import { Link, matchRoute, navigate, Redirect, useLocation } from './lib/router';
 import { SessionProvider, useSession } from './lib/session';
-import { BrowserScreen } from './pages/browser';
 import { ConnectScreen } from './pages/connect';
 import { NetworkScreen } from './pages/network';
 import { SwitchesScreen } from './pages/switches';
@@ -40,7 +39,6 @@ const ROUTES = [
   '/network',
   '/switches',
   '/events',
-  '/browser/:machineId',
   '/s/:slug',
   '/s/:slug/settings',
   '/s/:slug/setup/:step',
@@ -308,7 +306,6 @@ const Routes = () => {
   if (route === '/switches') return <SwitchesScreen />;
   if (route === '/events') return <EventsScreen />;
   if (route === '/apps/:app') return <AppRedirect app={params.app ?? ''} search={search} />;
-  if (route === '/browser/:machineId') return <BrowserScreen machineId={params.machineId ?? ''} />;
   if (route === '/o/:org' || route === '/o/:org/:scope' || route === '/o/:org/:scope/:section') {
     return <OrgRoutes org={params.org ?? ''} scope={params.scope} section={params.section} />;
   }

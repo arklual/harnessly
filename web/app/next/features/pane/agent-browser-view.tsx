@@ -9,6 +9,7 @@ import { pagePoint, type IBrowserTab, type IViewport } from './agent-browser-fra
 import { useBrowserSocket } from './agent-browser-socket';
 import { LoginBanner } from '@/next/features/browser/login-banner';
 import { useChatPaneView } from '@/next/stores/pane-state';
+import { OPEN_URL_VIEW, type IOpenUrlAsk } from '@/next/features/browser/open-in-agent-browser';
 
 const presets: IViewport[] = [
   { mode: 'fixed', w: 1280, h: 800, dpr: 1 },
@@ -38,6 +39,14 @@ export default function AgentBrowserView({
     send({ t: 'tab.select', id: loginTab });
     setLoginTab(null);
   }, [loginTab, tabs.tabs, send, setLoginTab]);
+  // An outside site the person opened in the pane's browser tab: a new tab here, once the browser is up.
+  const [openAsk, setOpenAsk] = useChatPaneView<IOpenUrlAsk | null>(conv ?? null, OPEN_URL_VIEW, null);
+  const up = status?.state === 'up';
+  useEffect(() => {
+    if (!openAsk || !up) return;
+    send({ t: 'tab.new', url: openAsk.url });
+    setOpenAsk(null);
+  }, [openAsk, up, send, setOpenAsk]);
   const area = useRef<HTMLDivElement>(null),
     address = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<string | null>(null);

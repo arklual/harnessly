@@ -57,11 +57,7 @@ import Greeting from '@/next/features/shell/greeting';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
 import ToolPane, { TOOLS_TAB } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool } from '@/next/features/pane/tools-launcher';
-import BrowserView, {
-  idleAnnotations,
-  type IBrowserAgentView,
-  type IBrowserDevtools,
-} from '@/next/features/pane/browser-view';
+import BrowserView, { idleAnnotations, type IBrowserDevtools } from '@/next/features/pane/browser-view';
 import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
 import { DOM_STATUS, type IDomBridge } from '@/next/features/designly/use-dom-bridge';
 import { FILL_SCREEN, type IBrowserScreen } from '@/next/features/pane/browser-device';
@@ -271,13 +267,6 @@ const SAMPLE_PAGE =
     '<body style="font:16px system-ui;margin:24px"><h1>Мероприятия</h1><p>Джазовый вечер, 12 ноября</p><button style="padding:10px 16px">Купить билет</button></body>',
   );
 
-// The agent at work on the page (&agent=work): its cursor, nothing else.
-const agentSample = (): IBrowserAgentView | null => {
-  const shown = new URLSearchParams(window.location.search).get('agent');
-  if (shown !== 'work') return null;
-  return { cursor: { x: 89, y: 150, label: 'кнопка «Купить билет»', press: 1 } };
-};
-
 const SILENT_DOM: IDomBridge = {
   status: DOM_STATUS.silent,
   rows: [],
@@ -293,7 +282,6 @@ const SILENT_DOM: IDomBridge = {
 
 const SiteTabSample = () => {
   const [screen, setScreen] = useState<IBrowserScreen>(FILL_SCREEN);
-  const [agent] = useState(agentSample);
   const [devOpen, setDevOpen] = useState(() => new URLSearchParams(window.location.search).has('devtools'));
   const [devTab, setDevTab] = useState<TDevTab>(DEV_TAB.console);
   // DevTools under the page (&devtools): without a machine the record is empty and the tree silent.
@@ -308,20 +296,16 @@ const SiteTabSample = () => {
     inspect: { on: false, disabled: true, onToggle: () => {} },
     onSend: () => {},
   };
-  const [picked, setPicked] = useState<IFramePicked | null>(
-    agent
-      ? null
-      : {
-          pick: null,
-          selector: 'body > button',
-          tag: 'button',
-          text: 'Купить билет',
-          rect: { x: 24, y: 130, width: 130, height: 40 },
-          html: '<button>Купить билет</button>',
-          component: null,
-          url: 'https://stand-1.preview.example.com/events',
-        },
-  );
+  const [picked, setPicked] = useState<IFramePicked | null>({
+    pick: null,
+    selector: 'body > button',
+    tag: 'button',
+    text: 'Купить билет',
+    rect: { x: 24, y: 130, width: 130, height: 40 },
+    html: '<button>Купить билет</button>',
+    component: null,
+    url: 'https://stand-1.preview.example.com/events',
+  });
   return (
     <BrowserView
       address="stand-1.preview.example.com/events"
@@ -364,9 +348,7 @@ const SiteTabSample = () => {
       screen={screen}
       onScreen={setScreen}
       outsideUrl="https://stand-1.preview.example.com/events"
-      agent={agent}
       devtools={devtools}
-      live={null}
       vault={{
         entries: [
           { id: 'v1', login: 'anna@example.com', label: null },
@@ -540,10 +522,8 @@ const GalleryPane = ({
           screen={FILL_SCREEN}
           onScreen={() => {}}
           outsideUrl={null}
-          agent={null}
           devtools={null}
           vault={null}
-          live={null}
         />
       )}
     </ToolPane>

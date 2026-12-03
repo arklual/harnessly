@@ -599,7 +599,6 @@ var Routes = all(
 	manual("internal/hub/proxy", Machine, "proxy.admit: membership of the machine's space and its access list",
 		"the proxy answers a page, a websocket or a sign-in hop of its own, not the API's errors",
 		"/m/",
-		"GET /api/machines/{machineId}/browser/ws",
 	),
 	guarded("internal/hub/proxy", Person, "auth.Authenticate, then the machines that may answer on the hub's origin",
 		"<workspaceBase>/",

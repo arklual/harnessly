@@ -61,8 +61,6 @@ import {
   usePaneSites,
 } from '@/next/stores/pane-sites';
 import PaneSitesGroup from '@/next/features/settings/pane-sites-group';
-import BrowserAgentGroup from '@/next/features/settings/browser-agent-group';
-import { setSiteBlocked, useBrowserAgent } from '@/next/stores/browser-agent';
 import { setFeedKind, useFeedKinds } from '@/next/stores/feed-kinds';
 import { useTheme } from '@/platform/theme';
 
@@ -293,7 +291,6 @@ export const GeneralPage = ({ machine, name, pending, changes }: IGeneralPagePro
   const topTabs = useTopTabs();
   const paneAuto = usePaneAutoState();
   const paneSites = usePaneSites();
-  const browserAgent = useBrowserAgent();
   const feedKinds = useFeedKinds();
   const runtime = useRuntimeSettings(machine, changes.stampOf('runtime.'));
   const update = useUpdateInfo(machine);
@@ -315,20 +312,13 @@ export const GeneralPage = ({ machine, name, pending, changes }: IGeneralPagePro
       paneAuto={paneAuto.on}
       paneAutoKinds={paneAuto.kinds}
       links={
-        <>
-          <PaneSitesGroup
-            sites={paneSites}
-            changed={paneSitesChanged()}
-            onAdd={(site) => void addPaneSite(site)}
-            onRemove={removePaneSite}
-            onReset={resetPaneSites}
-          />
-          <BrowserAgentGroup
-            blocked={browserAgent.blocked}
-            onBlock={(host) => setSiteBlocked(host, true)}
-            onUnblock={(host) => setSiteBlocked(host, false)}
-          />
-        </>
+        <PaneSitesGroup
+          sites={paneSites}
+          changed={paneSitesChanged()}
+          onAdd={(site) => void addPaneSite(site)}
+          onRemove={removePaneSite}
+          onReset={resetPaneSites}
+        />
       }
       feedKinds={feedKinds}
       language={locale()}

@@ -3,33 +3,7 @@
 // the slot's origin count.
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { createAnchorStore } from '@/next/features/designly/note-anchor';
-import {
-  readFrameMessage,
-  type IFrameActed,
-  type IFramePicked,
-  type TFrameMessage,
-} from '@/next/features/pane/frame-bridge';
-
-/** An agent's action for the page's frame, as the slot's bridge reads `tk:act`. */
-export interface IFrameAct {
-  id: string;
-  op: string;
-  ref?: string;
-  text?: string;
-  key?: string;
-  value?: string;
-  dy?: number;
-  ms?: number;
-  submit?: boolean;
-  /** A wait for a video or audio: ended, playing or paused. */
-  event?: string;
-  tool?: string;
-  input?: string;
-  /** The site the person let the agent act on: the live browser checks the page is still there (HRN-683). */
-  host?: string;
-}
-
-type TWaiter = (acted: IFrameActed | null) => void;
+import { readFrameMessage, type IFramePicked, type TFrameMessage } from '@/next/features/pane/frame-bridge';
 
 /** A message of the frame, by its kind. */
 export type TFrameMessageOf<K extends TFrameMessage['k']> = Extract<TFrameMessage, { k: K }>;
@@ -101,7 +75,6 @@ export const useFrameBridge = ({
   const failed = useEffectEvent((failure: { status: number; text: string }) => onFailed(failure));
   const reload = useEffectEvent(() => onReload?.());
   // The actions waiting for the frame's answer, and those waiting for the next page's hello.
-  const acts = useRef(new Map<string, TWaiter>());
   const waitHello = useRef(new Set<() => void>());
   const waitKind = useRef(new Set<IKindWaiter>());
   // The nonce of the document that last said hello; a ref too, so a login reads it as it is now.
@@ -133,10 +106,6 @@ export const useFrameBridge = ({
         setUrl(message.url);
         setHellos((n) => n + 1);
         for (const heard of [...waitHello.current]) heard();
-      } else if (message.k === 'acted') {
-        const waiter = acts.current.get(message.acted.id);
-        acts.current.delete(message.acted.id);
-        waiter?.(message.acted);
       } else if (message.k === 'nav') setUrl(message.url);
       else if (message.k === 'pick') {
         resume.current = message.on;
@@ -206,42 +175,8 @@ export const useFrameBridge = ({
       setPicking(null);
       anchors.set(null);
       setNonceNow(null);
-      for (const waiter of [...acts.current.values()]) waiter(null);
-      acts.current.clear();
       ping();
     },
-    /** Has the frame do an action; null when it did not answer in time or its document went. */
-    act: (message: IFrameAct, timeoutMs: number): Promise<IFrameActed | null> =>
-      new Promise((resolve) => {
-        const target = frame.current?.contentWindow ?? null;
-        if (origin === null || target === null) {
-          resolve(null);
-          return;
-        }
-        const timer = window.setTimeout(() => {
-          acts.current.delete(message.id);
-          resolve(null);
-        }, timeoutMs);
-        acts.current.set(message.id, (acted) => {
-          window.clearTimeout(timer);
-          resolve(acted);
-        });
-        target.postMessage({ type: 'tk:act', ...message }, origin);
-      }),
-    /** Resolves on the next page's hello (true), or false after timeoutMs. */
-    nextHello: (timeoutMs: number): Promise<boolean> =>
-      new Promise((resolve) => {
-        const heard = () => {
-          window.clearTimeout(timer);
-          waitHello.current.delete(heard);
-          resolve(true);
-        };
-        const timer = window.setTimeout(() => {
-          waitHello.current.delete(heard);
-          resolve(false);
-        }, timeoutMs);
-        waitHello.current.add(heard);
-      }),
     hellos,
     /** The nonce of the document that last said hello; null before it did, or when it sent none. */
     nonce,
@@ -270,11 +205,6 @@ export const useFrameBridge = ({
     /** Tells the page's bridge something that needs no answer. */
     post: (message: Record<string, unknown>) => {
       if (origin !== null) frame.current?.contentWindow?.postMessage(message, origin);
-    },
-    /** The page's own back, inside its frame. */
-    back: () => {
-      if (origin !== null)
-        frame.current?.contentWindow?.postMessage({ type: 'tk:go', action: 'back' }, origin);
     },
   };
 };

@@ -409,10 +409,14 @@ func TestBrowserOperatorNamesTheRuntimeServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	def := read(t, filepath.Join(ClaudePluginDir(d.data), "agents", "browser-operator.md"))
-	for _, want := range []string{"name: browser-operator", "model: haiku", "mcp__acme-preview__browser_snapshot", "mcp__acme-preview__browser_back", "mcp__acme-preview__browser_call_site_tool"} {
+	for _, want := range []string{"name: browser-operator", "model: haiku", "mcp__acme-preview__chrome_snapshot", "mcp__acme-preview__chrome_open", "mcp__acme-preview__chrome_close_tab"} {
 		if !strings.Contains(def, want) {
 			t.Errorf("the definition lacks %q", want)
 		}
+	}
+	// One browser: the pane's browser_* tools are gone.
+	if strings.Contains(def, "browser_") {
+		t.Error("the definition still names a browser_* tool")
 	}
 	if strings.Contains(def, "__TOOLS__") || strings.Contains(def, "mcp__harnessly__") {
 		t.Error("the tools are not named for the server")

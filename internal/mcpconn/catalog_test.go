@@ -128,7 +128,7 @@ func TestCatalogIntegrity(t *testing.T) {
 		// /v2/mcp: no client registration and no personal token, only an OAuth app made in Asana's console
 		// beforehand; back with our own OAuth client (wave 2 of HRN-1533).
 		"asana": "needs an OAuth app registered beforehand",
-		// Looked at for HRN-1706 and left out: the agent has its own browser (browser_* and chrome_* tools), so these
+		// Looked at for HRN-1706 and left out: the agent has its own browser (chrome_* tools), so these
 		// would start a second, empty one; Puppeteer's reference package is archived.
 		"playwright": "duplicates the agent's own browser", "chrome-devtools": "duplicates the agent's own browser",
 		"puppeteer": "archived, and duplicates the agent's own browser",

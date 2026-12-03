@@ -37,7 +37,6 @@
     "@git-diff-view/react": "^0.1.8",
     "@huggingface/transformers": "^4.3.2",
     "@lezer/highlight": "^1.2.5",
-    "@novnc/novnc": "^1.7.0",
     "@xterm/addon-clipboard": "0.2.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-unicode11": "0.9.0",

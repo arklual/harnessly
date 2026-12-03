@@ -34,8 +34,6 @@ export type TFrameMessage =
   | { k: 'failed'; status: number; text: string }
   /** The page asked for a security key or Touch ID, which the slot's origin can never give (WebAuthn). */
   | { k: 'key-step' }
-  /** The outcome of an agent's action (`tk:act`); rect is its element's box in the page's viewport. */
-  | { k: 'acted'; acted: IFrameActed }
   /** The answer to `tk:probe-login`: whether the page asks for a password, and whether its form takes a fill. */
   | { k: 'login-probe'; passwordField: boolean; fit: TFillFit }
   /** The answer to `tk:fill`; the reason is never the value, only a word of the known set. */
@@ -55,16 +53,6 @@ export type TFillFit = 'ok' | TFillReason;
 
 const NONCE = /^[0-9a-f]{32}$/;
 const reasonOf = (v: unknown): TFillReason => FILL_REASONS.find((known) => known === v) ?? 'failed';
-
-export interface IFrameActed {
-  id: string;
-  ok: boolean;
-  text: string;
-  rect: IFramePicked['rect'] | null;
-}
-
-/** An agent's action's words are its own: 64 KiB is the machine's limit too. */
-const MAX_ACTED = 64 * 1024;
 
 const MAX_TEXT = 200;
 const MAX_SELECTOR = 400;
@@ -154,13 +142,6 @@ export const readFrameMessage = (data: unknown): TFrameMessage | null => {
         data.status >= 400 &&
         data.status <= 599
         ? { k: 'failed', status: data.status, text: line(str(data.text, MAX_TEXT)) }
-        : null;
-    case 'tk:acted':
-      return typeof data.id === 'string' && data.id && typeof data.ok === 'boolean'
-        ? {
-            k: 'acted',
-            acted: { id: data.id, ok: data.ok, text: str(data.text, MAX_ACTED), rect: rectOf(data.rect) },
-          }
         : null;
     case 'tk:login-probe':
       return typeof data.passwordField === 'boolean'

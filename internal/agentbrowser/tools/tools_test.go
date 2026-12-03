@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agentbrowser"
-	"github.com/ly-solutions/harnessly/internal/browseract"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/mcpserver"
 	"github.com/ly-solutions/harnessly/internal/secrets"
@@ -190,26 +189,5 @@ func TestRecordingOverlappingProfileValues(t *testing.T) {
 	set := Tools{Caller: "chat", S: &Service{tabs: map[string]*tabState{"profile/chat/one": first, "profile/chat/two": second}}}
 	if set.redact(long) != "[redacted]" {
 		t.Fatal("response masking exposed an overlapping tab value")
-	}
-}
-
-// An MCP client refuses a server that lists one name twice, and the chat tools hold both sets.
-func TestToolNamesDoNotCollideWithThePaneTools(t *testing.T) {
-	manager := agentbrowser.New(agentbrowser.Config{DataDir: t.TempDir()})
-	defer manager.Close()
-	seen := map[string]bool{}
-	sets := []mcpserver.Toolset{Tools{S: &Service{Manager: manager}}, browseract.Tools{}}
-	for _, set := range sets {
-		listed := set.Tools()
-		if len(listed) == 0 {
-			t.Fatalf("%T lists nothing", set)
-		}
-		for _, tool := range listed {
-			name := tool.(*jsvalue.Object).String("name")
-			if seen[name] {
-				t.Fatalf("%s is listed twice", name)
-			}
-			seen[name] = true
-		}
 	}
 }

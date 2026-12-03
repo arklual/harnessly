@@ -73,6 +73,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- One browser per chat: the agent's Chrome. An outside site typed into the pane's browser tab opens as a tab of the
+  chat's agent browser, which the agent sees and drives with `chrome_*`; the machine's dev servers and the team's own
+  sites stay in the pane's proxied tab. The pane's `browser_*` tools and their `/api/v2/pane-act`, the machine's
+  headless live browser (`RUNTIME_LIVE_BROWSER_*`, `/api/browser/live`), the desktop app's webview for outside sites,
+  the VNC browser (`/api/browser/ws`, the hub's `/browser/<machine>` page, x11vnc and websockify in the image and the
+  installer) and Settings → General «Агент в браузере» are gone. The `browser-operator` subagent drives `chrome_*`.
+- Google lets the person sign in in the agent's browser: Chrome runs with
+  `--disable-blink-features=AutomationControlled`, because the debugging pipe alone made it tell every page it is
+  automated (`navigator.webdriver`).
 - The workspace prompt tells agents how to hand over a Sinopia Design page (`harnessly design export <project> "<page>"`,
   `--zip` for a project) instead of rewriting its HTML, and, when the deployment has a tracker, that a task key or a
   merge request opens in the pane with `harnessly open <key>`, without a tracker connection of the agent's own

@@ -18,7 +18,6 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agent"
 	browsertools "github.com/ly-solutions/harnessly/internal/agentbrowser/tools"
 	"github.com/ly-solutions/harnessly/internal/apps"
-	"github.com/ly-solutions/harnessly/internal/browseract"
 	"github.com/ly-solutions/harnessly/internal/chatrole"
 	"github.com/ly-solutions/harnessly/internal/coreapi/layoutapi"
 	"github.com/ly-solutions/harnessly/internal/delegation"
@@ -226,7 +225,6 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 		if rec, ok := v.rt.Record(id); ok {
 			place.Cwd = rec.Cwd
 		}
-		browse := browseract.Tools{Hub: v.browser, Chat: id, Why: why}
 		notices := noticeslot.Tools{S: noticeSlot, Chat: id, Why: why}
 		if rec, ok := v.rt.Record(id); ok {
 			notices.Name = rec.Title
@@ -245,7 +243,7 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 				clips.S = nil
 			}
 			pics.Media = clips
-			return toolsets{hand, pics, clips, place, browse, notices, widgets, look}
+			return toolsets{hand, pics, clips, place, notices, widgets, look}
 		}
 		// Only a chat that works in a video project carries the video's tools (HRN-580).
 		video := design.VideoTools{L: designAPI(v.d).L}
@@ -264,7 +262,7 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 		if rec, ok := v.rt.Record(id); ok {
 			scene.Project = scene.L.SceneProjectOf(rec.Cwd)
 		}
-		return toolsets{t, hand, pics, clips, video, scene, design.KitTools{L: video.L}, place, browser, browse, notices, widgets, look, routines}
+		return toolsets{t, hand, pics, clips, video, scene, design.KitTools{L: video.L}, place, browser, notices, widgets, look, routines}
 	}
 	set := previewOf(v.d)
 	set.agentTools.Store(&tools)

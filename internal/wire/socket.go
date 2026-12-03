@@ -105,9 +105,6 @@ type Server struct {
 	Notebook func(w http.ResponseWriter, r *http.Request, conv string)
 	// PaneSelection hears what is selected in a file open in a chat's pane: POST /api/v2/pane-selection. nil: a 404.
 	PaneSelection http.Handler
-	// PaneAct is the agent's hand on the page in a chat's pane: GET /api/v2/pane-act?conversation= is the page's long poll
-	// for the next action, POST /api/v2/pane-act its outcome. nil: a 404.
-	PaneAct http.Handler
 	// FileBytes reads a file's revision and saves a file the viewer edits as bytes (a spreadsheet): GET and PUT
 	// /api/v2/file-bytes?path=. nil: a 404.
 	FileBytes http.Handler

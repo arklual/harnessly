@@ -782,7 +782,13 @@ func toolUseEntry(c *jsvalue.Object, b *claudeBase, ts float64) *jsvalue.Object 
 			header := jsString(coalesce(get(q, "header"), ""))
 			opts := make([]any, len(options))
 			for j, o := range options {
-				opts[j] = obj("label", jsString(coalesce(get(o, "label"), "")), "description", jsString(coalesce(get(o, "description"), "")))
+				opt := obj("label", jsString(coalesce(get(o, "label"), "")), "description", jsString(coalesce(get(o, "description"), "")))
+				// The preview's text goes with its option: the dialog that draws previews takes other keys (a digit only
+				// moves the cursor there, Enter picks), and the feed knows that layout by the options' previews.
+				if p, ok := get(o, "preview").(string); ok && p != "" {
+					opt.Set("preview", p)
+				}
+				opts[j] = opt
 			}
 			multi := truthy(get(q, "multiSelect"))
 			preview := false

@@ -1,5 +1,5 @@
 // Package egress is a browser's only way out: an HTTP proxy on the loopback that holds every connection to a rule.
-// The live browser of the pane and the agent's Chrome both run behind one.
+// The agent's Chrome, the one browser of a chat, runs behind one.
 package egress
 
 import (

@@ -298,6 +298,9 @@ func Run(ctx context.Context, cfg Config) error {
 		"--no-first-run", "--no-default-browser-check", "--password-store=basic", "--use-mock-keychain",
 		"--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
 		"--disable-background-timer-throttling", "--disable-dev-shm-usage",
+		// The debugging pipe alone makes Chrome tell every page it is automated (navigator.webdriver), and Google's
+		// sign-in then refuses the browser as not secure. The agent still drives it over the pipe.
+		"--disable-blink-features=AutomationControlled",
 	}
 	args = append(args, egress.ChromeArgs(proxy.Addr())...)
 	if cfg.MaxTabs > 0 {

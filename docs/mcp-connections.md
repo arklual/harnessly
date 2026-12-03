@@ -124,7 +124,7 @@ The catalog has three kinds of entries (`internal/mcpconn/catalog*.go`, 336 in a
 
 A local server that takes a setting as a command-line argument, not an environment variable (SQLite's file path), puts
 `{FIELD}` into its `Command`; the person's value for that field goes in its place, and an empty field drops the argument.
-Not here, and why: Playwright, Chrome DevTools and Puppeteer (the agent has its own browser, `browser_*` and `chrome_*`;
+Not here, and why: Playwright, Chrome DevTools and Puppeteer (the agent has its own browser, `chrome_*`;
 a second, empty one would duplicate it, and Puppeteer's reference package is archived); Atlassian's server already
 covers Jira and Confluence; HubSpot's and Box's hosted servers admit no client registration (HubSpot is here as the
 local server with a private app token, Box's local package does not import); Zendesk has no vendor server, only

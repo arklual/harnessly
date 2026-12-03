@@ -3,6 +3,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AgentBrowserView from './agent-browser-view';
 import type { IBrowserTab } from './agent-browser-frame';
+import { openInAgentBrowser, OPEN_URL_VIEW } from '@/next/features/browser/open-in-agent-browser';
+import { chatPaneOf } from '@/next/stores/pane-state';
+import type { MachineId } from '@/next/protocol/v2';
 vi.mock('@/next/i18n', () => ({ t: (key: string) => key.split('.').at(-1) }));
 class Socket {
   static OPEN = 1;
@@ -52,6 +55,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe('agent browser panel', () => {
+  it('opens the site the pane handed over as a new tab once its browser is up', () => {
+    openInAgentBrowser('m1' as MachineId, 'c-view-open', 'https://mail.example.com/');
+    render(<AgentBrowserView url="ws://test" conv="c-view-open" />);
+    expect(Socket.last.sent.filter((m) => m.t === 'tab.new')).toEqual([]);
+    Socket.last.emit({ t: 'status', state: 'up', profile: { id: 'common', name: 'Common' } });
+    expect(Socket.last.sent.filter((m) => m.t === 'tab.new')).toEqual([
+      { t: 'tab.new', url: 'https://mail.example.com/' },
+    ]);
+    expect(chatPaneOf('c-view-open').view[OPEN_URL_VIEW]).toBeNull();
+  });
   it('keeps server order, one-tab strip, collapsed other chats, close and follow commands', () => {
     render(<AgentBrowserView url="ws://test" />);
     tabs([tab('b'), tab('a'), tab('other', 'other')]);

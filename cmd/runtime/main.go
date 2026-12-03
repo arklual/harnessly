@@ -23,7 +23,6 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/agents/codex"
 	"github.com/ly-solutions/harnessly/internal/apps"
-	"github.com/ly-solutions/harnessly/internal/browser"
 	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/designrec"
@@ -130,7 +129,6 @@ type runtimeGate struct {
 	agentCLIs func(ctx context.Context)
 	*gate.Gate
 	terms        *terminal.Server
-	browser      *browser.Service
 	agentBrowser *agentbrowser.Manager
 	core         *coreRef
 	tmux         *tmux.Tmux
@@ -287,7 +285,6 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		return b.Session, b.Cols, b.Rows
 	}
 
-	remoteBrowser := browser.New(browser.Config{Home: home, DataDir: cfg.DataDir})
 	routes := []gate.Route{
 		{
 			Slice: "terminal",
@@ -295,13 +292,6 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 				return pathIs(r, "/api/terminal") && isUpgrade(r)
 			},
 			Handler: session(terms.Handle),
-		},
-		{
-			Slice: "terminal",
-			Match: func(r *http.Request) bool {
-				return pathIs(r, "/api/browser/ws") && isUpgrade(r)
-			},
-			Handler: session(browserSocket(remoteBrowser.Endpoint)),
 		},
 		{
 			Match: func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/internal/terminal/") },
@@ -553,9 +543,6 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		return ref.c.chatsState()
 	})...)...)
 	f.Add(voiceRoutes(d)...)
-	liveBrowser := newLiveBrowser(d)
-	defer liveBrowser.Close()
-	f.Add(liveBrowserRoutes(d, liveBrowser)...)
 	// Before the JSON routes: the GET stream of the apps' MCP server shares the MCP route's path (HRN-975).
 	f.Add(appToolStreamRoutes(d)...)
 	for _, group := range routeGroups {
@@ -639,7 +626,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		// The old runtime behind the gate does not get an install socket, or a socket of anyone without a session.
 		f.Add(upstreamGuard(func(r *http.Request) bool { return sessionOK(r) || cli.OK(r) }, previewOf(d).proxy.Matches))
 	}
-	rg := &runtimeGate{Gate: f, terms: terms, browser: remoteBrowser, agentBrowser: agentBrowser, core: ref, tmux: tm, home: home, self: self,
+	rg := &runtimeGate{Gate: f, terms: terms, agentBrowser: agentBrowser, core: ref, tmux: tm, home: home, self: self,
 		envSetup: setupRunners, library: func() string { return designAPI(d).L.Root() },
 		kits:      func() string { return designAPI(d).L.KitsDir() },
 		revisions: func(r design.Revisions) { designAPI(d).L.UseRevisions(r) },
@@ -737,7 +724,6 @@ func run(ctx context.Context, cfg gate.Config) error {
 		return err
 	}
 	defer watchTmux(ctx, f.tmux).Stop()
-	defer f.browser.Close()
 	defer f.agentBrowser.Close()
 	defer f.core.c.v2d.BrowserTools.Close()
 	if alone != nil {

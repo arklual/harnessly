@@ -15,7 +15,7 @@ func guarded(p string, r *http.Request) bool {
 	switch {
 	case p == "socket", p == "replica", p == "terminal", p == "voice", p == "designly/create", p == "designly/pin", p == "designly/chat", p == "designly/demo", p == "designly/from-html":
 		return true
-	case p == "machine/processes/stop", p == "search", p == "file-bytes", p == "pane-selection", p == "pane-act", strings.HasPrefix(p, "move/"):
+	case p == "machine/processes/stop", p == "search", p == "file-bytes", p == "pane-selection", strings.HasPrefix(p, "move/"):
 		return true
 	case p == "uploads", strings.HasPrefix(p, "uploads/"):
 		return r.Method != http.MethodGet && r.Method != http.MethodHead

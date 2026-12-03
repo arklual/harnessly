@@ -14,8 +14,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/cdp"
 )
 
-// The defaults of ConfigFromEnv: the same as the pane's live browser, a little wider for tabs (a profile serves every
-// chat of a project).
+// The defaults of ConfigFromEnv: a few minutes idle, a few tabs (a profile serves every chat of a project).
 const (
 	DefaultIdle     = 3 * time.Minute
 	DefaultMaxHosts = 3

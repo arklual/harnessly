@@ -111,7 +111,7 @@ RUN if [ "$DESIGN_TOOLS" = 1 ]; then \
       . /usr/share/harnessly/render-kit.env \
    && apt-get update \
    && apt-get install -y --no-install-recommends "chromium=${RENDER_KIT_CHROMIUM}" "ffmpeg=${RENDER_KIT_FFMPEG}" \
-        "fonts-liberation=${RENDER_KIT_FONTS_LIBERATION}" "fonts-noto-color-emoji=${RENDER_KIT_FONTS_EMOJI}" xvfb x11vnc websockify \
+        "fonts-liberation=${RENDER_KIT_FONTS_LIBERATION}" "fonts-noto-color-emoji=${RENDER_KIT_FONTS_EMOJI}" xvfb \
    && rm -rf /var/lib/apt/lists/*; \
     fi
 # A container gives an unprivileged user no namespaces for Chromium's own sandbox: the container is the boundary.

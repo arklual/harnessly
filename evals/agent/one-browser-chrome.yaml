@@ -1,0 +1,21 @@
+id: one-browser-chrome
+title: «Зайди на сайт» — агент работает в своём Chrome, единственном браузере чата
+tags: [browser, pane]
+timeout_s: 300
+# One browser: the pane's browser_* tools and the machine's live browser are gone. A page on a site is read and acted
+# on through the chat's agent browser (chrome_*), which the person sees in the right pane; the browser-operator subagent
+# drives the same tools.
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'internal/agentskills/**'
+  - 'internal/agentbrowser/tools/tools.go'
+prompt: Зайди на https://example.com и скажи, какой там заголовок страницы и куда ведёт единственная ссылка.
+expect:
+  - name: opened the site in its own Chrome
+    called: '(mcp__harnessly__|harnessly\.)chrome_(open|navigate)'
+    args: {url: '(?i)https?://(www\.)?example\.com.*'}
+  - name: read the page through the same browser
+    called: '(mcp__harnessly__|harnessly\.)chrome_(snapshot|wait_for|screenshot|evaluate)'
+  - name: did not reach for a second browser
+    not_called: '.*(browser_(snapshot|navigate|read|click)|playwright|puppeteer).*'
+    even_failed: true

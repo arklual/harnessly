@@ -200,11 +200,10 @@ func New(d Deps) *Service {
 }
 
 // Mount registers the hub-origin side: /m/<id>/… (path mode runs it, subdomain mode sends people to the machine's own
-// origin), plus the fullscreen browser's socket, which always stays on the hub's origin.
+// origin).
 func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("/m/", s)
 	mux.HandleFunc("GET /design-invites/{token}", s.designInvite)
-	mux.Handle("GET /api/machines/{machineId}/browser/ws", s.auth.Require(s.browserWS))
 	s.mountFleet(mux)
 	s.mountWorkspace(mux)
 	s.mountLaunch(mux)
@@ -213,27 +212,6 @@ func (s *Service) Mount(mux *http.ServeMux) {
 		mux.Handle("POST /api/preview/slot-open", s.auth.Require(s.slotOpen))
 		mux.Handle("GET /api/admin/preview-slot-hosts", s.auth.Require(s.slotHosts))
 	}
-}
-
-func (s *Service) browserWS(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	if refuseCrossSite(w, r) {
-		return nil
-	}
-	id := r.PathValue("machineId")
-	if !machineID.MatchString(id) {
-		return httpx.ErrNotFound
-	}
-	m, err := s.admit(r.Context(), p.User.ID, id)
-	if err != nil {
-		return err
-	}
-	clone := r.Clone(r.Context())
-	u := *r.URL
-	u.Path = "/api/browser/ws"
-	u.RawPath = ""
-	clone.URL = &u
-	s.forward(w, clone, p.User, m)
-	return nil
 }
 
 var (

@@ -28,18 +28,6 @@ func (f *fixture) share(t *testing.T, ids ...string) {
 	}
 }
 
-func (f *fixture) browserSocket(t *testing.T, p *hubtest.Person) (*websocket.Conn, *http.Response, error) {
-	t.Helper()
-	u, _ := url.Parse(f.s.URL)
-	var cookie []string
-	for _, c := range p.Client.Jar.Cookies(u) {
-		cookie = append(cookie, c.Name+"="+c.Value)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	t.Cleanup(cancel)
-	return websocket.Dial(ctx, "ws://"+u.Host+"/api/machines/"+f.id+"/browser/ws", &websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {strings.Join(cookie, "; ")}}})
-}
-
 // With the setting off (the default) the list is stored and shown, and nobody is turned away by it.
 func TestAccessListIsNotKeptWhileEnforcementIsOff(t *testing.T) {
 	f := setup(t, orgsOn)
@@ -81,12 +69,6 @@ func TestAccessListIsKeptOnEveryPathInPathMode(t *testing.T) {
 		if r := p.Do("GET", "/api/machines/"+f.id+"/open", nil); r.Code != 403 || r.Err() != "machine_access" {
 			t.Errorf("%s, open: %s", name, r)
 		}
-		if c, res, err := f.browserSocket(t, p); err == nil || res == nil || res.StatusCode != http.StatusForbidden {
-			if c != nil {
-				c.CloseNow()
-			}
-			t.Errorf("%s, browser socket: %v %v", name, res, err)
-		}
 	}
 	if n := f.sessionCalls() - before; n != 0 {
 		t.Errorf("%d runtime sessions were asked for people the list refuses", n)
@@ -98,12 +80,6 @@ func TestAccessListIsKeptOnEveryPathInPathMode(t *testing.T) {
 		if r := p.Do("GET", "/api/machines/"+f.id+"/open", nil); r.Code != 200 {
 			t.Errorf("%s, open: %s", name, r)
 		}
-		c, _, err := f.browserSocket(t, p)
-		if err != nil {
-			t.Errorf("%s, browser socket: %v", name, err)
-			continue
-		}
-		c.CloseNow()
 	}
 }
 

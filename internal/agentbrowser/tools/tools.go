@@ -64,8 +64,8 @@ func (t Tools) Instructions() string {
 	if !t.enabled() {
 		return ""
 	}
-	return "A Chrome of your own is already available through the chrome_* tools, with or without the person's page; " +
-		"install nothing. Any browser_* tools act in the tab the person has open in the right pane instead. " +
+	return "A Chrome of your own is already available through the chrome_* tools; install nothing. It is the one browser of " +
+		"this chat: the person sees it in the right pane and opens sites in it too, so a page they opened is a tab here. " +
 		"Use chrome_snapshot before element actions. " +
 		"Use chrome_fill_secret for a stored website secret; otherwise use chrome_request_login. " +
 		"After evaluating JavaScript, use chrome_open for a fresh tab before entering a secret. " +

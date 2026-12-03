@@ -799,9 +799,9 @@ open_this_computer() {
 }
 
 # --- browser and design tools (optional) ----------------------------------------------------------------------------
-# The design library drives a headless Chromium; video exports use ffmpeg. The fullscreen remote browser uses the same
-# Chrome plus Xvfb, x11vnc and websockify. The agent browser reuses Chrome and Xvfb with a private pipe;
-# it needs neither VNC nor a public debugging port and keeps the sandbox enabled.
+# The design library drives a headless Chromium; video exports use ffmpeg. The agent browser reuses Chrome and runs it
+# in Xvfb (headless Chrome is refused by Google's sign-in) with a private pipe; it needs no public debugging port and
+# keeps the sandbox enabled.
 # Profile dir installs them (best effort: a failure is a warning); the other
 # profiles only say what is missing. HARNESSLY_DESIGN_TOOLS=0 skips both. The board engine is built in; the vendor's
 # optional one is never installed from here: the owner fetches it with their own account (harnessly design engine fetch).
@@ -857,16 +857,14 @@ design_tools() {
 	has_chrome || _want="$_want chromium fonts-liberation fonts-noto-color-emoji"
 	command -v ffmpeg >/dev/null 2>&1 || _want="$_want ffmpeg"
 	command -v Xvfb >/dev/null 2>&1 || _want="$_want xvfb"
-	command -v x11vnc >/dev/null 2>&1 || _want="$_want x11vnc"
-	command -v websockify >/dev/null 2>&1 || _want="$_want websockify"
 	[ -n "$_want" ] || return 0
 	_want=${_want# }
 	if [ "$PROFILE" != dir ]; then
-		say "For designs and the remote browser install: $_want" \
-			"Для макетов и удалённого браузера поставьте: $_want"
+		say "For designs and the agent browser install: $_want" \
+			"Для макетов и браузера агента поставьте: $_want"
 		return 0
 	fi
-	say "Installing for designs and the remote browser: $_want (HARNESSLY_DESIGN_TOOLS=0 skips)" "Ставим для макетов и удалённого браузера: $_want (HARNESSLY_DESIGN_TOOLS=0 — пропустить)"
+	say "Installing for designs and the agent browser: $_want (HARNESSLY_DESIGN_TOOLS=0 skips)" "Ставим для макетов и браузера агента: $_want (HARNESSLY_DESIGN_TOOLS=0 — пропустить)"
 	if command -v apt-get >/dev/null 2>&1; then
 		# shellcheck disable=SC2086,SC2046 # the names are words
 		{ X apt-get update && X env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $(kit_pin_apt $_want); } ||
