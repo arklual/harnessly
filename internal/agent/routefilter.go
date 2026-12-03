@@ -141,7 +141,12 @@ func newRouteFilter(runtimePort int, base string, policy func() hubproto.Policy,
 
 // Start listens on a free loopback port and serves; the port is where tunnels to the runtime go.
 func (f *routeFilter) Start() (int, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	// AGENT_ROUTE_FILTER_PORT pins the port, so the personal machines' nft isolation can let it through.
+	listenPort := os.Getenv("AGENT_ROUTE_FILTER_PORT")
+	if listenPort == "" {
+		listenPort = "0"
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", listenPort))
 	if err != nil {
 		return 0, err
 	}
