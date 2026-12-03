@@ -21,7 +21,7 @@ const (
 	resendAfter = 60 * time.Second
 	maxAttempts = 5
 
-	emailPerAddress = 5  // codes per address per hour
+	emailPerAddress = 5  // codes per address per 15 minutes
 	emailPerIP      = 20 // codes per IP (IPv6 by /64) per hour
 	signinPerIP     = 30 // sign-in attempts per IP per 10 minutes
 	verifyPerEmail  = 10 // code checks per address per 10 minutes, whoever asks and from wherever
@@ -80,7 +80,7 @@ func (s *Service) emailStart(w http.ResponseWriter, r *http.Request) error {
 	if ok, wait := s.lim.Allow("email-ip:"+ip, emailPerIP, time.Hour); !ok {
 		return httpx.RateLimited(ratelimit.RetrySeconds(wait))
 	}
-	if ok, wait := s.lim.Allow("email:"+email, emailPerAddress, time.Hour); !ok {
+	if ok, wait := s.lim.Allow("email:"+email, emailPerAddress, 15*time.Minute); !ok {
 		return httpx.RateLimited(ratelimit.RetrySeconds(wait))
 	}
 
