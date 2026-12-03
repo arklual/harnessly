@@ -113,12 +113,12 @@ type LayerView struct {
 	TenantID     string      `json:"tenantId"`
 	ParentTeamID string      `json:"parentTeamId,omitempty"`
 	Title        string      `json:"title"`
-	Subtitle  string      `json:"subtitle"`
-	Locked    bool        `json:"locked"`
-	CallsWeek *int64      `json:"callsWeek"`
-	Counts    KindCounts  `json:"counts"`
-	Items     []EntryItem `json:"items"`
-	Groups    []GroupView `json:"groups"`
+	Subtitle     string      `json:"subtitle"`
+	Locked       bool        `json:"locked"`
+	CallsWeek    *int64      `json:"callsWeek"`
+	Counts       KindCounts  `json:"counts"`
+	Items        []EntryItem `json:"items"`
+	Groups       []GroupView `json:"groups"`
 	// Presets are the named sets of the layer's groups.
 	Presets []PresetView `json:"presets"`
 }

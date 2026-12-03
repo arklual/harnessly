@@ -9325,6 +9325,10 @@
           "name": "created_at",
           "type": "BIGINT",
           "notNull": true
+        },
+        {
+          "name": "parent_team_id",
+          "type": "TEXT"
         }
       ],
       "primaryKey": [
@@ -9336,6 +9340,12 @@
           "columns": [
             "space_id",
             "slug"
+          ]
+        },
+        {
+          "name": "teams_parent",
+          "columns": [
+            "parent_team_id"
           ]
         }
       ]
