@@ -1,6 +1,4 @@
-// «Модели и подписки» (HRN-661, HRN-1686): the subscriptions and API keys the organization's agents work on — who pays, who used each
-// this month and what it cost at list prices. An account the hub only found on a machine waits on top until an
-// administrator says what it is; the card and its form live in the address (`?a=<id>`, `&dlg=register`).
+// «Модели и подписки» — clean 1-click confirmation for discovered accounts, streamlined registration drawer, and compact table.
 import { type CSSProperties, type FormEvent, useState } from 'react';
 
 import { navigate } from '../../lib/router';
@@ -10,7 +8,6 @@ import { useOrg } from '../../org/context';
 import { useLoad } from '../../org/hooks';
 import { Head } from '../shell';
 import { Btn, Drawer, Icon, initial } from '../ui';
-import { inRubles, shownOfUsd } from '../../org/money';
 import { fromUsdExact } from '../../org/format/overview';
 import { plural, rub, usd } from './overview/fmt';
 import { useUrl } from './teams/url';
@@ -18,15 +15,14 @@ import '../styles/accounts.css';
 
 const CARDS = ['a', 'dlg', 'f'] as const;
 
-const PROVIDER: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI' };
+const PROVIDER: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI', kimi: 'Kimi' };
 const KIND: Record<AccountKind, string> = {
-  subscription: 'подписка',
-  api_key: 'ключ API',
-  prepaid: 'предоплата',
+  subscription: 'Подписка',
+  api_key: 'Ключ API',
+  prepaid: 'Предоплата',
 };
-const FUNDING: Record<AccountFunding, string> = { org: 'Организация', personal: 'Сам человек' };
+const FUNDING: Record<AccountFunding, string> = { org: 'Компания', personal: 'Личный' };
 
-/** The common plans: a click fills the plan and the fee. */
 const PLANS: { provider: string; plan: string; label: string; fee: number }[] = [
   { provider: 'anthropic', plan: 'pro', label: 'Claude Pro · $20', fee: 20 },
   { provider: 'anthropic', plan: 'max5', label: 'Max 5x · $100', fee: 100 },
@@ -35,26 +31,24 @@ const PLANS: { provider: string; plan: string; label: string; fee: number }[] = 
   { provider: 'openai', plan: 'pro', label: 'ChatGPT Pro · $200', fee: 200 },
 ];
 
-/** A dollar price with what it comes to in the shown money, «$100 ≈ 9 200 ₽»; just «$100» while there is no rate. */
-const usdAndShown = (n: number): string =>
-  inRubles() && shownOfUsd(n) !== null ? `${usd(n)} ≈ ${fromUsdExact(n)}` : usd(n);
-
 const providerName = (p: string): string => PROVIDER[p] ?? p;
 
 const planName = (a: Pick<Account, 'provider' | 'plan'>): string =>
   PLANS.find((x) => x.provider === a.provider && x.plan === a.plan)?.label.split(' · ')[0] ?? a.plan;
 
+const smartLabel = (a: Account): string => {
+  const raw = a.label.trim();
+  if (raw && !a.discovered) return raw;
+  const tail = raw.split(' · ').pop()?.trim() ?? '';
+  const who = a.owner?.name ?? a.people[0]?.name ?? '';
+  const base = tail || providerName(a.provider);
+  return who && !base.includes(who) ? `${base} · ${who}` : base;
+};
+
 const subOf = (a: Account, tenantName: (id: string | null) => string): string =>
   [providerName(a.provider), planName(a) || null, KIND[a.kind], tenantName(a.tenantId)]
     .filter(Boolean)
     .join(' · ');
-
-const peopleLine = (a: Account): string => {
-  if (a.people.length === 0) return 'никто в этом месяце';
-  const names = a.people.slice(0, 2).map((p) => p.name);
-  const more = a.people.length - names.length;
-  return more > 0 ? `${names.join(', ')} и ещё ${more}` : names.join(', ');
-};
 
 const Seg = <T,>({
   items,
@@ -101,37 +95,50 @@ const Card = ({
   onEdit: () => void;
 }) => (
   <>
-    <div className="md-res ps-stats">
-      <div>
-        <b>{rub(a.monthRub)}</b>
-        <small>в этом месяце по прайсу API</small>
+    <div
+      className="t-card viz-card dash-tile hd-card an-strip"
+      style={{ marginBottom: 14, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
+    >
+      <div className="an-kc">
+        <span className="an-kc__l">По прайсу API</span>
+        <span className="an-kc__v num">{rub(a.monthRub)}</span>
+        <span className="an-kc__d mut2">за месяц</span>
       </div>
-      <div>
-        <b>{a.kind === 'subscription' && a.feeUsd > 0 ? fromUsdExact(a.feeUsd) : '—'}</b>
-        <small>
-          {a.kind === 'subscription' && a.feeUsd > 0
-            ? `абонентская плата в месяц · ${usd(a.feeUsd)}`
-            : 'абонентская плата в месяц'}
-        </small>
+      <div className="an-kc">
+        <span className="an-kc__l">Плата / мес</span>
+        <span className="an-kc__v num">
+          {a.kind === 'subscription' && a.feeUsd > 0 ? fromUsdExact(a.feeUsd) : '—'}
+        </span>
+        <span className="an-kc__d mut2">
+          {a.kind === 'subscription' && a.feeUsd > 0 ? usd(a.feeUsd) : KIND[a.kind]}
+        </span>
       </div>
-      <div>
-        <b>{a.people.length}</b>
-        <small>{plural(a.people.length, 'человек', 'человека', 'человек')} пользуются</small>
+      <div className="an-kc">
+        <span className="an-kc__l">Пользуются</span>
+        <span className="an-kc__v num">{a.people.length}</span>
+        <span className="an-kc__d mut2">{plural(a.people.length, 'человек', 'человека', 'человек')}</span>
       </div>
     </div>
-    <div className="md-sec">
-      <div className="md-sec__t">Кто платит</div>
-      <p className="ac-line">
-        {FUNDING[a.funding]}
-        {a.owner ? ` · владелец ${a.owner.name}` : ''}
-      </p>
-      <p className="md-note">
-        {a.funding === 'org'
-          ? 'Расход идёт в бюджет и лимиты команды.'
-          : 'Человек платит сам: расход виден, но в бюджет организации не входит.'}{' '}
-        {`Доступен: ${tenant.toLowerCase()}.`}
-      </p>
+
+    <div className="hx-set__card" style={{ marginBottom: 14 }}>
+      <div className="hx-set__row">
+        <div className="hx-set__row-text">
+          <div className="hx-set__row-label">Оплата</div>
+          <div className="hx-set__row-desc">
+            {FUNDING[a.funding]}
+            {a.owner ? ` · ${a.owner.name}` : ''}
+          </div>
+        </div>
+        <span className={`pill${a.funding === 'org' ? ' ok' : ''}`}>{FUNDING[a.funding]}</span>
+      </div>
+      <div className="hx-set__row">
+        <div className="hx-set__row-text">
+          <div className="hx-set__row-label">Доступность</div>
+          <div className="hx-set__row-desc">{tenant}</div>
+        </div>
+      </div>
     </div>
+
     <div className="md-sec">
       <div className="md-sec__t">Кто пользуется в этом месяце</div>
       {a.people.length === 0 ? (
@@ -153,11 +160,7 @@ const Card = ({
         </ul>
       )}
     </div>
-    {!canManage && (
-      <div className="md-sec">
-        <p className="md-note">Менять аккаунты может администратор организации.</p>
-      </div>
-    )}
+
     {canManage && (
       <div className="md-sec">
         <Btn variant="outline" size="sm" icon="pencil" onClick={onEdit}>
@@ -168,7 +171,7 @@ const Card = ({
   </>
 );
 
-// ── The form ────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Streamlined form ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const Form = ({
   a,
@@ -179,7 +182,6 @@ const Form = ({
 }: {
   a: Account;
   tenants: { id: string; name: string }[];
-  /** The fixbox's choice: «сделать подпиской организации» or «разрешить как личную». */
   funding0?: AccountFunding;
   onDone: (saved: Account | null) => void;
   onCancel: () => void;
@@ -189,7 +191,7 @@ const Form = ({
   const defaultTenant =
     a.tenantId ?? (canOrgScope ? null : scope.kind === 'tenant' ? scope.tenant.id : (tenants[0]?.id ?? null));
   const plans = PLANS.filter((p) => p.provider === a.provider);
-  const [label, setLabel] = useState(a.discovered ? '' : a.label);
+  const [label, setLabel] = useState(() => smartLabel(a));
   const [plan, setPlan] = useState(a.plan);
   const [kind, setKind] = useState<AccountKind>(a.kind);
   const [funding, setFunding] = useState<AccountFunding>(funding0 ?? (a.discovered ? 'org' : a.funding));
@@ -197,7 +199,6 @@ const Form = ({
   const sole = a.people.length === 1 ? a.people[0]!.userId : null;
   const [owner, setOwner] = useState<string | null>(a.owner?.userId ?? sole);
   const [tenant, setTenant] = useState<string | null>(defaultTenant);
-  const [history, setHistory] = useState(a.discovered);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -212,7 +213,7 @@ const Form = ({
     setPlan(p.plan);
     setKind('subscription');
     setFee(String(p.fee));
-    if (!clean) setLabel(`${p.label.split(' · ')[0]}${ownerName ? ` · ${ownerName}` : ''}`);
+    if (!clean || a.discovered) setLabel(`${p.label.split(' · ')[0]}${ownerName ? ` · ${ownerName}` : ''}`);
   };
 
   const submit = async (e?: FormEvent) => {
@@ -228,7 +229,7 @@ const Form = ({
       monthlyFeeUsd: kind === 'subscription' ? feeNum : null,
       ownerUserId: owner,
       tenantId: tenant,
-      history: history && owner !== null,
+      history: a.discovered && owner !== null,
     };
     try {
       const saved = await api.registerAccount(a.id, body);
@@ -247,37 +248,10 @@ const Form = ({
       : []),
     { id: null as string | null, label: 'Не указан' },
   ];
+  const hasAdvanced = ownerItems.length > 2 || (canOrgScope ? tenants.length > 1 : tenants.length > 1);
 
   return (
     <form onSubmit={(e) => void submit(e)}>
-      {a.discovered && (
-        <div className="md-sec">
-          <p className="ac-found">
-            <Icon i="circle-alert" size="sm" />
-            <span>
-              {`Хаб нашёл этот аккаунт ${providerName(a.provider)} на машине${a.people.length ? ` (${peopleLine(a)})` : ''}, но в списке организации его нет. Пока он не зарегистрирован, его расход считается личным и не входит в лимиты.`}
-            </span>
-          </p>
-        </div>
-      )}
-      {plans.length > 0 && (
-        <div className="md-sec">
-          <div className="md-sec__t">Тариф</div>
-          <div className="ac-chips">
-            {plans.map((p) => (
-              <button
-                key={p.plan}
-                type="button"
-                className="ac-chip"
-                aria-pressed={plan === p.plan && kind === 'subscription'}
-                onClick={() => pickPlan(p)}
-              >
-                {p.label.split(' · ')[0]} · {usdAndShown(p.fee)}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       <div className="md-sec">
         <div className="md-sec__t">Название</div>
         <input
@@ -289,19 +263,34 @@ const Form = ({
           aria-label="Название аккаунта"
           onChange={(e) => setLabel(e.target.value)}
         />
-        <p className="md-note">Так аккаунт будет называться в расходах и сигналах.</p>
       </div>
+
       <div className="md-sec">
-        <div className="md-sec__t">Вид</div>
+        <div className="md-sec__t">Тип</div>
         <Seg
           label="Вид аккаунта"
           items={(Object.keys(KIND) as AccountKind[]).map((k) => ({ id: k, label: KIND[k] }))}
           value={kind}
           onPick={setKind}
         />
+        {plans.length > 0 && kind === 'subscription' && (
+          <div className="ac-chips" style={{ marginTop: 10 }}>
+            {plans.map((p) => (
+              <button
+                key={p.plan}
+                type="button"
+                className="ac-chip"
+                aria-pressed={plan === p.plan}
+                onClick={() => pickPlan(p)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
         {kind === 'subscription' && (
-          <label className="ac-fee">
-            <span>Абонентская плата</span>
+          <label className="ac-fee" style={{ marginTop: 10 }}>
+            <span>Плата</span>
             <input
               className="hx-set__input"
               inputMode="decimal"
@@ -311,21 +300,12 @@ const Form = ({
               aria-invalid={feeBad || undefined}
               onChange={(e) => setFee(e.target.value)}
             />
-            <span>$ в месяц</span>
+            <span>$/мес</span>
           </label>
         )}
-        {feeBad ? (
-          <p className="md-note tm-err">Плата — число от 0 до 100 000 $</p>
-        ) : (
-          kind === 'subscription' && (
-            <p className="md-note">
-              {feeNum !== null && feeNum > 0 && inRubles() && shownOfUsd(feeNum) !== null
-                ? `Это ${fromUsdExact(feeNum)} в месяц по курсу хаба. Провайдеры берут плату в долларах, поэтому её вводят в $.`
-                : 'Провайдеры берут плату в долларах, поэтому её вводят в $; в списке она пересчитана в рубли.'}
-            </p>
-          )
-        )}
+        {feeBad && <p className="md-note tm-err">Число от 0 до 100 000 $</p>}
       </div>
+
       <div className="md-sec">
         <div className="md-sec__t">Кто платит</div>
         <Seg
@@ -334,37 +314,43 @@ const Form = ({
           value={funding}
           onPick={setFunding}
         />
-        <p className="md-note">
-          {funding === 'org'
-            ? 'Расход пойдёт в бюджет и лимиты команды того, кто работает.'
-            : 'Расход останется личным: виден в аналитике, в лимиты не входит.'}
-        </p>
       </div>
-      <div className="md-sec">
-        <div className="md-sec__t">Владелец</div>
-        <Seg label="Владелец" items={ownerItems} value={owner} onPick={setOwner} wrap />
-        {owner !== null && (
-          <label className="ac-check">
-            <input type="checkbox" checked={history} onChange={(e) => setHistory(e.target.checked)} />
-            <span>{`Отнести к аккаунту прошлые чаты ${ownerName || 'владельца'}, где аккаунт не определился`}</span>
-          </label>
-        )}
-      </div>
-      {(canOrgScope ? tenants.length > 1 : tenants.length > 0) && (
-        <div className="md-sec">
-          <div className="md-sec__t">Где доступен</div>
-          <Seg
-            label="Где доступен"
-            items={[
-              ...(canOrgScope ? [{ id: null as string | null, label: 'Всё пространство' }] : []),
-              ...tenants.map((t) => ({ id: t.id as string | null, label: t.name })),
-            ]}
-            value={tenant}
-            onPick={setTenant}
-            wrap
-          />
-        </div>
+
+      {hasAdvanced && (
+        <details className="md-sec">
+          <summary className="md-sec__t" style={{ cursor: 'pointer', listStyle: 'none' }}>
+            Владелец и область ▾
+          </summary>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 10 }}>
+            {ownerItems.length > 1 && (
+              <div>
+                <div className="mut2 sm" style={{ marginBottom: 6 }}>
+                  Владелец
+                </div>
+                <Seg label="Владелец" items={ownerItems} value={owner} onPick={setOwner} wrap />
+              </div>
+            )}
+            {(canOrgScope ? tenants.length > 1 : tenants.length > 1) && (
+              <div>
+                <div className="mut2 sm" style={{ marginBottom: 6 }}>
+                  Где доступен
+                </div>
+                <Seg
+                  label="Где доступен"
+                  items={[
+                    ...(canOrgScope ? [{ id: null as string | null, label: 'Всё пространство' }] : []),
+                    ...tenants.map((t) => ({ id: t.id as string | null, label: t.name })),
+                  ]}
+                  value={tenant}
+                  onPick={setTenant}
+                  wrap
+                />
+              </div>
+            )}
+          </div>
+        </details>
       )}
+
       {problem && (
         <div className="md-sec">
           <p className="md-note tm-err" role="alert">
@@ -372,6 +358,7 @@ const Form = ({
           </p>
         </div>
       )}
+
       <div className="md-actions tm-actions ac-actions">
         <span className="hx-spacer" />
         <Btn variant="ghost" size="sm" onClick={onCancel}>
@@ -386,7 +373,7 @@ const Form = ({
           aria-disabled={bad}
         >
           <span className="md-spin" aria-hidden="true" />
-          {busy ? 'Сохраняем' : a.discovered ? 'Зарегистрировать' : 'Сохранить'}
+          {busy ? 'Сохраняем' : a.discovered ? 'Подтвердить' : 'Сохранить'}
         </button>
       </div>
     </form>
@@ -411,13 +398,6 @@ const Skeleton = () => (
   </div>
 );
 
-const KIND_PILL: Record<AccountKind, string> = {
-  subscription: 'Подписка',
-  api_key: 'Ключ API',
-  prepaid: 'Предоплата',
-};
-
-/** The mockup's meter: the account's share of the biggest spend this month. */
 const Meter = ({ pct }: { pct: number }) => (
   <span
     className="hd-meter"
@@ -428,59 +408,15 @@ const Meter = ({ pct }: { pct: number }) => (
   </span>
 );
 
-/** «Найдена подписка, которой нет в хабе»: an account seen on a machine that nobody registered yet. */
-const FoundBox = ({
-  a,
-  canManage,
-  onPick,
-}: {
-  a: Account;
-  canManage: boolean;
-  onPick: (f: AccountFunding | null) => void;
-}) => {
-  const who = a.owner?.name ?? a.people[0]?.name;
-  const what = a.kind === 'subscription' ? 'личной подписке' : 'своём ключе';
-  return (
-    <div className="fixbox" style={{ marginBottom: 16 }}>
-      <div className="row sp" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <div>
-          <b>
-            Найдена {a.kind === 'subscription' ? 'подписка' : 'ключ'}, которой нет в хабе:{' '}
-            {a.label.split(' · ').pop()}
-          </b>
-          <div className="mut sm">
-            {who ? `${who} работает на ${what} ${providerName(a.provider)}. ` : ''}Расход по ней не виден в
-            бюджете команды.
-          </div>
-        </div>
-        <div className="row">
-          {canManage ? (
-            <>
-              <Btn className="hd-btn" variant="primary" size="sm" onClick={() => onPick('org')}>
-                Сделать подпиской организации
-              </Btn>
-              <Btn className="hd-btn" variant="outline" size="sm" onClick={() => onPick('personal')}>
-                Разрешить как личную
-              </Btn>
-            </>
-          ) : (
-            <Btn className="hd-btn" variant="outline" size="sm" onClick={() => onPick(null)}>
-              Подробнее
-            </Btn>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
 const Screen = () => {
-  const { shell, base } = useOrg();
-  const { data, error, reload } = useLoad((api) => api.accounts(), [], 'accounts');
+  const { api, shell, scope, base } = useOrg();
+  const { data, error, reload } = useLoad((a) => a.accounts(), [], 'accounts');
   const url = useUrl(CARDS);
   const [saved, setSaved] = useState<Record<string, Account>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [quickBusy, setQuickBusy] = useState<string | null>(null);
   const canManage = shell.viewer.role === 'admin';
+  const canOrgScope = shell.viewer.adminScope === 'org' || shell.viewer.adminScope === 'instance';
   const tenantName = (id: string | null): string =>
     id === null ? 'Всё пространство' : (shell.tenants.find((t) => t.id === id)?.name ?? 'пространство');
 
@@ -497,6 +433,33 @@ const Screen = () => {
   const editing = !!shown && canManage && (url.get('dlg') === 'register' || shown.discovered);
   const f = url.get('f');
   const funding0: AccountFunding | undefined = f === 'org' || f === 'personal' ? f : undefined;
+
+  const quickConfirm = async (a: Account, funding: AccountFunding) => {
+    setQuickBusy(`${a.id}:${funding}`);
+    const ownerUserId = a.owner?.userId ?? (a.people.length === 1 ? a.people[0]!.userId : null);
+    const tenantId =
+      a.tenantId ??
+      (canOrgScope ? null : scope.kind === 'tenant' ? scope.tenant.id : (shell.tenants[0]?.id ?? null));
+    try {
+      const next = await api.registerAccount(a.id, {
+        label: smartLabel(a),
+        plan: a.plan,
+        kind: a.kind,
+        funding,
+        monthlyFeeUsd: a.kind === 'subscription' && a.feeUsd > 0 ? a.feeUsd : null,
+        ownerUserId,
+        tenantId,
+        history: ownerUserId !== null,
+      });
+      if (next) setSaved((m) => ({ ...m, [next.id]: next }));
+      setNotice(`«${next?.label ?? smartLabel(a)}» подтверждён (${FUNDING[funding].toLowerCase()})`);
+      reload();
+    } catch (err) {
+      setNotice(orgErrorText(err));
+    } finally {
+      setQuickBusy(null);
+    }
+  };
 
   return (
     <>
@@ -539,10 +502,7 @@ const Screen = () => {
               <Icon i="key-round" />
             </span>
             <b>Ни одной подписки</b>
-            <span>
-              Без подписки агенты на машинах не смогут работать. Добавьте подписку Claude или Codex, или ключ
-              API шлюза моделей.
-            </span>
+            <span>Добавьте подписку Claude/Codex или ключ API провайдера.</span>
             {canManage && (
               <Btn className="hd-btn" variant="primary" onClick={() => navigate(`${base}/env?add=provider`)}>
                 Добавить подписку
@@ -552,14 +512,84 @@ const Screen = () => {
         </div>
       ) : (
         <>
-          {found.map((a) => (
-            <FoundBox
-              key={a.id}
-              a={a}
-              canManage={canManage}
-              onPick={(fd) => url.open({ a: a.id, dlg: canManage ? 'register' : null, f: fd })}
-            />
-          ))}
+          {found.length > 0 && (
+            <div className="t-card viz-card dash-tile hd-card flat" style={{ marginBottom: 14 }}>
+              <div className="ch">
+                <h3>Обнаружены на машинах</h3>
+                <span className="pill warn">{found.length}</span>
+              </div>
+              <div className="v2-list">
+                {found.map((a) => {
+                  const who = a.owner?.name ?? a.people[0]?.name;
+                  return (
+                    <div
+                      key={a.id}
+                      className="v2-erow"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => url.open({ a: a.id, dlg: canManage ? 'register' : null, f: null })}
+                    >
+                      <div className="row" style={{ minWidth: 0, flex: 1, gap: 10 }}>
+                        <span className="v2-erow__ic v2-erow__ic--warn">
+                          <Icon i={a.kind === 'api_key' ? 'key-round' : 'coins'} size="sm" />
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="nm sm">{smartLabel(a)}</div>
+                          <div className="mut2 sm">
+                            {[providerName(a.provider), KIND[a.kind], who].filter(Boolean).join(' · ')}
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        className="row"
+                        style={{ gap: 6, flex: 'none' }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {canManage ? (
+                          <>
+                            <Btn
+                              size="sm"
+                              variant="primary"
+                              busy={quickBusy === `${a.id}:org`}
+                              disabled={quickBusy !== null}
+                              onClick={() => void quickConfirm(a, 'org')}
+                            >
+                              В компанию
+                            </Btn>
+                            <Btn
+                              size="sm"
+                              variant="outline"
+                              busy={quickBusy === `${a.id}:personal`}
+                              disabled={quickBusy !== null}
+                              onClick={() => void quickConfirm(a, 'personal')}
+                            >
+                              Личный
+                            </Btn>
+                            <Btn
+                              size="sm"
+                              variant="ghost"
+                              shape="icon"
+                              icon="sliders-horizontal"
+                              aria-label="Настроить"
+                              onClick={() => url.open({ a: a.id, dlg: 'register', f: null })}
+                            />
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="v2-rbtn"
+                            onClick={() => url.open({ a: a.id, dlg: null, f: null })}
+                          >
+                            Подробнее
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {known.length > 0 && (
             <div className="t-card viz-card dash-tile hd-card flat">
               <div className="ch">
@@ -589,7 +619,7 @@ const Screen = () => {
                       <td>
                         <div className="nm">{a.label}</div>
                         <div className="mut2 sm">
-                          {[providerName(a.provider), planName(a) || KIND_PILL[a.kind], FUNDING[a.funding]]
+                          {[providerName(a.provider), planName(a) || KIND[a.kind], FUNDING[a.funding]]
                             .filter(Boolean)
                             .join(' · ')}
                         </div>
@@ -650,7 +680,13 @@ const Screen = () => {
           </span>
         }
         title={
-          shown ? (shown.discovered ? 'Незнакомый аккаунт' : editing ? 'Изменить аккаунт' : shown.label) : ''
+          shown
+            ? editing
+              ? shown.discovered
+                ? 'Подтвердить аккаунт'
+                : 'Изменить аккаунт'
+              : shown.label
+            : ''
         }
         sub={shown ? subOf(shown, tenantName) : undefined}
       >
@@ -664,11 +700,7 @@ const Screen = () => {
               onCancel={shown.discovered ? url.close : () => url.put({ dlg: null })}
               onDone={(next) => {
                 if (next) setSaved((m) => ({ ...m, [next.id]: next }));
-                setNotice(
-                  shown.discovered
-                    ? `«${next?.label ?? shown.label}» зарегистрирован: его расход теперь считается по правилам организации`
-                    : 'Аккаунт сохранён',
-                );
+                setNotice(shown.discovered ? `«${next?.label ?? shown.label}» подтверждён` : 'Сохранено');
                 url.close();
                 reload();
               }}

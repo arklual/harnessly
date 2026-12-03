@@ -227,8 +227,8 @@
   padding-left: 22px;
 }
 
-/* The card as the board draws it (`drawerMachine`): its own head `.dh`, sections `.sec h4`, no footer bar. */
-.hb .md .hb-sheet__head {
+/* Only a drawer that renders its own `.dh` header hides the built-in sheet head. */
+.hb .md--dh .hb-sheet__head {
   display: none;
 }
 .hb .md .hb-sheet__body {

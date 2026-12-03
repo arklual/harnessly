@@ -63,14 +63,15 @@ describe('machine card: the openings for debugging', () => {
   it('asks for them when the hub says the viewer may see them', async () => {
     const debug = vi.fn(async () => []);
     await open('admin', debug);
-    // The card's sections mount after the machine loads: under CI load the load chart may come a tick earlier.
+    fireEvent.click(await screen.findByRole('button', { name: 'Управление' }));
     await waitFor(() => expect(debug).toHaveBeenCalled());
   });
 
   it('does not ask a lead the hub keeps out', async () => {
     const debug = vi.fn(async () => []);
     await open('lead', debug);
-    await screen.findByText('Нагрузка за сутки');
+    fireEvent.click(await screen.findByRole('button', { name: 'Управление' }));
+    await screen.findByText('Действия');
     expect(debug).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,7 @@
 import { type CSSProperties, useState } from 'react';
 
 import { useNow } from '../../../lib/hooks';
+import { navigate } from '../../../lib/router';
 import { useOrg } from '../../../org/context';
 import type { OrgMachine } from '../../../org/api/machines';
 import { LoadRow } from '../../charts/spark';
@@ -20,10 +21,18 @@ import type { DrawerState } from './url';
 import { useMachineCard } from './use-machines';
 
 const NEEDS: Record<string, string> = {
-  org_admin: 'Может поменять: админ организации',
-  tenant_admin: 'Может поменять: админ тенанта',
+  org_admin: 'Может поменять: админ пространства',
+  tenant_admin: 'Может поменять: админ пространства',
   team_lead: 'Может поменять: лид команды',
 };
+
+type DrawerTab = 'summary' | 'access' | 'env' | 'manage';
+const DRAWER_TABS: readonly [DrawerTab, string][] = [
+  ['summary', 'Сводка и агенты'],
+  ['access', 'Доступ'],
+  ['env', 'Окружение'],
+  ['manage', 'Управление'],
+];
 
 const CARD = 't-card viz-card dash-tile hd-card';
 const AGENT_NAME = { claude: 'Claude Code', codex: 'Codex' } as const;
@@ -63,9 +72,16 @@ export const MachineDrawer = ({
   const own = useOpenMachine();
   const ws = opener ?? own;
   const [renaming, setRenaming] = useState<string | null>(null);
-  const { api, scope } = useOrg();
+  const { api, scope, base } = useOrg();
   const [copied, setCopied] = useState(false);
   const [reapply, setReapply] = useState<'idle' | 'busy' | 'sent' | 'fail'>('idle');
+  const [tabState, setTabState] = useState<{ id: string; tab: DrawerTab }>({ id, tab: 'summary' });
+  const activeTab: DrawerTab =
+    url.tab === 'access' ? 'access' : tabState.id === id ? tabState.tab : 'summary';
+  const setActiveTab = (next: DrawerTab) => {
+    if (url.tab === 'access' && next !== 'access') url.setTab(null);
+    setTabState({ id, tab: next });
+  };
   const now = useNow(30_000, open);
   const d = card.detail;
   const m = d?.machine ?? hint;
@@ -81,7 +97,6 @@ export const MachineDrawer = ({
   };
   const saveAccess = async (change: Parameters<typeof card.saveAccess>[0]) => {
     const ok = await card.saveAccess(change);
-    if (ok) url.setTab(null);
     return ok;
   };
 
@@ -172,7 +187,7 @@ export const MachineDrawer = ({
               {copied ? 'Скопировано' : 'Копировать'}
             </Btn>
           </div>
-          <Btn variant="primary" size="sm" icon="refresh-cw" onClick={() => card.reload()}>
+          <Btn variant="primary" size="sm" icon="rotate-cw" onClick={() => card.reload()}>
             Проверить снова
           </Btn>
         </div>
@@ -270,337 +285,335 @@ export const MachineDrawer = ({
             </button>
           </div>
         )}
-        <div className="dh">
-          <div>
-            <h2>{m.name}</h2>
-            <div className="mut sm">
-              {cardSub(m)}
-              {m.runnerVersion ? ` · раннер ${m.runnerVersion}` : ''}
-            </div>
-          </div>
-          <div className="hd-x row">
-            <span className={`pill ${pill.cls}`}>
-              <span className="hd-d" />
-              {pill.label}
-            </span>
-            <Btn variant="ghost" size="sm" shape="icon" aria-label="Закрыть" onClick={url.close}>
-              <Icon i="x" />
-            </Btn>
-          </div>
+        <div className="row sp" style={{ marginBottom: 10 }}>
+          <span className={`pill ${pill.cls}`}>
+            <span className="hd-d" />
+            {pill.label}
+          </span>
+          {m.runnerVersion && <span className="mut2 sm num">раннер v{m.runnerVersion}</span>}
         </div>
+        <nav className="hx-set__nav hb-tabs" aria-label="Разделы машины" style={{ marginBottom: 14 }}>
+          {DRAWER_TABS.map(([tId, tLabel]) => (
+            <button
+              key={tId}
+              type="button"
+              className="hx-set__nav-item"
+              aria-current={activeTab === tId}
+              onClick={() => setActiveTab(tId)}
+            >
+              <span>{tLabel}</span>
+            </button>
+          ))}
+        </nav>
         <AcceptMachine m={m} onAccept={card.accept} />
         {fix}
-        {(m.runnerVersion || (setup && setup.agents.length > 0)) && (
-          <div className="sec" style={{ marginTop: 4 }}>
-            <h4>Агенты и авторизация</h4>
-            <div className={`${CARD} flat`}>
-              {setup?.agents.map((a) => {
-                const acc = setup.accounts.find((c) => c.provider === a.provider);
-                const statusPill = !a.installed
-                  ? { cls: '', text: 'Не установлен' }
-                  : a.login === 'out'
-                    ? { cls: 'warn', text: 'Не авторизован' }
-                    : acc
-                      ? { cls: 'ok', text: `Авторизован · ${acc.label}` }
-                      : a.login === 'in'
-                        ? { cls: 'ok', text: 'Авторизован' }
-                        : { cls: '', text: 'Установлен' };
-                return (
-                  <div key={a.provider} className="v2-ag-row">
-                    <div className="row" style={{ minWidth: 0, flex: 1 }}>
-                      <span className={`v2-ag-row__ic v2-ag-row__ic--${a.provider}`}>
-                        {a.provider === 'claude' ? 'C' : 'X'}
-                      </span>
-                      <div style={{ minWidth: 0 }}>
-                        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                          <span className="nm sm">{AGENT_NAME[a.provider]}</span>
-                          {a.version && <span className="mut2 sm num">v{a.version}</span>}
-                        </div>
-                        <div style={{ marginTop: 4 }}>
-                          <span className={`pill ${statusPill.cls}`}>{statusPill.text}</span>
-                        </div>
-                        {a.installed && a.login === 'out' && (m.canAdmin || m.mine) && !off && (
-                          <div style={{ marginTop: 8 }}>
-                            <AgentSignIn
-                              machineId={m.id}
-                              tenantId={m.tenantId}
-                              provider={a.provider}
-                              onPoll={card.reload}
-                            />
+        {activeTab === 'summary' && (
+          <>
+            {(m.runnerVersion || (setup && setup.agents.length > 0)) && (
+              <div className="sec" style={{ marginTop: 4 }}>
+                <h4>Агенты и авторизация</h4>
+                <div className={`${CARD} flat`}>
+                  {setup?.agents.map((a) => {
+                    const acc = setup.accounts.find((c) => c.provider === a.provider);
+                    const statusPill = !a.installed
+                      ? { cls: '', text: 'Не установлен' }
+                      : a.login === 'out'
+                        ? { cls: 'warn', text: 'Не авторизован' }
+                        : acc
+                          ? { cls: 'ok', text: `Авторизован · ${acc.label}` }
+                          : a.login === 'in'
+                            ? { cls: 'ok', text: 'Авторизован' }
+                            : { cls: '', text: 'Установлен' };
+                    return (
+                      <div key={a.provider} className="v2-ag-row">
+                        <div className="row" style={{ minWidth: 0, flex: 1 }}>
+                          <span className={`v2-ag-row__ic v2-ag-row__ic--${a.provider}`}>
+                            {a.provider === 'claude' ? 'C' : 'X'}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                              <span className="nm sm">{AGENT_NAME[a.provider]}</span>
+                              {a.version && <span className="mut2 sm num">v{a.version}</span>}
+                            </div>
+                            <div style={{ marginTop: 4 }}>
+                              <span className={`pill ${statusPill.cls}`}>{statusPill.text}</span>
+                            </div>
+                            {a.installed && a.login === 'out' && (m.canAdmin || m.mine) && !off && (
+                              <div style={{ marginTop: 8 }}>
+                                <AgentSignIn
+                                  machineId={m.id}
+                                  tenantId={m.tenantId}
+                                  provider={a.provider}
+                                  onPoll={card.reload}
+                                />
+                              </div>
+                            )}
                           </div>
-                        )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {m.runnerVersion && (
+                    <div className="v2-ag-row">
+                      <div className="row" style={{ minWidth: 0 }}>
+                        <span className="v2-ag-row__ic">H</span>
+                        <div>
+                          <div className="row" style={{ gap: 6 }}>
+                            <span className="nm sm">Раннер harnessly</span>
+                            <span className={`pill ${m.runnerOutdated ? 'warn' : 'ok'}`}>
+                              v{m.runnerVersion}
+                              {m.runnerOutdated ? ' · устарел' : ''}
+                            </span>
+                          </div>
+                          {m.os && <div className="mut2 sm">{m.os}</div>}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-              {m.runnerVersion && (
-                <div className="v2-ag-row">
-                  <div className="row" style={{ minWidth: 0 }}>
-                    <span className="v2-ag-row__ic">H</span>
-                    <div>
-                      <div className="row" style={{ gap: 6 }}>
-                        <span className="nm sm">Раннер harnessly</span>
-                        <span className={`pill ${m.runnerOutdated ? 'warn' : 'ok'}`}>
-                          v{m.runnerVersion}
-                          {m.runnerOutdated ? ' · устарел' : ''}
+                  )}
+                </div>
+              </div>
+            )}
+            {mlUrl && (
+              <a className="md-ext" href={mlUrl} target="_blank" rel="noopener noreferrer">
+                <span className="md-ext__ic">
+                  <Icon i="activity" size="sm" />
+                </span>
+                <span className="md-ext__t">
+                  <b>Подробнее в ML Core</b>
+                  <small>процессы, логи и графики машины по минутам</small>
+                </span>
+                <Icon i="arrow-up-right" size="sm" className="md-ext__go" />
+              </a>
+            )}
+            <ResourcesSection
+              d={d}
+              editing={url.tab === 'resources'}
+              locked={locked}
+              onEdit={() => url.setTab('resources')}
+              onCancel={() => url.setTab(null)}
+              onApply={apply}
+              meters={
+                m.cpu != null ? (
+                  (
+                    [
+                      ['Процессор', m.cpu],
+                      ['Память', m.ram],
+                      ['Диск', m.disk],
+                    ] as const
+                  ).map(([l, v]) =>
+                    v == null ? null : (
+                      <div key={l} className="row" style={{ margin: '6px 0' }}>
+                        <span className="mut" style={{ width: 90 }}>
+                          {l}
+                        </span>
+                        <div style={{ flex: 1 }}>
+                          <span
+                            className="hd-meter"
+                            data-t={v > 85 ? 'bad' : v > 65 ? 'warn' : 'ok'}
+                            style={{ '--w': `${Math.max(2, Math.min(100, v))}%` } as CSSProperties}
+                          >
+                            <i />
+                          </span>
+                        </div>
+                        <span className="num" style={{ width: 44 }}>
+                          {Math.round(v)}%
                         </span>
                       </div>
-                      {m.os && <div className="mut2 sm">{m.os}</div>}
+                    ),
+                  )
+                ) : (
+                  <div className="mut sm">Появятся, когда машина будет на связи.</div>
+                )
+              }
+            />
+            <div className="sec">
+              <h4>Нагрузка за сутки</h4>
+              <div className="md-load">
+                <LoadRow label="Процессор" values={d.series.cpu} off={off} />
+                <LoadRow label="Память" values={d.series.ram} off={off} />
+                <LoadRow label="Диск" values={d.series.disk} off={off} />
+              </div>
+            </div>
+            <div className="sec">
+              <h4>Узел</h4>
+              <div className="hx-set__card">
+                <div className="hx-set__row">
+                  <div className="hx-set__row-text">
+                    <div className="hx-set__row-label">
+                      {m.ownerName
+                        ? `Владелец — ${m.ownerName}`
+                        : `Общий узел${m.teamName ? ` команды ${m.teamName}` : ''}`}
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-        {mlUrl && (
-          <a className="md-ext" href={mlUrl} target="_blank" rel="noopener noreferrer">
-            <span className="md-ext__ic">
-              <Icon i="activity" size="sm" />
-            </span>
-            <span className="md-ext__t">
-              <b>Подробнее в ML Core</b>
-              <small>процессы, логи и графики машины по минутам</small>
-            </span>
-            <Icon i="arrow-up-right" size="sm" className="md-ext__go" />
-          </a>
-        )}
-        <div className="sec">
-          <h4>Чья машина</h4>
-          <div className={CARD}>
-            <div className="set" style={{ padding: '0 0 12px' }}>
-              <div>
-                <div className="hd-t">
-                  {m.ownerName
-                    ? `Владелец — ${m.ownerName}`
-                    : `Общий узел${m.teamName ? ` команды ${m.teamName}` : ''}`}
-                </div>
-              </div>
-              {m.canAdmin && (
-                <Btn
-                  variant="outline"
-                  size="sm"
-                  aria-disabled={locked}
-                  onClick={() => {
-                    if (locked) return;
-                    card.clearError();
-                    url.setDlg('owner');
-                  }}
-                >
-                  Передать
-                </Btn>
-              )}
-            </div>
-            <div className="set" style={{ padding: '12px 0 0' }}>
-              <div>
-                <div className="hd-t">
-                  {m.tenantName}
-                  {m.teamName ? ` · ${m.teamName}` : ''}
-                </div>
-              </div>
-              {m.canAdmin && (
-                <Btn variant="outline" size="sm" disabled={locked} onClick={() => url.setDlg('move')}>
-                  Перенести
-                </Btn>
-              )}
-            </div>
-          </div>
-        </div>
-        <AccessSection
-          d={d}
-          editing={url.tab === 'access'}
-          locked={locked}
-          onEdit={() => url.setTab('access')}
-          onCancel={() => url.setTab(null)}
-          onSave={saveAccess}
-        />
-        {setup && (
-          <div className="sec">
-            <h4>Окружение и подписка</h4>
-            <div className={CARD}>
-              <div className="row sp">
-                <div>
-                  {setup.env ? (
-                    <div>
-                      Окружение команды применено{' '}
-                      <b>
-                        {setup.env.applied} из {setup.env.total}
-                      </b>
-                    </div>
-                  ) : (
-                    <div className="mut">Окружение: машина ещё не отчиталась</div>
+                  {m.canAdmin && (
+                    <Btn
+                      variant="outline"
+                      size="sm"
+                      aria-disabled={locked}
+                      onClick={() => {
+                        if (locked) return;
+                        card.clearError();
+                        url.setDlg('owner');
+                      }}
+                    >
+                      Передать
+                    </Btn>
                   )}
-                  <div style={{ marginTop: 4 }}>
-                    {setup.accounts.length > 0 ? (
-                      <>
-                        Подписка —{' '}
-                        <b>
-                          {setup.accounts
-                            .map((c) => (c.plan ? `${c.label} (${c.plan})` : c.label))
-                            .join(', ')}
-                        </b>
-                      </>
-                    ) : (
-                      <span className="mut">Подписка: чатов на машине ещё не было</span>
-                    )}
+                </div>
+                <div className="hx-set__row">
+                  <div className="hx-set__row-text">
+                    <div className="hx-set__row-label">
+                      {m.tenantName}
+                      {m.teamName ? ` · ${m.teamName}` : ''}
+                    </div>
+                  </div>
+                  {m.canAdmin && (
+                    <Btn variant="outline" size="sm" disabled={locked} onClick={() => url.setDlg('move')}>
+                      Перенести
+                    </Btn>
+                  )}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'access' && <AccessSection d={d} locked={locked} onSave={saveAccess} />}
+
+        {activeTab === 'env' && (
+          <div className="sec" style={{ marginTop: 4 }}>
+            <h4>Окружение и подписка</h4>
+            <div className="hx-set__card">
+              <div className="hx-set__row">
+                <div className="hx-set__row-text">
+                  <div className="hx-set__row-label">Синхронизация окружения</div>
+                  <div className="hx-set__row-desc">
+                    {setup?.env
+                      ? `Применено ${setup.env.applied} из ${setup.env.total}`
+                      : 'Машина ещё не отчиталась'}
                   </div>
                 </div>
                 {m.mine && !disabled && m.state !== 'offline' && (
                   <Btn
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    icon="refresh-cw"
+                    icon="rotate-cw"
                     busy={reapply === 'busy'}
                     disabled={busy != null}
                     onClick={applyAgain}
                   >
-                    {reapply === 'sent'
-                      ? 'Запущено'
-                      : reapply === 'fail'
-                        ? 'Не вышло, ещё раз'
-                        : 'Применить заново'}
+                    {reapply === 'sent' ? 'Запущено' : reapply === 'fail' ? 'Ещё раз' : 'Применить'}
                   </Btn>
                 )}
+              </div>
+              <div className="hx-set__row">
+                <div className="hx-set__row-text">
+                  <div className="hx-set__row-label">Подписка</div>
+                  <div className="hx-set__row-desc">
+                    {setup && setup.accounts.length > 0
+                      ? setup.accounts.map((c) => (c.plan ? `${c.label} (${c.plan})` : c.label)).join(', ')
+                      : 'Чатов на машине ещё не было'}
+                  </div>
+                </div>
+                <Btn
+                  variant="ghost"
+                  size="sm"
+                  icon="arrow-right"
+                  onClick={() => {
+                    url.close();
+                    navigate(`${base}/env`);
+                  }}
+                >
+                  Окружение
+                </Btn>
               </div>
             </div>
           </div>
         )}
-        <ResourcesSection
-          d={d}
-          editing={url.tab === 'resources'}
-          locked={locked}
-          onEdit={() => url.setTab('resources')}
-          onCancel={() => url.setTab(null)}
-          onApply={apply}
-          meters={
-            m.cpu != null ? (
-              (
-                [
-                  ['Процессор', m.cpu],
-                  ['Память', m.ram],
-                  ['Диск', m.disk],
-                ] as const
-              ).map(([l, v]) =>
-                v == null ? null : (
-                  <div key={l} className="row" style={{ margin: '6px 0' }}>
-                    <span className="mut" style={{ width: 90 }}>
-                      {l}
-                    </span>
-                    <div style={{ flex: 1 }}>
-                      <span
-                        className="hd-meter"
-                        data-t={v > 85 ? 'bad' : v > 65 ? 'warn' : 'ok'}
-                        style={{ '--w': `${Math.max(2, Math.min(100, v))}%` } as CSSProperties}
-                      >
-                        <i />
-                      </span>
-                    </div>
-                    <span className="num" style={{ width: 44 }}>
-                      {Math.round(v)}%
-                    </span>
-                  </div>
-                ),
-              )
-            ) : (
-              <div className="mut sm">Появятся, когда машина будет на связи.</div>
-            )
-          }
-        />
-        <div className="sec">
-          <h4>Нагрузка за сутки</h4>
-          <div className="md-load">
-            <LoadRow label="Процессор" values={d.series.cpu} off={off} />
-            <LoadRow label="Память" values={d.series.ram} off={off} />
-            <LoadRow label="Диск" values={d.series.disk} off={off} />
-          </div>
-        </div>
-        <BuilderSection id={id} tenantId={m.tenantId} canAdmin={m.canAdmin} />
-        {/* The hub says whom it lists the openings to (canSeeDebug): the creator and who manages the tenant. */}
-        {m.canSeeDebug === true && <DebugLog id={id} />}
-        <div className="sec">
-          <h4>Действия</h4>
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            {m.canAdmin && renaming === null && busy == null && (
-              <Btn variant="outline" size="sm" onClick={() => setRenaming(m.name)}>
-                Переименовать
-              </Btn>
-            )}
-            {!disabled && (
-              <Btn
-                variant="outline"
-                size="sm"
-                icon="rotate-cw"
-                aria-disabled={!canRestart}
-                title={
-                  !m.canManage ? NEEDS.team_lead : m.state === 'offline' ? 'Машина не на связи' : undefined
-                }
-                onClick={() => canRestart && url.setDlg('restart')}
-              >
-                Перезапустить
-              </Btn>
-            )}
-            {!disabled && (
-              <Btn
-                variant="outline"
-                size="sm"
-                className="md-danger"
-                aria-disabled={!m.canAdmin || busy != null}
-                title={!m.canAdmin && m.needs ? NEEDS[m.needs] : undefined}
-                onClick={() => m.canAdmin && busy == null && url.setDlg('off')}
-              >
-                Отключить
-              </Btn>
-            )}
-            {m.canAdmin && (
-              <Btn
-                variant="outline"
-                size="sm"
-                icon="trash-2"
-                className="md-danger"
-                disabled={busy != null}
-                onClick={() => url.setDlg('remove')}
-              >
-                Убрать машину…
-              </Btn>
-            )}
-          </div>
-          {m.canAdmin && renaming !== null && (
-            <>
-              <form
-                className="md-rename"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void saveName();
-                }}
-              >
-                <input
-                  className="hx-set__input"
-                  value={renaming}
-                  maxLength={60}
-                  autoFocus
-                  aria-label="Название машины"
-                  aria-invalid={cleanName(renaming) === null || undefined}
-                  onChange={(e) => setRenaming(e.target.value)}
-                />
-                <Btn variant="ghost" size="sm" onClick={() => setRenaming(null)}>
-                  Отмена
-                </Btn>
-                <Btn variant="primary" size="sm" type="submit" disabled={cleanName(renaming) === null}>
-                  Сохранить
-                </Btn>
-              </form>
-              <p className="md-note">
-                Название от 1 до 60 символов. Так машину видят все, у кого есть к ней доступ.
-              </p>
-            </>
-          )}
-          {m.canAdmin && (
-            <p className="md-note">
-              «Убрать машину»: она пропадёт из хаба, её ключ перестанет работать. Сам сервер не удаляется.
-            </p>
-          )}
-        </div>
+
+        {activeTab === 'manage' && (
+          <>
+            <BuilderSection id={id} tenantId={m.tenantId} canAdmin={m.canAdmin} />
+            {m.canSeeDebug === true && <DebugLog id={id} />}
+            <div className="sec">
+              <h4>Действия</h4>
+              <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                {m.canAdmin && renaming === null && busy == null && (
+                  <Btn variant="outline" size="sm" onClick={() => setRenaming(m.name)}>
+                    Переименовать
+                  </Btn>
+                )}
+                {!disabled && (
+                  <Btn
+                    variant="outline"
+                    size="sm"
+                    icon="rotate-cw"
+                    aria-disabled={!canRestart}
+                    title={
+                      !m.canManage
+                        ? NEEDS.team_lead
+                        : m.state === 'offline'
+                          ? 'Машина не на связи'
+                          : undefined
+                    }
+                    onClick={() => canRestart && url.setDlg('restart')}
+                  >
+                    Перезапустить
+                  </Btn>
+                )}
+                {!disabled && (
+                  <Btn
+                    variant="outline"
+                    size="sm"
+                    className="md-danger"
+                    aria-disabled={!m.canAdmin || busy != null}
+                    title={!m.canAdmin && m.needs ? NEEDS[m.needs] : undefined}
+                    onClick={() => m.canAdmin && busy == null && url.setDlg('off')}
+                  >
+                    Отключить
+                  </Btn>
+                )}
+                {m.canAdmin && (
+                  <Btn
+                    variant="outline"
+                    size="sm"
+                    icon="trash-2"
+                    className="md-danger"
+                    disabled={busy != null}
+                    onClick={() => url.setDlg('remove')}
+                  >
+                    Убрать машину…
+                  </Btn>
+                )}
+              </div>
+              {m.canAdmin && renaming !== null && (
+                <form
+                  className="md-rename"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void saveName();
+                  }}
+                >
+                  <input
+                    className="hx-set__input"
+                    value={renaming}
+                    maxLength={60}
+                    autoFocus
+                    aria-label="Название машины"
+                    aria-invalid={cleanName(renaming) === null || undefined}
+                    onChange={(e) => setRenaming(e.target.value)}
+                  />
+                  <Btn variant="ghost" size="sm" onClick={() => setRenaming(null)}>
+                    Отмена
+                  </Btn>
+                  <Btn variant="primary" size="sm" type="submit" disabled={cleanName(renaming) === null}>
+                    Сохранить
+                  </Btn>
+                </form>
+              )}
+            </div>
+          </>
+        )}
       </>
     );
   };
