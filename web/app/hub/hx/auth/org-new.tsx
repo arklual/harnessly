@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { navigate } from '../../lib/router';
+import { useSession } from '../../lib/session';
 import { createOrgApi } from '../../org/api';
 import { orgErrorText } from '../../org/api/errors';
 import type { LooseSpace } from '../../org/api/onboarding';
@@ -13,6 +14,8 @@ import { AuthFrame, Note } from './frame';
 const NAME_MAX = 60;
 
 export const HxOrgNew = () => {
+  const { config } = useSession();
+  const isCloud = (config as { edition?: string }).edition === 'cloud';
   const api = useMemo(() => createOrgApi(dataMode(), mockRole()), []);
   const [spaces, setSpaces] = useState<LooseSpace[] | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -72,7 +75,7 @@ export const HxOrgNew = () => {
   };
 
   return (
-    <AuthFrame title="Новое пространство" wide>
+    <AuthFrame title="Новое пространство" tag={isCloud ? 'cloud' : 'хаб'} wide>
       <form
         className="hxa__stack"
         onSubmit={(e) => {
@@ -80,32 +83,36 @@ export const HxOrgNew = () => {
           if (canCreate) void create();
         }}
       >
-        <div className="v2-pick" role="radiogroup" aria-label="Как вы планируете работать">
+        <div className="hxa__pick" role="radiogroup" aria-label="Как вы планируете работать">
           <button
             type="button"
-            className={`v2-pick__c${useCase === 'solo' ? ' is-on' : ''}`}
+            className="hxa__pick-card"
             role="radio"
             aria-checked={useCase === 'solo'}
+            data-on={useCase === 'solo' ? 'true' : undefined}
             onClick={() => setUseCase('solo')}
           >
-            <div className="row sp">
+            <div className="hxa__pick-head">
               <b>Для себя</b>
-              <span className="pill ok">Личное</span>
+              <span className="hxa__pill" data-tone="ok">
+                Личное
+              </span>
             </div>
-            <span className="mut sm">Без команд и лишних настроек.</span>
+            <span className="hxa__pick-desc">Без команд и лишних настроек.</span>
           </button>
           <button
             type="button"
-            className={`v2-pick__c${useCase === 'team' ? ' is-on' : ''}`}
+            className="hxa__pick-card"
             role="radio"
             aria-checked={useCase === 'team'}
+            data-on={useCase === 'team' ? 'true' : undefined}
             onClick={() => setUseCase('team')}
           >
-            <div className="row sp">
+            <div className="hxa__pick-head">
               <b>С командой</b>
-              <span className="pill">От 2 чел.</span>
+              <span className="hxa__pill">От 2 чел.</span>
             </div>
-            <span className="mut sm">Общие машины, окружение слоями, бюджеты и аналитика.</span>
+            <span className="hxa__pick-desc">Общие машины, окружение слоями, бюджеты и аналитика.</span>
           </button>
         </div>
 
