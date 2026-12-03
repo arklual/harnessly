@@ -40,6 +40,7 @@ interface T {
   name: string;
   lead: string;
   limit: number;
+  parentTeamId?: string | null;
 }
 
 const TENANT_LIMIT = 400_000;
@@ -514,6 +515,8 @@ export const teamsMock = (ctx: MockCtx): TeamsApi => {
           limitSetBy: 'Андрей',
           handedOutPct: t.limit ? Math.round((handed / t.limit) * 100) : null,
           siblingsLimitRub: teams.filter((x) => x.id !== t.id).reduce((n, x) => n + x.limit, 0),
+          parentTeamId: t.parentTeamId ?? null,
+          canManage: role === 'admin' || (role === 'lead' && t.id === leadTeam),
           can: { limit: canTeamLimit },
           needs: { limit: canTeamLimit ? null : 'tenant_admin' },
           people: members.map(personRow),
@@ -691,13 +694,22 @@ export const teamsMock = (ctx: MockCtx): TeamsApi => {
       people.splice(people.indexOf(p), 1);
       return later(view(s), 500);
     },
-    createTeam: async (_o, s, name, _tenantId) => {
-      if (role !== 'admin') throw new OrgApiError('forbidden', 'У вашей роли нет доступа к этому.');
+    createTeam: async (_o, s, name, _tenantId, parentTeamId) => {
+      if (role === 'member') throw new OrgApiError('forbidden', 'У вашей роли нет доступа к этому.');
       const trimmed = name.trim();
       if (trimmed.length < 1 || trimmed.length > 60)
         throw new OrgApiError('invalid_request', 'Название — от 1 до 60 знаков.');
-      teams.push({ id: `tm-${seq++}`, name: trimmed, lead: '', limit: 50_000 });
-      log('team.create', { kind: 'team', id: trimmed, label: trimmed }, null, { name: trimmed });
+      teams.push({
+        id: `tm-${seq++}`,
+        name: trimmed,
+        lead: '',
+        limit: 50_000,
+        parentTeamId: parentTeamId ?? null,
+      });
+      log('team.create', { kind: 'team', id: trimmed, label: trimmed }, null, {
+        name: trimmed,
+        ...(parentTeamId ? { parentTeamId } : {}),
+      });
       return later(view(s), 500);
     },
     renameTeam: async (_o, s, teamId, name) => {

@@ -94,6 +94,8 @@ export interface AnalyticsQuery {
   /** Of the selected weeks: the first Monday and the last Sunday. */
   period: Week;
   compare: Week;
+  /** Optional team (or sub-team) filter; when set, scopes analytics to `team:<teamId>` and its sub-teams. */
+  teamId?: string | null;
 }
 
 export interface Summary {

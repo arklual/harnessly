@@ -303,7 +303,14 @@ func (s *Service) loadScope(ctx context.Context, st store.Store, o store.Org, sc
 		if err != nil {
 			return nil, err
 		}
-		x.teams[t.ID], x.tenants[sp.ID] = t, sp
+		desc, err := st.DescendantTeams(ctx, t.SpaceID, t.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range desc {
+			x.teams[d.ID] = d
+		}
+		x.tenants[sp.ID] = sp
 		return x, nil
 	}
 	for _, sp := range sps {
@@ -328,7 +335,8 @@ func (x *orgScope) in(r store.RollupRow) bool {
 	case store.ScopeTenant:
 		return r.SpaceID == x.sc.ID
 	case store.ScopeTeam:
-		return r.TeamID == x.sc.ID
+		_, ok := x.teams[r.TeamID]
+		return ok
 	}
 	return true
 }

@@ -99,6 +99,10 @@ export interface TeamBlock {
   id: string | null;
   /** The tenant the team belongs to (its id); absent when the hub does not say. */
   tenantId?: string;
+  /** Parent team id for nested teams / departments; null or absent for root teams. */
+  parentTeamId?: string | null;
+  /** Whether the viewer can manage this team (create sub-teams under it). */
+  canManage?: boolean;
   name: string;
   leadName: string | null;
   spentRub: number;
@@ -173,8 +177,14 @@ export interface TeamsApi {
   setRole(org: string, scope: string, personId: string, role: MemberRole): Promise<TeamsView>;
   moveToTeam(org: string, scope: string, personId: string, teamId: string | null): Promise<TeamsView>;
   removeFromTenant(org: string, scope: string, personId: string): Promise<TeamsView>;
-  /** `tenantId` names the tenant when the scope is «all»; in a tenant it is that tenant. */
-  createTeam(org: string, scope: string, name: string, tenantId?: string): Promise<TeamsView>;
+  /** `tenantId` names the space when creating a root team; `parentTeamId` nests under an existing team. */
+  createTeam(
+    org: string,
+    scope: string,
+    name: string,
+    tenantId?: string,
+    parentTeamId?: string | null,
+  ): Promise<TeamsView>;
   renameTeam(org: string, scope: string, teamId: string, name: string): Promise<TeamsView>;
   /** Deletes a team: its people stay in the tenant without a team, its machines keep the tenant. */
   deleteTeam(org: string, scope: string, teamId: string): Promise<TeamsView>;

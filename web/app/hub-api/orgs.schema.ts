@@ -31,6 +31,7 @@ export const tenant = obj({ id: str, slug: str, name: str, orgId: str, createdAt
 export const team = obj({
   id: str,
   tenantId: str,
+  parentTeamId: opt(nullable(str)),
   slug: str,
   name: str,
   createdAt: time,

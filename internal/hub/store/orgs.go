@@ -235,26 +235,27 @@ func (s Store) SpacesByOrg(ctx context.Context, orgID string) ([]Space, error) {
 	return out, rows.Err()
 }
 
-// Team is a team inside a tenant.
+// Team is a team inside a tenant, optionally nested under a parent team.
 type Team struct {
-	ID        string
-	SpaceID   string
-	Slug      string
-	Name      string
-	CreatedBy string
-	CreatedAt time.Time
+	ID           string
+	SpaceID      string
+	ParentTeamID string
+	Slug         string
+	Name         string
+	CreatedBy    string
+	CreatedAt    time.Time
 }
 
-const teamCols = `id, space_id, slug, name, created_by, created_at`
+const teamCols = `id, space_id, slug, name, created_by, created_at, parent_team_id`
 
 func scanTeam(row interface{ Scan(...any) error }) (Team, error) {
 	var t Team
-	var by sql.NullString
+	var by, parent sql.NullString
 	var created int64
-	if err := row.Scan(&t.ID, &t.SpaceID, &t.Slug, &t.Name, &by, &created); err != nil {
+	if err := row.Scan(&t.ID, &t.SpaceID, &t.Slug, &t.Name, &by, &created, &parent); err != nil {
 		return Team{}, err
 	}
-	t.CreatedBy, t.CreatedAt = by.String, fromMs(created)
+	t.CreatedBy, t.CreatedAt, t.ParentTeamID = by.String, fromMs(created), parent.String
 	return t, nil
 }
 
@@ -266,8 +267,8 @@ func (s Store) CreateTeam(ctx context.Context, t *Team) error {
 	if t.CreatedAt.IsZero() {
 		t.CreatedAt = time.Now().UTC()
 	}
-	_, err := s.q.Exec(ctx, `INSERT INTO teams (`+teamCols+`) VALUES (?, ?, ?, ?, ?, ?)`,
-		t.ID, t.SpaceID, t.Slug, t.Name, nullStr(t.CreatedBy), Ms(t.CreatedAt))
+	_, err := s.q.Exec(ctx, `INSERT INTO teams (`+teamCols+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, t.SpaceID, t.Slug, t.Name, nullStr(t.CreatedBy), Ms(t.CreatedAt), nullStr(t.ParentTeamID))
 	return err
 }
 
@@ -282,6 +283,45 @@ func (s Store) TeamBySlug(ctx context.Context, spaceID, slug string) (Team, erro
 func (s Store) RenameTeam(ctx context.Context, id, name string) error {
 	_, err := s.q.Exec(ctx, `UPDATE teams SET name = ? WHERE id = ?`, name, id)
 	return err
+}
+
+func (s Store) SetTeamParent(ctx context.Context, id, parentID string) error {
+	_, err := s.q.Exec(ctx, `UPDATE teams SET parent_team_id = ? WHERE id = ?`, nullStr(parentID), id)
+	return err
+}
+
+// DescendantTeams returns rootID and all its descendant teams in spaceID (cycle-safe BFS).
+func (s Store) DescendantTeams(ctx context.Context, spaceID, rootID string) ([]Team, error) {
+	all, err := s.TeamsBySpace(ctx, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]Team, len(all))
+	children := make(map[string][]string, len(all))
+	for _, t := range all {
+		byID[t.ID] = t
+		if t.ParentTeamID != "" {
+			children[t.ParentTeamID] = append(children[t.ParentTeamID], t.ID)
+		}
+	}
+	root, ok := byID[rootID]
+	if !ok {
+		return nil, nil
+	}
+	out := []Team{root}
+	seen := map[string]bool{rootID: true}
+	for i := 0; i < len(out); i++ {
+		for _, cid := range children[out[i].ID] {
+			if seen[cid] {
+				continue
+			}
+			seen[cid] = true
+			if ct, ok := byID[cid]; ok {
+				out = append(out, ct)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (s Store) DeleteTeam(ctx context.Context, id string) error {

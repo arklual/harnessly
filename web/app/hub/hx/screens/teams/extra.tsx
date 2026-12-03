@@ -41,6 +41,13 @@ const TenantPick = ({
   </div>
 );
 
+export interface ParentTeamOption {
+  id: string;
+  name: string;
+  tenantId?: string;
+  depth?: number;
+}
+
 export const NewTeamSheet = ({
   open,
   onClose,
@@ -48,17 +55,24 @@ export const NewTeamSheet = ({
   problem,
   taken,
   tenants,
+  parentId,
+  parents = [],
 }: {
   open: boolean;
   onClose: () => void;
   apply: (op: Op) => Promise<boolean>;
   problem: string | null;
   taken: string[];
-  /** The tenants a team can be made in: one fixes it, several make the form ask. */
+  /** The spaces a root team can be made in: one fixes it, several make the form ask. */
   tenants: TenantRef[];
+  /** Pre-selected parent team id when opened via the «+» button on a team row. */
+  parentId?: string | null;
+  /** Existing teams the new team can be nested under. */
+  parents?: ParentTeamOption[];
 }) => {
   const [name, setName] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
+  const [pickedParent, setPickedParent] = useState<string | null>(parentId ?? null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [was, setWas] = useState(open);
@@ -67,35 +81,64 @@ export const NewTeamSheet = ({
     if (open) {
       setName('');
       setPicked(null);
+      setPickedParent(parentId ?? null);
       setFailed(false);
     }
   }
-  const tenantId = tenants.length === 1 ? (tenants[0]?.id ?? null) : picked;
+  const activeParent = pickedParent ? (parents.find((p) => p.id === pickedParent) ?? null) : null;
+  const tenantId = activeParent?.tenantId ?? (tenants.length === 1 ? (tenants[0]?.id ?? null) : picked);
   const clean = name.trim();
-  const dup = taken.some((t) => t.trim().toLowerCase() === clean.toLowerCase());
-  const bad = clean === '' || clean.length > NAME_MAX || dup || tenantId === null;
+  const dup = !busy && taken.some((t) => t.trim().toLowerCase() === clean.toLowerCase());
+  const bad = clean === '' || clean.length > NAME_MAX || dup || (!activeParent && tenantId === null);
   // What the button waits for, said next to it (GitHub #127): a disabled button that stays silent leaves the person guessing.
-  const missing = tenantId === null ? 'Выберите тенант' : clean === '' ? 'Введите название команды' : null;
+  const missing =
+    !activeParent && tenantId === null ? 'Выберите тенант' : clean === '' ? 'Введите название команды' : null;
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (bad || busy || tenantId === null) return;
+    if (bad || busy) return;
     setBusy(true);
     setFailed(false);
-    const ok = await apply(newTeam(clean, tenantId));
+    const ok = await apply(newTeam(clean, tenantId ?? undefined, pickedParent));
     setBusy(false);
     if (ok) onClose();
     else setFailed(true);
   };
+  const title = activeParent ? `Подкоманда в «${activeParent.name}»` : 'Новая команда';
   return (
     <Drawer
       open={open}
       onClose={onClose}
       className="md"
-      label="Новая команда"
-      title="Новая команда"
-      sub="Люди, лимит и окружение — у каждой команды свои"
+      label={title}
+      title={title}
+      sub={
+        activeParent
+          ? `Унаследует окружение «${activeParent.name}», лид ветки сможет ею управлять`
+          : 'Люди, лимит и окружение — у каждой команды свои'
+      }
     >
-      {tenants.length > 1 && <TenantPick tenants={tenants} value={picked} onPick={setPicked} />}
+      {!activeParent && tenants.length > 1 && (
+        <TenantPick tenants={tenants} value={picked} onPick={setPicked} />
+      )}
+      {parents.length > 0 && (
+        <div className="md-sec">
+          <div className="md-sec__t">Родительская команда</div>
+          <select
+            className="hx-set__input"
+            aria-label="Родительская команда"
+            value={pickedParent ?? ''}
+            onChange={(e) => setPickedParent(e.target.value || null)}
+          >
+            <option value="">Корневая команда (без родителя)</option>
+            {parents.map((p) => (
+              <option key={p.id} value={p.id}>
+                {'— '.repeat(p.depth ?? 0)}
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <form className="md-sec" onSubmit={(e) => void submit(e)}>
         <div className="md-sec__t">Название</div>
         <input
@@ -103,7 +146,7 @@ export const NewTeamSheet = ({
           value={name}
           maxLength={NAME_MAX}
           autoFocus
-          placeholder="Например, Мобильная разработка"
+          placeholder={activeParent ? 'Например, Веб-витрина' : 'Например, Продукт'}
           aria-label="Название команды"
           onChange={(e) => {
             setName(e.target.value);

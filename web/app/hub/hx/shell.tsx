@@ -130,7 +130,7 @@ export const ScopeBtn = () => {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [setOpen]);
-  if (!admin && shell.tenants.length < 2) return null;
+  if (shell.tenants.length < 2) return null;
   const go = (slug: string) => {
     pop.close();
     navigate(`${prefix}/${slug}/${section}`);

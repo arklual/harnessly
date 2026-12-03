@@ -41,7 +41,7 @@ describe('overviewLead', () => {
       'Только твоя работа · неделя',
     );
     expect(overviewLead('admin', { tenantName: null, teamName: null }, 'week')).toBe(
-      'Вся организация · что происходит и что сделать',
+      'Всё пространство · что происходит и что сделать',
     );
   });
 });

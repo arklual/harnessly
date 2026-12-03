@@ -557,20 +557,25 @@ export const analyticsMock = (ctx: MockCtx): AnalyticsApi => {
       const frame: AnalyticsFrame = { weeks: all, today: TODAY, defaultPeriod, lastChange: LAST_CHANGE };
       return later(frame);
     },
-    analytics: () => {
+    analytics: (q) => {
       const member = ctx.role === 'member';
       const lead = ctx.role === 'lead';
+      const teamScale = q.teamId ? 0.45 : 1;
       const data: AnalyticsData = {
-        scopeLabel: member ? 'Только твои чаты' : lead ? 'Команда Фронт' : 'Все команды тенанта',
+        scopeLabel: member ? 'Только твои чаты' : lead ? 'Команда Фронт' : 'Всё пространство',
         summary: member
           ? { spendUsd: 96, sessions: 41, mrs: 6 }
           : {
-              spendUsd: 810,
-              sessions: 302,
-              mrs: 44,
-              prev: { spendUsd: 705, sessions: 280, mrs: 39 },
-              forecastUsd: 1_040,
-              budgetUsd: 1_200,
+              spendUsd: Math.round(810 * teamScale),
+              sessions: Math.round(302 * teamScale),
+              mrs: Math.round(44 * teamScale),
+              prev: {
+                spendUsd: Math.round(705 * teamScale),
+                sessions: Math.round(280 * teamScale),
+                mrs: Math.round(39 * teamScale),
+              },
+              forecastUsd: Math.round(1_040 * teamScale),
+              budgetUsd: Math.round(1_200 * teamScale),
             },
         kpis: kpisFor(),
         signals: member ? [] : SIGNALS,

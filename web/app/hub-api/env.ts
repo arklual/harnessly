@@ -230,6 +230,7 @@ export type EnvLayer = {
   layer: EnvLayerKind;
   scopeId: string; // the organization, tenant or team id
   tenantId: string; // '' for the organization layer
+  parentTeamId?: string;
   title: string;
   subtitle: string;
   locked: boolean; // the viewer cannot edit this layer
@@ -240,7 +241,7 @@ export type EnvLayer = {
   presets: EnvPreset[];
 };
 
-export type TeamRef = { id: string; name: string; tenantId: string };
+export type TeamRef = { id: string; name: string; tenantId: string; parentTeamId?: string };
 
 // GET /api/orgs/{org}/env?scope=<tenant slug|all>&team=<id>
 // A skill or an MCP server the machines of the screen called in the last 30 days, in the environment or not. `name` is

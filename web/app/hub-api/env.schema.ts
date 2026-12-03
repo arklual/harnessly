@@ -79,6 +79,7 @@ export const envLayer = obj({
   layer: layerKind,
   scopeId: str,
   tenantId: str,
+  parentTeamId: opt(str),
   title: str,
   subtitle: str,
   locked: bool,
@@ -88,7 +89,7 @@ export const envLayer = obj({
   groups: arr(envGroup),
   presets: arr(envPreset),
 });
-export const teamRef = obj({ id: str, name: str, tenantId: str });
+export const teamRef = obj({ id: str, name: str, tenantId: str, parentTeamId: opt(str) });
 export const observedTool = obj({
   kind: lit('skill', 'mcp'),
   name: str,

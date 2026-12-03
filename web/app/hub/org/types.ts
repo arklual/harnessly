@@ -19,8 +19,8 @@ export type Section =
   | 'profile';
 
 export const ROLE_LABEL: Record<Role, string> = {
-  admin: 'Админ организации',
-  lead: 'Руководитель команды',
+  admin: 'Админ пространства',
+  lead: 'Лид команды',
   member: 'Участник',
 };
 
@@ -28,8 +28,8 @@ export type AdminScope = 'instance' | 'org' | 'tenant';
 
 export const ADMIN_LABEL: Record<AdminScope, string> = {
   instance: 'Админ установки',
-  org: 'Админ организации',
-  tenant: 'Админ тенанта',
+  org: 'Админ пространства',
+  tenant: 'Админ ветки',
 };
 
 export interface Viewer {
@@ -62,6 +62,8 @@ export interface TeamRef {
   id: string;
   slug: string;
   name: string;
+  tenantId?: string;
+  parentTeamId?: string | null;
   leadName: string | null;
 }
 

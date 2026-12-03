@@ -91,6 +91,7 @@ const List = () => {
   const [tick, setTick] = useState(0);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [newTeamParent, setNewTeamParent] = useState<string | null>(null);
 
   const raw = url.get('tab');
   const tab: Tab = TABS.find((t) => t === raw) ?? 'teams';
@@ -145,7 +146,15 @@ const List = () => {
         </Btn>
       )}
       {view.can.createTeam && tenants.length > 0 && (
-        <Btn size="sm" icon="plus" data-variant="outline" onClick={() => url.open({ dlg: 'new' })}>
+        <Btn
+          size="sm"
+          icon="plus"
+          data-variant="outline"
+          onClick={() => {
+            setNewTeamParent(null);
+            url.open({ dlg: 'new' });
+          }}
+        >
           Новая команда
         </Btn>
       )}
@@ -157,33 +166,86 @@ const List = () => {
     </>
   ) : undefined;
 
+  const parentOptions = useMemo(() => {
+    if (!view) return [];
+    const blocks = view.teams.filter((t) => t.id !== null);
+    const byId = new Map(blocks.map((b) => [b.id!, b]));
+    const kids = new Map<string, (typeof blocks)[number][]>();
+    const roots: (typeof blocks)[number][] = [];
+    for (const b of blocks) {
+      if (b.parentTeamId && byId.has(b.parentTeamId)) {
+        const list = kids.get(b.parentTeamId) ?? [];
+        list.push(b);
+        kids.set(b.parentTeamId, list);
+      } else {
+        roots.push(b);
+      }
+    }
+    const out: { id: string; name: string; tenantId?: string; depth: number }[] = [];
+    const seen = new Set<string>();
+    const walk = (b: (typeof blocks)[number], depth: number) => {
+      const id = b.id!;
+      if (seen.has(id) || depth > 16) return;
+      seen.add(id);
+      out.push({
+        id,
+        name: b.name,
+        tenantId: b.tenantId ?? (scope.kind === 'tenant' ? scope.tenant.id : undefined),
+        depth,
+      });
+      for (const c of kids.get(id) ?? []) walk(c, depth + 1);
+    };
+    for (const r of roots) walk(r, 0);
+    return out;
+  }, [view, scope]);
+
   const teamsTable = () => {
     if (!view) return null;
     const blocks = view.teams.filter((t) => t.id !== null);
     const noTeam = view.teams.find((t) => t.id === null);
     const allPeople = view.teams.flatMap((t) => t.people);
     const admins = allPeople.filter((p) => p.adminScope != null);
+    const byId = new Map(blocks.map((b) => [b.id!, b]));
+    const childrenOf = new Map<string, (typeof blocks)[number][]>();
+    const rootBlocks: (typeof blocks)[number][] = [];
+    for (const b of blocks) {
+      if (b.parentTeamId && byId.has(b.parentTeamId)) {
+        const list = childrenOf.get(b.parentTeamId) ?? [];
+        list.push(b);
+        childrenOf.set(b.parentTeamId, list);
+      } else {
+        rootBlocks.push(b);
+      }
+    }
     const groups = tenants
       .map((t) => ({
         tenant: t,
-        teams: blocks.filter(
+        teams: rootBlocks.filter(
           (b) => (b.tenantId ?? (scope.kind === 'tenant' ? scope.tenant.id : undefined)) === t.id,
         ),
       }))
       .filter((g) => g.teams.length > 0 || scope.kind === 'tenant');
     const known = new Set(groups.flatMap((g) => g.teams.map((b) => b.id)));
-    const orphans = blocks.filter((b) => !known.has(b.id));
-    const showTenants = groups.length > 1 || scope.kind === 'tenant';
-    const firstTeamId = blocks[0]?.id ?? null;
-    const isTeamOpen = (id: string) => (expanded[id] !== undefined ? expanded[id]! : id === firstTeamId);
+    const orphans = rootBlocks.filter((b) => !known.has(b.id));
+    const showTenants = groups.length > 1;
+    const firstTeamId = rootBlocks[0]?.id ?? null;
+    const isTeamOpen = (id: string) =>
+      expanded[id] !== undefined
+        ? expanded[id]!
+        : id === firstTeamId || (childrenOf.get(id)?.length ?? 0) > 0;
     const toggleTeam = (id: string) => setExpanded((e) => ({ ...e, [id]: !isTeamOpen(id) }));
 
-    const renderTeamNode = (b: (typeof blocks)[number], depth: number) => {
+    const renderTeamNode = (b: (typeof blocks)[number], depth: number, visited = new Set<string>()) => {
       const id = b.id!;
+      if (visited.has(id) || depth > 16) return null;
+      const nextVisited = new Set(visited);
+      nextVisited.add(id);
+      const kids = childrenOf.get(id) ?? [];
       const open = isTeamOpen(id);
       const col = hueOf(b.name);
       const padLeft = 20 + depth * 22;
       const mrs = b.people.reduce((n, p) => n + (p.mrsWeek ?? 0), 0);
+      const canAddChild = view.can.createTeam || b.canManage === true;
       return (
         <div key={id} className="v2-tnode">
           <div className="v2-thead" style={{ paddingLeft: padLeft }} onClick={() => toggleTeam(id)}>
@@ -203,7 +265,9 @@ const List = () => {
               <div>
                 <div className="nm">{b.name}</div>
                 <div className="mut2 sm">
-                  {b.people.length} чел.{b.leadName ? ` · ${b.leadName}` : ''}
+                  {b.people.length} чел.
+                  {kids.length > 0 ? ` · ${kids.length} подком.` : ''}
+                  {b.leadName ? ` · ${b.leadName}` : ''}
                 </div>
               </div>
             </div>
@@ -221,25 +285,41 @@ const List = () => {
               style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}
               onClick={(e) => e.stopPropagation()}
             >
+              {canAddChild && (
+                <Btn
+                  variant="ghost"
+                  size="sm"
+                  shape="icon"
+                  icon="plus"
+                  title={`Создать подкоманду в «${b.name}»`}
+                  aria-label={`Создать подкоманду в «${b.name}»`}
+                  onClick={() => {
+                    setNewTeamParent(id);
+                    url.open({ dlg: 'new', t: null, p: null });
+                  }}
+                />
+              )}
               <Btn
                 variant="ghost"
                 size="sm"
                 shape="icon"
                 icon="layers"
+                title={`Окружение «${b.name}»`}
                 aria-label={`Окружение «${b.name}»`}
-                onClick={() => navigate(`${base}/env`)}
+                onClick={() => navigate(`${base}/env?team=${encodeURIComponent(id)}`)}
               />
               <Btn
                 variant="ghost"
                 size="sm"
                 shape="icon"
                 icon="sliders-horizontal"
+                title={`Настроить «${b.name}»`}
                 aria-label={`Настроить «${b.name}»`}
                 onClick={() => url.open({ t: id, dlg: 'limit', p: null })}
               />
             </div>
           </div>
-          {open && (
+          {open && (b.people.length > 0 || kids.length === 0) && (
             <div className="v2-tpeople" style={{ paddingLeft: padLeft + 26 }}>
               {b.people.length === 0 ? (
                 <div className="mut2 sm" style={{ padding: '8px 10px' }}>
@@ -302,6 +382,7 @@ const List = () => {
               )}
             </div>
           )}
+          {open && kids.map((child) => renderTeamNode(child, depth + 1, nextVisited))}
         </div>
       );
     };
@@ -578,7 +659,7 @@ const List = () => {
           <thead>
             <tr>
               <th>Почта</th>
-              <th>Тенант</th>
+              <th>Пространство</th>
               <th>Роль</th>
               <th>Действует до</th>
               <th />
@@ -661,11 +742,16 @@ const List = () => {
           />
           <NewTeamSheet
             open={dlg === 'new'}
-            onClose={() => url.close()}
+            onClose={() => {
+              setNewTeamParent(null);
+              url.close();
+            }}
             apply={apply}
             problem={problem}
             taken={view.teams.map((t) => t.name)}
             tenants={tenants}
+            parentId={newTeamParent}
+            parents={parentOptions}
           />
           {scope.kind === 'tenant' && (
             <TenantSheet

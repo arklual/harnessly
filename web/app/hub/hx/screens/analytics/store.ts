@@ -18,7 +18,7 @@ export interface AnalyticsStore {
 }
 
 export const dataKey = (q: AnalyticsQuery): string =>
-  `${q.period.from}_${q.period.to}~${q.compare.from}_${q.compare.to}`;
+  `${q.period.from}_${q.period.to}~${q.compare.from}_${q.compare.to}${q.teamId ? `~t:${q.teamId}` : ''}`;
 export const chartKey = (q: AnalyticsQuery, kpi: KpiId): string => `${dataKey(q)}~${kpi}`;
 
 export const createStore = (api: Pick<AnalyticsApi, 'analytics' | 'analyticsChart'>): AnalyticsStore => {

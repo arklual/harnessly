@@ -47,33 +47,33 @@ export const metaOf = (l: Pick<EnvLayer, 'layer' | 'title'>): LayerMeta => {
       kind: 'org',
       initial,
       short,
-      pick: 'Вся организация',
-      acc: 'организацию',
-      gen: 'организации',
-      loc: 'организации',
+      pick: short,
+      acc: 'пространство',
+      gen: 'пространства',
+      loc: 'пространстве',
     };
   if (l.layer === 'tenant')
     return {
       kind: 'tenant',
       initial,
       short,
-      pick: `Тенант ${short}`,
-      acc: `тенант ${short}`,
-      gen: `тенанта ${short}`,
-      loc: `тенанте ${short}`,
+      pick: short,
+      acc: short,
+      gen: short,
+      loc: short,
     };
   return {
     kind: 'team',
     initial,
     short,
-    pick: `Команда ${short}`,
+    pick: short,
     acc: `команду ${short}`,
     gen: `команды ${short}`,
     loc: `команде ${short}`,
   };
 };
 
-/** The layers a target takes into its environment, from the organization down to itself. */
+/** The layers a target takes into its environment, from the space root through parent teams down to itself. */
 export const chainOf = (layers: readonly EnvLayer[], t: Target): EnvLayer[] => {
   const org = layers.find((l) => l.layer === 'org');
   const me = layers.find((l) => same(l, t));
@@ -81,7 +81,20 @@ export const chainOf = (layers: readonly EnvLayer[], t: Target): EnvLayer[] => {
   if (me.layer === 'org') return [me];
   const tenant =
     me.layer === 'tenant' ? me : layers.find((l) => l.layer === 'tenant' && l.scopeId === me.tenantId);
-  return [org, tenant, me.layer === 'team' ? me : null].filter((l): l is EnvLayer => l != null);
+  if (me.layer !== 'team') return [org, tenant].filter((l): l is EnvLayer => l != null);
+  const teamChain: EnvLayer[] = [];
+  const seen = new Set<string>();
+  let cur: EnvLayer | undefined = me;
+  for (let hop = 0; hop < 16 && cur; hop++) {
+    if (seen.has(cur.scopeId)) break;
+    seen.add(cur.scopeId);
+    teamChain.push(cur);
+    cur = cur.parentTeamId
+      ? layers.find((l) => l.layer === 'team' && l.scopeId === cur!.parentTeamId)
+      : undefined;
+  }
+  teamChain.reverse();
+  return [org, tenant, ...teamChain].filter((l): l is EnvLayer => l != null);
 };
 
 /** The layers the person may change; a member has none. */
@@ -212,32 +225,60 @@ export interface PickRow {
   initial?: string;
   name?: string;
   sub?: string;
+  depth?: number;
 }
 
 const MANY = 6;
 
-/** The list of «Настраиваете» and «Куда»: an admin sees the organization, tenants and teams; a lead their teams. */
+/** Flatten team layers in parent -> child tree order so sub-teams appear nested under their parent. */
+const orderTeamLayers = (teams: readonly EnvLayer[]): { layer: EnvLayer; depth: number }[] => {
+  const byId = new Map(teams.map((t) => [t.scopeId, t]));
+  const kids = new Map<string, EnvLayer[]>();
+  const roots: EnvLayer[] = [];
+  for (const t of teams) {
+    if (t.parentTeamId && byId.has(t.parentTeamId)) {
+      const list = kids.get(t.parentTeamId) ?? [];
+      list.push(t);
+      kids.set(t.parentTeamId, list);
+    } else {
+      roots.push(t);
+    }
+  }
+  const out: { layer: EnvLayer; depth: number }[] = [];
+  const seen = new Set<string>();
+  const walk = (t: EnvLayer, depth: number) => {
+    if (seen.has(t.scopeId) || depth > 16) return;
+    seen.add(t.scopeId);
+    out.push({ layer: t, depth });
+    for (const c of kids.get(t.scopeId) ?? []) walk(c, depth + 1);
+  };
+  for (const r of roots) walk(r, 0);
+  return out;
+};
+
+/** The list of «Настраиваете» and «Куда»: an admin sees the space and nested teams; a lead their teams. */
 export const pickList = (view: Pick<EnvResponse, 'layers' | 'teams'>, role: Role, q: string): PickRow[] => {
   const needle = q.trim().toLowerCase();
   const match = (n: string): boolean => needle === '' || n.toLowerCase().includes(needle);
   const out: PickRow[] = [];
   const layers = editableLayers(view.layers);
-  const item = (l: EnvLayer, sub: string): PickRow => {
+  const item = (l: EnvLayer, sub: string, depth = 0): PickRow => {
     const m = metaOf(l);
     return {
       target: { layer: l.layer, scopeId: l.scopeId },
       kind: m.kind,
       initial: m.initial,
-      name: m.pick === 'Вся организация' ? m.pick : m.short,
+      name: m.short,
       sub,
+      depth,
     };
   };
   const tenantName = (id: string): string => {
     const t = view.layers.find((l) => l.layer === 'tenant' && l.scopeId === id);
     return t ? metaOf(t).short : '';
   };
-  const teams = layers.filter((l) => l.layer === 'team');
-  const hits = teams.filter((l) => match(metaOf(l).short));
+  const orderedTeams = orderTeamLayers(layers.filter((l) => l.layer === 'team'));
+  const hits = orderedTeams.filter(({ layer }) => match(metaOf(layer).short));
   const cut = needle === '' && hits.length > MANY ? hits.slice(0, MANY - 1) : hits;
   const rest = hits.length - cut.length;
   const moreText = (n: number): string =>
@@ -245,10 +286,11 @@ export const pickList = (view: Pick<EnvResponse, 'layers' | 'teams'>, role: Role
 
   if (role === 'admin') {
     const org = layers.find((l) => l.layer === 'org');
-    if (org && match('Вся организация')) out.push({ head: 'Организация' }, item(org, ''));
+    if (org && (match(metaOf(org).short) || match('Всё пространство')))
+      out.push({ head: 'Пространство' }, item(org, 'общее для всех'));
     const tenants = layers.filter((l) => l.layer === 'tenant' && match(metaOf(l).short));
     if (tenants.length) {
-      out.push({ head: 'Тенанты' });
+      out.push({ head: tenants.length > 1 ? 'Ветки' : 'Базовый слой' });
       for (const t of tenants) {
         const n = view.teams.filter((x) => x.tenantId === t.scopeId).length;
         out.push(item(t, n === 0 ? '' : `${n} ${plural(n, 'команда', 'команды', 'команд')}`));
@@ -256,12 +298,13 @@ export const pickList = (view: Pick<EnvResponse, 'layers' | 'teams'>, role: Role
     }
     if (cut.length) {
       out.push({ head: 'Команды' });
-      for (const t of cut) out.push(item(t, tenantName(t.tenantId)));
+      for (const { layer: t, depth } of cut)
+        out.push(item(t, tenants.length > 1 ? tenantName(t.tenantId) : '', depth));
     }
     if (rest > 0) out.push({ more: moreText(rest) });
   } else {
     if (cut.length) out.push({ head: 'Ваши команды' });
-    for (const t of cut) out.push(item(t, tenantName(t.tenantId)));
+    for (const { layer: t, depth } of cut) out.push(item(t, '', depth));
     if (rest > 0) out.push({ more: moreText(rest) });
   }
   if (needle !== '' && !out.some((r) => r.target)) out.push({ more: 'Ничего не нашлось' });

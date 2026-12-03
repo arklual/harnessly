@@ -12,7 +12,7 @@ import type { MemberRole, Person, TeamBlock, TeamsView } from '../../org/api/tea
 import { kRub, needsText } from '../../org/format/teams';
 import { Btn, Icon, initial, usePop } from '../ui';
 import { Head } from '../shell';
-import { InviteSheet } from './teams/extra';
+import { InviteSheet, NewTeamSheet } from './teams/extra';
 import { TeamEditSheet } from './teams/team-edit';
 import { budgetOf, envSummary, machinesHint, seenOf, ROLE_HINT, secretsText, teamLead } from './teams/model';
 import { machinesPerPerson, setRole } from './teams/ops';
@@ -312,6 +312,7 @@ const Page = ({ teamId }: { teamId: string | null }) => {
   const { view, error, reload, refresh, apply, problem, clearProblem } = useTeams(slug);
 
   const b = view ? (view.teams.find((t) => (teamId ? t.id === teamId : t.id !== null)) ?? null) : null;
+  const subTeams = view && b?.id ? view.teams.filter((t) => t.id !== null && t.parentTeamId === b.id) : [];
   const tenants = b?.extras?.tenants;
   if (
     tenants &&
@@ -338,6 +339,11 @@ const Page = ({ teamId }: { teamId: string | null }) => {
         acts={
           b && view ? (
             <>
+              {(admin || b.canManage) && b.id && (
+                <Btn icon="plus" data-variant="outline" onClick={() => url.open({ dlg: 'new' })}>
+                  Подкоманда
+                </Btn>
+              )}
               {admin && b.id && (
                 <Btn icon="pencil" data-variant="outline" onClick={() => url.open({ dlg: 'edit' })}>
                   Изменить
@@ -353,7 +359,7 @@ const Page = ({ teamId }: { teamId: string | null }) => {
         }
       />
       {tabs.length > 0 && (
-        <div className="hb-tenants" role="group" aria-label="Тенант">
+        <div className="hb-tenants" role="group" aria-label="Пространство">
           {tabs.map((t) => (
             <button key={t.slug} type="button" aria-pressed={t.slug === slug} onClick={() => setTn(t.slug)}>
               {t.name}
@@ -362,7 +368,7 @@ const Page = ({ teamId }: { teamId: string | null }) => {
         </div>
       )}
       {tabs.length > 0 && tenantName && (
-        <div className="hb-note">Лимиты и окружение ниже — для тенанта {tenantName}</div>
+        <div className="hb-note">Лимиты и окружение ниже — для {tenantName}</div>
       )}
       {error != null ? (
         <LoadFailed error={error} onRetry={reload} />
@@ -371,15 +377,57 @@ const Page = ({ teamId }: { teamId: string | null }) => {
       ) : !b ? (
         <div className="mo-empty">Такой команды нет</div>
       ) : (
-        <Body
-          view={view}
-          b={b}
+        <>
+          <Body
+            view={view}
+            b={b}
+            apply={apply}
+            problem={problem}
+            clearProblem={clearProblem}
+            now={now}
+            base={base}
+            url={url}
+          />
+          {subTeams.length > 0 && (
+            <div className="hx-set__group">
+              <div className="hx-set__group-title">Подкоманды</div>
+              <div className="hx-set__card">
+                {subTeams.map((st) => (
+                  <button
+                    key={st.id!}
+                    type="button"
+                    className="hb-row hb-row--btn"
+                    onClick={() => navigate(`${base}/team?t=${encodeURIComponent(st.id!)}`)}
+                  >
+                    <span className="hb-ic">
+                      <Icon i="users" size="sm" />
+                    </span>
+                    <span className="hb-row__t">
+                      <b>{st.name}</b>
+                      <small>
+                        {st.people.length} чел.{st.leadName ? ` · лид ${st.leadName}` : ''}
+                      </small>
+                    </span>
+                    <Icon i="chevron-right" size="sm" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {b && view && (admin || b.canManage) && b.id && (
+        <NewTeamSheet
+          open={url.get('dlg') === 'new'}
+          onClose={() => url.close()}
           apply={apply}
           problem={problem}
-          clearProblem={clearProblem}
-          now={now}
-          base={base}
-          url={url}
+          taken={view.teams.map((t) => t.name)}
+          tenants={invitee ? [invitee] : shell.tenants}
+          parentId={b.id}
+          parents={view.teams
+            .filter((t) => t.id !== null)
+            .map((t) => ({ id: t.id!, name: t.name, tenantId: t.tenantId ?? invitee?.id }))}
         />
       )}
       {b && view && admin && b.id && (

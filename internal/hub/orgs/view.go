@@ -44,13 +44,14 @@ type TenantView struct {
 }
 
 type TeamView struct {
-	ID          string   `json:"id"`
-	TenantID    string   `json:"tenantId"`
-	Slug        string   `json:"slug"`
-	Name        string   `json:"name"`
-	CreatedAt   string   `json:"createdAt"`
-	MemberCount int      `json:"memberCount"`
-	LeadIDs     []string `json:"leadIds"`
+	ID           string   `json:"id"`
+	TenantID     string   `json:"tenantId"`
+	ParentTeamID *string  `json:"parentTeamId,omitempty"`
+	Slug         string   `json:"slug"`
+	Name         string   `json:"name"`
+	CreatedAt    string   `json:"createdAt"`
+	MemberCount  int      `json:"memberCount"`
+	LeadIDs      []string `json:"leadIds"`
 }
 
 type GrantView struct {
@@ -115,6 +116,10 @@ func teamView(ctx context.Context, st store.Store, t store.Team) (TeamView, erro
 		return TeamView{}, err
 	}
 	v := TeamView{ID: t.ID, TenantID: t.SpaceID, Slug: t.Slug, Name: t.Name, CreatedAt: httpx.Time(t.CreatedAt), MemberCount: len(members), LeadIDs: []string{}}
+	if t.ParentTeamID != "" {
+		pid := t.ParentTeamID
+		v.ParentTeamID = &pid
+	}
 	for _, g := range leads {
 		if g.Role == store.RoleLead {
 			v.LeadIDs = append(v.LeadIDs, g.UserID)

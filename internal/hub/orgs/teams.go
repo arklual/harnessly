@@ -121,9 +121,13 @@ func (s *Service) listTeams(w http.ResponseWriter, r *http.Request, tc *tenant.C
 		return err
 	}
 	out := []TeamView{}
+	az := authz.New(st)
+	pr := Principal(p)
 	for _, t := range teams {
 		if only != nil && !only[t.ID] {
-			continue
+			if _, err := az.Can(ctx, pr, authz.Check{Action: authz.View, Scope: authz.Scope{Kind: store.ScopeTeam, ID: t.ID}}); err != nil {
+				continue
+			}
 		}
 		tv, err := teamView(ctx, st, t)
 		if err != nil {
@@ -138,8 +142,9 @@ func (s *Service) listTeams(w http.ResponseWriter, r *http.Request, tc *tenant.C
 func (s *Service) createTeam(w http.ResponseWriter, r *http.Request, tc *tenant.Ctx) error {
 	p := tc.Person
 	var req struct {
-		TenantID string
-		Name     string
+		TenantID     string
+		ParentTeamID string
+		Name         string
 	}
 	if err := httpx.Decode(r, &req); err != nil {
 		return err
@@ -148,33 +153,60 @@ func (s *Service) createTeam(w http.ResponseWriter, r *http.Request, tc *tenant.
 	if err != nil {
 		return err
 	}
-	if req.TenantID == "" {
-		return httpx.Invalid("tenantId", "Выберите тенант")
-	}
 	ctx := r.Context()
 	o := *tc.Org
 	if ok, retry := s.lim.Allow("team:"+p.User.ID, 60, time.Hour); !ok {
 		return httpx.RateLimited(ratelimit.RetrySeconds(retry))
 	}
-	sc := authz.Scope{Kind: store.ScopeTenant, ID: req.TenantID}
+	parentID := strings.TrimSpace(req.ParentTeamID)
+	tenantID := strings.TrimSpace(req.TenantID)
+	if parentID == "" && tenantID == "" {
+		if sps, serr := s.db.S().SpacesByOrg(ctx, o.ID); serr == nil && len(sps) == 1 {
+			tenantID = sps[0].ID
+		}
+	}
+	if parentID == "" && tenantID == "" {
+		return httpx.Invalid("tenantId", "Выберите пространство")
+	}
 	now := s.now().UTC()
 	var t store.Team
 	// A slug taken in the tenant spoils the transaction; the whole of it is tried again with the next one.
 	for n := 1; ; n++ {
-		t = store.Team{SpaceID: req.TenantID, Slug: spaces.Slug(name, n), Name: name, CreatedBy: p.User.ID, CreatedAt: now}
 		err = s.db.Tx(ctx, func(st store.Store) error {
-			chain, err := chainIn(ctx, st, o, sc)
-			if err != nil {
+			var chain []authz.Scope
+			var manageScope authz.Scope
+			if parentID != "" {
+				pt, pchain, err := teamIn(ctx, st, o, parentID)
+				if err != nil {
+					return err
+				}
+				if tenantID != "" && tenantID != pt.SpaceID {
+					return httpx.Invalid("parentTeamId", "Родительская команда относится к другому пространству")
+				}
+				tenantID = pt.SpaceID
+				chain = pchain
+				manageScope = authz.Scope{Kind: store.ScopeTeam, ID: pt.ID}
+			} else {
+				manageScope = authz.Scope{Kind: store.ScopeTenant, ID: tenantID}
+				var err error
+				chain, err = chainIn(ctx, st, o, manageScope)
+				if err != nil {
+					return err
+				}
+			}
+			if _, err := authz.New(st).Can(ctx, Principal(p), authz.Check{Action: authz.Manage, Scope: manageScope}); err != nil {
 				return err
 			}
-			if _, err := authz.New(st).Can(ctx, Principal(p), authz.Check{Action: authz.Manage, Scope: sc}); err != nil {
-				return err
-			}
+			t = store.Team{SpaceID: tenantID, ParentTeamID: parentID, Slug: spaces.Slug(name, n), Name: name, CreatedBy: p.User.ID, CreatedAt: now}
 			if err := st.CreateTeam(ctx, &t); err != nil {
 				return err
 			}
+			after := map[string]any{"name": t.Name, "slug": t.Slug}
+			if t.ParentTeamID != "" {
+				after["parentTeamId"] = t.ParentTeamID
+			}
 			return st.AddAudit(ctx, event(append(chain, authz.Scope{Kind: store.ScopeTeam, ID: t.ID}), p.User.ID, "team.create",
-				"team", t.ID, nil, map[string]any{"name": t.Name, "slug": t.Slug}, now))
+				"team", t.ID, nil, after, now))
 		})
 		if err == nil {
 			break
@@ -193,18 +225,26 @@ func (s *Service) createTeam(w http.ResponseWriter, r *http.Request, tc *tenant.
 
 func (s *Service) renameTeam(w http.ResponseWriter, r *http.Request, tc *tenant.Ctx) error {
 	p := tc.Person
-	var req struct{ Name string }
+	var req struct {
+		Name         *string
+		ParentTeamID *string
+	}
 	if err := httpx.Decode(r, &req); err != nil {
 		return err
 	}
-	name, err := CleanName(req.Name, "Назовите команду")
-	if err != nil {
-		return err
+	var newName string
+	if req.Name != nil {
+		var err error
+		if newName, err = CleanName(*req.Name, "Назовите команду"); err != nil {
+			return err
+		}
+	} else if req.ParentTeamID == nil {
+		return httpx.Invalid("name", "Назовите команду")
 	}
 	ctx := r.Context()
 	o := *tc.Org
 	var t store.Team
-	err = s.db.Tx(ctx, func(st store.Store) error {
+	err := s.db.Tx(ctx, func(st store.Store) error {
 		var chain []authz.Scope
 		var err error
 		if t, chain, err = teamIn(ctx, st, o, r.PathValue("teamId")); err != nil {
@@ -213,16 +253,50 @@ func (s *Service) renameTeam(w http.ResponseWriter, r *http.Request, tc *tenant.
 		if _, err := authz.New(st).Can(ctx, Principal(p), authz.Check{Action: authz.Manage, Scope: chain[len(chain)-1]}); err != nil {
 			return err
 		}
-		if t.Name == name {
+		before := map[string]any{}
+		after := map[string]any{}
+		if req.Name != nil && t.Name != newName {
+			before["name"], after["name"] = t.Name, newName
+			t.Name = newName
+			if err := st.RenameTeam(ctx, t.ID, newName); err != nil {
+				return err
+			}
+		}
+		if req.ParentTeamID != nil {
+			nextParent := strings.TrimSpace(*req.ParentTeamID)
+			if nextParent != t.ParentTeamID {
+				if nextParent != "" {
+					if nextParent == t.ID {
+						return httpx.Invalid("parentTeamId", "Команда не может быть родителем самой себя")
+					}
+					pt, _, err := teamIn(ctx, st, o, nextParent)
+					if err != nil {
+						return err
+					}
+					if pt.SpaceID != t.SpaceID {
+						return httpx.Invalid("parentTeamId", "Родительская команда относится к другому пространству")
+					}
+					desc, err := st.DescendantTeams(ctx, t.SpaceID, t.ID)
+					if err != nil {
+						return err
+					}
+					for _, d := range desc {
+						if d.ID == nextParent {
+							return httpx.Invalid("parentTeamId", "Нельзя перенести команду внутрь её подкоманды")
+						}
+					}
+				}
+				before["parentTeamId"], after["parentTeamId"] = t.ParentTeamID, nextParent
+				t.ParentTeamID = nextParent
+				if err := st.SetTeamParent(ctx, t.ID, nextParent); err != nil {
+					return err
+				}
+			}
+		}
+		if len(after) == 0 {
 			return nil
 		}
-		was := t.Name
-		t.Name = name
-		if err := st.RenameTeam(ctx, t.ID, name); err != nil {
-			return err
-		}
-		return st.AddAudit(ctx, event(chain, p.User.ID, "team.update", "team", t.ID,
-			map[string]any{"name": was}, map[string]any{"name": name}, s.now().UTC()))
+		return st.AddAudit(ctx, event(chain, p.User.ID, "team.update", "team", t.ID, before, after, s.now().UTC()))
 	})
 	if err != nil {
 		return err
@@ -322,7 +396,14 @@ func subtreeOf(ctx context.Context, st store.Store, sc authz.Scope) (subtree, er
 		if err != nil {
 			return t, notFound(err)
 		}
-		t.teams = []store.Team{tm}
+		desc, err := st.DescendantTeams(ctx, tm.SpaceID, tm.ID)
+		if err != nil {
+			return t, err
+		}
+		for _, d := range desc {
+			t.keys[store.ScopeTeam+":"+d.ID] = true
+		}
+		t.teams = desc
 		return t, nil
 	}
 	for _, sp := range t.tenants {

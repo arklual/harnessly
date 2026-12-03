@@ -102,12 +102,27 @@ func (a Authz) Chain(ctx context.Context, s Scope) ([]Scope, error) {
 	var out []Scope
 	switch s.Kind {
 	case store.ScopeTeam:
-		t, err := a.S.TeamByID(ctx, s.ID)
-		if err != nil {
-			return nil, notFound(err)
+		var chainTeams []Scope
+		seen := map[string]bool{}
+		cur := s.ID
+		for cur != "" && len(chainTeams) < 16 {
+			if seen[cur] {
+				break
+			}
+			seen[cur] = true
+			t, err := a.S.TeamByID(ctx, cur)
+			if err != nil {
+				return nil, notFound(err)
+			}
+			if tenantID == "" {
+				tenantID = t.SpaceID
+			}
+			chainTeams = append(chainTeams, Scope{store.ScopeTeam, t.ID})
+			cur = t.ParentTeamID
 		}
-		tenantID = t.SpaceID
-		out = append(out, s)
+		for i := len(chainTeams) - 1; i >= 0; i-- {
+			out = append(out, chainTeams[i])
+		}
 	case store.ScopeTenant:
 		tenantID = s.ID
 	case store.ScopeOrg:

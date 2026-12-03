@@ -108,10 +108,11 @@ type EntryItem struct {
 
 // LayerView is one layer with its rows.
 type LayerView struct {
-	Layer     string      `json:"layer"`
-	ScopeID   string      `json:"scopeId"`
-	TenantID  string      `json:"tenantId"`
-	Title     string      `json:"title"`
+	Layer        string      `json:"layer"`
+	ScopeID      string      `json:"scopeId"`
+	TenantID     string      `json:"tenantId"`
+	ParentTeamID string      `json:"parentTeamId,omitempty"`
+	Title        string      `json:"title"`
 	Subtitle  string      `json:"subtitle"`
 	Locked    bool        `json:"locked"`
 	CallsWeek *int64      `json:"callsWeek"`
@@ -124,9 +125,10 @@ type LayerView struct {
 
 // TeamRef names a team an audience may list.
 type TeamRef struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	TenantID string `json:"tenantId"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	TenantID     string `json:"tenantId"`
+	ParentTeamID string `json:"parentTeamId,omitempty"`
 }
 
 // Response is GET /api/orgs/{org}/env.

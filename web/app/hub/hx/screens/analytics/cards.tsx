@@ -267,7 +267,7 @@ export const WasteCard = ({ waste }: { waste: Waste }) => (
   </Card>
 );
 
-const MEAN = 'Среднее по тенанту';
+const MEAN = 'Среднее по пространству';
 
 export const PeersCard = ({ peers, teamOrder }: { peers: Peers; teamOrder: readonly string[] }) => {
   const live = useLive();

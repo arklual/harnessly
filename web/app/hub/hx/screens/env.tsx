@@ -78,7 +78,10 @@ const Screen = () => {
   const member = role === 'member';
   const data = useEnvData();
   const { layers } = data;
-  const [pick, setPick] = useState<Target | null>(null);
+  const [pick, setPick] = useState<Target | null>(() => {
+    const teamId = new URLSearchParams(window.location.search).get('team');
+    return teamId ? { layer: 'team', scopeId: teamId } : null;
+  });
   const [catId, setCatId] = useState<CatId>('skill');
   const [sheet, setSheet] = useState<SheetMode | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);

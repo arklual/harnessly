@@ -150,7 +150,7 @@ func (s *Service) getEnv(w http.ResponseWriter, r *http.Request, p *auth.Princip
 			return err
 		}
 		for _, t := range q.w.teams[sp.ID] {
-			resp.Teams = append(resp.Teams, TeamRef{ID: t.ID, Name: t.Name, TenantID: sp.ID})
+			resp.Teams = append(resp.Teams, TeamRef{ID: t.ID, Name: t.Name, TenantID: sp.ID, ParentTeamID: t.ParentTeamID})
 			if teamFilter != "" && t.ID != teamFilter {
 				continue
 			}
@@ -164,6 +164,9 @@ func (s *Service) getEnv(w http.ResponseWriter, r *http.Request, p *auth.Princip
 			}
 			if err := add(store.EnvLayerTeam, t.ID, sp.ID, "Команда "+t.Name, sub, cover{spaces: map[string]bool{sp.ID: true}, team: t.ID}); err != nil {
 				return err
+			}
+			if t.ParentTeamID != "" {
+				layers[len(layers)-1].ParentTeamID = t.ParentTeamID
 			}
 		}
 	}

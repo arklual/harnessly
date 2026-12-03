@@ -44,9 +44,9 @@ export const removePerson = (id: string): Op => ({
   run: (api, org, scope) => api.removeFromTenant(org, scope, id),
 });
 
-export const newTeam = (name: string, tenantId?: string): Op => ({
-  patch: (v) => patchNewTeam(v, name),
-  run: (api, org, scope) => api.createTeam(org, scope, name, tenantId),
+export const newTeam = (name: string, tenantId?: string, parentTeamId?: string | null): Op => ({
+  patch: (v) => patchNewTeam(v, name, parentTeamId),
+  run: (api, org, scope) => api.createTeam(org, scope, name, tenantId, parentTeamId),
 });
 
 export const renameTeam = (id: string, name: string): Op => ({

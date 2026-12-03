@@ -95,8 +95,23 @@ export const buildTeamsView = (input: TeamsInput): TeamsView => {
       : scope.kind === 'team'
         ? view.teams.find((t) => t.id === scope.id)?.tenantId
         : undefined;
+  const descendantIds = (rootId: string): Set<string> => {
+    const out = new Set<string>([rootId]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const t of view.teams) {
+        if (t.parentTeamId && out.has(t.parentTeamId) && !out.has(t.id)) {
+          out.add(t.id);
+          grew = true;
+        }
+      }
+    }
+    return out;
+  };
+  const teamSet = scope.kind === 'team' ? descendantIds(scope.id) : null;
   const teams = view.teams.filter((t) =>
-    scope.kind === 'team' ? t.id === scope.id : scope.kind === 'org' || t.tenantId === scope.id,
+    teamSet ? teamSet.has(t.id) : scope.kind === 'org' || t.tenantId === scope.id,
   );
   const tenantCaps = tenantId ? capsOf(me, { kind: 'tenant', id: tenantId }) : capsOf(me, scope);
 
@@ -204,6 +219,8 @@ export const buildTeamsView = (input: TeamsInput): TeamsView => {
     return {
       id: t.id,
       tenantId: t.tenantId,
+      parentTeamId: t.parentTeamId ?? null,
+      canManage: caps?.manage ?? false,
       name: t.name,
       leadName: everyone.find((p) => p.id === t.leadIds[0])?.name ?? null,
       spentRub:
@@ -466,12 +483,20 @@ export const liveTeams = (): TeamsApi => {
       }
       return load(org, slug);
     },
-    createTeam: async (org, slug, name, tenantId) => {
+    createTeam: async (org, slug, name, tenantId, parentTeamId) => {
       const input = await read(org, slug);
+      const parent = parentTeamId ? input.view.teams.find((t) => t.id === parentTeamId) : undefined;
       const only = input.view.tenants.length === 1 ? input.view.tenants[0]?.id : undefined;
-      const tenant = input.scope.kind === 'tenant' ? input.scope.id : (tenantId ?? only);
-      if (!tenant) throw new OrgApiError('invalid_request', 'Выберите тенант, в котором создать команду.');
-      await http.post(orgPath(org, '/teams'), { tenantId: tenant, name: name.trim() });
+      const tenant =
+        parent?.tenantId ?? (input.scope.kind === 'tenant' ? input.scope.id : (tenantId ?? only));
+      if (!tenant && !parentTeamId) {
+        throw new OrgApiError('invalid_request', 'Выберите ветку, в которой создать команду.');
+      }
+      await http.post(orgPath(org, '/teams'), {
+        ...(tenant ? { tenantId: tenant } : {}),
+        ...(parentTeamId ? { parentTeamId } : {}),
+        name: name.trim(),
+      });
       return load(org, slug);
     },
     renameTeam: async (org, slug, teamId, name) => {

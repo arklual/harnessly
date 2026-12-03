@@ -101,7 +101,7 @@ describe('administrative roles in the directory', () => {
     const other = people.find((p) => p.id === lead.userId)!;
     expect(self.adminScope).toBe('instance');
     expect(other.role).toBe('lead');
-    expect(rowOf(other, 0, null).role).toBe('Админ организации · лид');
+    expect(rowOf(other, 0, null).role).toBe('Админ пространства · лид');
     expect(self.can.role).toBe(false);
   });
 
@@ -109,7 +109,7 @@ describe('administrative roles in the directory', () => {
     const owner = { ...loose, adminScope: undefined, tenantRole: 'owner' as const };
     const member = { ...owner, userId: 'other', tenantRole: 'member' as const };
     const people = rows(input({ members: [owner, member], scope: tenant }));
-    expect(people.map((p) => rowOf(p, 0, null).role)).toEqual(['Админ тенанта', 'участник']);
+    expect(people.map((p) => rowOf(p, 0, null).role)).toEqual(['Админ ветки', 'участник']);
   });
 
   it('does not carry a tenant-only viewer role into a sibling tenant', () => {

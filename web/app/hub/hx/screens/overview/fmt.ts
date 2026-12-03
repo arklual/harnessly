@@ -223,5 +223,5 @@ export const overviewLead = (
   const p = periodWord(period);
   if (role === 'member') return `Только твоя работа · ${p}`;
   if (role === 'lead') return scope.teamName ? `Команда ${scope.teamName} · ${p}` : `Твоя команда · ${p}`;
-  return `${scope.tenantName ?? scope.orgName ?? 'Вся организация'} · что происходит и что сделать`;
+  return `${scope.tenantName ?? scope.orgName ?? 'Всё пространство'} · что происходит и что сделать`;
 };

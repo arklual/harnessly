@@ -111,7 +111,14 @@ export const liveShell = (remember: (view: OrgView, scope: ApiScope) => void): S
       .filter((t) => scope.kind === 'org' || t.tenantId === scope.id)
       .map((t) => {
         const first = t.leadIds[0];
-        return { id: t.id, slug: t.slug, name: t.name, leadName: (first && lead.get(first)) || null };
+        return {
+          id: t.id,
+          slug: t.slug,
+          name: t.name,
+          tenantId: t.tenantId,
+          parentTeamId: t.parentTeamId ?? null,
+          leadName: (first && lead.get(first)) || null,
+        };
       });
     const viewer: Viewer = {
       id: view.me.userId,

@@ -518,9 +518,10 @@ export const patchRemove = (v: TeamsView, id: string): TeamsView => {
   });
 };
 
-export const patchNewTeam = (v: TeamsView, name: string): TeamsView => {
+export const patchNewTeam = (v: TeamsView, name: string, parentTeamId?: string | null): TeamsView => {
   const block: TeamBlock = {
     id: `new:${name}`,
+    parentTeamId: parentTeamId ?? null,
     name: name.trim(),
     leadName: null,
     spentRub: 0,

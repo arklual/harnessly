@@ -356,7 +356,7 @@ const Form = ({
           <Seg
             label="Где доступен"
             items={[
-              ...(canOrgScope ? [{ id: null as string | null, label: 'Вся организация' }] : []),
+              ...(canOrgScope ? [{ id: null as string | null, label: 'Всё пространство' }] : []),
               ...tenants.map((t) => ({ id: t.id as string | null, label: t.name })),
             ]}
             value={tenant}
@@ -482,7 +482,7 @@ const Screen = () => {
   const [notice, setNotice] = useState<string | null>(null);
   const canManage = shell.viewer.role === 'admin';
   const tenantName = (id: string | null): string =>
-    id === null ? 'Вся организация' : (shell.tenants.find((t) => t.id === id)?.name ?? 'тенант');
+    id === null ? 'Всё пространство' : (shell.tenants.find((t) => t.id === id)?.name ?? 'пространство');
 
   const list = (data?.accounts ?? []).map((a) => saved[a.id] ?? a);
   const found = list.filter((a) => a.discovered);

@@ -372,7 +372,8 @@ const pulseOf = (r: PulseApi): EffPulse => {
   };
 };
 
-const scopeParam = (c: AnalyticsCtx): string => `${c.scope.kind}:${c.scope.id}`;
+const scopeParam = (c: AnalyticsCtx, teamId?: string | null): string =>
+  teamId ? `team:${teamId}` : `${c.scope.kind}:${c.scope.id}`;
 
 export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
   analyticsFrame: async () => {
@@ -398,7 +399,7 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
       lastChange,
     };
   },
-  analytics: async ({ period, compare }): Promise<AnalyticsData> => {
+  analytics: async ({ period, compare, teamId }): Promise<AnalyticsData> => {
     const c = ctx();
     const cmp = { cmpFrom: compare.from, cmpTo: addDays(compare.to, 1) };
     if (c.role === 'member') {
@@ -422,7 +423,7 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
         peers: null,
       };
     }
-    const scope = scopeParam(c);
+    const scope = scopeParam(c, teamId);
     // The effects of all the changes come in one request: one per change made the screen wait for a hundred of them.
     const [kpis, overview, waste, changes, signals, effects, daily] = await Promise.all([
       contractGet<KpisResponse>(orgPath(c.org, '/kpis'), { scope, ...range(period), ...cmp, series: 'team' }),
@@ -468,11 +469,11 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
       peers: peersOf(kpis),
     };
   },
-  limitWindows: async ({ period }): Promise<LimitHistory> => {
+  limitWindows: async ({ period, teamId }): Promise<LimitHistory> => {
     const c = ctx();
     if (c.role === 'member') return null;
     const r = await contractGet<{ accounts: LimitAccountApi[] }>(orgPath(c.org, '/limit-windows'), {
-      scope: scopeParam(c),
+      scope: scopeParam(c, teamId),
       ...range(period),
     });
     return r.accounts.map((a) => ({
@@ -488,12 +489,12 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
       })),
     }));
   },
-  spendDaily: async ({ period, compare }, split): Promise<DailySpend | null> => {
+  spendDaily: async ({ period, compare, teamId }, split): Promise<DailySpend | null> => {
     const c = ctx();
     if (c.role === 'member') return null;
     const win = chartWindow(period, isoDay(new Date()));
     const r = await contractGet<DailyApi>(orgPath(c.org, '/spend/daily'), {
-      scope: scopeParam(c),
+      scope: scopeParam(c, teamId),
       ...win,
       split,
       cmpFrom: compare.from,
@@ -506,23 +507,23 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
       cmpTotalUsd: r.cmpTotalUsd,
     };
   },
-  spendBy: async ({ period }, by): Promise<SpendSlice[] | null> => {
+  spendBy: async ({ period, teamId }, by): Promise<SpendSlice[] | null> => {
     const c = ctx();
     if (c.role === 'member') return null;
     const r = await contractGet<SpendResponse>(orgPath(c.org, '/spend'), {
-      scope: scopeParam(c),
+      scope: scopeParam(c, teamId),
       by,
       ...range(period),
     });
     return r.rows.map((x) => ({ key: x.key, label: x.label, usd: spentOf(x).usd, calls: x.calls }));
   },
-  efficiencyChannels: async ({ period }): Promise<EffChannel[] | null> => {
+  efficiencyChannels: async ({ period, teamId }): Promise<EffChannel[] | null> => {
     const c = ctx();
     try {
       const r = await contractGet<{
         channels: { channel: EffChannel['id']; sessions: number; costUsd: number; mrs: number }[];
       }>(orgPath(c.org, '/efficiency/channels'), {
-        scope: scopeParam(c),
+        scope: scopeParam(c, teamId),
         personal: c.role === 'member' ? '1' : undefined,
         ...range(period),
       });
@@ -542,12 +543,12 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
   },
   savePulse: async (marks: EffPulseMarks): Promise<EffPulse> =>
     pulseOf(await http.post<PulseApi>(orgPath(ctx().org, '/efficiency/pulse'), marks)),
-  analyticsChart: async ({ period, compare }, kpi): Promise<KpiChart> => {
+  analyticsChart: async ({ period, compare, teamId }, kpi): Promise<KpiChart> => {
     const c = ctx();
     if (c.role === 'member') throw new OrgApiError('not_ready', 'no daily KPI for a person yet');
     const api = apiIdOf(kpi);
     const path = orgPath(c.org, `/kpis/${api}/series`);
-    const scope = scopeParam(c);
+    const scope = scopeParam(c, teamId);
     const win = chartWindow(period, isoDay(new Date()));
     const shift = daysBetween(period.from, compare.from);
     const before = { from: addDays(win.from, shift), to: addDays(win.to, shift) };

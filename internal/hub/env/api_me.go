@@ -147,10 +147,18 @@ func (s *Service) openMeFor(ctx context.Context, st store.Store, userID, ref str
 	if err != nil {
 		return nil, err
 	}
+	seenTeam := map[string]bool{}
 	var teams []string
 	for _, tm := range tms {
-		if w.teamByID[tm.TeamID].SpaceID == sp.ID {
-			teams = append(teams, tm.TeamID)
+		cur := tm.TeamID
+		for hops := 0; cur != "" && hops < 16; hops++ {
+			t, ok := w.teamByID[cur]
+			if !ok || t.SpaceID != sp.ID || seenTeam[t.ID] {
+				break
+			}
+			seenTeam[t.ID] = true
+			teams = append(teams, t.ID)
+			cur = t.ParentTeamID
 		}
 	}
 	slices.Sort(teams)

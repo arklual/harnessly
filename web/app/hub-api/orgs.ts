@@ -58,6 +58,7 @@ export type Tenant = {
 export type Team = {
   id: string;
   tenantId: string;
+  parentTeamId?: string | null;
   slug: string;
   name: string;
   createdAt: string;
