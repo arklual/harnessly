@@ -78,5 +78,5 @@ export const useHubEntry = (): string | null => {
   }, [target, probed, has]);
   if (!target) return null;
   if (probed && has !== true) return null;
-  return `${target}/`;
+  return `${target}/hub`;
 };

@@ -51,11 +51,19 @@ const OrgSwitcher = ({ onPick }: { onPick: () => void }) => {
   const { shell } = useOrg();
   const root = useRef<HTMLDivElement>(null);
   const pop = usePop(root);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const org = shell.org;
   const go = (to: string) => {
     pop.close();
     onPick();
     navigate(to);
+  };
+  const toggle = () => {
+    if (!pop.open && root.current) {
+      const r = root.current.getBoundingClientRect();
+      setPos({ left: Math.max(8, r.left), top: r.bottom + 6 });
+    }
+    pop.toggle();
   };
   return (
     <div className="hb-ctx" ref={root}>
@@ -64,7 +72,7 @@ const OrgSwitcher = ({ onPick }: { onPick: () => void }) => {
         className="hb-ctx__btn"
         aria-expanded={pop.open}
         aria-haspopup="menu"
-        onClick={pop.toggle}
+        onClick={toggle}
       >
         <span className="hb-ctx__mark" style={{ background: orgColor(org.slug) }}>
           {initial(org.name)}
@@ -78,7 +86,16 @@ const OrgSwitcher = ({ onPick }: { onPick: () => void }) => {
         <Icon i="chevrons-up-down" size="sm" />
       </button>
       {pop.mounted && (
-        <div className="hb-pop hb-pop--wide" data-closing={pop.attr} role="menu">
+        <div
+          className="hb-pop hd-pop hb-pop--wide"
+          data-closing={pop.attr}
+          role="menu"
+          style={
+            pos
+              ? { left: pos.left, top: pos.top, right: 'auto', bottom: 'auto', width: 268 }
+              : { left: 12, top: 108, right: 'auto', bottom: 'auto', width: 268 }
+          }
+        >
           <div className="hb-pop__label">Пространства</div>
           {(shell.orgs.length
             ? shell.orgs
@@ -417,7 +434,18 @@ const User = ({ onPick }: { onPick: () => void }) => {
   const signOut = useSignOut();
   const root = useRef<HTMLDivElement>(null);
   const pop = usePop(root);
+  const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   const flip = () => setMode(resolved === 'dark' ? 'light' : 'dark');
+  const toggle = () => {
+    if (!pop.open && root.current) {
+      const r = root.current.getBoundingClientRect();
+      setPos({
+        left: Math.max(8, r.left),
+        bottom: Math.max(12, window.innerHeight - r.top + 6),
+      });
+    }
+    pop.toggle();
+  };
   return (
     <div className="hx-user" ref={root} style={{ position: 'relative' }}>
       <button
@@ -425,7 +453,7 @@ const User = ({ onPick }: { onPick: () => void }) => {
         className="hx-user__open"
         aria-expanded={pop.open}
         aria-haspopup="menu"
-        onClick={pop.toggle}
+        onClick={toggle}
       >
         <span className="hx-avatar hd-av hd-av--me">{initial(viewer.name)}</span>
         <span className="hx-user__text">
@@ -446,14 +474,15 @@ const User = ({ onPick }: { onPick: () => void }) => {
       {pop.mounted && (
         <div
           className="hb-pop hd-pop"
+          data-kind="me"
           data-closing={pop.attr}
           role="menu"
           style={{
-            left: 0,
+            left: pos ? pos.left : 12,
             right: 'auto',
             top: 'auto',
-            bottom: 'calc(100% + 6px)',
-            width: 300,
+            bottom: pos ? pos.bottom : 68,
+            width: 260,
             transformOrigin: 'bottom left',
           }}
         >

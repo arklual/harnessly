@@ -24,9 +24,12 @@ import type { OrgList } from '../hub-api/orgs';
 import { OrgRoutes } from './org/routes';
 import { PlainPage } from './ui/frame';
 import { appPathOn, appTarget } from './lib/app-address';
+import { withBase } from './lib/base';
+import { fleetWorkspace } from './hx/flag';
 
 const ROUTES = [
   '/',
+  '/hub',
   '/signin',
   '/signup',
   '/invite/:token',
@@ -128,7 +131,16 @@ const MOCK_ORG_LIST: OrgList = {
  * Where a signed-in person goes in the organization hub: `section` of the organization they opened last (`/` with no
  * section), or making the first organization when they have none. The hub not answering is said, never taken for «none».
  */
-const OrgLanding = ({ section, search = '' }: { section?: Section; search?: string }) => {
+const OrgLanding = ({
+  section,
+  search = '',
+  preferWorkspace = false,
+}: {
+  section?: Section;
+  search?: string;
+  /** On `/` of a fleet hub, a user who has completed setup lands straight in `/agents/` to prompt right away. */
+  preferWorkspace?: boolean;
+}) => {
   const { me, config } = useSession();
   const [failed, setFailed] = useState(0);
   const [tries, setTries] = useState(0);
@@ -148,14 +160,28 @@ const OrgLanding = ({ section, search = '' }: { section?: Section; search?: stri
         return;
       }
       const target = orgLanding(orgs);
-      navigate(target ? (section ? `${target}/${ALL_SCOPE}/${section}${search}` : target) : '/org/new', {
+      if (!target) {
+        navigate('/org/new', { replace: true });
+        return;
+      }
+      const devMock = import.meta.env.DEV && dataMode() === 'mock';
+      if (
+        preferWorkspace &&
+        !section &&
+        !devMock &&
+        (config.proxied || fleetWorkspace(config.workspace, config.features))
+      ) {
+        window.location.replace(withBase('/agents/'));
+        return;
+      }
+      navigate(section ? `${target}/${ALL_SCOPE}/${section}${search}` : target, {
         replace: true,
       });
     })();
     return () => {
       alive = false;
     };
-  }, [me, off, section, search, tries]);
+  }, [me, off, section, search, tries, preferWorkspace, config.proxied, config.workspace, config.features]);
   if (off) {
     return (
       <PlainPage>
@@ -263,7 +289,11 @@ const Routes = () => {
 
   if (!match) return <NotFound />;
   const { route, params } = match;
-  if (route === '/') return <OrgLanding />;
+  if (route === '/') return <OrgLanding preferWorkspace />;
+  if (route === '/hub') {
+    if (!me) return <Redirect to={`/signin?next=${encodeURIComponent(path + search)}`} />;
+    return <OrgLanding preferWorkspace={false} />;
+  }
   if (route === '/signin' || route === '/signup') {
     return lazyPage(<HxAuth mode={route === '/signin' ? 'signin' : 'signup'} />);
   }

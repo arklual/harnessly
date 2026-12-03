@@ -54,7 +54,7 @@ describe('useHubEntry', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const { result } = renderHook(() => useHubEntry());
-    expect(result.current).toBe('https://hub.example.com/');
+    expect(result.current).toBe('https://hub.example.com/hub');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -73,10 +73,10 @@ describe('useHubEntry', () => {
     const fetchMock = vi.fn(async () => res({}));
     vi.stubGlobal('fetch', fetchMock);
     const first = renderHook(() => useHubEntry());
-    await waitFor(() => expect(first.result.current).toBe(`${location.origin}/`));
+    await waitFor(() => expect(first.result.current).toBe(`${location.origin}/hub`));
     first.unmount();
     const second = renderHook(() => useHubEntry());
-    expect(second.result.current).toBe(`${location.origin}/`);
+    expect(second.result.current).toBe(`${location.origin}/hub`);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
