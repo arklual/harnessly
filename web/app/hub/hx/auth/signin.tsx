@@ -15,9 +15,13 @@ export const HxAuth = ({ mode }: { mode: 'signin' | 'signup' }) => {
   const byMail = config.auth.email.mode !== 'off';
   const closed = !login && config.signup === 'invite';
 
+  const isCloud = (config as { edition?: string }).edition === 'cloud';
+  const hasOidc = f.oauth.some((p) => p.kind === 'oidc');
+  const tag = isCloud ? 'cloud' : 'хаб';
+
   if (phase === 'entering') {
     return (
-      <AuthFrame title={t('auth.entering')}>
+      <AuthFrame title={t('auth.entering')} tag={tag}>
         <div className="hxa__center" role="status">
           <Icon i="loader-circle" />
         </div>
@@ -28,8 +32,15 @@ export const HxAuth = ({ mode }: { mode: 'signin' | 'signup' }) => {
   return (
     <AuthFrame
       title={login ? t('auth.signinTitle') : t('auth.signupTitle')}
+      tag={tag}
       lead={
-        phase === 'sent' ? undefined : login ? 'Один аккаунт — для всех ваших организаций.' : t('auth.lead')
+        phase === 'sent'
+          ? undefined
+          : login
+            ? hasOidc
+              ? 'Войдите корпоративным аккаунтом или по коду на почту.'
+              : 'Единое рабочее пространство для агентов Claude и Codex.'
+            : t('auth.lead')
       }
       footer={
         phase === 'form' && (
@@ -66,9 +77,21 @@ export const HxAuth = ({ mode }: { mode: 'signin' | 'signup' }) => {
         <>
           {redirectError && <Note tone="danger">{redirectError}</Note>}
           {closed && <Note>{t('auth.inviteOnly')}</Note>}
+          {f.oauth.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className="hxa__oauth"
+              data-primary={p.kind === 'oidc' ? '' : undefined}
+              onClick={() => f.startOauth(p.id)}
+            >
+              <Icon i={p.kind === 'github' ? 'git-branch' : p.kind === 'oidc' ? 'shield-check' : 'log-in'} />
+              {p.kind === 'oidc' ? `Войти через ${p.name}` : `Продолжить с ${p.name}`}
+            </button>
+          ))}
           {f.passkey && (
             <Btn
-              variant="primary"
+              variant={hasOidc ? 'outline' : 'primary'}
               size="lg"
               data-block=""
               icon="key-round"
@@ -78,19 +101,7 @@ export const HxAuth = ({ mode }: { mode: 'signin' | 'signup' }) => {
               {busy === 'passkey' ? t('auth.passkeyBusy') : t('auth.passkey')}
             </Btn>
           )}
-          {f.passkey && f.oauth.length > 0 && <Or>{t('common.or')}</Or>}
-          {f.oauth.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="hxa__oauth"
-              data-primary={p.kind === 'oidc' && !f.passkey ? '' : undefined}
-              onClick={() => f.startOauth(p.id)}
-            >
-              <Icon i={p.kind === 'github' ? 'git-branch' : p.kind === 'oidc' ? 'shield-check' : 'log-in'} />
-              {p.kind === 'oidc' ? `Войти через ${p.name}` : `Продолжить с ${p.name}`}
-            </button>
-          ))}
+          {hasOthers && byMail && <Or>или по коду на почту</Or>}
           {byMail && (
             <form
               className="hxa__stack"
@@ -99,22 +110,26 @@ export const HxAuth = ({ mode }: { mode: 'signin' | 'signup' }) => {
                 void f.send();
               }}
             >
-              <div className="hxa__mail">
-                <input
-                  className="hx-set__input"
-                  type="email"
-                  autoComplete="email"
-                  aria-label={t('auth.mail')}
-                  placeholder="почта@компания.ru"
-                  value={email}
-                  onChange={(e) => f.setEmail(e.target.value)}
-                  aria-invalid={error ? true : undefined}
-                  autoFocus={!hasOthers}
-                />
-                <Btn type="submit" variant="primary" busy={busy === 'send'}>
-                  {t('auth.getCode')}
-                </Btn>
-              </div>
+              <input
+                className="hx-set__input"
+                type="email"
+                autoComplete="email"
+                aria-label={t('auth.mail')}
+                placeholder="name@company.com"
+                value={email}
+                onChange={(e) => f.setEmail(e.target.value)}
+                aria-invalid={error ? true : undefined}
+                autoFocus={!hasOthers}
+              />
+              <Btn
+                type="submit"
+                variant={hasOthers ? 'outline' : 'primary'}
+                size="lg"
+                data-block=""
+                busy={busy === 'send'}
+              >
+                {t('auth.getCode')}
+              </Btn>
               {error && (
                 <p className="hxa__err" role="alert">
                   <Icon i="circle-alert" />
@@ -124,9 +139,6 @@ export const HxAuth = ({ mode }: { mode: 'signin' | 'signup' }) => {
             </form>
           )}
           {config.auth.email.mode === 'log' && <p className="hxa__note">{t('auth.logMode')}</p>}
-          <p className="hxa__note hxa__center-note">
-            Есть приглашение? Откройте ссылку из письма — попадёте сразу в нужную команду.
-          </p>
         </>
       )}
 

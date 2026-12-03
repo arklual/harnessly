@@ -72,7 +72,7 @@ export const HxOrgNew = () => {
   };
 
   return (
-    <AuthFrame title="Новое пространство">
+    <AuthFrame title="Новое пространство" wide>
       <form
         className="hxa__stack"
         onSubmit={(e) => {
