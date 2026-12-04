@@ -1,4 +1,4 @@
-// The one answer to «which icon is this Sinopia Design project»: by its kind (site and boards, slides, video, design
+// The one answer to «which icon is this Sinopia Studio project»: by its kind (site and boards, slides, video, design
 // system), a document of an app's type, or a project whose kind is not known. ⌘K, the sidebar, the library, its trash,
 // the tabs and the made list all draw it from here, so a kind looks the same everywhere (HRN-1463).
 import type { DesignKind } from '@/next/protocol/v2';

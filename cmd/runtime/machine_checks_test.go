@@ -158,10 +158,55 @@ func TestFixPathIsAppendedOnce(t *testing.T) {
 
 func TestFixOnlyKnownChecks(t *testing.T) {
 	p, _ := fakeProbe(t)
-	for _, id := range []string{"", "tmux", "linger", "ffmpeg", "rm -rf /", "cli"} {
+	for _, id := range []string{"", "tmux", "linger", "ffmpeg", "rm -rf /", "cli", "install:", "install:unknown_pkg"} {
 		if err := p.fix(context.Background(), id); !errors.Is(err, errNoFix) {
 			t.Errorf("%q: %v", id, err)
 		}
+	}
+}
+
+func TestInstallAgentCLIsAndBasepkg(t *testing.T) {
+	p, home := fakeProbe(t)
+	var ran []string
+	p.RunLogin = func(_ context.Context, script string, _ ...string) (preflight.LoginResult, error) {
+		ran = append(ran, script)
+		return preflight.LoginResult{Exit: 0}, nil
+	}
+	for _, target := range []string{"install:claude", "install:antigravity", "install:codex"} {
+		if err := p.fix(context.Background(), target); err != nil {
+			t.Fatalf("%s: %v", target, err)
+		}
+	}
+	if len(ran) != 3 ||
+		!strings.Contains(ran[0], "https://claude.ai/install.sh") ||
+		!strings.Contains(ran[1], "https://antigravity.google/cli/install.sh") ||
+		!strings.Contains(ran[2], "@openai/codex@latest") {
+		t.Fatalf("unexpected scripts: %#v", ran)
+	}
+	if raw, err := os.ReadFile(filepath.Join(home, ".bashrc")); err != nil || !strings.Contains(string(raw), ".local/bin") {
+		t.Fatalf("PATH was not added after CLI install: %q %v", raw, err)
+	}
+
+	var asked []string
+	p.AskBasepkg = func(id string) (bool, error) {
+		asked = append(asked, id)
+		return true, nil
+	}
+	if err := p.fix(context.Background(), "install:ffmpeg"); err != nil {
+		t.Fatalf("install:ffmpeg: %v", err)
+	}
+	if len(asked) != 1 || asked[0] != "ffmpeg" {
+		t.Fatalf("AskBasepkg: %#v", asked)
+	}
+
+	// Without basepkg service and without passwordless sudo, install returns the manual command.
+	p.AskBasepkg = func(string) (bool, error) { return false, nil }
+	p.RunLogin = func(_ context.Context, _ string, _ ...string) (preflight.LoginResult, error) {
+		return preflight.LoginResult{Exit: 126}, nil
+	}
+	err := p.fix(context.Background(), "install:ffmpeg")
+	if err == nil || !strings.Contains(err.Error(), "apt-get install") {
+		t.Fatalf("expected manual command error, got: %v", err)
 	}
 }
 

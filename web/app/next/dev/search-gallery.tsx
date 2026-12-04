@@ -142,18 +142,18 @@ const settingRows = (enterOn: boolean, stop: string): ISearchRow[] => [
         { value: '6', label: '6 ч' },
       ],
     },
-    go: { k: ROW_GO.setting, key: 'idle.stop', section: 'general' },
+    go: { k: ROW_GO.setting, key: 'idle.stop', section: 'hosts' },
     preview: { kind: 'Настройка', text: 'Через сколько часов простоя терминал агента останавливается' },
   }),
   row('setting:limit.continue', 'setting', 'sliders-horizontal', 'Продолжать после сброса лимита', {
     snippet: 'Основные · Чат сам продолжит ход, когда лимит сбросится',
     widget: { kind: ROW_WIDGET.toggle, on: enterOn },
-    go: { k: ROW_GO.setting, key: 'limit.continue', section: 'general' },
+    go: { k: ROW_GO.setting, key: 'limit.continue', section: 'hosts' },
     preview: { kind: 'Настройка', text: 'Чат сам продолжит ход, когда лимит сбросится' },
   }),
   row('page-setting:enter', 'setting', 'sliders-horizontal', 'Enter отправляет', {
     snippet: 'Основные',
-    go: { k: ROW_GO.section, section: 'general' },
+    go: { k: ROW_GO.section, section: 'look' },
     preview: { kind: 'Настройка', text: 'Меняется в «Настройках» → «Основные».' },
   }),
   row('section:keys', 'setting', 'settings', 'Клавиши', {

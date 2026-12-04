@@ -43,7 +43,8 @@ func TestDeliveredByTheChannelAcceptsTheMessageOnce(t *testing.T) {
 	if k := r.state("m2").K; k != wire.MsgQueued {
 		t.Fatalf("m2 is %s", k)
 	}
-	// A steered message joins the turn that runs.
+	// A steered message delivered on a structured channel stays accepted (without an entry) until its transcript
+	// entry appears, so the chat feed renders it immediately while it waits in the agent's queue.
 	r.agent.State = wire.AgentState{K: wire.StateWorking, Since: 1}
 	turn := "x:10#1"
 	r.record(r.box.TurnStarted(turn, r.clock.Now()))
@@ -51,5 +52,20 @@ func TestDeliveredByTheChannelAcceptsTheMessageOnce(t *testing.T) {
 	r.record(r.box.Delivered("m3", &turn, r.clock.Now()))
 	if k := r.state("m3").K; k != wire.MsgQueued {
 		t.Fatalf("m3, not handed over yet, is %s", k)
+	}
+	job, ch = r.box.Pump(r.agent, r.size, r.clock.Now())
+	r.record(ch)
+	if job == nil || job.ClientID != "m3" {
+		t.Fatalf("steer job %+v", job)
+	}
+	r.record(r.box.Typed("m3", typist.Result{Outcome: typist.Sent, Typed: true}, r.clock.Now()))
+	r.record(r.box.Delivered("m3", &turn, r.clock.Now()))
+	if st := r.state("m3"); st.K != wire.MsgAccepted || st.EntryID != nil {
+		t.Fatalf("steered m3 after structured delivery should stay accepted awaiting entry, got %+v", st)
+	}
+	client, ech := r.box.UserEntryText("x:10#2", "and this", 10, &turn, r.clock.Now())
+	r.record(ech)
+	if client != "m3" || r.state("m3").K != wire.MsgInTurn {
+		t.Fatalf("steered m3 after transcript entry: client=%q state=%+v", client, r.state("m3"))
 	}
 }

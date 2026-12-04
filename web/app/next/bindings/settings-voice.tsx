@@ -13,6 +13,7 @@ import {
 } from '@/next/features/settings/voice-api';
 import { useMicrophones } from '@/next/features/voice-quick/microphones';
 import { useSpeechKeys } from '@/next/bindings/settings-speech';
+import { useMachineInstall } from '@/next/bindings/use-machine-install';
 import { t } from '@/next/i18n';
 import {
   patchSettings,
@@ -45,6 +46,7 @@ export const VoicePage = ({ machine }: { machine: MachineId }) => {
   const preparing = engine?.state === 'preparing';
   const assistantOn = useVoiceAssistant(machine);
   const [assistantBusy, setAssistantBusy] = useState(false);
+  const installer = useMachineInstall(machine);
 
   // Pessimistic: the switch moves when the machine has kept it.
   const onAssistant = (on: boolean) => {
@@ -149,6 +151,17 @@ export const VoicePage = ({ machine }: { machine: MachineId }) => {
         onBuiltin={onBuiltin}
         onRemote={onRemote}
         onCopyInstall={onCopyInstall}
+        installingDecoder={installer.installing.has('install:ffmpeg')}
+        onInstallDecoder={() =>
+          void installer.install('install:ffmpeg', {
+            fallbackCommand: engine?.install,
+            onDone: () => {
+              void loadVoiceEngine(machine).then((value) => {
+                if (value) setRead({ machine, value });
+              });
+            },
+          })
+        }
       />
     </>
   );

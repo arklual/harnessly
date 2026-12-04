@@ -1,4 +1,4 @@
-// «Продолжить в Sinopia Design» on an ```html card of the feed (HRN-1553): the machine makes a board of the mockup — in
+// «Продолжить в Sinopia Studio» on an ```html card of the feed (HRN-1553): the machine makes a board of the mockup — in
 // the design open beside the chat or the chat's own project when the person may edit it, else in a new project — and
 // the chat's pane shows it. The design goes on the chat's field, so the agent reads that the mockup is that board now
 // and changes it there. The same mockup is the same board: the machine keeps the link, this browser keeps it too, so

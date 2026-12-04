@@ -57,7 +57,14 @@ func (a *agyInput) socket(conv string) string {
 }
 
 func (a *agyInput) Send(ctx context.Context, conv wire.Conversation, m convo.InputMessage) error {
-	err := a.mgr.Send(ctx, a.tab(conv), acpbridge.Message{ID: m.ClientID, Text: m.Text, Images: m.Images})
+	msg := acpbridge.Message{ID: m.ClientID, Text: m.Text, Images: m.Images}
+	var err error = acpbridge.ErrNoChannel
+	for _, target := range a.targets(conv) {
+		err = a.mgr.Send(ctx, target, msg)
+		if !errors.Is(err, acpbridge.ErrNoChannel) {
+			break
+		}
+	}
 	if errors.Is(err, acpbridge.ErrUncertain) {
 		return errors.Join(convo.ErrInputUncertain, err)
 	}
@@ -65,7 +72,14 @@ func (a *agyInput) Send(ctx context.Context, conv wire.Conversation, m convo.Inp
 }
 
 func (a *agyInput) Interrupt(ctx context.Context, conv wire.Conversation) error {
-	return a.mgr.Cancel(ctx, a.tab(conv))
+	var err error = acpbridge.ErrNoChannel
+	for _, target := range a.targets(conv) {
+		err = a.mgr.Cancel(ctx, target)
+		if !errors.Is(err, acpbridge.ErrNoChannel) {
+			break
+		}
+	}
+	return err
 }
 
 // bridgeMode is the bridge's name of a permission mode.
@@ -84,17 +98,43 @@ func (a *agyInput) Configure(ctx context.Context, conv wire.Conversation, model 
 		}
 		mode = m
 	}
-	_, err := a.mgr.Configure(ctx, a.tab(conv), model, e, mode)
+	var err error = acpbridge.ErrNoChannel
+	for _, target := range a.targets(conv) {
+		_, err = a.mgr.Configure(ctx, target, model, e, mode)
+		if !errors.Is(err, acpbridge.ErrNoChannel) {
+			break
+		}
+	}
 	return err
 }
 
-func (a *agyInput) tab(conv wire.Conversation) string {
+// targets returns the candidate bridge socket names for a conversation, preferring whichever live
+// socket exists on disk. Fresh launches name their socket after the tmux session's tab suffix,
+// whereas resumed chats (via tabLaunch -> convOf) name it after conv.ID.
+func (a *agyInput) targets(conv wire.Conversation) []string {
+	var sessionTab string
 	if a.tabOf != nil {
-		if t := a.tabOf(conv); t != "" {
-			return t
+		sessionTab = a.tabOf(conv)
+	}
+	var all []string
+	if conv.ID != "" {
+		all = append(all, conv.ID)
+	}
+	if sessionTab != "" && sessionTab != conv.ID {
+		all = append(all, sessionTab)
+	}
+	if a.mgr == nil || len(all) <= 1 {
+		return all
+	}
+	var live, rest []string
+	for _, id := range all {
+		if a.mgr.Has(id) {
+			live = append(live, id)
+		} else {
+			rest = append(rest, id)
 		}
 	}
-	return conv.ID
+	return append(live, rest...)
 }
 
 // conv is the conversation of a tab the bridges name, "" when none is known.
@@ -345,7 +385,17 @@ func (v *v2Live) wireAgyInput(a *agyInput) {
 		}
 		return ""
 	}
-	a.bind = v.c.bindAntigravity
+	a.bind = func(tab string, st acpbridge.State) {
+		target := tab
+		if _, ok := v.c.FindTab(target); !ok {
+			if rec, ok := v.rt.Record(tab); ok {
+				if _, _, sessionTab, ok := parse(rec.Session); ok && sessionTab != "" {
+					target = sessionTab
+				}
+			}
+		}
+		v.c.bindAntigravity(target, st)
+	}
 	a.rt.Store(v.rt)
 	safego.Go("antigravity bridges", func() { a.mgr.Watch(context.Background()) })
 }

@@ -1,6 +1,6 @@
 // The right pane of the start page, where no chat is open: whether it is out, how wide, the machine its tools work on,
 // and its tabs (the review picker and the changes opened from it, GitLab, the vault, and the machine's tools: a shell,
-// the browser, the files, the machine's load, Sinopia Design — each kept with the machine it is of). Kept the way a chat's pane is (stores/pane-state.ts): this browser's
+// the browser, the files, the machine's load, Sinopia Studio — each kept with the machine it is of). Kept the way a chat's pane is (stores/pane-state.ts): this browser's
 // localStorage, read once and written a moment after a change, so a reload or coming back home finds it as it was left.
 import { useSyncExternalStore } from 'react';
 import type { TTab } from '@/next/features/pane/pane-tabs';

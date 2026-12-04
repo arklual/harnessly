@@ -116,7 +116,7 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 	b.WriteString("```bash\n" +
 		"harnessly open <link|file|port>   # show it to the person in the right pane (a document, a board, ./report.md, 4400)\n" +
 		"harnessly deliver <file|folder>   # hand a file to the person (any type; a folder as a zip): a card in the chat, downloaded at once\n" +
-		"harnessly design export <project> \"<page>\"   # a Sinopia Design page as one HTML file, handed to the person (--zip: the project)\n" +
+		"harnessly design export <project> \"<page>\"   # a Sinopia Studio page as one HTML file, handed to the person (--zip: the project)\n" +
 		"harnessly tab list                # the tabs of this workspace\n" +
 		"harnessly tab create -t codex-cli --prompt \"<the whole task>\" [--notify]   # hand a task to another agent: a chat nested under yours\n" +
 		"harnessly tab create -t codex-cli --notify --prompt - <<'EOF'   # the same with a long task read from stdin: no quoting to break\n" +
@@ -177,6 +177,7 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 		"and do not deliver the same file twice unless you changed it.\n\n")
 	b.WriteString(sideWidgetsPromptText)
 	b.WriteString(routinesPromptText)
+	b.WriteString(desktopPromptText)
 	b.WriteString(progressOfferPromptText)
 	b.WriteString(looksPromptText)
 	b.WriteString("## The file beside the chat\n\n")
@@ -246,11 +247,11 @@ func trackerPromptText() string {
 		"It needs no tracker connection or token of yours; do not give up because a search of the tracker finds nothing.\n\n"
 }
 
-// designPromptText is how to hand over and show Sinopia Design projects: the design library is not in the agent's
+// designPromptText is how to hand over and show Sinopia Studio projects: the design library is not in the agent's
 // folder, so the library's own guide is not loaded.
-const designPromptText = "## Sinopia Design\n\n" +
+const designPromptText = "## Sinopia Studio\n\n" +
 	"A mockup, a prototype or a screen the person asks for (\"сделай макет\", \"прототип\", \"набросай экран\", " +
-	"\"сделай, чтобы кнопки работали\", steps, states) is a board of Sinopia Design, from any chat and any folder. " +
+	"\"сделай, чтобы кнопки работали\", steps, states) is a board of Sinopia Studio, from any chat and any folder. " +
 	"Boards run their logic: buttons, steps and states work there and the person sees the board in the pane. " +
 	"Start one with `harnessly design new \"<title>\" --page \"<screen>\"` (or add a page to a project of `harnessly design list`: " +
 	"`harnessly design page create <project> --title …`); it prints the board's file and the rules of the format: read them, " +
@@ -270,7 +271,7 @@ const designPromptText = "## Sinopia Design\n\n" +
 	"Make its scenes (a sheet, a transition, a toast) `data-props` switches and handlers of the `DCLogic` class. " +
 	"Do not write a separate HTML file, build a separate app or start `python3 -m http.server`, a dev server or another localhost " +
 	"server to show a mockup. Only when the person asks for an app or the product's code is it code; even then offer the board " +
-	"as the prototype first and ask. If you still work outside Sinopia Design, the first line of your answer says why and asks " +
+	"as the prototype first and ask. If you still work outside Sinopia Studio, the first line of your answer says why and asks " +
 	"\"Сделать то же доской Sinopia?\". An ```html block in the chat is only for a short static sketch: it runs no scripts.\n\n" +
 	"Design projects (boards, pages, decks) live in the design library, not in your folder; `harnessly design list` names them. " +
 	"When the person asks for a page as HTML or a file (\"дай HTML страницы\", \"скинь макет файлом\"), run " +
@@ -353,6 +354,16 @@ const routinesPromptText = "## Routines: what should happen again and again\n\n"
 	"them. The prompt is the whole brief for that agent, which does not see this chat: what to gather and from where, what the result looks like, " +
 	"what counts as nothing new. Add deterministic checks the result must pass. Say back in one line: the name, the schedule in words, the next " +
 	"start, where the result goes. `harnessly routine list|set|pause|resume|run|runs|forget|delete` (or the routine_* tools) manage them.\n\n"
+
+// desktopPromptText is the workspace prompt's part on the person's Mac reached through the hub with the desktop app's
+// window closed (HRN-1900, docs/hub/devices.md).
+const desktopPromptText = "## The person's Mac\n\n" +
+	"When the person asks for something on their own computer (\"сделай скриншот моего экрана\", \"открой на маке сайт\", \"что у меня в " +
+	"буфере\", \"возьми файл из Документов на ноуте\", \"open this on my Mac\"), and you run on another machine, reach it with `harnessly " +
+	"desktop`: `list` (the paired Macs and what each allows), `screenshot` (prints a file's path: Read it), `open URL`, `app NAME`, `files " +
+	"FOLDER`, `read FILE`, `clipboard [--set TEXT]`. It works with the app's window closed. Every right is the person's, granted on the Mac; " +
+	"`grant_missing` means they did not allow it there: say what to turn on (the app's Settings → Devices), never look for another way in. " +
+	"`devices_off`: the app is not paired; `device_offline`: the Mac sleeps or the app quit.\n\n"
 
 // sideWidgetsPromptText is the workspace prompt's part on the widgets under the chat's right column and the left menu
 // (HRN-1509): what an agent makes itself, and what it shows the person where to do.

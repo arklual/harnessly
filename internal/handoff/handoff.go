@@ -97,6 +97,24 @@ func Handoff(from From, mode wire.HandoffMode, fork bool, text string) string {
 	return block(tagHandoff, attrs, instructions, text)
 }
 
+// Link is the minimal handoff prompt for a clean chat that keeps only a link back to the previous conversation.
+func Link(from From) string {
+	attrs := attr("from", from.ID) + attr("title", from.Title) + attr("agent", string(from.Provider)) +
+		attr("model", from.Model) + attr("mode", string(wire.HandoffLink))
+	who := Agent(from.Provider)
+	if from.Model != "" {
+		who += " (" + from.Model + ")"
+	}
+	instructions := "This is a fresh conversation linked to an earlier one where " + who + " worked. " +
+		"The folder is the same. No history was copied; consult the earlier conversation only if needed, " +
+		"greet briefly and wait for the person's next message."
+	ref := "Previous conversation: " + from.ID
+	if from.Title != "" {
+		ref += " (" + from.Title + ")"
+	}
+	return block(tagHandoff, attrs, instructions, ref)
+}
+
 // Bootstrap is a short first prompt whose approved context is in a private runtime-owned file. The CLI receives the
 // path as prompt text, never as an argv substitution; the agent reads large files in bounded pieces.
 func Bootstrap(_ From, mode wire.HandoffMode, fork bool, path string) string {

@@ -3,10 +3,10 @@
   "icon": "palette",
   "ru": {
     "title": "Только активные дизайны",
-    "text": "Под «Sinopia Design» в меню — дизайны, над которыми чат работает сейчас или работал за последние сутки, и открытый."
+    "text": "Под «Sinopia Studio» в меню — дизайны, над которыми чат работает сейчас или работал за последние сутки, и открытый."
   },
   "en": {
     "title": "Only active designs",
-    "text": "Under «Sinopia Design» in the menu: the designs a chat works on now or did in the last day, and the open one."
+    "text": "Under «Sinopia Studio» in the menu: the designs a chat works on now or did in the last day, and the open one."
   }
 }

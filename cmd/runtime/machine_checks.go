@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ly-solutions/harnessly/internal/agents/cliupdate"
 	"io"
 	"net/http"
 	"os"
@@ -19,6 +18,8 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agentbrowser/provision"
+	"github.com/ly-solutions/harnessly/internal/agents"
+	"github.com/ly-solutions/harnessly/internal/agents/cliupdate"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/basepkg"
 	"github.com/ly-solutions/harnessly/internal/extproviders"
@@ -102,6 +103,15 @@ type machineProbe struct {
 	// LaunchEnvUndeclared: the machine is a hub's and its deployment has not said which variables of its own a
 	// provider's launch may not set (extproviders.ReservedPrefixesEnv; set and empty says "none").
 	LaunchEnvUndeclared func() bool
+	// RunLogin runs a shell script in the account's login shell (used by install:* fixes).
+	RunLogin func(ctx context.Context, script string, extraEnv ...string) (preflight.LoginResult, error)
+	// EnvDir holds per-agent env files (proxy, keys) sourced before running agent installers.
+	EnvDir string
+	// RefreshMachine pushes updated agent/tool state to the hub after an install.
+	RefreshMachine func()
+	// AskBasepkg asks the machine's root basepkg service (or voice downloader) to install an item.
+	// handled is true when the request was accepted by the service/voice downloader.
+	AskBasepkg func(id string) (handled bool, err error)
 }
 
 // pkgInstall is the command that installs an item of the base package here (internal/basepkg: one list for the checks,
@@ -469,7 +479,164 @@ func (p machineProbe) fix(ctx context.Context, id string) error {
 		p.UpdateCLIs(ctx)
 		return nil
 	}
+	if target, ok := strings.CutPrefix(id, "install:"); ok {
+		return p.install(ctx, target)
+	}
 	return errNoFix
+}
+
+// install installs an allowlisted agent CLI (claude, codex, antigravity) or basepkg tool on this machine.
+func (p machineProbe) install(ctx context.Context, target string) error {
+	switch target {
+	case "claude":
+		return p.installUserCLI(ctx, "claude", "curl -fsSL https://claude.ai/install.sh | bash 2>&1 </dev/null")
+	case "antigravity":
+		return p.installUserCLI(ctx, "antigravity", "curl -fsSL https://antigravity.google/cli/install.sh | bash 2>&1 </dev/null")
+	case "codex":
+		root := filepath.Join(cliupdate.Dir(p.Home), "codex")
+		localBin := p.localBin()
+		script := `set -e
+command -v npm >/dev/null 2>&1 || { echo "Node.js / npm is required to install Codex"; exit 127; }
+root=` + agents.ShellQuote(root) + `
+localbin=` + agents.ShellQuote(localBin) + `
+mkdir -p "$root" "$localbin"
+rm -rf "$root/install.tmp"
+npm install --prefix "$root/install.tmp" --no-save --no-fund --no-audit --loglevel=error @openai/codex@latest 2>&1 </dev/null
+ver=$("$root/install.tmp/node_modules/.bin/codex" --version 2>&1 </dev/null | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
+[ -n "$ver" ] || ver="latest"
+rm -rf "$root/$ver"
+mv "$root/install.tmp" "$root/$ver"
+ln -sfn "$root/$ver/node_modules/.bin/codex" "$localbin/codex"`
+		return p.installUserCLI(ctx, "codex", script)
+	default:
+		return p.installBasepkgItem(ctx, target)
+	}
+}
+
+func (p machineProbe) installUserCLI(ctx context.Context, provider, script string) error {
+	if p.RunLogin == nil {
+		return errNoFix
+	}
+	prefix := ""
+	if p.EnvDir != "" {
+		prefix = agents.EnvSourcePrefix(p.EnvDir, provider)
+	}
+	res, err := p.RunLogin(ctx, prefix+script)
+	if err != nil {
+		return err
+	}
+	if res.Exit != 0 {
+		tail := installErrorTail(res.Stdout)
+		if tail != "" {
+			return fmt.Errorf("%s install failed (exit %d): %s", provider, res.Exit, tail)
+		}
+		return fmt.Errorf("%s install failed (exit %d)", provider, res.Exit)
+	}
+	_ = p.fixPath()
+	return nil
+}
+
+func (p machineProbe) installBasepkgItem(ctx context.Context, id string) error {
+	it, ok := basepkg.ByID(id)
+	if !ok {
+		return errNoFix
+	}
+	if p.AskBasepkg != nil {
+		handled, err := p.AskBasepkg(id)
+		if err != nil {
+			return err
+		}
+		if handled {
+			if id != basepkg.VoiceID && p.LookPath != nil {
+				p.waitBasepkgInstalled(ctx, it, 20*time.Second)
+			}
+			return nil
+		}
+	}
+	cmd := p.pkgInstall(id)
+	if p.RunLogin == nil || cmd == "" {
+		if cmd != "" {
+			return fmt.Errorf("run on machine: %s", cmd)
+		}
+		return errNoFix
+	}
+	m := basepkg.Detect(p.LookPath, p.GOOS)
+	if m == basepkg.Brew {
+		res, err := p.RunLogin(ctx, cmd+" 2>&1 </dev/null")
+		if err != nil {
+			return err
+		}
+		if res.Exit != 0 {
+			return fmt.Errorf("install %s failed (exit %d): %s", id, res.Exit, installErrorTail(res.Stdout))
+		}
+		return nil
+	}
+	// On Linux without the root basepkg service, use passwordless sudo if available; otherwise return the command.
+	body := strings.TrimPrefix(cmd, "sudo ")
+	var script string
+	if m == basepkg.Apt {
+		script = "sudo -n true 2>/dev/null || exit 126\nsudo -n apt-get update -qq 2>&1 </dev/null && sudo -n DEBIAN_FRONTEND=noninteractive " + body + " 2>&1 </dev/null"
+	} else {
+		script = "sudo -n true 2>/dev/null || exit 126\nsudo -n " + body + " 2>&1 </dev/null"
+	}
+	res, err := p.RunLogin(ctx, script)
+	if err != nil {
+		return err
+	}
+	if res.Exit == 126 {
+		return fmt.Errorf("run on machine: %s", cmd)
+	}
+	if res.Exit != 0 {
+		return fmt.Errorf("install %s failed (exit %d): %s", id, res.Exit, installErrorTail(res.Stdout))
+	}
+	return nil
+}
+
+func (p machineProbe) waitBasepkgInstalled(ctx context.Context, it basepkg.Item, maxWait time.Duration) {
+	hasBin := func() bool {
+		for _, bin := range it.Bins {
+			if path, err := p.LookPath(bin); err == nil && (!it.NoSnap || !basepkg.IsSnap(path)) {
+				return true
+			}
+		}
+		return false
+	}
+	if hasBin() {
+		return
+	}
+	deadline := time.NewTimer(maxWait)
+	defer deadline.Stop()
+	tick := time.NewTicker(1500 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-deadline.C:
+			return
+		case <-tick.C:
+			if hasBin() {
+				return
+			}
+		}
+	}
+}
+
+func installErrorTail(out string) string {
+	var lines []string
+	for _, l := range strings.Split(out, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) > 3 {
+		lines = lines[len(lines)-3:]
+	}
+	s := strings.Join(lines, " / ")
+	if r := []rune(s); len(r) > 280 {
+		s = "…" + string(r[len(r)-280:])
+	}
+	return s
 }
 
 var errNoFix = errors.New("this check has no fix the runtime may make")
@@ -657,6 +824,21 @@ func newMachineProbe(d deps, self *selfupdate.Updater) machineProbe {
 		SetGitIdentity: func(name, email string) error { return setGitIdentity(tools.ShellPath())(name, email) },
 		LookPath:       exec.LookPath, Exists: pathExists, Invalidate: tools.Invalidate, ReadFile: os.ReadFile,
 		LaunchEnvUndeclared: func() bool { return launchEnvUndeclared(os.Getenv, os.LookupEnv) },
+		RunLogin:            tools.RunLogin,
+		EnvDir:              agentEnvDir(d.DataDir),
+		RefreshMachine:      d.RefreshMachine,
+		AskBasepkg: func(id string) (bool, error) {
+			inbox := basepkgInbox(d.DataDir)
+			_ = basepkg.WriteSkip(inbox, id, false)
+			if id == basepkg.VoiceID {
+				go prefetchVoice(d.DataDir)
+				return true, nil
+			}
+			if os.Getenv("HARNESSLY_BASEPKG_STATE") == "" {
+				return false, nil
+			}
+			return true, basepkg.Ask(inbox, time.Now())
+		},
 		CLIs: func() []cliupdate.Status {
 			u := agentCLIs(d)
 			if cliAutoUpdate() {
@@ -743,6 +925,9 @@ func machineCheckRoutes(d deps, self *selfupdate.Updater) []gate.Route {
 					return
 				}
 				probe.Invalidate()
+				if probe.RefreshMachine != nil && strings.HasPrefix(body.ID, "install:") {
+					probe.RefreshMachine()
+				}
 				answer(w, r)
 			}),
 		},

@@ -277,7 +277,7 @@ const ServerTriggers = ({
 }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the calls follow the server's id, not every list refresh
   const api = useMemo(() => triggers(server), [server.id]);
-  return <TriggerPanel api={api} isApi={server.transport === 'api'} />;
+  return <TriggerPanel api={api} name={server.name} />;
 };
 
 const ServicePage = ({

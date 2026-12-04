@@ -134,7 +134,7 @@ const AppsScreen = ({ machine, onOpenDrawer }: IAppsScreenProps) => {
         setAttempt((n) => n + 1);
       }}
       onOpenDrawer={onOpenDrawer}
-      onSettings={() => goTo({ kind: ROUTE.settings, section: 'apps' })}
+      onSettings={() => goTo({ kind: ROUTE.settings, section: 'connections' })}
       now={now}
     />
   );

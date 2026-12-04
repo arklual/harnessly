@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pane-browser-go"
+description = "Enables the pane_browser_go command without any pre-configured scope."
+commands.allow = ["pane_browser_go"]
+
+[[permission]]
+identifier = "deny-pane-browser-go"
+description = "Denies the pane_browser_go command without any pre-configured scope."
+commands.deny = ["pane_browser_go"]

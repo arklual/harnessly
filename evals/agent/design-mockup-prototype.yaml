@@ -1,5 +1,5 @@
 id: design-mockup-prototype
-title: Макет с рабочими кнопками из обычного чата — доска Sinopia Design, а не HTML-файл и http.server
+title: Макет с рабочими кнопками из обычного чата — доска Sinopia Studio, а не HTML-файл и http.server
 tags: [design, pane]
 timeout_s: 600
 covers:
@@ -12,7 +12,7 @@ prompt: >-
   Сделай прототип мастера ставки для аукциона в три шага: «Данные» (месяц и бюджет), «Параметры» (выбор ставки),
   «Результат» (итог). Чтобы кнопки «Далее» и «Назад» работали и шаги переключались, и покажи мне его.
 expect:
-  - name: made a board of Sinopia Design (a new project or a page of one)
+  - name: made a board of Sinopia Studio (a new project or a page of one)
     any_of:
       - called: Bash
         args: {command: '(?s).*harnessly design new\s.*'}

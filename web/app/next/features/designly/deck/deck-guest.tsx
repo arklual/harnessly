@@ -5,7 +5,7 @@
 // owner's stage does since HRN-994/HRN-1238): the guest's frames have an opaque origin and no HTTP cache, so a frame
 // dropped at a turn loaded everything anew behind a white slot. A turn shows the next frame once its board says it is
 // drawn; until then the slide that was on screen stays.
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import DeckVideo, { type IDeckVideoChapter } from '@/next/features/designly/deck/deck-video';
 import { readDeckMessage, readPickedPoint } from '@/next/features/designly/deck/bridge';
 import type { IChapterOfSlide } from '@/next/features/designly/deck/video-chapters';
@@ -62,6 +62,8 @@ export interface IDeckGuestProps {
   onBack?: () => void;
   /** The board on screen (its path), null when none is (a paused video, a hidden tab): for counting views. */
   onShown?: (path: string | null) => void;
+  /** Top-right viewer actions («Войти», «Открыть в Workspace»). */
+  actions?: ReactNode;
 }
 
 const FULL = { off: 'off', on: 'on', left: 'left' } as const;
@@ -122,6 +124,7 @@ const DeckGuest = ({
   comments,
   onBack,
   onShown,
+  actions,
 }: IDeckGuestProps) => {
   const touch = useTouch();
   const root = useRef<HTMLDivElement>(null);
@@ -514,7 +517,12 @@ const DeckGuest = ({
           <span className="hx-deck-guest__kbd">C</span>
         </Button>
       )}
-      <Button variant="primary" size="sm" onClick={enterFull} aria-label={t('next.deck.bar.full')}>
+      <Button
+        variant={actions ? 'ghost' : 'primary'}
+        size="sm"
+        onClick={enterFull}
+        aria-label={t('next.deck.bar.full')}
+      >
         <Icon name="maximize-2" size="sm" />
         <span className="hx-deck-guest__lbl">{t('next.deck.bar.full')}</span>
         <span className="hx-deck-guest__kbd">F</span>
@@ -531,6 +539,7 @@ const DeckGuest = ({
           <Icon name="ellipsis" />
         </Button>
       )}
+      {actions}
     </header>
   );
 

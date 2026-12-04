@@ -1,6 +1,7 @@
 // How a notice gets the person's attention besides the card: a soft sound of its kind (made on the spot, no file to load),
 // «(2) …» before the tab's title and a dot on its icon while notices wait, and a notification of the system while the
 // tab is in the background. Every call is safe where the browser has no such thing: it does nothing.
+import { nativeShellNow } from '@/next/lib/native/native';
 import type { TNoticeSound } from '@/next/stores/notices';
 
 interface INote {
@@ -133,13 +134,18 @@ export const SYSTEM_PERMISSION = {
 } as const;
 export type TSystemPermission = (typeof SYSTEM_PERMISSION)[keyof typeof SYSTEM_PERMISSION];
 
+/** The desktop shell shows the notifications itself (HRN-1899): the system asks the person about them, not the page. */
+const shellNotifies = (): boolean => !!nativeShellNow()?.has('notify.show.v2');
+
 export const systemPermission = (): TSystemPermission => {
+  if (shellNotifies()) return SYSTEM_PERMISSION.granted;
   if (typeof Notification === 'undefined') return SYSTEM_PERMISSION.none;
   return Notification.permission;
 };
 
 /** Asks the browser once, from the person's own click in Settings; answers what it said. */
 export const askSystemPermission = async (): Promise<TSystemPermission> => {
+  if (shellNotifies()) return SYSTEM_PERMISSION.granted;
   if (typeof Notification === 'undefined') return SYSTEM_PERMISSION.none;
   if (Notification.permission !== 'default') return Notification.permission;
   try {
@@ -161,17 +167,32 @@ const registration = async (): Promise<ServiceWorkerRegistration | null> => {
  * A notification of the system for a tab in the background. A browser subscribed to web push gets the runtime's own
  * push for the same event, so it gets nothing more from here. The tag is the event's: a second window of the app
  * showing the same one replaces it instead of adding another. Shown by the service worker where there is one, so a
- * click opens the chat the way a push does.
+ * click opens the chat the way a push does. In the desktop shell the shell shows it, and its click comes back as the
+ * bridge's notify.open with the chat (bindings/notices.ts).
  */
 export const showSystem = async (notice: {
   key: string;
   title: string;
   text: string;
   url: string;
+  /** The chat it is about: the shell's click opens it. */
+  chat?: string;
   onClick: () => void;
   /** A news no web push carries (a request for access to a design): shown even where the browser is subscribed. */
   always?: boolean;
 }): Promise<void> => {
+  const native = nativeShellNow();
+  if (native?.has('notify.show.v2')) {
+    await native
+      .call('notify.show.v2', {
+        title: notice.title,
+        body: notice.text,
+        chat: notice.chat ?? '',
+        url: notice.chat ? '' : notice.url,
+      })
+      .catch(() => false);
+    return;
+  }
   if (systemPermission() !== SYSTEM_PERMISSION.granted) return;
   const reg = await registration();
   try {

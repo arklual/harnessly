@@ -99,5 +99,14 @@
   "next.ds.overview.opening": "Как открывается по ссылке",
   "next.ds.overview.openDevice": "Устройство",
   "next.ds.overview.openingHint": "Одна настройка для всех ссылок и зрителей. Страница может открываться на своём устройстве — это в «Страницы». Зритель может сменить устройство у себя.",
-  "next.ds.comments.hintPeople": "Комментарий для команды. @ — позвать человека"
+  "next.ds.comments.hintPeople": "Комментарий для команды. @ — позвать человека",
+  "next.ds.comments.newFrom": "{name} оставил(а) комментарий к макету",
+  "next.ds.comments.newReply": "{name} ответил(а) в обсуждении макета",
+  "next.ds.comments.someone": "Кто-то",
+  "next.ds.comments.andMore": {
+    "one": "и ещё {n}",
+    "few": "и ещё {n}",
+    "many": "и ещё {n}",
+    "other": "и ещё {n}"
+  }
 }

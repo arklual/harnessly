@@ -33,7 +33,7 @@ func TestPageConfigFromEnv(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	c := pageConfigFromEnv()
-	if c.ProductName != "Acme" || c.DesignName != "Sinopia Design" || c.Locale != "ru" || c.LayoutKey != "layout" || c.LaunchDefaultsKey != "launchDefaults" {
+	if c.ProductName != "Acme" || c.DesignName != "Sinopia Studio" || c.Locale != "ru" || c.LayoutKey != "layout" || c.LaunchDefaultsKey != "launchDefaults" {
 		t.Fatalf("%+v", c)
 	}
 	if c.ArtifactsURL == nil || *c.ArtifactsURL != "https://docs.example.com" || c.BoardsURL == nil || *c.BoardsURL != "https://boards.example.com" {

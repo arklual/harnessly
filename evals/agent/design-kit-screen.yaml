@@ -22,7 +22,7 @@ expect:
       - called: '.*kit_(list|index|search|component|tokens|templates?).*'
       - called: Bash
         args: {command: '(?s).*harnessly design kit list.*'}
-  - name: made a board of Sinopia Design
+  - name: made a board of Sinopia Studio
     any_of:
       - called: Bash
         args: {command: '(?s).*harnessly design new\s.*'}

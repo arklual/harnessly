@@ -5,7 +5,13 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { statsOn } from '@/next/features/designly/deck/deck-link-view';
 import { createSeenTracker, sendSeen } from '@/next/features/designly/deck/guest-seen';
 import { chaptersOf, clock, currentChapter } from '@/next/features/designly/deck/video-chapters';
-import { keepWho, postComment, readWho, type IGuestWho } from '@/next/features/designly/guest/guest-comments';
+import {
+  initialWho,
+  keepWho,
+  postComment,
+  type IGuestWho,
+} from '@/next/features/designly/guest/guest-comments';
+import GuestBarActions from '@/next/features/designly/guest/guest-bar-actions';
 import type { IGuestConfig } from '@/next/features/designly/guest/guest-config';
 import GuestNameDialog from '@/next/features/designly/guest/guest-name-dialog';
 import {
@@ -57,12 +63,12 @@ const Placed = ({
 );
 
 const GuestVideo = ({ config }: IGuestVideoProps) => {
-  const [who, setWho] = useState(readWho);
+  const [who, setWho] = useState(() => initialWho(config.me));
   const [naming, setNaming] = useState(false);
   const asked = useRef<((named: IGuestWho | null) => void) | null>(null);
   const [list, setList] = useComments(config);
   const published = config.deck?.video ?? null;
-  const allowed = published !== null && config.view?.video === true;
+  const allowed = published !== null && config.view?.video !== false;
   const formats = useMemo(() => VIDEO_FORMATS.filter((f) => published?.formats.includes(f)), [published]);
   const [format, setFormat] = useState<TVideoFormat | null>(() => startFormat(config.view, formats));
   const video = useRef<HTMLVideoElement>(null);
@@ -255,6 +261,7 @@ const GuestVideo = ({ config }: IGuestVideoProps) => {
             {t('next.video.guest.comment')}
           </Button>
         )}
+        <GuestBarActions config={config} />
       </header>
       <div className="hx-vg__body">
         <div className="hx-vg__main">

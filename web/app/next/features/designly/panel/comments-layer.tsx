@@ -9,7 +9,13 @@ import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type 
 import { createPortal } from 'react-dom';
 import Icon from '@/next/ui/icon';
 import { t, plural } from '@/next/i18n';
-import { readBridgeMessage, type IPicked } from '@/next/features/designly/page-bridge';
+import {
+  readBridgeMessage,
+  type IAnchorGeo,
+  type IAnchorReport,
+  type IPicked,
+} from '@/next/features/designly/page-bridge';
+import type { IAnchorItem } from '@/next/features/designly/note-anchor';
 import { GUEST_ORIGIN } from '@/next/features/designly/bridge-origin';
 import type { ICommentsLayerSlot } from '@/next/features/designly/site-view';
 import { REACTIONS, type IPerson, type IThread } from '@/next/features/designly/panel/api';
@@ -488,18 +494,21 @@ const Pin = ({
   y,
   open,
   onOpen,
+  onHover,
 }: {
   thread: IThread;
   x: number;
   y: number;
   open: boolean;
   onOpen: () => void;
+  onHover: (on: boolean) => void;
 }) => {
   const ref = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     ref.current?.style.setProperty('--x', `${x}px`);
     ref.current?.style.setProperty('--y', `${y}px`);
   }, [x, y]);
+  const replies = thread.replies.length;
   return (
     <button
       ref={ref}
@@ -510,17 +519,73 @@ const Pin = ({
       aria-label={`${authorOf(thread.root)}: ${thread.root.text}`}
       title={thread.root.text}
       onClick={onOpen}
+      onPointerEnter={() => onHover(true)}
+      onPointerLeave={() => onHover(false)}
+      onFocus={() => onHover(true)}
+      onBlur={() => onHover(false)}
     >
       <Avatar name={authorOf(thread.root)} className="hx-cm-pin__av" />
+      {replies > 0 && <span className="hx-cm-pin__n">{replies + 1}</span>}
     </button>
   );
 };
 
-/** The layer as the view mounts it over the page (site-view's commentsLayer): it reads the rest from the contexts. */
-const CommentsLayer = ({ frame, origin }: ICommentsLayerSlot) => {
+/** The outline of the block a thread is about, while its card is open or its pin is pointed at. */
+const BlockFrame = ({ box }: { box: { x: number; y: number; w: number; h: number } }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.setProperty('--x', `${box.x}px`);
+    el.style.setProperty('--y', `${box.y}px`);
+    el.style.setProperty('--w', `${box.w}px`);
+    el.style.setProperty('--h', `${box.h}px`);
+  }, [box.x, box.y, box.w, box.h]);
+  return <div ref={ref} className="hx-cm-block" aria-hidden="true" />;
+};
+
+/** The layer as the view mounts it over the page (site-view's commentsLayer, the deck's slide): it reads the rest from
+ *  the contexts. */
+const CommentsLayer = ({ frame, origin, anchors }: ICommentsLayerSlot) => {
   const info = use(CommentsLayerInfo);
   if (!info || origin === null) return null;
-  return <Layer {...info} frame={frame} origin={origin} />;
+  return <Layer {...info} frame={frame} origin={origin} anchors={anchors} />;
+};
+
+/** The key a thread's block is followed by on the page. */
+const anchorKey = (thread: string) => `cm-${thread}`;
+
+/** The blocks the open threads of the board are about, for the page to follow (`tk:anchors`). */
+export const commentAnchors = (threads: readonly IThread[]): IAnchorItem[] =>
+  threads
+    .filter((th) => th.root.block !== '')
+    .slice(0, 48)
+    .map((th) => ({ key: anchorKey(th.root.id), pick: null, selector: th.root.block }));
+
+/** Where a pin stands, in the layer's pixels: at the top right corner of its block while the page finds it, else at the
+ *  point it was left at (x a percent of the page's width, y its pixels from the top); null when its block is out of
+ *  sight. `k` is the layer's pixels per page pixel (a deck's slide is drawn smaller than it is). */
+export const pinPlace = (
+  th: Pick<IThread['root'], 'x' | 'y' | 'block'>,
+  geo: IAnchorGeo | undefined,
+  view: { width: number; k: number; scroll: number },
+): { px: number; py: number; box: { x: number; y: number; w: number; h: number } | null } | null => {
+  // The pin's tail (its bottom left corner) points at the spot; it stays whole inside the layer.
+  const at = (x: number, y: number) => ({
+    px: Math.max(2, Math.min(x, view.width - PIN - 2)),
+    py: Math.max(2, y - PIN),
+  });
+  if (geo?.box) {
+    if (!geo.shown) return null;
+    const box = {
+      x: geo.box.x * view.k,
+      y: geo.box.y * view.k,
+      w: geo.box.w * view.k,
+      h: geo.box.h * view.k,
+    };
+    return { ...at(box.x + box.w, box.y), box };
+  }
+  return { ...at((th.x / 100) * view.width, (th.y - view.scroll) * view.k), box: null };
 };
 
 const Layer = ({
@@ -530,15 +595,25 @@ const Layer = ({
   linkOf,
   frame,
   origin,
-}: ICommentsLayerInfo & { frame: ICommentsLayerSlot['frame']; origin: string }) => {
+  anchors,
+}: ICommentsLayerInfo & {
+  frame: ICommentsLayerSlot['frame'];
+  origin: string;
+  anchors?: ICommentsLayerSlot['anchors'];
+}) => {
   const store = useSiteCommentsContext();
   const [layer, setLayer] = useState<HTMLDivElement | null>(null);
   const [scroll, setScroll] = useState(0);
   const [width, setWidth] = useState(0);
+  const [pageW, setPageW] = useState(0);
   const [draft, setDraft] = useState<IDraft | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [report, setReport] = useState<IAnchorReport | null>(null);
   const placing = store?.placing ?? false;
+  const shown = store?.shown ?? true;
 
-  // The page's scroll and picks: read from this frame only.
+  // The page's scroll and picks (and, where the view does not follow the blocks itself, where they show): read from
+  // this frame only.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const el = frame.current;
@@ -546,6 +621,7 @@ const Layer = ({
         return;
       const m = readBridgeMessage(event.data);
       if (m?.k === 'scroll') setScroll(m.y);
+      else if (m?.k === 'anchored' && !anchors) setReport(m.report);
       else if (m?.k === 'picked' && store?.placing) {
         const { rect } = m.picked;
         const w = el.offsetWidth || 1;
@@ -562,7 +638,14 @@ const Layer = ({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [store, scroll, frame, origin]);
+  }, [store, scroll, frame, origin, anchors]);
+  // Where the view follows the blocks for its notes, the layer reads the same word of the page.
+  useEffect(() => {
+    if (!anchors) return;
+    const read = () => setReport(anchors.store.get());
+    read();
+    return anchors.store.subscribe(read);
+  }, [anchors]);
   // The comment mode keeps the page's pick on: the block under the pointer is outlined, a click names it.
   useEffect(() => {
     frame.current?.contentWindow?.postMessage({ type: 'tk:pick', on: placing && draft === null }, origin);
@@ -581,15 +664,47 @@ const Layer = ({
   useLayoutEffect(() => {
     const el = layer;
     if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    const size = () => {
+      setWidth(el.clientWidth);
+      setPageW(frame.current?.offsetWidth ?? 0);
+    };
+    const ro = new ResizeObserver(size);
     ro.observe(el);
+    size();
     return () => ro.disconnect();
-  }, [layer]);
+  }, [layer, frame]);
+
+  const all = store?.boardThreads(board) ?? [];
+  const opened = all.find((th) => th.root.id === store?.open) ?? null;
+  // Hidden pins leave only the thread opened from the list; resolved ones show only while open.
+  const threads = all.filter((th) => (th.root.id === store?.open ? true : shown && !th.root.resolved));
+  const items = commentAnchors(threads);
+  const itemsKey = JSON.stringify(items);
+  // The blocks to follow: through the view, which has its own, or straight to the page (a deck's slide).
+  useEffect(() => {
+    if (anchors) {
+      anchors.set(items);
+      return;
+    }
+    frame.current?.contentWindow?.postMessage({ type: 'tk:anchors', items }, origin);
+    // items are read through their key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemsKey, anchors, frame, origin]);
+  useEffect(() => {
+    if (!anchors) return;
+    return () => anchors.set([]);
+  }, [anchors]);
 
   if (!store) return null;
-  const threads = store.boardThreads(board).filter((th) => !th.root.resolved || th.root.id === store.open);
-  const placeOf = (x: number, y: number) => ({ px: (x / 100) * width - 14, py: y - scroll - 14 });
-  const opened = threads.find((th) => th.root.id === store.open) ?? null;
+  const k = pageW > 0 && width > 0 ? width / pageW : 1;
+  const view = { width, k, scroll };
+  const placeOf = (th: IThread) => pinPlace(th.root, report?.items.get(anchorKey(th.root.id)), view);
+  const lit = opened ?? threads.find((th) => th.root.id === hover) ?? null;
+  const litBox = lit ? (placeOf(lit)?.box ?? null) : null;
+  const draftAt = draft ? pinPlace({ ...draft, block: '' }, undefined, view) : null;
+  const openedAt = opened
+    ? (placeOf(opened) ?? pinPlace({ ...opened.root, block: '' }, undefined, view))
+    : null;
   return (
     <div ref={setLayer} className="hx-cm-layer" data-placing={placing || undefined}>
       {placing && draft === null && (
@@ -599,6 +714,7 @@ const Layer = ({
           <kbd>Esc</kbd>
         </div>
       )}
+      {litBox && <BlockFrame box={litBox} />}
       {/* The drawing of the open thread stands where it was drawn on the page (HRN-1772). */}
       {opened?.root.drawing && (
         <svg className="hx-cm-drawing" aria-hidden="true">
@@ -606,7 +722,8 @@ const Layer = ({
         </svg>
       )}
       {threads.map((th) => {
-        const at = placeOf(th.root.x, th.root.y);
+        const at = placeOf(th);
+        if (!at) return null;
         return (
           <Pin
             key={th.root.id}
@@ -614,6 +731,7 @@ const Layer = ({
             x={at.px}
             y={at.py}
             open={th.root.id === store.open}
+            onHover={(on) => setHover((was) => (on ? th.root.id : was === th.root.id ? null : was))}
             onOpen={() => {
               setDraft(null);
               store.setOpen(store.open === th.root.id ? null : th.root.id);
@@ -621,19 +739,20 @@ const Layer = ({
           />
         );
       })}
-      {opened && (
+      {opened && openedAt && (
         <Thread
           key={opened.root.id}
           thread={opened}
-          {...(({ px, py }) => ({ x: px, y: py }))(placeOf(opened.root.x, opened.root.y))}
+          x={openedAt.px}
+          y={openedAt.py}
           layer={layer}
           people={people}
           linkOf={linkOf}
         />
       )}
-      {draft && (
+      {draft && draftAt && (
         <Draft
-          draft={{ ...draft, ...placeOf(draft.x, draft.y) }}
+          draft={{ ...draft, ...draftAt }}
           layer={layer}
           me={me}
           people={people}

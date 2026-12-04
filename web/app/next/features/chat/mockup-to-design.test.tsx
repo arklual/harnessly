@@ -47,13 +47,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe('«Continue in Sinopia Design» on an html card', () => {
+describe('«Continue in Sinopia Studio» on an html card', () => {
   it('shows progress, then opens the board and names it on the chat field', async () => {
     const answer = deferred<DesignlyMockup>();
     mockupToDesign.mockReturnValue(answer.promise);
     const open = vi.fn();
     render(<MockupToDesign html={html} host={host(open)} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue in Sinopia Design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue in Sinopia Studio' }));
     const busy = screen.getByRole('button', { name: 'Making the board…' });
     expect(busy).toHaveProperty('disabled', true);
     expect(busy.getAttribute('data-busy')).toBe('true');
@@ -64,7 +64,7 @@ describe('«Continue in Sinopia Design» on an html card', () => {
       project: '',
     });
     await act(async () => answer.resolve(made));
-    expect(await screen.findByRole('button', { name: 'Open in Sinopia Design' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Open in Sinopia Studio' })).toBeTruthy();
     expect(draftRefs(conv)).toEqual([
       { kind: 'design', id: made.project, title: made.projectTitle, target: made.file },
     ]);
@@ -78,9 +78,9 @@ describe('«Continue in Sinopia Design» on an html card', () => {
       .mockResolvedValueOnce({ ...made, existing: true, newProject: false, opened: false });
     const open = vi.fn();
     render(<MockupToDesign html={html} host={host(open)} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue in Sinopia Design' }));
-    await screen.findByRole('button', { name: 'Open in Sinopia Design' });
-    fireEvent.click(screen.getByRole('button', { name: 'Open in Sinopia Design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue in Sinopia Studio' }));
+    await screen.findByRole('button', { name: 'Open in Sinopia Studio' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Sinopia Studio' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('m1', made.project, conv));
     expect(draftRefs(conv)).toHaveLength(1);
   });
@@ -91,12 +91,12 @@ describe('«Continue in Sinopia Design» on an html card', () => {
     try {
       mockupToDesign.mockResolvedValue(made);
       const first = render(<MockupToDesign html={html} host={host()} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Continue in Sinopia Design' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Continue in Sinopia Studio' }));
       await act(async () => hash.resolve(new ArrayBuffer(32)));
-      await screen.findByRole('button', { name: 'Open in Sinopia Design' });
+      await screen.findByRole('button', { name: 'Open in Sinopia Studio' });
       first.unmount();
       render(<MockupToDesign html={html} host={host()} />);
-      expect(await screen.findByRole('button', { name: 'Open in Sinopia Design' })).toBeTruthy();
+      expect(await screen.findByRole('button', { name: 'Open in Sinopia Studio' })).toBeTruthy();
     } finally {
       digest.mockRestore();
     }
@@ -105,10 +105,10 @@ describe('«Continue in Sinopia Design» on an html card', () => {
   it('a failure is a quiet line and «Retry»', async () => {
     mockupToDesign.mockRejectedValueOnce(new Error('Нет доступа к проекту')).mockResolvedValueOnce(made);
     render(<MockupToDesign html={html} host={host()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue in Sinopia Design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue in Sinopia Studio' }));
     expect(await screen.findByRole('status')).toHaveProperty('textContent', 'Нет доступа к проекту');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('button', { name: 'Open in Sinopia Design' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Open in Sinopia Studio' })).toBeTruthy();
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
@@ -129,7 +129,7 @@ describe('the mockup’s title', () => {
         <MockupToDesign html="<p>x</p>" host={host()} />
       </AnswerText>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Continue in Sinopia Design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue in Sinopia Studio' }));
     expect(mockupToDesign.mock.calls[0][1].title).toBe('Карточка подбора');
   });
 });

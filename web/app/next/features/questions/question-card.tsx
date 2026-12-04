@@ -30,9 +30,17 @@ interface IQuestionCardProps {
   onAnswer: (questionId: string, answers: AnswerItem[]) => Promise<unknown>;
   /** The card is folded into its bar, so the person writes in the chat. */
   onFold?: (folded: boolean) => void;
-  /** Gives the parent what the card's button does, so Enter in the field does the same; it answers false with nothing to send. */
-  onSendReady?: (send: (() => boolean) | null) => void;
+  /** Gives the parent what the card's button does, so Enter in the field does the same (see TCardSend). */
+  onSendReady?: (send: (() => TCardSend) | null) => void;
+  /** The card's button with own words that go as a reply in the chat: the parent sends the field as a message. */
+  onWrite?: () => void;
 }
+
+/**
+ * What a press did: answered the card (or moved it on), left the person's own words to the chat — they go as a message,
+ * which closes the dialog by «Chat about this» on the machine — or nothing (no answer yet, or the card is busy).
+ */
+export type TCardSend = 'answered' | 'chat' | 'none';
 
 type TSelection = Readonly<Record<number, readonly number[]>>;
 
@@ -68,7 +76,15 @@ const morph = (root: HTMLElement | null, apply: () => void) => {
   );
 };
 
-const QuestionCard = ({ question, device, ownAnswer, onAnswer, onFold, onSendReady }: IQuestionCardProps) => {
+const QuestionCard = ({
+  question,
+  device,
+  ownAnswer,
+  onAnswer,
+  onFold,
+  onSendReady,
+  onWrite,
+}: IQuestionCardProps) => {
   const open = question !== null && (question.state.k === 'open' || question.state.k === 'answering');
   const { value: shown, state: presence } = usePresence(open ? question : null, ASK_EXIT_MS);
   const [ask, setAsk] = useAskState(shown?.id ?? null);
@@ -95,7 +111,12 @@ const QuestionCard = ({ question, device, ownAnswer, onAnswer, onFold, onSendRea
   const last = ask.step === items.length - 1;
   const allAnswered = items.every((_, index) => answered(index));
   const hasPreview = current?.options.some((option) => option.preview) ?? false;
-  const needsButton = Boolean(current?.multi) || hasPreview || last;
+  // Own words that cannot finish the card — another step still has no choice, or the card is folded for the chat — go
+  // as a reply in the chat. They used to wander from step to step with «Дальше» and the last press did nothing (HRN-1911).
+  const ownToChat =
+    own.length > 0 &&
+    (ask.folded || items.some((_, index) => index !== ask.step && (ask.sel[index]?.length ?? 0) === 0));
+  const needsButton = Boolean(current?.multi) || hasPreview || last || ownToChat;
 
   const go = (step: number) => setAsk((state) => ({ ...state, step, prev: state.step }));
 
@@ -133,11 +154,16 @@ const QuestionCard = ({ question, device, ownAnswer, onAnswer, onFold, onSendRea
     onFold?.(folded);
   };
 
-  const pressButton = () => {
-    if (busy || !answered(ask.step)) return false;
+  const pressButton = (): TCardSend => {
+    if (busy) return 'none';
+    if (ownToChat) return 'chat';
+    if (!answered(ask.step)) return 'none';
     if (last && allAnswered) submit();
     else advance(ask.sel);
-    return true;
+    return 'answered';
+  };
+  const clickButton = () => {
+    if (pressButton() === 'chat') onWrite?.();
   };
   useEffect(() => {
     if (!onSendReady) return undefined;
@@ -151,7 +177,8 @@ const QuestionCard = ({ question, device, ownAnswer, onAnswer, onFold, onSendRea
 
   let hint = t('next.ask.ownHint');
   if (own) hint = t('next.ask.ownAnswer', { text: own });
-  const nextLabel = last && allAnswered ? t('next.ask.send') : t('next.ask.next');
+  let nextLabel = last && allAnswered ? t('next.ask.send') : t('next.ask.next');
+  if (ownToChat) nextLabel = t('next.ask.sendToChat');
 
   return (
     <div
@@ -298,7 +325,7 @@ const QuestionCard = ({ question, device, ownAnswer, onAnswer, onFold, onSendRea
                     variant="primary"
                     busy={busy}
                     disabled={!answered(ask.step)}
-                    onClick={pressButton}
+                    onClick={clickButton}
                   >
                     {nextLabel}
                   </Button>

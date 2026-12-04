@@ -5,6 +5,8 @@ import { GIVE_UP_MS, SLOW_MS } from '@/next/ui/use-pending-list';
 
 export interface INewProjectDialogProps {
   open: boolean;
+  /** When set, edit this name instead of creating a project. */
+  initialName?: string;
   onClose: () => void;
   /** Resolves once the server has the project; a rejection is said under the field. */
   onCreate: (name: string) => Promise<void>;
@@ -14,9 +16,10 @@ const STATE = { idle: 'idle', busy: 'busy', slow: 'slow' } as const;
 type TState = (typeof STATE)[keyof typeof STATE];
 
 /** «Новый проект»: a name alone. The button spins until the server answers; it does not close before. */
-const NewProjectDialog = ({ open, onClose, onCreate }: INewProjectDialogProps) => {
+const NewProjectDialog = ({ open, initialName, onClose, onCreate }: INewProjectDialogProps) => {
   const nameRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName ?? '');
+  const rename = initialName !== undefined;
   const [state, setState] = useState<TState>(STATE.idle);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,6 +32,7 @@ const NewProjectDialog = ({ open, onClose, onCreate }: INewProjectDialogProps) =
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (state !== STATE.idle) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError(t('next.newProject.nameMissing'));
@@ -39,15 +43,21 @@ const NewProjectDialog = ({ open, onClose, onCreate }: INewProjectDialogProps) =
     const slow = setTimeout(() => setState(STATE.slow), SLOW_MS);
     let giveUp: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([
-        onCreate(trimmed),
-        new Promise((_, reject) => {
-          giveUp = setTimeout(() => reject(new Error(t('next.pending.noAnswer'))), GIVE_UP_MS);
-        }),
-      ]);
+      if (rename) await onCreate(trimmed);
+      else
+        await Promise.race([
+          onCreate(trimmed),
+          new Promise((_, reject) => {
+            giveUp = setTimeout(() => reject(new Error(t('next.pending.noAnswer'))), GIVE_UP_MS);
+          }),
+        ]);
       close();
     } catch (failure) {
-      setError(failure instanceof Error && failure.message ? failure.message : t('next.newProject.failed'));
+      setError(
+        failure instanceof Error && failure.message
+          ? failure.message
+          : t(rename ? 'next.sidebar.renameProjectFailed' : 'next.newProject.failed'),
+      );
       setState(STATE.idle);
     } finally {
       clearTimeout(slow);
@@ -59,9 +69,9 @@ const NewProjectDialog = ({ open, onClose, onCreate }: INewProjectDialogProps) =
   return (
     <Modal
       open={open}
-      onClose={close}
-      title={t('next.newProject.title')}
-      lead={t('next.newProject.lead')}
+      onClose={rename && busy ? () => undefined : close}
+      title={t(rename ? 'next.sidebar.renameProjectTitle' : 'next.newProject.title')}
+      lead={rename ? undefined : t('next.newProject.lead')}
       boxClass="hx-create"
       initialFocus={nameRef}
     >
@@ -88,11 +98,23 @@ const NewProjectDialog = ({ open, onClose, onCreate }: INewProjectDialogProps) =
           {state === STATE.slow && <p className="hx-create__slow">{t('next.chatRow.slow')}</p>}
         </div>
         <div className="hx-modal__foot">
-          <button type="button" className="hx-btn" data-variant="ghost" onClick={close}>
+          <button
+            type="button"
+            className="hx-btn"
+            data-variant="ghost"
+            disabled={rename && busy}
+            onClick={close}
+          >
             {t('next.rowMenu.cancel')}
           </button>
-          <button type="submit" className="hx-btn hx-create__ok" data-variant="primary" data-busy={busy}>
-            <span>{t('next.newProject.create')}</span>
+          <button
+            type="submit"
+            className="hx-btn hx-create__ok"
+            data-variant="primary"
+            data-busy={busy}
+            disabled={busy}
+          >
+            <span>{t(rename ? 'next.projectSettings.save' : 'next.newProject.create')}</span>
             <span className="hx-gate__spin" aria-hidden="true" />
           </button>
         </div>

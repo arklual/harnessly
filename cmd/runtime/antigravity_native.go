@@ -9,9 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
-
-	"github.com/ly-solutions/harnessly/internal/gate"
 
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/agents/antigravity"
@@ -140,13 +137,6 @@ func (a *coreAgents) antigravityLine(workspace, resume string, chosen *agents.La
 	}
 	prefix := "HARNESSLY_ANTIGRAVITY_CONVERSATION=" + agents.ShellQuote(launch.Conversation) + " HARNESSLY_ANTIGRAVITY_GENERATION=" + agents.ShellQuote(generation) + " "
 	prefix += "HARNESSLY_ANTIGRAVITY_EXPECTED_UUID=" + agents.ShellQuote(resume) + " "
-	if a.nativeToken == nil {
-		return "", errors.New("Antigravity launch token issuer is not configured")
-	}
-	tokenFile, err := a.nativeToken(generation)
-	if err != nil {
-		return "", err
-	}
 	header := a.nativeCLIHeader
 	if header == "" {
 		header = "x-cli-token"
@@ -155,49 +145,10 @@ func (a *coreAgents) antigravityLine(workspace, resume string, chosen *agents.La
 	if a.nativeDataDir != "" {
 		prefix += "HARNESSLY_DATA_DIR=" + agents.ShellQuote(a.nativeDataDir) + " "
 	}
-	prefix += "HARNESSLY_CLI_TOKEN='' HARNESSLY_CLI_TOKEN_FILE=" + agents.ShellQuote(tokenFile) + " "
-	if bridged {
-		// The bridge takes the shell's place, so the pane's foreground is the agent and the agent is the pane's child; it
-		// removes the launch's token file itself when it ends.
-		return prefix + line, nil
-	}
-	cleanup := "trap " + agents.ShellQuote(`rm -f -- "$HARNESSLY_CLI_TOKEN_FILE"`) + " EXIT; " + line
-	return prefix + "sh -c " + agents.ShellQuote(cleanup), nil
-}
-
-func nativeAntigravityTokenIssuer(dataDir string) func(string) (string, error) {
-	return func(generation string) (string, error) {
-		// Generation is generated locally, not a user-supplied file component.
-		if len(generation) != 32 {
-			return "", errors.New("invalid native launch generation")
-		}
-		if _, err := hex.DecodeString(generation); err != nil {
-			return "", err
-		}
-		token, err := (&gate.CLIToken{DataDir: dataDir}).IssueAgent(generation, 30*24*time.Hour)
-		if err != nil {
-			return "", err
-		}
-		dir := filepath.Join(dataDir, "antigravity", "launch", generation)
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			return "", err
-		}
-		path := filepath.Join(dir, ".credentials.json")
-		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-		if err != nil {
-			return "", err
-		}
-		_, writeErr := file.WriteString(token + "\n")
-		closeErr := file.Close()
-		if writeErr != nil || closeErr != nil {
-			os.Remove(path)
-			if writeErr != nil {
-				return "", writeErr
-			}
-			return "", closeErr
-		}
-		return path, nil
-	}
+	// An ordinary Antigravity chat is not inside an apps wall: it reads the machine's cli-token from HARNESSLY_DATA_DIR
+	// like Claude Code and Codex, rather than a walled IssueAgent token (HRN-1904).
+	prefix += "HARNESSLY_CLI_TOKEN='' HARNESSLY_CLI_TOKEN_FILE='' "
+	return prefix + line, nil
 }
 
 // Authorization binds a root hook once to the active generation. Old launches and

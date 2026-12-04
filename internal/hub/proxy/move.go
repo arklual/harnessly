@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
@@ -226,15 +227,19 @@ type targetAgent struct {
 }
 
 type moveTarget struct {
-	MachineID string        `json:"machineId"`
-	Name      string        `json:"name"`
-	OrgName   string        `json:"orgName"`
-	Online    bool          `json:"online"`
-	OK        bool          `json:"ok"`
-	Code      string        `json:"code,omitempty"`
-	Checks    any           `json:"checks"`
-	FilesOK   bool          `json:"filesOk"`
-	Agents    []targetAgent `json:"agents"`
+	MachineID   string        `json:"machineId"`
+	Name        string        `json:"name"`
+	OrgName     string        `json:"orgName"`
+	Online      bool          `json:"online"`
+	OK          bool          `json:"ok"`
+	Code        string        `json:"code,omitempty"`
+	Checks      any           `json:"checks"`
+	FilesOK     bool          `json:"filesOk"`
+	ChangesOK   bool          `json:"changesOk,omitempty"`
+	NeedsBundle bool          `json:"needsBundle,omitempty"`
+	SleepTarget bool          `json:"sleepTarget,omitempty"`
+	Agents      []targetAgent `json:"agents"`
+	NativeCodex bool          `json:"nativeCodex,omitempty"`
 }
 
 // moveTargets is where a chat can go: every other machine of the person, with its organization, and what it can take.
@@ -257,16 +262,20 @@ func (s *Service) moveTargets(w http.ResponseWriter, r *http.Request, u store.Us
 		return
 	}
 	var d struct {
-		Project    *json.RawMessage `json:"project"`
-		Clean      bool             `json:"clean"`
-		Busy       bool             `json:"busy"`
-		HasHistory bool             `json:"hasHistory"`
+		Project            *json.RawMessage `json:"project"`
+		Clean              bool             `json:"clean"`
+		Busy               bool             `json:"busy"`
+		HasHistory         bool             `json:"hasHistory"`
+		SupportsChanges    bool             `json:"supportsChanges"`
+		SupportsSleepMoves bool             `json:"supportsSleepMoves"`
+		SupportsCodexMove  bool             `json:"supportsCodexMove"`
 	}
 	if fail := s.moveCall(ctx, u, src.m, "describe", map[string]string{"conversationId": conv}, &d); fail != nil {
 		writeMoveFail(w, fail)
 		return
 	}
-	source := map[string]any{"ok": true, "project": d.Project != nil, "dirty": !d.Clean, "busy": d.Busy}
+	source := map[string]any{"ok": true, "project": d.Project != nil, "dirty": !d.Clean, "busy": d.Busy,
+		"sleepMove": d.SupportsSleepMoves && d.Project != nil && src.m.CreatedBy == u.ID && src.m.OS == "darwin" && src.m.Via == string(hubproto.ViaLocal)}
 	switch {
 	case d.Busy:
 		source["ok"], source["code"] = false, "agent_working"
@@ -294,7 +303,8 @@ func (s *Service) moveTargets(w http.ResponseWriter, r *http.Request, u store.Us
 		wg.Add(1)
 		safego.Go("proxy moveTargets", func() {
 			defer wg.Done()
-			targets[i] = s.probeTarget(ctx, u, f, d.Project)
+			targets[i] = s.probeTarget(ctx, u, f, d.Project, d.SupportsChanges)
+			targets[i].NativeCodex = targets[i].NativeCodex && d.SupportsCodexMove
 		})
 	}
 	wg.Wait()
@@ -337,7 +347,7 @@ func (s *Service) moveResumeTargets(ctx context.Context, w http.ResponseWriter, 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			targets[i] = s.probeTarget(ctx, u, names[i], nil)
+			targets[i] = s.probeTarget(ctx, u, names[i], nil, false)
 		}()
 	}
 	wg.Wait()
@@ -348,7 +358,7 @@ func (s *Service) moveResumeTargets(ctx context.Context, w http.ResponseWriter, 
 }
 
 // probeTarget asks a machine of the fleet what it would need to take the chat.
-func (s *Service) probeTarget(ctx context.Context, u store.User, f FleetMachine, project *json.RawMessage) moveTarget {
+func (s *Service) probeTarget(ctx context.Context, u store.User, f FleetMachine, project *json.RawMessage, supportsChanges bool) moveTarget {
 	t := moveTarget{MachineID: f.ID, Name: f.Name, OrgName: f.OrgName, Online: f.Online, Checks: []any{}, Agents: []targetAgent{}}
 	if !f.Online {
 		t.Code = "machine_offline"
@@ -359,12 +369,16 @@ func (s *Service) probeTarget(ctx context.Context, u store.User, f FleetMachine,
 		t.Code = "machine_error"
 		return t
 	}
+	t.SleepTarget = m.CreatedBy == u.ID && m.OS != "darwin"
 	var p struct {
-		Checks  any           `json:"checks"`
-		FilesOK bool          `json:"filesOk"`
-		Agents  []targetAgent `json:"agents"`
+		Checks            any           `json:"checks"`
+		FilesOK           bool          `json:"filesOk"`
+		SupportsChanges   bool          `json:"supportsChanges"`
+		NeedsBundle       bool          `json:"needsBundle"`
+		Agents            []targetAgent `json:"agents"`
+		SupportsCodexMove bool          `json:"supportsCodexMove"`
 	}
-	if fail := s.moveCall(ctx, u, m, "preflight", map[string]any{"project": project}, &p); fail != nil {
+	if fail := s.moveCall(ctx, u, m, "preflight", map[string]any{"project": project, "withChanges": supportsChanges}, &p); fail != nil {
 		t.Online, t.Code = fail.Code != "machine_offline" && t.Online, fail.Code
 		return t
 	}
@@ -372,6 +386,9 @@ func (s *Service) probeTarget(ctx context.Context, u store.User, f FleetMachine,
 		t.Checks = p.Checks
 	}
 	t.FilesOK = p.FilesOK
+	t.NativeCodex = p.SupportsCodexMove
+	t.ChangesOK = supportsChanges && p.SupportsChanges && p.FilesOK
+	t.NeedsBundle = t.ChangesOK && p.NeedsBundle
 	if p.Agents != nil {
 		t.Agents = p.Agents
 	}
@@ -394,6 +411,8 @@ type moveRequest struct {
 		Effort string `json:"effort"`
 	} `json:"model"`
 	WithoutFiles bool `json:"withoutFiles"`
+	WithChanges  bool `json:"withChanges,omitempty"`
+	NativeCodex  bool `json:"nativeCodex,omitempty"`
 }
 
 // moveRun carries the chat. The source stays what it was until the target has the chat: whatever fails before the last
@@ -405,6 +424,31 @@ func (s *Service) moveRun(w http.ResponseWriter, r *http.Request, u store.User) 
 		writeMoveFail(w, failBadReq)
 		return
 	}
+	s.moveRunRequest(w, r, u, req, false)
+}
+
+// MoveBeforeSleep is reached from a registered Mac only, through the signed
+// agent device route. It uses the online two-phase transfer, so a failed move
+// leaves the source able to continue and never starts a second chat from stale data.
+func (s *Service) MoveBeforeSleep(w http.ResponseWriter, r *http.Request, u store.User, source store.Machine, raw json.RawMessage) error {
+	var change hubproto.DesktopSleepMoveRequest
+	if json.Unmarshal(raw, &change) != nil || !movePattern.MatchString(change.OperationID) ||
+		!movePattern.MatchString(change.Chat) || change.Model.ID == "" ||
+		(change.Provider != "codex" && change.Provider != "claude") {
+		return httpx.Invalid("move", "Некорректная попытка переноса при сне")
+	}
+	if source.CreatedBy != u.ID || source.Via != string(hubproto.ViaLocal) || source.OS != "darwin" {
+		return httpx.ErrForbidden
+	}
+	var req moveRequest
+	req.OpID, req.ConvID, req.MachineID, req.TargetMachineID = change.OperationID, change.Chat, source.ID, change.Target
+	req.Provider, req.Profile, req.Model.ID, req.Model.Effort = change.Provider, change.Profile, change.Model.ID, change.Model.Effort
+	req.WithChanges = true
+	s.moveRunRequest(w, r, u, req, true)
+	return nil
+}
+
+func (s *Service) moveRunRequest(w http.ResponseWriter, r *http.Request, u store.User, req moveRequest, sleep bool) {
 	if req.MachineID == req.TargetMachineID {
 		writeMoveFail(w, failSameVM)
 		return
@@ -419,18 +463,30 @@ func (s *Service) moveRun(w http.ResponseWriter, r *http.Request, u store.User) 
 		writeMoveFail(w, fail)
 		return
 	}
+	if sleep && (dst.m.CreatedBy != u.ID || dst.m.OS == "darwin") {
+		writeMoveFail(w, failNoRight)
+		return
+	}
 	ctx := r.Context()
 	if s.reg.Get(dst.m.ID) == nil {
 		writeMoveFail(w, offlineFail(dst.m))
 		return
 	}
 	if s.reg.Get(src.m.ID) == nil {
-		if s.resumeOn(ctx, u, src, dst) {
+		if !sleep && s.resumeOn(ctx, u, src, dst) {
 			s.moveResume(w, r, u, src, dst, req)
 			return
 		}
 		writeMoveFail(w, offlineFail(src.m))
 		return
+	}
+	if sleep && req.Provider == "codex" && req.Profile == "" {
+		var supported struct {
+			NativeCodex bool `json:"supportsCodexMove"`
+		}
+		if fail := s.moveCall(ctx, u, dst.m, "preflight", map[string]any{}, &supported); fail == nil {
+			req.NativeCodex = supported.NativeCodex
+		}
 	}
 	// The machines share no secret: the operation has a key of its own, made here and given to both ends.
 	k := make([]byte, 32)
@@ -445,7 +501,9 @@ func (s *Service) moveRun(w http.ResponseWriter, r *http.Request, u store.User) 
 		Fence     string          `json:"fence"`
 	}
 	if fail := s.moveCall(ctx, u, src.m, "export", map[string]any{
-		"opId": req.OpID, "conversationId": req.ConvID, "withoutFiles": req.WithoutFiles, "key": key,
+		"opId": req.OpID, "conversationId": req.ConvID, "withoutFiles": req.WithoutFiles,
+		"withChanges": req.WithChanges && !req.WithoutFiles, "key": key,
+		"nativeCodex": req.NativeCodex && !req.WithoutFiles && req.Provider == "codex" && req.Profile == "",
 	}, &exp); fail != nil {
 		writeMoveFail(w, fail)
 		return

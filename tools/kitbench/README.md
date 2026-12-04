@@ -1,6 +1,6 @@
 # kitbench
 
-Repeatable before/after bench of UI kits for Sinopia Design (HRN-1561). Runs on the build machine only.
+Repeatable before/after bench of UI kits for Sinopia Studio (HRN-1561). Runs on the build machine only.
 
     python3 tools/kitbench/kitbench.py all --bin <dir with harnessly and runtime> --out <run dir> [--models haiku,sonnet]
     python3 tools/kitbench/kitbench.py report --out <run dir> [--against <earlier run dir>]

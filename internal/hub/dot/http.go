@@ -1,0 +1,248 @@
+package dot
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/ly-solutions/harnessly/internal/hub/auth"
+	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+)
+
+// Mount registers all Dot HTTP routes on mux.
+// Every person route is gated by auth.Require and the rollout switch `hub-dot` (returns 404 when off).
+func (s *Service) Mount(mux *http.ServeMux) {
+	mux.Handle("GET /api/dot/state", s.d.Require(s.withGate(s.handleState)))
+	mux.Handle("POST /api/dot/messages", s.d.Require(s.withGate(s.handlePostMessage)))
+	mux.Handle("POST /api/dot/messages/{id}/action", s.d.Require(s.withGate(s.handleMessageAction)))
+	mux.Handle("POST /api/dot/watch", s.d.Require(s.withGate(s.handleCreateWatch)))
+	mux.Handle("PATCH /api/dot/watch/{id}", s.d.Require(s.withGate(s.handleUpdateWatch)))
+	mux.Handle("DELETE /api/dot/watch/{id}", s.d.Require(s.withGate(s.handleDeleteWatch)))
+	mux.Handle("POST /api/dot/watch/{id}/links", s.d.Require(s.withGate(s.handleAddLink)))
+	mux.Handle("POST /api/dot/pause", s.d.Require(s.withGate(s.handlePause)))
+	mux.Handle("POST /api/dot/ingest", s.d.Require(s.withGate(s.handleIngest)))
+	// Worker callback authenticates via its one-time per-run resultToken hash.
+	mux.Handle("POST /api/dot/worker/report", httpx.Handler(s.handleWorkerReport))
+}
+
+func (s *Service) withGate(fn func(http.ResponseWriter, *http.Request, *auth.Principal) error) func(http.ResponseWriter, *http.Request, *auth.Principal) error {
+	return func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+		if s.d.Gate != nil && !s.d.Gate.On(r.Context(), Switch, p.User.Email, "") {
+			return httpx.New(http.StatusNotFound, "not_found", "Страница не найдена")
+		}
+		return fn(w, r, p)
+	}
+}
+
+func readJSON(r *http.Request, dst any) error {
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxBodyBytes+1))
+	if err != nil {
+		return httpx.New(http.StatusBadRequest, "bad_body", "Не удалось прочитать тело запроса")
+	}
+	if len(body) > maxBodyBytes {
+		return httpx.New(http.StatusRequestEntityTooLarge, "body_too_large", "Слишком большой запрос")
+	}
+	if err := json.Unmarshal(body, dst); err != nil {
+		return httpx.New(http.StatusBadRequest, "bad_json", "Некорректный JSON")
+	}
+	return nil
+}
+
+func (s *Service) handleState(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	ctx := r.Context()
+	paused, err := s.IsPaused(ctx, p.User.ID)
+	if err != nil {
+		return err
+	}
+	active, err := s.ActiveSlotCount(ctx, p.User.ID)
+	if err != nil {
+		return err
+	}
+	msgs, err := s.ListMessages(ctx, p.User.ID, maxMessagesOut)
+	if err != nil {
+		return err
+	}
+	items, err := s.ListWatchItems(ctx, p.User.ID)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, StateResponse{
+		Paused:      paused,
+		ActiveSlots: active,
+		MaxSlots:    MaxActiveSlotsPerUser,
+		Messages:    msgs,
+		WatchItems:  items,
+	})
+	return nil
+}
+
+func (s *Service) handlePostMessage(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	var in struct {
+		Body string `json:"body"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	text := strings.TrimSpace(in.Body)
+	if text == "" {
+		return httpx.New(http.StatusBadRequest, "empty_body", "Напишите сообщение Доту")
+	}
+	ctx := r.Context()
+	userMsg, err := s.AppendMessage(ctx, Message{
+		UserID:     p.User.ID,
+		Role:       RoleUser,
+		Body:       text,
+		SourceKind: SourceOwn,
+	})
+	if err != nil {
+		return err
+	}
+	// Deterministically link any mentioned issue/MR/board to an existing active case (never silently creates a case).
+	_, _ = s.AutoLinkText(ctx, p.User.ID, RefChat, "dot:"+userMsg.ID, "Чат с Дотом", text, text)
+
+	// Include recent chat history so Dot has conversational continuity when replying.
+	promptCtx := text
+	if recent, err := s.ListMessages(ctx, p.User.ID, 8); err == nil && len(recent) > 1 {
+		var sb strings.Builder
+		sb.WriteString("Последние сообщения в чате с Дотом:\n")
+		for _, m := range recent[:len(recent)-1] {
+			who := "Человек"
+			if m.Role == RoleDot {
+				who = "Дот"
+			}
+			sb.WriteString("- ")
+			sb.WriteString(who)
+			sb.WriteString(": ")
+			sb.WriteString(clip(m.Body, 400))
+			sb.WriteString("\n")
+		}
+		sb.WriteString("\nНовое сообщение человека:\n")
+		sb.WriteString(text)
+		promptCtx = sb.String()
+	}
+
+	// Queue a responsive worker run so the person's machine can act on it.
+	run, err := s.QueueRun(ctx, p.User.ID, TriggerUserReply, SourceOwn, "", "", promptCtx)
+	if err != nil {
+		return err
+	}
+	// Best-effort immediate async dispatch so the HTTP reply returns immediately.
+	s.dispatchAsync()
+
+	httpx.WriteJSON(w, http.StatusCreated, map[string]any{
+		"message": userMsg,
+		"runId":   run.ID,
+	})
+	return nil
+}
+
+func (s *Service) handleMessageAction(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	var in struct {
+		ActionID string `json:"actionId"`
+		DoneText string `json:"doneText,omitempty"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if strings.TrimSpace(in.ActionID) == "" {
+		return httpx.New(http.StatusBadRequest, "empty_action", "Укажите actionId")
+	}
+	msg, err := s.CompleteMessageAction(r.Context(), p.User.ID, r.PathValue("id"), in.ActionID, in.DoneText)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"message": msg})
+	return nil
+}
+
+func (s *Service) handleCreateWatch(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	var in WatchItem
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	item, err := s.CreateWatchItem(r.Context(), p.User.ID, in)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusCreated, item)
+	return nil
+}
+
+func (s *Service) handleUpdateWatch(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	var patch WatchPatch
+	if err := readJSON(r, &patch); err != nil {
+		return err
+	}
+	item, err := s.UpdateWatchItem(r.Context(), p.User.ID, r.PathValue("id"), patch)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, item)
+	return nil
+}
+
+func (s *Service) handleDeleteWatch(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	if err := s.DeleteWatchItem(r.Context(), p.User.ID, r.PathValue("id")); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Service) handleAddLink(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	var in ItemLink
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	ln, err := s.AddItemLink(r.Context(), p.User.ID, r.PathValue("id"), in)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusCreated, ln)
+	return nil
+}
+
+func (s *Service) handlePause(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	var in struct {
+		Paused bool `json:"paused"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if err := s.SetPaused(r.Context(), p.User.ID, in.Paused); err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"paused": in.Paused})
+	return nil
+}
+
+func (s *Service) handleIngest(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	var ev DeltaEvent
+	if err := readJSON(r, &ev); err != nil {
+		return err
+	}
+	dec, run, err := s.IngestDelta(r.Context(), p.User.ID, ev)
+	if err != nil {
+		return err
+	}
+	resp := map[string]any{"decision": dec}
+	if run != nil {
+		resp["run"] = run
+	}
+	httpx.WriteJSON(w, http.StatusOK, resp)
+	return nil
+}
+
+func (s *Service) handleWorkerReport(w http.ResponseWriter, r *http.Request) error {
+	var rep WorkerReport
+	if err := readJSON(r, &rep); err != nil {
+		return err
+	}
+	msg, err := s.HandleReport(r.Context(), rep)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "message": msg})
+	return nil
+}

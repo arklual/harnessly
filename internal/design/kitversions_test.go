@@ -250,8 +250,12 @@ func TestProjectVersionsNameCompareAndRestore(t *testing.T) {
 		t.Fatalf("the named point is not marked: %+v", h.Points)
 	}
 	before := h.Points[0].ID
-	if _, err := l.RestoreProjectVersion("admin", v.ID, "Анна"); err != nil {
+	done, err := l.RestoreProjectVersion("admin", v.ID, "Анна")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if done.Before == "" || done.Revision == "" || done.Before == done.Revision {
+		t.Fatalf("the restore does not name both sides: %+v", done)
 	}
 	if got := readFileT(t, board); got != "<main>all</main>" {
 		t.Fatalf("board after restore: %q", got)
@@ -264,6 +268,16 @@ func TestProjectVersionsNameCompareAndRestore(t *testing.T) {
 	}
 	// The restore is undone the same way: the state before it is a point of the history.
 	if _, err := l.RestoreProjectVersion("admin", before, "Анна"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileT(t, board); got != "<main>all, edited</main>" {
+		t.Fatalf("board after undoing the restore: %q", got)
+	}
+	// The revision saved before the restore puts the same state back («Назад» stepping forward again).
+	if _, err := l.RestoreProjectVersion("admin", v.ID, "Анна"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.RestoreProjectVersion("admin", done.Before, "Анна"); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFileT(t, board); got != "<main>all, edited</main>" {

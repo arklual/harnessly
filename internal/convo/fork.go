@@ -242,10 +242,13 @@ func (r *Runtime) handoff(m wire.ConversationHandoffCmd) wire.CmdResult {
 		}
 	}
 	via := wire.ViaExcerpt
-	if m.Mode == wire.HandoffNote {
+	switch m.Mode {
+	case wire.HandoffNote:
 		via = wire.ViaNote
-	} else if m.Mode == wire.HandoffHistory {
+	case wire.HandoffHistory:
 		via = wire.ViaHistory
+	case wire.HandoffLink:
+		via = wire.ViaLink
 	}
 	rec := wire.Conversation{ID: targetID, MachineID: r.d.MachineID, ProjectID: src.ProjectID, Cwd: src.Cwd,
 		Provider: m.Provider, Model: m.Model, Title: src.Title, TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now),
@@ -253,9 +256,12 @@ func (r *Runtime) handoff(m wire.ConversationHandoffCmd) wire.CmdResult {
 		Rev: 1, Origin: &wire.Origin{K: wire.OriginHandoff, FromID: src.ID, FromTitle: src.Title, FromProvider: src.Provider,
 			FromModel: src.Model, Via: via, At: ms(now)}}
 	firstText := handoff.Handoff(fromOf(src), m.Mode, false, m.Text)
-	if m.Mode == wire.HandoffHistory {
+	switch {
+	case m.Mode == wire.HandoffLink:
+		firstText = handoff.Link(fromOf(src))
+	case m.Mode == wire.HandoffHistory:
 		firstText = handoff.Bootstrap(fromOf(src), m.Mode, false, artifactPath)
-	} else if jscompat.Len(firstText) > outbox.MaxCarriedText {
+	case jscompat.Len(firstText) > outbox.MaxCarriedText:
 		if r.d.Handoffs == nil {
 			return wire.Refused(wire.RefuseUnsupported)
 		}

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UploadOutcome } from '@/next/commands/uploads';
 
-vi.mock('@/next/bindings/use-limits', () => ({ useAgentLimits: () => null }));
+vi.mock('@/next/bindings/use-limits', () => ({ useAgentLimits: () => null, useMachineLimits: () => null }));
 vi.mock('@/next/bindings/use-context-window', () => ({ useContextWindow: () => null }));
 const uploads: ((o: UploadOutcome) => void)[] = [];
 vi.mock('@/next/commands/uploads', async (load) => ({

@@ -741,7 +741,7 @@ harnessly design new "<title>" --kit <id>[@version][/theme]
 harnessly design kit use <project> <id>[@version][/theme]   # an installed kit; `none` = «no kit», kept, not asked again
 ```
 
-or the button **«Подключить UI-кит»** over a project without a kit in Sinopia Design: an installed kit in one click, or a
+or the button **«Подключить UI-кит»** over a project without a kit in Sinopia Studio: an installed kit in one click, or a
 package (`npm:@scope/name`, with a registry when it is not public) that is made into a kit (`kit add`), drawn once
 (`kit render`), installed and written into the project.
 

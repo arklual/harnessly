@@ -4,7 +4,9 @@
     "description": "List this chat\u2019s tabs and working tab.",
     "inputSchema": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "device": {"type": "string", "description": "ID of a paired desktop device, only when requested."}
+      },
       "required": [],
       "additionalProperties": false
     }
@@ -15,6 +17,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "device": {"type": "string", "description": "ID of a paired desktop device, only when requested."},
         "url": {
           "type": "string"
         }
@@ -31,6 +34,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "device": {"type": "string", "description": "ID of a paired desktop device, only when requested."},
         "url": {
           "type": "string"
         },
@@ -51,6 +55,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "device": {"type": "string", "description": "ID of a paired desktop device, only when requested."},
         "tab": {
           "type": "string",
           "description": "Owned tab ID; defaults to this chat\u2019s working tab."
@@ -90,6 +95,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "device": {"type": "string", "description": "ID of a paired desktop device, only when requested."},
         "tab": {
           "type": "string",
           "description": "Owned tab ID; defaults to this chat\u2019s working tab."
@@ -121,6 +127,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "device": {"type": "string", "description": "ID of a paired desktop device, only when requested."},
         "path": {
           "type": "string"
         },
@@ -185,6 +192,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "device": {"type": "string", "description": "ID of a paired desktop device, only when requested."},
         "clear": {
           "type": "boolean"
         },
@@ -203,6 +211,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "device": {"type": "string", "description": "ID of a paired desktop device, only when requested."},
         "request_id": {
           "type": "string"
         },
@@ -224,6 +233,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "device": {"type": "string", "description": "ID of a paired desktop device, only when requested."},
         "id": {
           "type": "string"
         },
@@ -264,6 +274,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "device": {"type": "string", "description": "ID of a paired desktop device, only when requested."},
         "id": {
           "type": "string"
         },

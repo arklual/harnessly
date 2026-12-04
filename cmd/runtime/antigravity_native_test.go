@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,7 +10,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/agents/antigravity"
-	"github.com/ly-solutions/harnessly/internal/files"
+	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -91,7 +93,8 @@ func TestAntigravityLaunchBinding(t *testing.T) {
 }
 
 func TestAntigravityLaunchScopesAndModes(t *testing.T) {
-	a := &coreAgents{antigravity: antigravity.LaunchConfig{Launcher: "/private/agy"}, nativeToken: func(string) (string, error) { return "/private/launch/.credentials.json", nil }}
+	dataDir := t.TempDir()
+	a := &coreAgents{antigravity: antigravity.LaunchConfig{Launcher: "/private/agy"}, nativeDataDir: dataDir, nativeCLIHeader: "x-cli-token"}
 	choice := &agents.Launch{Conversation: "tab-test", Permission: wire.PermissionAsk}
 	t.Setenv("RUNTIME_ANTIGRAVITY_NATIVE", "")
 	if _, err := a.antigravityLine("ws", "", choice, nil); err == nil {
@@ -102,30 +105,51 @@ func TestAntigravityLaunchScopesAndModes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"HARNESSLY_ANTIGRAVITY_CONVERSATION=", "HARNESSLY_ANTIGRAVITY_GENERATION=", "HARNESSLY_ANTIGRAVITY_EXPECTED_UUID=''", "HARNESSLY_CLI_TOKEN=''", "HARNESSLY_CLI_TOKEN_FILE=", "trap "} {
+	for _, want := range []string{"HARNESSLY_ANTIGRAVITY_CONVERSATION=", "HARNESSLY_ANTIGRAVITY_GENERATION=", "HARNESSLY_ANTIGRAVITY_EXPECTED_UUID=''", "HARNESSLY_DATA_DIR=", "HARNESSLY_CLI_TOKEN=''", "HARNESSLY_CLI_TOKEN_FILE=''"} {
 		if !strings.Contains(line, want) {
-			t.Fatalf("missing native scope/cleanup %q", want)
+			t.Fatalf("missing native scope %q in %s", want, line)
 		}
 	}
-	if strings.Contains(line, "--mode") || strings.Contains(line, "dangerously") || strings.Contains(line, "--resume") {
-		t.Fatal("foreign flags or permission bypass in native launch")
+	if strings.Contains(line, ".credentials.json") || strings.Contains(line, "--mode") || strings.Contains(line, "dangerously") || strings.Contains(line, "--resume") {
+		t.Fatal("walled token file, foreign flags or permission bypass in native launch")
 	}
 	if got := defaultPermissionOf(wire.ProviderAntigravity, true, "", ""); got != wire.PermissionAsk {
 		t.Fatal("native inherited global bypass setting")
 	}
 }
 
-func TestAntigravityTokenFileIsPrivate(t *testing.T) {
-	dir := t.TempDir()
-	path, err := nativeAntigravityTokenIssuer(dir)(strings.Repeat("a", 32))
+func TestAntigravityLaunchNotConfinedByAppsWall(t *testing.T) {
+	dataDir := t.TempDir()
+	cliToken := "owner-cli-token-for-antigravity"
+	if err := os.WriteFile(filepath.Join(dataDir, "cli-token"), []byte(cliToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RUNTIME_ANTIGRAVITY_NATIVE", "on")
+	a := &coreAgents{antigravity: antigravity.LaunchConfig{Launcher: "/private/agy"}, nativeDataDir: dataDir}
+	line, err := a.antigravityLine("ws", "", &agents.Launch{Conversation: "tab-test"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := os.Stat(path)
-	if err != nil || st.Mode().Perm() != 0600 {
-		t.Fatal("native token permissions")
+	if !strings.Contains(line, "HARNESSLY_CLI_TOKEN_FILE=''") {
+		t.Fatalf("ordinary Antigravity launch must not set a walled token file: %s", line)
 	}
-	if !files.NewAccess([]string{dir}, nil).Secret(path) {
-		t.Fatal("native token is accessible to file viewer")
+	if _, err := os.Stat(filepath.Join(dataDir, "antigravity", "launch")); !os.IsNotExist(err) {
+		t.Fatalf("ordinary Antigravity launch created walled launch token directory")
+	}
+	cli := &gate.CLIToken{DataDir: dataDir, Headers: []string{"x-cli-token"}}
+	req := httptest.NewRequest(http.MethodPost, "/api/cli/tabs", nil)
+	req.Header.Set("x-cli-token", cliToken)
+	if _, walled := cli.AgentOf(req); walled {
+		t.Fatal("owner cli-token was treated as walled agent token")
+	}
+	reached := false
+	h := confineAgentToken(cli, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if !reached || rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/cli/tabs blocked for owner cli-token: reached=%v code=%d body=%s", reached, rec.Code, rec.Body.String())
 	}
 }

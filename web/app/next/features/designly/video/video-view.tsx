@@ -17,12 +17,8 @@ import { goTo, ROUTE } from '@/next/routes/routes';
 import { setDeck } from '@/next/stores/deck';
 import { changeVideo, useVideo } from '@/next/stores/video';
 import { fetchDeck, putDeckSettings } from '@/next/features/designly/deck/api';
-import {
-  DECK_PANEL,
-  type IDeckSettings,
-  type TDeckLayout,
-  type TDeckPanelMode,
-} from '@/next/features/designly/deck/types';
+import { DECK_PANEL, type IDeckSettings, type TDeckLayout } from '@/next/features/designly/deck/types';
+import { useDeckChatPlacement } from '@/next/features/designly/deck/panel-drag';
 import DeckStyle, { DECK_THEMES, deckTheme, useThemeVars } from '@/next/features/designly/deck/deck-style';
 import DeckShare from '@/next/features/designly/deck/deck-share';
 import { shareFormatsOf } from '@/next/features/designly/video/share-view';
@@ -184,14 +180,7 @@ const VideoView = (props: IVideoViewProps) => {
   const [loop, setLoop] = useState(false);
   const [target, setTarget] = useState<IVideoCommentTarget | null>(null);
   const [sent, setSent] = useState<string | null>(null);
-  const [panel, setPanel] = useState<TDeckPanelMode>(phone ? DECK_PANEL.off : DECK_PANEL.dock);
   const [tab, setTab] = useState<TVideoTab>(VIDEO_TAB.chat);
-  // A phone hides the panel, a wide window brings it back docked.
-  const [wasPhone, setWasPhone] = useState(phone);
-  if (wasPhone !== phone) {
-    setWasPhone(phone);
-    setPanel(phone ? DECK_PANEL.off : DECK_PANEL.dock);
-  }
   const [pop, setPop] = useState<TPop | null>(null);
   const shownPop = usePresence(pop, POP_EXIT_MS);
   const [playing, setPlaying] = useState(false);
@@ -213,6 +202,7 @@ const VideoView = (props: IVideoViewProps) => {
     video ? deckTheme(video.deck).vars : DECK_THEMES[0].vars,
     video?.deck.font,
   );
+  const chatPlace = useDeckChatPlacement({ hostRef: themeRef, stage, phone, embed, active: !viewing });
 
   // The deck's share popover reads the deck's state; the video's project has one too (the deck routes serve it).
   const sharing = pop === POP.share;
@@ -262,12 +252,12 @@ const VideoView = (props: IVideoViewProps) => {
   const scenes = video.scenes;
   const now = sceneAt(scenes, time);
   const crumb = now ? t('next.video.shell.crumb', { n: scenes.indexOf(now) + 1, time: clock(time) }) : '';
-  const panelMode = embed || viewing ? DECK_PANEL.off : panel;
+  const panelMode = chatPlace.panelMode;
 
   const togglePop = (which: TPop) => setPop((cur) => (cur === which ? null : which));
   const openPanel = (on: TVideoTab) => {
     setTab(on);
-    setPanel((cur) => (cur === DECK_PANEL.off ? DECK_PANEL.dock : cur));
+    chatPlace.openPanel();
   };
   const back = () => {
     if (pane) pane.onBack();
@@ -361,6 +351,9 @@ const VideoView = (props: IVideoViewProps) => {
       className="hx-deck hx-video"
       data-screen="edit"
       data-panel={panelMode}
+      data-dock={chatPlace.dock}
+      data-mode={chatPlace.siteMode}
+      data-min={chatPlace.min}
       data-embed={embed ? '1' : '0'}
       data-phone={phone ? '1' : '0'}
       data-path={path ?? undefined}
@@ -373,12 +366,8 @@ const VideoView = (props: IVideoViewProps) => {
         title={title}
         crumb={crumb}
         onBack={back}
-        onPanel={
-          embed
-            ? undefined
-            : () => setPanel((cur) => (cur === DECK_PANEL.off ? DECK_PANEL.dock : DECK_PANEL.off))
-        }
-        panelOn={panel !== DECK_PANEL.off}
+        onPanel={embed ? undefined : chatPlace.togglePanel}
+        panelOn={chatPlace.panelOn}
         formats={video.settings.formats}
         format={format}
         onFormat={setChosen}
@@ -412,7 +401,7 @@ const VideoView = (props: IVideoViewProps) => {
         <VideoPanel
           mode={panelMode}
           tab={tab}
-          onMode={setPanel}
+          onMode={chatPlace.setMode}
           onTab={setTab}
           phone={phone}
           chat={stage?.deckChat ?? null}
@@ -431,9 +420,11 @@ const VideoView = (props: IVideoViewProps) => {
           }
           context={chatContextOf(video, time, sent)}
           site={stage}
+          placement={chatPlace.placement}
           onChatFull={chatFull}
         />
       )}
+      {!embed && !viewing && panelMode === DECK_PANEL.island && stage?.island}
 
       <div className="hx-video__main">
         {shownOffer.value && (
@@ -510,6 +501,9 @@ const VideoView = (props: IVideoViewProps) => {
           video={{ formats: shareFormats }}
         />
       )}
+      <div className="hx-site__ghost" aria-hidden="true">
+        <span className="hx-site__ghost-label" />
+      </div>
     </div>
   );
 };

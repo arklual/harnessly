@@ -2,14 +2,28 @@
 
 use url::Url;
 
-const BLOCKED_SCHEMES: [&str; 7] = ["javascript", "data", "vbscript", "blob", "file", "about", "view-source"];
+#[cfg(any(windows, target_os = "android"))]
+pub const APP_ORIGIN: &str = "http://tauri.localhost";
+#[cfg(not(any(windows, target_os = "android")))]
+pub const APP_ORIGIN: &str = "tauri://localhost";
 
-/// An address the system may open: any scheme except the ones that run code or read local files.
-pub fn is_safe_external_url(raw: &str) -> bool {
-    match Url::parse(raw) {
-        Ok(url) => !BLOCKED_SCHEMES.contains(&url.scheme()),
-        Err(_) => false,
-    }
+/// The system opener only handles web links and email addresses.
+pub fn external_url(raw: &str) -> Option<Url> {
+    let url = Url::parse(raw).ok()?;
+    matches!(url.scheme(), "http" | "https" | "mailto").then_some(url)
+}
+
+/// The bundled connect page also opens with a query when the user chooses Switch Server.
+pub fn is_connect_page(url: &Url) -> bool {
+    &url[..url::Position::BeforePath] == APP_ORIGIN && matches!(url.path(), "" | "/" | "/index.html")
+}
+
+pub fn is_active_hub(caller: &Url, current: Option<&str>) -> bool {
+    matches!(caller.scheme(), "http" | "https")
+        && !is_app_asset(caller)
+        && current
+            .and_then(|raw| Url::parse(raw).ok())
+            .is_some_and(|url| url.origin() == caller.origin())
 }
 
 pub fn is_theme_source(value: &str) -> bool {
@@ -25,7 +39,7 @@ pub fn is_app_asset(url: &Url) -> bool {
 pub enum Navigation {
     /// Load in the window.
     Stay,
-    /// Hand to the system (mail, other apps' schemes).
+    /// Hand email links to the system.
     External,
     /// Drop.
     Deny,
@@ -37,7 +51,7 @@ pub enum Navigation {
 pub fn navigation(target: &Url) -> Navigation {
     if is_app_asset(target) || matches!(target.scheme(), "http" | "https") {
         Navigation::Stay
-    } else if is_safe_external_url(target.as_str()) {
+    } else if target.scheme() == "mailto" {
         Navigation::External
     } else {
         Navigation::Deny
@@ -56,12 +70,42 @@ mod tests {
 
     #[test]
     fn external_urls() {
-        assert!(is_safe_external_url("https://example.com"));
-        assert!(is_safe_external_url("mailto:a@example.com"));
-        assert!(!is_safe_external_url("javascript:alert(1)"));
-        assert!(!is_safe_external_url("file:///etc/passwd"));
-        assert!(!is_safe_external_url("data:text/html,x"));
-        assert!(!is_safe_external_url("not a url"));
+        let allowed = |raw| external_url(raw).is_some();
+        assert!(allowed("http://example.com"));
+        assert!(allowed("HTTPS://example.com"));
+        assert!(allowed("mailto:a@example.com"));
+        assert!(!allowed("javascript:alert(1)"));
+        assert!(!allowed("file:///etc/passwd"));
+        assert!(!allowed("data:text/html,x"));
+        assert!(!allowed("not a url"));
+        assert!(!allowed("tel:+1234"));
+        assert!(!allowed("harnessly://open/chat"));
+        assert!(!allowed("ftp://example.com"));
+        assert!(!allowed("ms-settings:"));
+    }
+
+    #[test]
+    fn only_the_bundled_page_can_connect() {
+        let is_connect = |s: &str| is_connect_page(&Url::parse(s).unwrap());
+        assert!(is_connect(APP_ORIGIN));
+        assert!(is_connect(&format!("{APP_ORIGIN}/")));
+        assert!(is_connect(&format!("{APP_ORIGIN}/index.html?connect=1")));
+        assert!(!is_connect("https://hub.example.com/index.html"));
+        assert!(!is_connect("tauri://localhost.evil.example.com/index.html"));
+        assert!(!is_connect("tauri://localhost/other.html"));
+        assert!(!is_connect("http://tauri.localhost:8022/index.html"));
+    }
+
+    #[test]
+    fn only_the_current_hub_keeps_bridge_access() {
+        let caller = Url::parse("https://one.example.com/chat").unwrap();
+        assert!(is_active_hub(&caller, Some("https://one.example.com/agents")));
+        assert!(!is_active_hub(&caller, Some("https://two.example.com")));
+        assert!(!is_active_hub(&caller, Some("http://one.example.com")));
+        assert!(!is_active_hub(&caller, Some("https://one.example.com:8443")));
+        assert!(!is_active_hub(&caller, None));
+        let asset = Url::parse("http://tauri.localhost/index.html").unwrap();
+        assert!(!is_active_hub(&asset, Some(asset.as_str())));
     }
 
     #[test]
@@ -80,6 +124,7 @@ mod tests {
         assert_eq!(nav("mailto:a@example.com"), Navigation::External);
         assert_eq!(nav("javascript:alert(1)"), Navigation::Deny);
         assert_eq!(nav("file:///etc/passwd"), Navigation::Deny);
+        assert_eq!(nav("tel:+1234"), Navigation::Deny);
     }
 
     #[test]

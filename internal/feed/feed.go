@@ -692,6 +692,24 @@ func (f *Feed) Resume(id string) (wire.Turn, bool) {
 	return t.rec, true
 }
 
+// ResumeFailed opens again the failed turn id when it is the last one and nothing opened since: the agent went on with
+// it after its StopFailure (it compacts its context and tries again).
+func (f *Feed) ResumeFailed(id string) (wire.Turn, bool) {
+	f.ensure()
+	i, ok := f.b.byTurn[id]
+	if !ok || f.b.open != nil || i != len(f.b.turns)-1 {
+		return wire.Turn{}, false
+	}
+	t := f.b.turns[i]
+	if e, ok := f.ends[id]; !ok || e.status != wire.TurnFailed {
+		return wire.Turn{}, false
+	}
+	delete(f.ends, id)
+	t.rec.Status, t.rec.EndedAt, t.rec.DurationMs, t.rec.Failure = wire.TurnLive, nil, nil, nil
+	f.b.open, f.b.late = t, nil
+	return t.rec, true
+}
+
 // FindUser is the first user entry whose line is at or after offset, or (an entry read before its offset was known)
 // written at or after at: the message typed then.
 func (f *Feed) FindUser(offset int64, at wire.Ms) (string, bool) {

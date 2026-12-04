@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-device-begin"
+description = "Enables the device_begin command without any pre-configured scope."
+commands.allow = ["device_begin"]
+
+[[permission]]
+identifier = "deny-device-begin"
+description = "Denies the device_begin command without any pre-configured scope."
+commands.deny = ["device_begin"]

@@ -82,7 +82,7 @@ All notable changes to this project are documented here. The format follows
 - Google lets the person sign in in the agent's browser: Chrome runs with
   `--disable-blink-features=AutomationControlled`, because the debugging pipe alone made it tell every page it is
   automated (`navigator.webdriver`).
-- The workspace prompt tells agents how to hand over a Sinopia Design page (`harnessly design export <project> "<page>"`,
+- The workspace prompt tells agents how to hand over a Sinopia Studio page (`harnessly design export <project> "<page>"`,
   `--zip` for a project) instead of rewriting its HTML, and, when the deployment has a tracker, that a task key or a
   merge request opens in the pane with `harnessly open <key>`, without a tracker connection of the agent's own
   (HRN-1474, measured with `harnessly eval`).

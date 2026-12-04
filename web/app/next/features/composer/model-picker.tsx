@@ -1,21 +1,13 @@
-// The pill over the field and its popover (the design's .hx-model and .hx-picker): the first screen is the depth of
-// thinking on a slider of the stops the model takes, a tap on the agent and model goes to the second, the agents in
-// segments and their models in a sideways carousel. In a created chat the agent is fixed and only its models show.
-// Ultracode (Claude Code's mode of dynamic workflows with subagents) is no stop of the slider: a chip of its own under
-// it, on the models that run it, and on the pill a glow and a mark of its own beside «model · depth». The pill and the
-// chip's fill are what the agent was last seen running; a turn of the chip the agent has not confirmed yet shows on the
-// chip (its switch state and outline) and in its hint, never on the pill. On the phone it stays the same compact popover over the pill (the
-// design's mobile.css keeps it one), its rows a finger tall. A new chat of a person with several machines also says
-// the machine it starts on, a row under the depth that opens a third screen of the machines (TCK-3194): another one
-// brings that machine's agents and models, the ones logged in there. Under the depth sit the permission mode, three
-// segments (plan, ask, ask nothing), and under them one row of chips: the fast mode on the models that run it (HRN-945)
-// and ultracode, each a switch whose hint (on hover, above it) says what it does or that an ask waits for the agent;
-// both show what the agent was last seen running.
+// Redesigned model selector popover (Sinopia board #141 «Выбор модели — проще» + existing effort slider per owner's
+// feedback): single-column 340px popover with sliding panes: Main -> Model (quick access) -> All models -> Provider,
+// Quick access drag-to-reorder editor, and VM picker.
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
@@ -36,6 +28,14 @@ import {
 import { useProviderMedia, type ProviderMedia } from '@/next/features/composer/provider-media';
 import { choiceKey } from '@/next/features/composer/multi-model';
 import {
+  QUICK_MODELS_STORAGE_KEY,
+  loadQuickModels,
+  quickModelKey,
+  resolveQuickEntries,
+  saveQuickModels,
+  splitProviderModels,
+} from '@/next/features/composer/quick-models';
+import {
   EFFORTS,
   PERMISSION_MODES,
   type AgentModel,
@@ -45,8 +45,20 @@ import {
 } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import { useNow } from '@/next/features/limits/limits-chip';
-import LimitsBrief from '@/next/features/limits/limits-brief';
-import { leftOf, windowShort, windowsOf, type LimitsView } from '@/next/features/limits/model';
+import {
+  clockOf,
+  leftOf,
+  limitsOfOwner,
+  limitsOwnerOf,
+  resetClock,
+  span,
+  windowName,
+  windowsOf,
+  type LimitsView,
+  type LimitWindow,
+  type MachineLimits,
+  type WindowKind,
+} from '@/next/features/limits/model';
 import Tooltip from '@/next/ui/tooltip';
 import { useOnePopover } from '@/next/ui/one-popover';
 import { usePresentFlag } from '@/next/ui/presence';
@@ -54,26 +66,24 @@ import { useGlide } from '@/next/ui/use-glide';
 import type { IMachineChoice } from '@/next/features/sidebar/types';
 import { t } from '@/next/i18n';
 import { useCoverField } from '@/next/stores/field-cover';
-// The trigger's own look (.hx-model) is the composer's: a picker outside the field brings it along.
 import '@/next/styles/composer.css';
 import '@/next/styles/picker.css';
 import {
   groupOfKey,
-  modelHint,
   openAIMode,
   OPENAI_MODE,
   pickerGroups,
   type IPickerGroup,
+  type TOpenAIMode,
 } from '@/next/features/composer/picker-groups';
 
-/** The popover's gap to the pill and to the window's edge, px, and the least it shrinks to. */
 const POP_GAP = 10;
 const POP_EDGE = 8;
 const POP_MIN = 160;
-const EXIT_MS = 240;
+const POP_OFFSET_X = -4;
+const POP_WIDTH = 340;
+const EXIT_MS = 220;
 
-/** The part of the window the popover can show in: the window less what an ancestor with its own overflow cuts off (a screen
- *  body under a header clips at its top edge, and a popover that reached past it lost its first rows). */
 export const visibleBounds = (from: HTMLElement | null) => {
   let top = 0;
   let bottom = window.innerHeight;
@@ -87,99 +97,332 @@ export const visibleBounds = (from: HTMLElement | null) => {
   return { top, bottom };
 };
 
-const VIEW = { effort: 'effort', models: 'models', machines: 'machines' } as const;
+export const horizontalBounds = (from: HTMLElement | null) => {
+  let left = 0;
+  let right = window.innerWidth;
+  for (let el = from?.parentElement ?? null; el && el !== document.body; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (!/(hidden|clip|auto|scroll)/.test(style.overflowX)) continue;
+    const box = el.getBoundingClientRect();
+    left = Math.max(left, box.left);
+    right = Math.min(right, box.right);
+  }
+  return { left, right };
+};
+
+export const clampPopoverLeft = (
+  anchorLeft: number,
+  popWidth: number,
+  viewLeft: number,
+  viewRight: number,
+  defaultOffset = POP_OFFSET_X,
+  edge = POP_EDGE,
+) => {
+  const minLeft = viewLeft + edge;
+  const maxLeft = Math.max(minLeft, viewRight - edge - popWidth);
+  const clamped = Math.max(minLeft, Math.min(anchorLeft + defaultOffset, maxLeft));
+  return clamped - anchorLeft;
+};
+
+const VIEW = {
+  main: 'main',
+  models: 'models',
+  edit: 'edit',
+  all: 'all',
+  prov: 'prov',
+  vm: 'vm',
+  switch: 'switch',
+} as const;
 type TView = (typeof VIEW)[keyof typeof VIEW];
+
+const VIEW_ORDER: Record<TView, number> = {
+  main: 0,
+  vm: 1,
+  models: 1,
+  edit: 2,
+  all: 2,
+  prov: 3,
+  switch: 4,
+};
+
+export interface IProviderAccountWindow {
+  kind: string;
+  usedPct: number;
+  resetsAt: number;
+}
+
+export interface IProviderAccount {
+  id: string;
+  provider: string;
+  profile?: string;
+  machineId: string;
+  machineName: string;
+  online: boolean;
+  name: string;
+  plan?: string;
+  leftPct?: number;
+  resetsAt?: number;
+  windows?: readonly IProviderAccountWindow[];
+}
+
+export interface IPickerAccounts {
+  list: readonly IProviderAccount[];
+  selectedId: string;
+  active: IProviderAccount | null;
+  isAuto: boolean;
+  onPick: (id: string) => void;
+  /** Short active account name per provider/profile key (only populated where >1 account exists). */
+  labelByKey: Readonly<Record<string, string>>;
+}
+
+export type TQuickHandoffMode = 'note' | 'history' | 'link';
 
 export interface IModelPickerProps {
   value: IModelChoice;
-  /** The agents to offer: every ready one for a new chat, the chat's own one in a created chat. */
   agents: readonly IPickerAgent[];
-  /** A created chat: the agent stays, only its models and the depth change. */
   locked: boolean;
-  /** A change waits for the agent's answer: the pill dims, the choice stays as the agent last said. */
   busy?: boolean;
-  /** Why a change cannot be made now (the agent is mid-turn, cannot switch); the picker only shows. */
   blocked?: string | null;
-  /** The switch of ultracode shows (on a model that runs it); false where the start does not take the mode. */
   offersUltracode?: boolean;
-  /** The mode an ask waits for the agent to turn to; null or absent when none waits. value.ultracode is the mode seen. */
   ultracodeAsked?: boolean | null;
-  /** The same of the fast mode and of the permission mode: value.fast and value.permission are what the agent runs. */
   fastAsked?: boolean | null;
   permissionAsked?: PermissionMode | null;
-  /** The mode the chat's agent was started in (the record's runsIn): shown when the chat names none, so a running
-   *  session shows its own mode and not the machine's default changed since (GitHub #124). */
   runsIn?: PermissionMode | null;
   onChange: (choice: IModelChoice) => void;
   mediaMachine?: MachineId | null;
   onMediaPick?: (media: ProviderMedia) => void;
-  /**
-   * Several models for one prompt (a beta function, a new chat only): `chosen` is every model of the set, the pill's own
-   * first; Shift, Ctrl or ⌘ with a click, or the box before a model, adds it to the set or takes it out; a plain click
-   * is the one model, as ever.
-   */
   multi?: { chosen: readonly IModelChoice[]; onToggle: (choice: IModelChoice) => void };
-  /**
-   * A created chat offers the other agents too: a model of one of them is no switch but a handoff of the context to a
-   * new chat (`onPick` opens its preview). Absent: only the chat's own agent shows.
-   */
   handoff?: {
     agents: readonly IPickerAgent[];
     onPick: (target: IPickerAgent, model: AgentModel) => void;
+    onQuickHandoff?: (target: IPickerAgent, model: AgentModel, mode: TQuickHandoffMode) => Promise<void>;
   } | null;
-  /**
-   * The machine a new chat starts on, for a person with several (TCK-3194): `choices` every machine, the default
-   * first; one that cannot take a chat now is dimmed with the word why. Absent: the row does not show.
-   */
   machine?: {
     current: string;
     choices: readonly IMachineChoice[];
     onPick: (id: string) => void;
   } | null;
-  /**
-   * Another kind of chat beside the agents' (HRN-1442: «ChatGPT», a plain chat on the person's own plan): a tab after
-   * the agents' with its plan's models, and a row under the depth that opens it. A model picked closes the picker and
-   * hands over; `signIn` stands in the tab while no account is signed in. Absent: neither shows.
-   */
+  accounts?: IPickerAccounts | null;
   extra?: IPickerExtra | null;
-  /**
-   * The chat's limits (HRN-1496): the pill's outline fills as the five-hour window is spent, and the popover shows the
-   * windows with their resets under the depth. Absent: a plain border and no card.
-   */
   limits?: LimitsView | null;
+  /** Full per-machine limits map so every provider row in the Models list shows its own ring chip. */
+  allLimits?: MachineLimits | null;
 }
 
 export interface IPickerExtra {
   label: string;
   sub: string;
-  /** The plan's models; null while they come or while nobody is signed in. */
   models: readonly { id: string; label: string }[] | null;
-  /** The sign-in, right in the tab, while no account is signed in; null when one is. */
   signIn: ReactNode;
-  /** Starts the chat with the model; `voice` also begins the live voice in it (the wave of «Разговор»). */
   onPick: (model: string | null, opts?: { voice?: boolean }) => void;
 }
 
-/** The key of the extra tab among the agents'. */
 const EXTRA_KEY = '~chat';
 
-/** The stops of a model's slider, in the order of the protocol's efforts. */
 const stopsOf = (model: AgentModel | null): Effort[] =>
   model ? EFFORTS.filter((effort) => model.efforts.includes(effort)) : [];
 
-/** What the row says under the name while a turn of the switch waits for the agent. */
 const ULTRACODE_WAITS = {
   on: 'next.picker.ultracodeWaitsOn',
   off: 'next.picker.ultracodeWaitsOff',
 } as const;
 const FAST_WAITS = { on: 'next.picker.fastWaitsOn', off: 'next.picker.fastWaitsOff' } as const;
 
-/** The mark of each permission mode on its segment. */
 const PERMISSION_ICON: Readonly<Record<PermissionMode, string>> = {
   plan: 'list-checks',
-  ask: 'shield-check',
-  bypass: 'shield-off',
+  ask: 'shield-question',
+  bypass: 'rocket',
 } as const;
+
+const MODE_ICON: Readonly<Record<TOpenAIMode, string>> = {
+  harnessly: 'sparkles',
+  codex: 'square-terminal',
+  chat: 'message-square',
+};
+
+const agentMark = (a: Pick<IPickerAgent, 'provider' | 'vendor'>): string => a.vendor ?? a.provider;
+
+const LEAD_EASE = '340ms cubic-bezier(0.3, 1.25, 0.5, 1)';
+const TRAIL_EASE = '500ms cubic-bezier(0.3, 1.15, 0.5, 1) 50ms';
+const EFFORT_PILL_W = 70;
+
+// The thumbs move by two registered custom properties (picker.css, @property): the distance of the thumb's left edge
+// from the track's left and of its right edge from the track's right. Each eases on its own, so the leading edge
+// runs ahead and the trailing one catches up (the stretch of board #141), and they draw the thumb through clip-path
+// and transform: no box is laid out again on a frame.
+const thumbTransition = (dir: number): string =>
+  dir < 0
+    ? `--hx-th-l ${LEAD_EASE}, --hx-th-r ${TRAIL_EASE}, transform 250ms ease`
+    : `--hx-th-r ${LEAD_EASE}, --hx-th-l ${TRAIL_EASE}, transform 250ms ease`;
+
+const stretchThumbStyle = (i: number, n: number, dir: number): CSSProperties =>
+  ({
+    '--hx-th-l': `${(i / n) * 100}%`,
+    '--hx-th-r': `${((n - i - 1) / n) * 100}%`,
+    transition: thumbTransition(dir),
+  }) as CSSProperties;
+
+/** The effort pill: EFFORT_PILL_W wide, centred on its stop, pressed to the track's ends at the first and last stop. */
+const effortThumbStyle = (k: number, n: number, dir: number): CSSProperties => {
+  const w = EFFORT_PILL_W;
+  const l =
+    k <= 0 ? '0px' : k >= n - 1 ? `calc(100% - ${w}px)` : `calc(${((k + 0.5) / n) * 100}% - ${w / 2}px)`;
+  const r =
+    k >= n - 1 ? '0px' : k <= 0 ? `calc(100% - ${w}px)` : `calc(${(1 - (k + 0.5) / n) * 100}% - ${w / 2}px)`;
+  return { '--hx-th-l': l, '--hx-th-r': r, transition: thumbTransition(dir) } as CSSProperties;
+};
+
+const formatReset = (resetsAt: number, nowSec: number): string => {
+  if (!Number.isFinite(resetsAt) || resetsAt <= 0) return '';
+  return clockOf(resetsAt, resetsAt - nowSec >= 22 * 3600);
+};
+
+/** The card's reset line: «через 2 ч 10 мин» for the 5-hour window, «ср 07:59» for a week, a date for a month. */
+const resetLine = (kind: WindowKind, resetsAt: number, nowSec: number): string => {
+  if (!Number.isFinite(resetsAt) || resetsAt <= 0) return '';
+  if (kind === 'five_hour') return t('next.picker.limitsResetIn', { span: span(resetsAt - nowSec) });
+  return t('next.picker.limitsReset', { reset: resetClock(kind, resetsAt) });
+};
+
+const toEpochSec = (ts: number | null | undefined): number | undefined => {
+  if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) return undefined;
+  if (ts > 1e14) return ts / 1e6;
+  if (ts > 1e11) return ts / 1e3;
+  return ts;
+};
+
+const formatTimeHHMM = (tsSec: number): string => {
+  const sec = toEpochSec(tsSec);
+  if (sec === undefined) return '';
+  return clockOf(sec, false);
+};
+
+const accountWindowsOf = (a: IProviderAccount): { kind: WindowKind; window: LimitWindow }[] => {
+  if (a.windows && a.windows.length > 0) {
+    return a.windows.map((w) => {
+      const kind: WindowKind =
+        w.kind === 'five_hour' ? 'five_hour' : w.kind === 'month' ? 'month' : 'seven_day';
+      return { kind, window: { usedPct: w.usedPct, resetsAt: w.resetsAt, forecast: null } };
+    });
+  }
+  if (a.leftPct !== undefined) {
+    return [
+      {
+        kind: 'seven_day',
+        window: {
+          usedPct: Math.max(0, Math.min(100, 100 - a.leftPct)),
+          resetsAt: a.resetsAt ?? 0,
+          forecast: null,
+        },
+      },
+    ];
+  }
+  return [];
+};
+
+const LimitRingChip = ({
+  name,
+  windows,
+  nowSec,
+  mini = false,
+  flat = false,
+  accountLabel,
+  updatedAt,
+}: {
+  name: string;
+  windows: readonly { kind: WindowKind; window: LimitWindow }[];
+  nowSec: number;
+  mini?: boolean;
+  flat?: boolean;
+  accountLabel?: string;
+  updatedAt?: number;
+}) => {
+  if (windows.length === 0) return null;
+  const left = (w: LimitWindow) => Math.max(0, leftOf(w));
+  const lvl = (w: LimitWindow): 'out' | 'warn' | 'ok' => {
+    const l = left(w);
+    return l <= 0 ? 'out' : l <= 10 ? 'warn' : 'ok';
+  };
+  const top = [...windows].sort((a, b) => b.window.usedPct - a.window.usedPct)[0];
+  const minLeft = left(top.window);
+  const topLvl = lvl(top.window);
+  const out = minLeft <= 0;
+  const warn = !out && minLeft <= 10;
+  const reset = formatReset(top.window.resetsAt, nowSec);
+  const label = out ? (reset ? `до ${reset}` : '0%') : `${minLeft}%`;
+  const tipParts = windows.map((w) => `${windowName(w.kind)}: ${left(w.window)}%`);
+  const tipLabel = `${name} · ${tipParts.join(' · ')}`;
+  const updatedStr = formatTimeHHMM(updatedAt ?? nowSec);
+  const footParts = [
+    accountLabel,
+    updatedStr ? t('next.picker.limitsUpdatedAt', { time: updatedStr }) : '',
+  ].filter(Boolean);
+  const tipCard = (
+    <div className="hx-ltip">
+      <div className="hx-ltip__h">
+        <span className="hx-ltip__ttl2">{t('next.picker.limitsCardTitle', { agent: name })}</span>
+        <span className={`hx-ltip__big hx-ltip__big--${topLvl}`}>{minLeft}%</span>
+      </div>
+      {windows.map((w) => {
+        const rem = left(w.window);
+        const wLvl = lvl(w.window);
+        const r = rem <= 0 ? formatReset(w.window.resetsAt, nowSec) : '';
+        const line = rem <= 0 ? '' : resetLine(w.kind, w.window.resetsAt, nowSec);
+        return (
+          <div key={w.kind}>
+            <div className="hx-ltip__top">
+              <span>{windowName(w.kind)}</span>
+              <span className={`hx-ltip__p hx-ltip__p--${wLvl}`}>{rem}%</span>
+            </div>
+            <div className="hx-ltip__bar">
+              <i className={`hx-ltip__f--${wLvl}`} style={{ width: `${rem}%` }} />
+            </div>
+            {(r || line) && (
+              <div className="hx-ltip__rs">{r ? t('next.picker.limitsAvailable', { reset: r }) : line}</div>
+            )}
+          </div>
+        );
+      })}
+      {footParts.length > 0 && (
+        <div className="hx-ltip__ft">
+          <Icon name="clock" size="sm" />
+          <span>{footParts.join(' · ')}</span>
+        </div>
+      )}
+    </div>
+  );
+  const cls = `hx-pk__lim${mini ? ' hx-pk__lim--mini' : ''}${flat ? ' hx-pk__lim--flat' : ''}${out ? ' hx-pk__lim--out' : warn ? ' hx-pk__lim--warn' : ''}`;
+  const r = 6;
+  const c = 2 * Math.PI * r;
+  const dash = `${((minLeft / 100) * c).toFixed(2)} ${c.toFixed(2)}`;
+  return (
+    <Tooltip label={tipLabel} content={tipCard}>
+      <span className={cls}>
+        <span className="hx-pk__lim-in">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <circle className="hx-pk__lim-t" cx="8" cy="8" r={r} />
+            <circle
+              className={`hx-pk__lim-v hx-pk__lim-v--${topLvl}`}
+              cx="8"
+              cy="8"
+              r={r}
+              style={{ strokeDasharray: dash }}
+            />
+          </svg>
+          <span className="hx-pk__lim-n">{label}</span>
+        </span>
+      </span>
+    </Tooltip>
+  );
+};
+
+const InfoHintIcon = ({ text }: { text: string }) => (
+  <Tooltip label={text}>
+    <span className="hx-pk__qh" role="img" aria-label={text} onClick={(e) => e.stopPropagation()}>
+      <Icon name="circle-question-mark" size="sm" />
+    </span>
+  </Tooltip>
+);
 
 const ModelPicker = ({
   value,
@@ -198,76 +441,94 @@ const ModelPicker = ({
   multi,
   handoff = null,
   machine = null,
+  accounts = null,
   extra = null,
   limits = null,
+  allLimits = null,
 }: IModelPickerProps) => {
   const [open, setOpen] = useState(false);
   const media = useProviderMedia(mediaMachine);
   useCoverField(open);
-  const [view, setView] = useState<TView>(VIEW.effort);
-  const [browse, setBrowse] = useState(choiceAgentKey(value));
+  const [view, setView] = useState<TView>(VIEW.main);
+  const [dir, setDir] = useState<'fwd' | 'back' | ''>('');
+  const [browseGroupKey, setBrowseGroupKey] = useState<string>('');
+  const [browseMemberKey, setBrowseMemberKey] = useState<string>(choiceAgentKey(value));
+  const [showOlder, setShowOlder] = useState(false);
+  const [savedQuick, setSavedQuick] = useState<string[] | null>(() => loadQuickModels());
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === QUICK_MODELS_STORAGE_KEY) setSavedQuick(loadQuickModels());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+  const [drag, setDrag] = useState<{
+    key: string;
+    from: number;
+    to: number;
+    dy: number;
+    rowH: number;
+  } | null>(null);
+  const [eslDown, setEslDown] = useState(false);
+  const [thumbDir, setThumbDir] = useState<{ effort: number; mode: number; run: number }>({
+    effort: 1,
+    mode: 1,
+    run: 1,
+  });
+  const [landed, setLanded] = useState<string | null>(null);
+  const [pendingSwitch, setPendingSwitch] = useState<{
+    target: IPickerAgent;
+    model: AgentModel;
+    fromView: TView;
+  } | null>(null);
+  const [carryMode, setCarryMode] = useState<TQuickHandoffMode>('note');
+  const [switchBusy, setSwitchBusy] = useState(false);
+  const [switchErr, setSwitchErr] = useState<string | null>(null);
+  const dragRef = useRef<{ key: string; y0: number; from: number; n: number; h: number } | null>(null);
+
   const { mounted, state } = usePresentFlag(open, EXIT_MS);
   const anchorRef = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<HTMLButtonElement | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const sliderRef = useRef<HTMLDivElement>(null);
-  const segRef = useRef<HTMLDivElement>(null);
 
   const agent = agents.find((a) => agentKey(a) === choiceAgentKey(value)) ?? agents[0];
-  // The agents of the second screen: the chat's own, then those a handoff goes to.
-  const listed = handoff
-    ? [...agents, ...handoff.agents.filter((a) => !agents.some((own) => agentKey(own) === agentKey(a)))]
-    : agents;
-  const segmented = !locked || listed.length > 1;
+  const listed = useMemo(
+    () =>
+      handoff
+        ? [...agents, ...handoff.agents.filter((a) => !agents.some((own) => agentKey(own) === agentKey(a)))]
+        : agents,
+    [agents, handoff],
+  );
+  const groups = useMemo(() => pickerGroups(listed, agentKey, extra ? EXTRA_KEY : null), [listed, extra]);
+  const currentGroup = groupOfKey(groups, choiceAgentKey(value));
+  const activeGroup: IPickerGroup | undefined =
+    groups.find((g) => g.key === browseGroupKey) ?? currentGroup ?? groups[0];
+
   const model = modelOf(agent, value.model);
-  // The depth is the one the chat is known to run at: a model's default is not made up for a chat that never said.
   const effort = value.effort;
   const stops = stopsOf(model);
   const step = effort ? stops.indexOf(effort) : -1;
-  const browseIndex =
-    extra && browse === EXTRA_KEY
-      ? listed.length
-      : Math.max(
-          0,
-          listed.findIndex((a) => agentKey(a) === browse),
-        );
-  // The tabs are vendors; OpenAI's ways of working are a row under its tab (picker-groups.ts).
-  const groups = pickerGroups(listed, agentKey, extra ? EXTRA_KEY : null);
-  const group = groupOfKey(groups, browse) ?? groups[0];
-  const groupIndex = Math.max(0, groups.indexOf(group));
-  const openGroup = (g: IPickerGroup) => {
-    if (g.members.some((m) => m.key === browse)) return;
-    const first = g.members[0];
-    if (first) setBrowse(first.key);
-  };
-  // The agent strip scrolls when the agents do not fit: the backing is placed by measure and the chosen one is brought in.
-  useLayoutEffect(() => {
-    const seg = segRef.current;
-    const item = seg?.querySelectorAll<HTMLElement>('.hx-seg__item')[groupIndex];
-    if (!seg || !item) return;
-    seg.style.setProperty('--gx', `${item.offsetLeft}px`);
-    seg.style.setProperty('--gw', `${item.offsetWidth}px`);
-    seg.scrollLeft = Math.max(0, item.offsetLeft - (seg.clientWidth - item.offsetWidth) / 2);
-  }, [groupIndex, groups.length, view]);
   const frozen = !!blocked || !!busy;
+
   const ultracodeOffered = offersUltracode && model?.ultracode === true;
   const ultracode = ultracodeOffered && value.ultracode;
-  // An ask that would turn the mode the other way and is not confirmed yet; null when none waits.
   const asked =
     ultracodeOffered && ultracodeAsked !== null && ultracodeAsked !== ultracode ? ultracodeAsked : null;
   const switchOn = asked ?? ultracode;
   const ultraHint =
     asked === null ? t('next.picker.ultracodeTitle') : t(ULTRACODE_WAITS[asked ? 'on' : 'off']);
+
   const fastOffered = model?.fast === true;
   const fast = fastOffered && value.fast === true;
   const fastWaits = fastOffered && fastAsked !== null && fastAsked !== fast ? fastAsked : null;
   const fastHint = fastWaits === null ? t('next.picker.fastHint') : t(FAST_WAITS[fastWaits ? 'on' : 'off']);
+
   const sessionPermission = value.permission ?? runsIn;
   const permission = sessionPermission ?? agent.defaultPermission ?? 'ask';
   const permissionWaits = permissionAsked !== null && permissionAsked !== permission ? permissionAsked : null;
   const permissionShown = permissionWaits ?? permission;
   const permissionHint = t('next.picker.permissionWaits');
-  // Which setting the segment is: a running chat keeps the mode it runs in, whatever the machine's default is now (#124).
   const permissionScope = t(
     locked && sessionPermission != null
       ? 'next.picker.permissionScope.session'
@@ -276,13 +537,12 @@ const ModelPicker = ({
         : 'next.picker.permissionScope.machine',
     { mode: t(`next.picker.permission.${permission}`) },
   );
-  const catalogLine = catalogNote(agent);
-  // What a change sends keeps the asks of the other modes that still wait: a turn of one control does not take them back.
+
   const keep = {
     ...(fastWaits !== null ? { fast: fastWaits } : {}),
     ...(permissionWaits !== null ? { permission: permissionWaits } : {}),
   };
-  // Where the thumb and the stops stand, for any number of stops (each model has its own count).
+
   const along = (i: number) => String(stops.length > 1 ? i / (stops.length - 1) : 0);
   useLayoutEffect(() => {
     const slider = sliderRef.current;
@@ -290,7 +550,11 @@ const ModelPicker = ({
     slider.style.setProperty('--p', along(step));
   });
 
-  // Keep the current view during the exit animation; reopening resets it below.
+  const navigate = (next: TView) => {
+    setDir(VIEW_ORDER[next] >= VIEW_ORDER[view] ? 'fwd' : 'back');
+    setView(next);
+  };
+
   const close = () => setOpen(false);
   useOnePopover(open, close);
   const toggle = () => {
@@ -298,17 +562,30 @@ const ModelPicker = ({
       close();
       return;
     }
-    setView(VIEW.effort);
-    setBrowse(choiceAgentKey(value));
+    setDir('');
+    setView(VIEW.main);
+    setShowOlder(false);
+    setPendingSwitch(null);
+    setSwitchBusy(false);
+    setSwitchErr(null);
+    setBrowseMemberKey(choiceAgentKey(value));
+    setBrowseGroupKey(currentGroup?.key ?? groups[0]?.key ?? '');
     setOpen(true);
   };
+
   const setStep = (i: number) => {
     if (frozen || stops.length === 0) return;
-    const next = stops[Math.max(0, Math.min(stops.length - 1, i))];
-    if (next !== effort) onChange({ ...value, ...keep, effort: next });
+    const clamped = Math.max(0, Math.min(stops.length - 1, i));
+    const next = stops[clamped];
+    if (next !== effort) {
+      if (step >= 0 && clamped !== step) {
+        setThumbDir((d) => ({ ...d, effort: clamped > step ? 1 : -1 }));
+      }
+      onChange({ ...value, ...keep, effort: next });
+    }
   };
 
-  // Outside press and Esc close; arrows move the depth on its screen.
+  // Outside press, Esc, and arrow keys on main screen
   useEffect(() => {
     if (!open) return;
     const onDown = (event: PointerEvent) => {
@@ -316,7 +593,7 @@ const ModelPicker = ({
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') close();
-      if (view === VIEW.effort && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+      if (view === VIEW.main && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
         setStep(step + (event.key === 'ArrowRight' ? 1 : -1));
       }
     };
@@ -328,21 +605,26 @@ const ModelPicker = ({
     };
   });
 
-  // The popover's height follows the active screen; in the carousel only the visible list counts.
-  useLayoutEffect(() => {
+  // Popover position & height fit within visible viewport bounds horizontally and vertically (HRN-1908)
+  const placePopover = () => {
     const pop = popRef.current;
     if (!pop) return;
     const pane = pop.querySelector<HTMLElement>('.hx-picker__pane[data-active="true"]');
     if (!pane) return;
-    // The content's own height, not the box's: an active screen is capped by --hx-picker-max from the last pass, and
-    // taking the capped box minus the other lists' extra height shrank the popup to a stub (one model row).
-    let height = pane.scrollHeight;
-    const carousel = pane.querySelector<HTMLElement>('.hx-carousel');
-    const list = carousel?.querySelector<HTMLElement>('.hx-options[data-active="true"]');
-    if (carousel && list) height -= carousel.offsetHeight - list.offsetHeight;
-    // It always fits the window: over the pill while there is room, under it when there is more room there, and
-    // scrolled inside (the limits stuck to its foot) when neither side holds it whole.
     const anchor = anchorRef.current?.getBoundingClientRect();
+    if (anchor) {
+      const hBounds = horizontalBounds(anchorRef.current);
+      const availW = Math.max(0, hBounds.right - hBounds.left - 2 * POP_EDGE);
+      if (availW > 0) {
+        pop.style.setProperty('--hx-picker-max-w', `${availW}px`);
+      }
+      const popW = pop.offsetWidth || Math.min(POP_WIDTH, availW || POP_WIDTH);
+      const offsetLeft = clampPopoverLeft(anchor.left, popW, hBounds.left, hBounds.right);
+      pop.style.setProperty('--hx-picker-left', `${offsetLeft}px`);
+      const originX = Math.max(12, Math.min(popW - 12, 16 - offsetLeft));
+      pop.style.setProperty('--hx-picker-origin-x', `${originX}px`);
+    }
+    let height = pane.scrollHeight;
     if (anchor) {
       const bounds = visibleBounds(anchorRef.current);
       const above = anchor.top - bounds.top - POP_GAP - POP_EDGE;
@@ -354,28 +636,52 @@ const ModelPicker = ({
       height = Math.min(height, room);
     }
     pop.style.height = `${height}px`;
+  };
+
+  useLayoutEffect(placePopover);
+
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener('resize', placePopover);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', placePopover);
+    return () => {
+      window.removeEventListener('resize', placePopover);
+      vv?.removeEventListener('resize', placePopover);
+    };
   });
 
   const stepAt = (x: number) => {
     const slider = sliderRef.current;
     if (!slider || stops.length < 2) return;
     const box = slider.getBoundingClientRect();
-    const p = (x - box.left - box.height / 2) / (box.width - box.height);
-    setStep(Math.round(p * (stops.length - 1)));
+    const idx = Math.max(
+      0,
+      Math.min(stops.length - 1, Math.floor(((x - box.left) / box.width) * stops.length)),
+    );
+    setStep(idx);
   };
   const onSliderDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (frozen) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    setEslDown(true);
     stepAt(event.clientX);
   };
   const onSliderMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) stepAt(event.clientX);
   };
+  const onSliderUp = () => setEslDown(false);
 
-  // Another agent of a created chat is a handoff: the preview opens, the chat stays as it is.
   const crosses = (target: IPickerAgent) => locked && agentKey(target) !== choiceAgentKey(value);
   const pick = (target: IPickerAgent, next: AgentModel, add = false) => {
     if (handoff && crosses(target)) {
+      if (handoff.onQuickHandoff) {
+        setPendingSwitch({ target, model: next, fromView: view });
+        setCarryMode(limitOut ? 'history' : 'note');
+        setSwitchErr(null);
+        navigate(VIEW.switch);
+        return;
+      }
       close();
       handoff.onPick(target, next);
       return;
@@ -386,8 +692,25 @@ const ModelPicker = ({
       return;
     }
     onChange(withModel(value, target, next));
-    setView(VIEW.effort);
+    setShowOlder(false);
+    navigate(VIEW.main);
   };
+
+  const confirmSwitch = async () => {
+    if (!pendingSwitch || !handoff?.onQuickHandoff || switchBusy) return;
+    const mode: TQuickHandoffMode = carryMode === 'note' && limitOut ? 'history' : carryMode;
+    setSwitchBusy(true);
+    setSwitchErr(null);
+    try {
+      await handoff.onQuickHandoff(pendingSwitch.target, pendingSwitch.model, mode);
+      close();
+    } catch (failure) {
+      setSwitchErr(failure instanceof Error ? failure.message : t('next.newChat.failed'));
+    } finally {
+      setSwitchBusy(false);
+    }
+  };
+
   const chosenKeys = new Set((multi?.chosen ?? []).map(choiceKey));
   const isChosen = (target: IPickerAgent, m: AgentModel) =>
     multi
@@ -396,23 +719,26 @@ const ModelPicker = ({
   const more = multi ? multi.chosen.length - 1 : 0;
   const startsOn = machine?.choices.find((c) => c.id === machine.current) ?? null;
 
-  // Another chat's model (or depth) changes the pill's words: they fade in (keyed, styles/composer.css) and the pill
-  // eases to its new width instead of jumping.
   const name = modelName(agent, value.model);
-  useGlide(
-    pill,
-    [name, effort ?? '', more, agent.vendor ?? value.provider, ultracode, fast].join('|'),
-    'width',
-  );
+  useGlide(pill, [name, effort ?? '', more, agentMark(agent), ultracode, fast].join('|'), 'width');
 
-  // The limits in the pill's hint (the bars by the context ring show them in the field).
   const nowSec = useNow() / 1000;
-  const limitsTip =
-    limits?.state === 'ready'
-      ? windowsOf(limits.limits, nowSec)
-          .map((w) => `${windowShort(w.kind)} ${leftOf(w.window)}%`)
-          .join(' · ')
-      : '';
+  const limitWindows = limits?.state === 'ready' ? windowsOf(limits.limits, nowSec) : [];
+  const hasLimits = limitWindows.length > 0;
+  const limitOut = limitWindows.some((w) => leftOf(w.window) <= 0);
+  const limitResetStr = (() => {
+    const outWin = limitWindows.find((w) => leftOf(w.window) <= 0);
+    return outWin ? formatReset(outWin.window.resetsAt, nowSec) : '';
+  })();
+  const limitsTip = limitWindows.map((w) => `${windowName(w.kind)} ${leftOf(w.window)}%`).join(' · ');
+  const limitWarn = limitWindows.some((w) => leftOf(w.window) <= 10);
+  const activeAccount = accounts?.active ?? null;
+  const activeAccountLabel = activeAccount
+    ? [activeAccount.name, activeAccount.plan].filter(Boolean).join(' ')
+    : undefined;
+  const showAccountRow = !!(accounts && accounts.list.length > 0 && activeAccount);
+  const showVmRow = !showAccountRow && !!(machine && startsOn);
+  const canOpenVmPane = showAccountRow || !!machine;
 
   const hint = (): string => {
     if (blocked) return blocked;
@@ -422,6 +748,257 @@ const ModelPicker = ({
     if (model.defaultEffort)
       return t('next.picker.effortProviderDefault', { level: effortLabel(model.defaultEffort) });
     return t('next.picker.effortUnknownHint');
+  };
+
+  // Quick-access model list
+  const currentQuickKey = value.model ? quickModelKey(agent, value.model) : null;
+  const singleAgentOnly = locked && !handoff && listed.length <= 1;
+  const quickEntries = useMemo(() => {
+    if (singleAgentOnly) {
+      return agent.available
+        ? agent.models.map((m) => ({ key: quickModelKey(agent, m.id), agent, model: m }))
+        : [];
+    }
+    return resolveQuickEntries(listed, savedQuick, currentQuickKey);
+  }, [singleAgentOnly, agent, listed, savedQuick, currentQuickKey]);
+
+  const quickKeySet = useMemo(() => new Set(quickEntries.map((e) => e.key)), [quickEntries]);
+  const addableEntries = useMemo(() => {
+    const out: { key: string; agent: IPickerAgent; model: AgentModel }[] = [];
+    for (const a of listed) {
+      if (!a.available) continue;
+      for (const m of a.models) {
+        const k = quickModelKey(a, m.id);
+        if (!quickKeySet.has(k)) out.push({ key: k, agent: a, model: m });
+      }
+    }
+    return out;
+  }, [listed, quickKeySet]);
+
+  const updateQuick = (nextKeys: string[], markLanded?: string) => {
+    setSavedQuick(nextKeys);
+    saveQuickModels(nextKeys);
+    if (markLanded) setLanded(markLanded);
+  };
+
+  // Pointer drag-and-drop for Quick Access edit list
+  useEffect(() => {
+    if (!open || view !== VIEW.edit) return;
+    const onMove = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const dy = e.clientY - d.y0;
+      const to = Math.max(0, Math.min(d.n - 1, d.from + Math.round(dy / d.h)));
+      setDrag({ key: d.key, from: d.from, to, dy, rowH: d.h });
+    };
+    const onUp = () => {
+      const d = dragRef.current;
+      if (!d) return;
+      dragRef.current = null;
+      setDrag((cur) => {
+        if (cur && cur.to !== cur.from) {
+          const keys = quickEntries.map((e) => e.key);
+          const next = keys.filter((x) => x !== d.key);
+          next.splice(cur.to, 0, d.key);
+          updateQuick(next, d.key);
+        }
+        return null;
+      });
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [open, view, quickEntries]);
+
+  const startDrag = (e: ReactPointerEvent<HTMLDivElement>, key: string, index: number) => {
+    if ((e.target as HTMLElement).closest('.hx-pk__rb')) return;
+    const h = e.currentTarget.offsetHeight || 38;
+    dragRef.current = { key, y0: e.clientY, from: index, n: quickEntries.length, h };
+    setLanded(null);
+    setDrag({ key, from: index, to: index, dy: 0, rowH: h });
+    e.preventDefault();
+  };
+
+  // OpenAI Format selector on the main pane when the current vendor is OpenAI and multiple formats exist
+  const openAIGroup = !locked && currentGroup && currentGroup.members.length > 1 ? currentGroup : null;
+  const openAIMemberIdx = openAIGroup
+    ? Math.max(
+        0,
+        openAIGroup.members.findIndex((m) => m.key === choiceAgentKey(value)),
+      )
+    : 0;
+  const switchOpenAIFormat = (memberKey: string) => {
+    if (memberKey === EXTRA_KEY) {
+      if (extra) {
+        setBrowseGroupKey(openAIGroup?.key ?? '');
+        setBrowseMemberKey(EXTRA_KEY);
+        navigate(VIEW.prov);
+      }
+      return;
+    }
+    const target = listed.find((a) => agentKey(a) === memberKey);
+    if (!target || !target.available || target.models.length === 0) {
+      setBrowseGroupKey(openAIGroup?.key ?? '');
+      setBrowseMemberKey(memberKey);
+      navigate(VIEW.prov);
+      return;
+    }
+    const sameModel = target.models.find((m) => m.id === value.model) ?? target.models[0];
+    onChange(withModel(value, target, sameModel));
+  };
+
+  const openProviderGroup = (g: IPickerGroup, memberKey?: string) => {
+    setBrowseGroupKey(g.key);
+    setBrowseMemberKey(memberKey ?? g.members[0]?.key ?? '');
+    setShowOlder(false);
+    navigate(VIEW.prov);
+  };
+
+  // Resolve the active member on the Provider screen
+  const activeMemberKey = activeGroup?.members.some((m) => m.key === browseMemberKey)
+    ? browseMemberKey
+    : (activeGroup?.members[0]?.key ?? '');
+  const activeAgent =
+    activeMemberKey === EXTRA_KEY ? null : (listed.find((a) => agentKey(a) === activeMemberKey) ?? null);
+  const activeOperations =
+    onMediaPick && activeAgent?.profile
+      ? (media ?? []).filter((row) => row.profileId === activeAgent.profile)
+      : [];
+  const visibleProvModels = activeAgent
+    ? activeAgent.models.filter((m) => !activeOperations.some((row) => row.chatModel === m.id))
+    : [];
+  const { primary: primaryProvModels, older: olderProvModels } = splitProviderModels(
+    visibleProvModels,
+    activeAgent && agentKey(activeAgent) === choiceAgentKey(value) ? value.model : null,
+  );
+  const shownProvModels = showOlder ? [...primaryProvModels, ...olderProvModels] : primaryProvModels;
+  const showAllModelsRow = !singleAgentOnly && (groups.length > 1 || addableEntries.length > 0 || !!extra);
+
+  const windowsForTarget = (target: IPickerAgent) => {
+    if (agentKey(target) === choiceAgentKey(value) && limitWindows.length > 0) {
+      return {
+        windows: limitWindows,
+        updatedAt: limits?.state === 'ready' ? toEpochSec(limits.limits?.updatedAt) : undefined,
+        accountLabel: activeAccountLabel,
+      };
+    }
+    const owner = limitsOwnerOf({ provider: target.provider, profile: target.profile ?? null });
+    if (allLimits && owner) {
+      const provLim = limitsOfOwner(allLimits, owner);
+      if (provLim) {
+        const wins = windowsOf(provLim, nowSec);
+        if (wins.length > 0) {
+          return {
+            windows: wins,
+            updatedAt: toEpochSec(provLim.updatedAt),
+            accountLabel: provLim.plan ?? undefined,
+          };
+        }
+      }
+    }
+    if (limits?.state === 'ready' && limits.others && owner) {
+      const match = limits.others.find((o) =>
+        owner.profile === null
+          ? o.provider === owner.provider && o.name === null
+          : o.key === owner.profile || o.name === target.short,
+      );
+      if (match) {
+        const wins = windowsOf(match.limits, nowSec);
+        if (wins.length > 0) {
+          return {
+            windows: wins,
+            updatedAt: toEpochSec(match.limits.updatedAt),
+            accountLabel: match.limits.plan ?? undefined,
+          };
+        }
+      }
+    }
+    return null;
+  };
+
+  const renderModelRow = (target: IPickerAgent, m: AgentModel, idx: number, showLogo: boolean) => {
+    const across = crosses(target);
+    const selected = isChosen(target, m);
+    const waitingMedia = !!target.profile && !!mediaMachine && media === null;
+    const disabled = (frozen && !across) || waitingMedia;
+    const rowLim = windowsForTarget(target);
+    const rowOut = Boolean(rowLim && rowLim.windows.some((w) => leftOf(w.window) <= 0));
+    const accKey = target.profile ?? target.provider;
+    const rawAccTag = showLogo ? accounts?.labelByKey[accKey] : undefined;
+    const accTag = rawAccTag === 'auto' ? t('next.picker.accountAutoShort') : rawAccTag;
+    return (
+      <div key={`${agentKey(target)}:${m.id}`} className="hx-option-row" data-multi={multi ? '' : undefined}>
+        {multi && !across && (
+          <button
+            type="button"
+            role="checkbox"
+            className="hx-option__box"
+            disabled={frozen || waitingMedia}
+            aria-checked={selected}
+            aria-label={t('next.picker.multiAdd', { model: m.label })}
+            onClick={() => pick(target, m, true)}
+          >
+            <Icon name="check" size="sm" />
+          </button>
+        )}
+        <button
+          type="button"
+          role="option"
+          className={`hx-pk__row hx-option is-st${selected ? ' is-cur' : ''}${rowOut ? ' is-out' : ''}`}
+          style={{ animationDelay: `${idx * 22}ms` }}
+          disabled={disabled}
+          data-handoff={across || undefined}
+          aria-selected={selected}
+          onClick={(event) => pick(target, m, event.shiftKey || event.ctrlKey || event.metaKey)}
+        >
+          {showLogo && (
+            <span className="hx-pk__logo">
+              <i className="hx-agent" data-agent={agentMark(target)} aria-hidden="true" />
+            </span>
+          )}
+          <span className="hx-pk__nm">
+            {m.label}
+            {accTag && <span className="hx-pk__acc">{accTag}</span>}
+          </span>
+          {rowLim && (
+            <span className="hx-pk__limw">
+              <LimitRingChip
+                name={target.short}
+                windows={rowLim.windows}
+                nowSec={nowSec}
+                mini
+                accountLabel={rowLim.accountLabel}
+                updatedAt={rowLim.updatedAt}
+              />
+            </span>
+          )}
+          {across && (
+            <Tooltip
+              label={`${t('next.picker.opensNewChat')} · ${t('next.picker.opensNewChatBody', {
+                from: agent.short,
+                to: target.short,
+              })}`}
+              content={
+                <div className="hx-ltip hx-ltip--compact">
+                  <div className="hx-ltip__ttl">{t('next.picker.opensNewChat')}</div>
+                  <div className="hx-ltip__nc">
+                    {t('next.picker.opensNewChatBody', { from: agent.short, to: target.short })}
+                  </div>
+                </div>
+              }
+            >
+              <span aria-label={t('next.handoff.pickOption', { agent: target.short })}>
+                <Icon name="message-square-plus" size="sm" className="hx-pk__nc" />
+              </span>
+            </Tooltip>
+          )}
+          {!across && selected && <Icon name="check" size="sm" className="hx-pk__ck" />}
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -441,16 +1018,7 @@ const ModelPicker = ({
             {limitsTip ? `${t('next.composer.modelTip')} · ${limitsTip}` : t('next.composer.modelTip')}
           </span>
         )}
-        <i className="hx-agent" data-agent={agent.vendor ?? value.provider} aria-hidden="true" />
-        {ultracode && (
-          <i
-            className="hx-icon hx-model__ultra"
-            data-i="workflow"
-            data-size="sm"
-            role="img"
-            aria-label={t('next.picker.ultracode')}
-          />
-        )}
+        <i className="hx-agent" data-agent={agentMark(agent)} aria-hidden="true" />
         {fast && (
           <i
             className="hx-icon hx-model__fast"
@@ -468,9 +1036,11 @@ const ModelPicker = ({
             {effortLabel(effort)}
           </span>
         )}
+        {limitWarn && <span className="hx-model__warn" aria-hidden="true" />}
         {more > 0 && <span className="hx-model__more">{`+${more}`}</span>}
-        <Icon name="chevron-down" size="sm" className="hx-model__chev" />
+        <Icon name="chevron-up" size="sm" className="hx-model__chev" />
       </button>
+
       {mounted && (
         <div
           ref={popRef}
@@ -480,418 +1050,960 @@ const ModelPicker = ({
           aria-label={t('next.composer.modelTip')}
         >
           <div className="hx-picker__panes">
-            <div className="hx-picker__pane" data-pane="effort" data-active={view === VIEW.effort}>
-              <div className="hx-picker__top">
+            {/* 1. MAIN SCREEN */}
+            {view === VIEW.main && (
+              <div
+                key="main"
+                className="hx-picker__pane"
+                data-pane="main"
+                data-active="true"
+                data-dir={dir || undefined}
+              >
                 <button
                   type="button"
-                  className="hx-picker__center"
-                  onClick={() => {
-                    setBrowse(choiceAgentKey(value));
-                    setView(VIEW.models);
-                  }}
+                  className="hx-picker__center hx-pk__row is-big"
+                  onClick={() => navigate(VIEW.models)}
                 >
-                  <span className="hx-picker__model">
-                    <i className="hx-agent" data-agent={agent.vendor ?? value.provider} aria-hidden="true" />
-                    <span className="hx-picker__model-text">{modelLine(agent, value.model)}</span>
-                    <Icon name="chevron-right" size="sm" />
+                  <span className="hx-pk__logo">
+                    <i className="hx-agent" data-agent={agentMark(agent)} aria-hidden="true" />
                   </span>
-                </button>
-              </div>
-              {stops.length > 1 && (
-                <>
-                  <div
-                    ref={sliderRef}
-                    className="hx-effort"
-                    data-n={stops.length}
-                    data-p={step < 0 ? undefined : step}
-                    data-frozen={frozen || undefined}
-                    role="slider"
-                    aria-label={t('next.picker.effortLabel')}
-                    aria-valuemin={0}
-                    aria-valuemax={stops.length - 1}
-                    aria-valuenow={step < 0 ? undefined : step}
-                    aria-valuetext={effort ? effortLabel(effort) : t('next.picker.effortUnknown')}
-                    aria-disabled={frozen || undefined}
-                    title={hint()}
-                    onPointerDown={onSliderDown}
-                    onPointerMove={onSliderMove}
-                  >
-                    <div className="hx-effort__fill" />
-                    {stops.map((stop, i) => (
-                      <button
-                        key={stop}
-                        type="button"
-                        tabIndex={-1}
-                        className="hx-effort__stop"
-                        data-k={i}
-                        ref={(el) => el?.style.setProperty('--k', along(i))}
-                        data-on={i <= step}
-                        aria-label={effortLabel(stop)}
+                  <span className={`hx-pk__nm${hasLimits ? ' hx-pk__nm--fit' : ''} hx-picker__model`}>
+                    <span className="hx-picker__model-text">{modelLine(agent, value.model)}</span>
+                  </span>
+                  {hasLimits && (
+                    <span className="hx-pk__limw">
+                      <LimitRingChip
+                        name={agent.short}
+                        windows={limitWindows}
+                        nowSec={nowSec}
+                        accountLabel={activeAccountLabel}
                       />
-                    ))}
-                    <div className="hx-effort__thumb" />
-                  </div>
-                  <div
-                    className="hx-effort__labels"
-                    ref={(el) => el?.style.setProperty('--n', String(stops.length))}
-                    aria-hidden="true"
-                  >
-                    {stops.map((stop) => (
-                      <span
-                        key={stop}
-                        className="hx-effort__label"
-                        data-chosen={stop === effort || undefined}
-                      >
-                        {effortLabel(stop)}
-                      </span>
-                    ))}
-                  </div>
-                </>
-              )}
-              {/* The depth's words are the slider's hint; a line stays only where there is no slider to hover. */}
-              {(blocked || stops.length < 2 || (!effort && model?.defaultEffort)) && (
-                <div className="hx-picker__hint">{hint()}</div>
-              )}
-              {model?.effortUnknown && agent.profile && !blocked && (
-                <div className="hx-picker__hint">{t('next.picker.effortConfigure')}</div>
-              )}
-              <div className="hx-perm" data-frozen={frozen || undefined}>
-                <div className="hx-picker__hint">{permissionScope}</div>
-                <div
-                  className="hx-perm__seg"
-                  role="radiogroup"
-                  aria-label={t('next.picker.permissionLabel')}
-                  ref={(el) =>
-                    el?.style.setProperty('--i', String(PERMISSION_MODES.indexOf(permissionShown)))
-                  }
-                >
-                  <span className="hx-perm__glider" />
-                  {PERMISSION_MODES.map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      role="radio"
-                      className="hx-perm__item"
-                      aria-checked={mode === permissionShown}
-                      data-mode={mode}
-                      title={t(`next.picker.permissionHint.${mode}`)}
-                      disabled={
-                        // Antigravity without its bridge runs ask and plan only; beside the bridge (it switches
-                        // models live) it takes bypass too.
-                        frozen ||
-                        (value.provider === 'antigravity' &&
-                          !agent?.canSwitch &&
-                          mode !== 'ask' &&
-                          mode !== 'plan')
-                      }
-                      onClick={() => {
-                        if (mode !== permissionShown) onChange({ ...value, ...keep, permission: mode });
-                      }}
-                    >
-                      <Icon name={PERMISSION_ICON[mode]} size="sm" />
-                      <span className="hx-perm__name">{t(`next.picker.permission.${mode}`)}</span>
-                    </button>
-                  ))}
-                </div>
-                {/* What a mode does is its hint; a line only while a change waits for the agent. */}
-                {permissionWaits !== null && (
-                  <div className="hx-perm__hint" data-pending>
-                    {permissionHint}
+                    </span>
+                  )}
+                  <Icon name="chevron-right" size="sm" className="hx-pk__chev" />
+                </button>
+
+                {openAIGroup && (
+                  <div className="hx-pk__fld">
+                    <div className="hx-pk__lbl">
+                      <Icon name="app-window" size="sm" />
+                      <span>{t('next.picker.modeTitle')}</span>
+                      <InfoHintIcon text={t('next.picker.modeHelp')} />
+                    </div>
+                    <div className="hx-pk__seg" role="group" aria-label={t('next.picker.modeTitle')}>
+                      <div
+                        className="hx-pk__seg-th"
+                        style={stretchThumbStyle(openAIMemberIdx, openAIGroup.members.length, thumbDir.run)}
+                      />
+                      {openAIGroup.members.map((m, mIdx) => {
+                        const mode = m.mode ?? OPENAI_MODE.harnessly;
+                        return (
+                          <button
+                            key={m.key}
+                            type="button"
+                            className="hx-pk__seg-btn"
+                            aria-pressed={m.key === choiceAgentKey(value)}
+                            onClick={() => {
+                              if (mIdx !== openAIMemberIdx) {
+                                setThumbDir((d) => ({ ...d, run: mIdx > openAIMemberIdx ? 1 : -1 }));
+                              }
+                              switchOpenAIFormat(m.key);
+                            }}
+                          >
+                            <Icon name={MODE_ICON[mode]} size="sm" />
+                            <span>{t(`next.picker.mode.${mode}`)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
-              </div>
-              {(fastOffered || ultracodeOffered) && (
-                <div className="hx-picker__chips">
-                  {fastOffered && (
-                    <Tooltip label={fastHint}>
+
+                {/* Effort pill slider (Sinopia board #141) */}
+                <div className="hx-pk__fld">
+                  <div className="hx-pk__lbl">
+                    <Icon name="gauge" size="sm" />
+                    <span>{t('next.picker.effortLabel')}</span>
+                    <InfoHintIcon text={t('next.picker.effortHelp')} />
+                  </div>
+                  {stops.length > 1 &&
+                    (() => {
+                      const n = stops.length;
+                      const idx = Math.max(0, step);
+                      return (
+                        <div
+                          ref={sliderRef}
+                          className={`hx-esl hx-effort${eslDown ? ' is-down' : ''}`}
+                          style={effortThumbStyle(idx, n, thumbDir.effort)}
+                          tabIndex={frozen ? -1 : 0}
+                          data-n={n}
+                          data-p={step < 0 ? undefined : step}
+                          data-frozen={frozen || undefined}
+                          role="slider"
+                          aria-label={t('next.picker.effortLabel')}
+                          aria-valuemin={0}
+                          aria-valuemax={n - 1}
+                          aria-valuenow={step < 0 ? undefined : step}
+                          aria-valuetext={effort ? effortLabel(effort) : t('next.picker.effortUnknown')}
+                          aria-disabled={frozen || undefined}
+                          title={hint()}
+                          onPointerDown={onSliderDown}
+                          onPointerMove={onSliderMove}
+                          onPointerUp={onSliderUp}
+                          onPointerCancel={onSliderUp}
+                        >
+                          <div className="hx-esl__fill" />
+                          {stops.map((stop, i) => (
+                            <button
+                              key={stop}
+                              type="button"
+                              tabIndex={-1}
+                              className={`hx-esl__cell${step >= 0 && i < step ? ' is-in' : ''}`}
+                              data-k={i}
+                              aria-label={effortLabel(stop)}
+                              title={effortLabel(stop)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setStep(i);
+                              }}
+                            />
+                          ))}
+                          <div className="hx-esl__pill" aria-hidden="true" />
+                          <div className="hx-esl__labels" aria-hidden="true">
+                            {stops.map((stop, i) => (
+                              <span
+                                key={stop}
+                                className={`hx-effort__label${i === step ? ' is-on' : ''}`}
+                                data-chosen={stop === effort || undefined}
+                              >
+                                {effortLabel(stop)}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  {(blocked || stops.length < 2 || (!effort && model?.defaultEffort)) && (
+                    <div className="hx-picker__hint">{hint()}</div>
+                  )}
+                  {model?.effortUnknown && agent.profile && !blocked && (
+                    <div className="hx-picker__hint">{t('next.picker.effortConfigure')}</div>
+                  )}
+                </div>
+
+                {/* Permission mode */}
+                <div className="hx-pk__fld hx-perm" data-frozen={frozen || undefined}>
+                  <div className="hx-pk__lbl">
+                    <Icon name="shield-check" size="sm" />
+                    <span>{t('next.picker.permissionLabel')}</span>
+                    <InfoHintIcon text={`${permissionScope} ${t('next.picker.permissionHelp')}`} />
+                  </div>
+                  <div className="hx-pk__seg" role="radiogroup" aria-label={t('next.picker.permissionLabel')}>
+                    <div
+                      className="hx-pk__seg-th"
+                      style={stretchThumbStyle(
+                        Math.max(0, PERMISSION_MODES.indexOf(permissionShown)),
+                        PERMISSION_MODES.length,
+                        thumbDir.mode,
+                      )}
+                    />
+                    {PERMISSION_MODES.map((mode, modeIdx) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        className="hx-pk__seg-btn hx-perm__item"
+                        aria-checked={mode === permissionShown}
+                        data-mode={mode}
+                        title={t(`next.picker.permissionHint.${mode}`)}
+                        disabled={
+                          frozen ||
+                          (value.provider === 'antigravity' &&
+                            !agent?.canSwitch &&
+                            mode !== 'ask' &&
+                            mode !== 'plan')
+                        }
+                        onClick={() => {
+                          if (mode !== permissionShown) {
+                            const prevIdx = Math.max(0, PERMISSION_MODES.indexOf(permissionShown));
+                            setThumbDir((d) => ({ ...d, mode: modeIdx > prevIdx ? 1 : -1 }));
+                            onChange({ ...value, ...keep, permission: mode });
+                          }
+                        }}
+                      >
+                        <Icon name={PERMISSION_ICON[mode]} size="sm" />
+                        <span>{t(`next.picker.permission.${mode}`)}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {permissionWaits !== null && (
+                    <div className="hx-perm__hint" data-pending>
+                      {permissionHint}
+                    </div>
+                  )}
+                </div>
+
+                {/* Inline switch rows: Fast & Ultracode */}
+                {(fastOffered || ultracodeOffered) && (
+                  <>
+                    <div className="hx-pk__sep" />
+                    {fastOffered ? (
                       <button
                         type="button"
                         role="switch"
-                        className="hx-picker__chip"
+                        className="hx-pk__row hx-picker__chip"
                         aria-checked={fastWaits ?? fast}
+                        aria-label={t('next.picker.fastChip')}
                         data-mode="fast"
                         data-on={fast || undefined}
                         data-pending={fastWaits !== null || undefined}
                         disabled={frozen}
                         onClick={() => onChange({ ...value, ...keep, fast: !(fastWaits ?? fast) })}
                       >
-                        <Icon name="zap" size="sm" className="hx-picker__chip-ic" />
-                        <span className="hx-picker__chip-name">{t('next.picker.fastChip')}</span>
+                        <Icon name="zap" size="sm" className="hx-pk__ic" />
+                        <span className="hx-pk__nm2">
+                          <span>{t('next.picker.fastChip')}</span>
+                          <InfoHintIcon text={fastHint} />
+                        </span>
+                        <span className="hx-pk__sw" aria-hidden="true" />
                       </button>
-                    </Tooltip>
-                  )}
-                  {ultracodeOffered && (
-                    <Tooltip label={ultraHint}>
+                    ) : null}
+                    {ultracodeOffered && (
                       <button
                         type="button"
                         role="switch"
-                        className="hx-picker__chip"
+                        className={`hx-pk__row hx-picker__chip${switchOn ? ' is-uc' : ''}`}
                         aria-checked={switchOn}
+                        aria-label={t('next.picker.ultracode')}
                         data-mode="ultracode"
                         data-on={ultracode || undefined}
                         data-pending={asked !== null || undefined}
                         disabled={frozen}
                         onClick={() => onChange({ ...value, ...keep, ultracode: !switchOn })}
                       >
-                        <Icon name="workflow" size="sm" className="hx-picker__chip-ic" />
-                        <span className="hx-picker__chip-name">{t('next.picker.ultracode')}</span>
+                        <Icon name="workflow" size="sm" className="hx-pk__ic" />
+                        <span className="hx-pk__nm2">
+                          <span>{t('next.picker.ultracode')}</span>
+                          <InfoHintIcon text={ultraHint} />
+                        </span>
+                        <span className="hx-pk__sw" aria-hidden="true" />
                       </button>
-                    </Tooltip>
+                    )}
+                  </>
+                )}
+
+                {(extra || showAccountRow || showVmRow) && <div className="hx-pk__sep" />}
+
+                {extra && !openAIGroup && (
+                  <button
+                    type="button"
+                    className="hx-pk__row hx-picker__vm"
+                    onClick={() => {
+                      const g = groups.find((gr) => gr.members.some((m) => m.key === EXTRA_KEY));
+                      if (g) openProviderGroup(g, EXTRA_KEY);
+                    }}
+                  >
+                    <span className="hx-pk__logo">
+                      <i className="hx-agent" data-agent="codex" aria-hidden="true" />
+                    </span>
+                    <span className="hx-pk__nm" title={extra.sub}>
+                      {extra.label}
+                    </span>
+                    <Icon name="chevron-right" size="sm" className="hx-pk__chev" />
+                  </button>
+                )}
+
+                {showAccountRow && activeAccount && (
+                  <button
+                    type="button"
+                    className="hx-pk__row hx-picker__vm"
+                    onClick={() => navigate(VIEW.vm)}
+                  >
+                    <Icon name={accounts.isAuto ? 'sparkles' : 'user'} size="sm" className="hx-pk__ic" />
+                    <span className="hx-pk__nm">
+                      {[
+                        accounts.isAuto ? t('next.picker.accountAuto') : null,
+                        activeAccount.name,
+                        activeAccount.plan,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                    {activeAccount.machineName && activeAccount.machineName !== activeAccount.name && (
+                      <span className="hx-pk__side">{activeAccount.machineName}</span>
+                    )}
+                    <Icon name="chevron-right" size="sm" className="hx-pk__chev" />
+                  </button>
+                )}
+
+                {showVmRow && startsOn && (
+                  <button
+                    type="button"
+                    className="hx-pk__row hx-picker__vm"
+                    onClick={() => navigate(VIEW.vm)}
+                  >
+                    <Icon name="server" size="sm" className="hx-pk__ic" />
+                    <span className="hx-pk__nm">{startsOn.name}</span>
+                    <Icon name="chevron-right" size="sm" className="hx-pk__chev" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* 2. MODELS (QUICK ACCESS) SCREEN */}
+            {view === VIEW.models && (
+              <div
+                key="models"
+                className="hx-picker__pane"
+                data-pane="models"
+                data-active="true"
+                data-dir={dir || undefined}
+              >
+                <div className="hx-pk__hd">
+                  <button
+                    type="button"
+                    className="hx-pk__back"
+                    aria-label={t('next.picker.back')}
+                    onClick={() => navigate(VIEW.main)}
+                  >
+                    <Icon name="chevron-left" size="sm" />
+                  </button>
+                  <span>{t('next.picker.modelTitle')}</span>
+                  {!singleAgentOnly && (
+                    <button
+                      type="button"
+                      className="hx-pk__back hx-pk__hd-end"
+                      title={t('next.picker.quickAccessEdit')}
+                      aria-label={t('next.picker.quickAccessEdit')}
+                      onClick={() => navigate(VIEW.edit)}
+                    >
+                      <Icon name="settings-2" size="sm" />
+                    </button>
                   )}
                 </div>
-              )}
-              {extra && (
-                <button
-                  type="button"
-                  className="hx-picker__vm"
-                  onClick={() => {
-                    setBrowse(EXTRA_KEY);
-                    setView(VIEW.models);
-                  }}
-                >
-                  <i className="hx-agent hx-picker__vm-ic" data-agent="codex" aria-hidden="true" />
-                  <span className="hx-picker__vm-name">
-                    {extra.label} · {extra.sub}
-                  </span>
-                  <Icon name="chevron-right" size="sm" className="hx-picker__vm-chev" />
-                </button>
-              )}
-              {machine && startsOn && (
-                <button type="button" className="hx-picker__vm" onClick={() => setView(VIEW.machines)}>
-                  <Icon name="server" size="sm" className="hx-picker__vm-ic" />
-                  <span className="hx-picker__vm-name">
-                    {t('next.picker.machineOn', { machine: startsOn.name })}
-                  </span>
-                  <Icon name="chevron-right" size="sm" className="hx-picker__vm-chev" />
-                </button>
-              )}
-              {limits && (
-                <div className="hx-picker__limits">
-                  <LimitsBrief view={limits} model={value.model} />
-                </div>
-              )}
-            </div>
 
-            <div className="hx-picker__pane" data-pane="models" data-active={view === VIEW.models}>
-              <div className="hx-picker__head">
-                <button
-                  type="button"
-                  className="hx-picker__back"
-                  aria-label={t('next.picker.back')}
-                  onClick={() => setView(VIEW.effort)}
-                >
-                  <Icon name="chevron-left" size="sm" />
-                  <span>{segmented ? t('next.picker.agentModelTitle') : t('next.picker.modelTitle')}</span>
-                </button>
+                <div role="listbox" aria-label={t('next.picker.modelTitle')}>
+                  {quickEntries.map((entry, idx) =>
+                    renderModelRow(entry.agent, entry.model, idx, !singleAgentOnly),
+                  )}
+                </div>
+
+                {showAllModelsRow && (
+                  <>
+                    <div className="hx-pk__sep" />
+                    <button type="button" className="hx-pk__row" onClick={() => navigate(VIEW.all)}>
+                      <Icon name="layout-grid" size="sm" className="hx-pk__ic" />
+                      <span className="hx-pk__nm">{t('next.picker.allModels')}</span>
+                      <span className="hx-pk__side">
+                        {t('next.picker.providersCount', { n: groups.length })}
+                      </span>
+                      <Icon name="chevron-right" size="sm" className="hx-pk__chev" />
+                    </button>
+                  </>
+                )}
+
+                {multi && <div className="hx-picker__hint">{t('next.picker.multiHint')}</div>}
+                {blocked && <div className="hx-picker__hint">{blocked}</div>}
               </div>
-              {segmented && (
-                <div className="hx-seg" ref={segRef}>
-                  <span className="hx-seg__glider" />
-                  {groups.map((g) => (
+            )}
+
+            {/* 3. QUICK ACCESS EDIT SCREEN */}
+            {view === VIEW.edit && (
+              <div
+                key="edit"
+                className="hx-picker__pane"
+                data-pane="edit"
+                data-active="true"
+                data-dir={dir || undefined}
+              >
+                <div className="hx-pk__hd">
+                  <button
+                    type="button"
+                    className="hx-pk__back"
+                    aria-label={t('next.picker.back')}
+                    onClick={() => navigate(VIEW.models)}
+                  >
+                    <Icon name="chevron-left" size="sm" />
+                  </button>
+                  <span>{t('next.picker.quickAccess')}</span>
+                </div>
+                <div className="hx-pk__sub">{t('next.picker.dragToReorder')}</div>
+
+                {quickEntries.map((entry, idx) => {
+                  let st: CSSProperties | undefined;
+                  if (drag) {
+                    if (drag.key === entry.key) {
+                      st = { transform: `translateY(${drag.dy}px) scale(1.02)` };
+                    } else if (drag.from < drag.to && idx > drag.from && idx <= drag.to) {
+                      st = { transform: `translateY(${-drag.rowH}px)` };
+                    } else if (drag.to < drag.from && idx >= drag.to && idx < drag.from) {
+                      st = { transform: `translateY(${drag.rowH}px)` };
+                    }
+                  }
+                  const isDragging = drag?.key === entry.key;
+                  const isLanded = landed === entry.key && !drag;
+                  return (
+                    <div
+                      key={entry.key}
+                      data-k={entry.key}
+                      className={`hx-pk__row is-er${isDragging ? ' is-drag' : ''}${isLanded ? ' is-landed' : ''}`}
+                      style={st}
+                      onPointerDown={(e) => startDrag(e, entry.key, idx)}
+                    >
+                      <button
+                        type="button"
+                        className="hx-pk__rb hx-pk__rb--rm"
+                        title={t('next.picker.quickRemove')}
+                        aria-label={t('next.picker.quickRemove')}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateQuick(quickEntries.map((x) => x.key).filter((k) => k !== entry.key));
+                        }}
+                      >
+                        <Icon name="minus" size="sm" />
+                      </button>
+                      <span className="hx-pk__logo">
+                        <i className="hx-agent" data-agent={agentMark(entry.agent)} aria-hidden="true" />
+                      </span>
+                      <span className="hx-pk__nm">{entry.model.label}</span>
+                      <Icon name="menu" size="sm" className="hx-pk__grip" />
+                    </div>
+                  );
+                })}
+
+                {addableEntries.length > 0 && (
+                  <>
+                    <div className="hx-pk__sep" />
+                    <div className="hx-pk__lbl" style={{ margin: '8px 10px 2px' }}>
+                      {t('next.picker.quickAdd')}
+                    </div>
+                    <div className="hx-pk__scrl">
+                      {addableEntries.map((entry) => (
+                        <button
+                          key={entry.key}
+                          type="button"
+                          className="hx-pk__row is-er"
+                          onClick={() =>
+                            updateQuick([...quickEntries.map((x) => x.key), entry.key], entry.key)
+                          }
+                        >
+                          <span className="hx-pk__rb hx-pk__rb--add">
+                            <Icon name="plus" size="sm" />
+                          </span>
+                          <span className="hx-pk__logo">
+                            <i className="hx-agent" data-agent={agentMark(entry.agent)} aria-hidden="true" />
+                          </span>
+                          <span className="hx-pk__nm">{entry.model.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* 4. ALL MODELS (PROVIDERS) SCREEN */}
+            {view === VIEW.all && (
+              <div
+                key="all"
+                className="hx-picker__pane"
+                data-pane="all"
+                data-active="true"
+                data-dir={dir || undefined}
+              >
+                <div className="hx-pk__hd">
+                  <button
+                    type="button"
+                    className="hx-pk__back"
+                    aria-label={t('next.picker.back')}
+                    onClick={() => navigate(VIEW.models)}
+                  >
+                    <Icon name="chevron-left" size="sm" />
+                  </button>
+                  <span>{t('next.picker.allModels')}</span>
+                </div>
+                {groups.map((g, idx) => {
+                  const mark = g.agent ? agentMark(g.agent) : 'codex';
+                  const label = g.agent ? g.agent.short : t('next.picker.openai');
+                  return (
                     <button
                       key={g.key}
                       type="button"
-                      className="hx-seg__item"
-                      aria-pressed={g === group}
-                      onClick={() => openGroup(g)}
+                      className="hx-pk__row is-st"
+                      style={{ animationDelay: `${idx * 22}ms` }}
+                      onClick={() => openProviderGroup(g)}
                     >
-                      <i
-                        className="hx-agent"
-                        data-agent={g.agent ? (g.agent.vendor ?? g.agent.provider) : 'codex'}
-                        aria-hidden="true"
-                      />
-                      {g.agent ? g.agent.short : t('next.picker.openai')}
+                      <span className="hx-pk__logo">
+                        <i className="hx-agent" data-agent={mark} aria-hidden="true" />
+                      </span>
+                      <span className="hx-pk__nm">{label}</span>
+                      <Icon name="chevron-right" size="sm" className="hx-pk__chev" />
                     </button>
-                  ))}
-                </div>
-              )}
-              {segmented && group && group.members.length > 1 && (
-                <div className="hx-picker__modes" role="group" aria-label={t('next.picker.modeTitle')}>
-                  {group.members.map((m) => (
-                    <button
-                      key={m.key}
-                      type="button"
-                      className="hx-picker__mode"
-                      aria-pressed={m.key === browse}
-                      onClick={() => setBrowse(m.key)}
-                    >
-                      {t(`next.picker.mode.${m.mode ?? OPENAI_MODE.harnessly}`)}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="hx-carousel">
-                <div
-                  className="hx-carousel__track"
-                  ref={(el) => el?.style.setProperty('--a', String(browseIndex))}
-                >
-                  {listed.map((a, index) => {
-                    const active = index === browseIndex;
-                    const across = crosses(a);
-                    const operations =
-                      onMediaPick && a.profile
-                        ? (media ?? []).filter((row) => row.profileId === a.profile)
-                        : [];
-                    return (
-                      <div key={agentKey(a)} className="hx-options" data-active={active} role="listbox">
-                        {!a.available && <div className="hx-options__note">{unavailableNote(a)}</div>}
-                        {/* One sign-in for all of OpenAI (the ChatGPT login), right here. */}
-                        {!a.available && openAIMode(a) && extra?.signIn}
-                        {a.available && across && (
-                          <div className="hx-options__note">
-                            {t('next.handoff.pickNote', { agent: a.short })}
-                          </div>
-                        )}
-                        {a.available &&
-                          a.models
-                            .filter((m) => !operations.some((row) => row.chatModel === m.id))
-                            .map((m) => (
-                              <div key={m.id} className="hx-option-row" data-multi={multi ? '' : undefined}>
-                                {multi && !across && (
-                                  <button
-                                    type="button"
-                                    role="checkbox"
-                                    className="hx-option__box"
-                                    tabIndex={active ? 0 : -1}
-                                    disabled={frozen || (!!a.profile && !!mediaMachine && media === null)}
-                                    aria-checked={isChosen(a, m)}
-                                    aria-label={t('next.picker.multiAdd', { model: m.label })}
-                                    onClick={() => pick(a, m, true)}
-                                  >
-                                    <Icon name="check" size="sm" />
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  role="option"
-                                  className="hx-option"
-                                  tabIndex={active ? 0 : -1}
-                                  disabled={
-                                    (frozen && !across) || (!!a.profile && !!mediaMachine && media === null)
-                                  }
-                                  data-handoff={across || undefined}
-                                  aria-selected={isChosen(a, m)}
-                                  onClick={(event) =>
-                                    pick(a, m, event.shiftKey || event.ctrlKey || event.metaKey)
-                                  }
-                                >
-                                  <span className="hx-option__text">
-                                    <span className="hx-option__name">{m.label}</span>
-                                    {across && (
-                                      <span className="hx-option__desc">
-                                        {t('next.handoff.pickOption', { agent: a.short })}
-                                      </span>
-                                    )}
-                                    {!across && modelHint(m.id, m.hint) && (
-                                      <span className="hx-option__desc">{modelHint(m.id, m.hint)}</span>
-                                    )}
-                                  </span>
-                                  {across ? (
-                                    <Icon name="arrow-left-right" size="sm" className="hx-option__go" />
-                                  ) : (
-                                    <Icon name="check" size="sm" className="hx-option__check" />
-                                  )}
-                                </button>
-                              </div>
-                            ))}
-                        {operations.map((row) => (
-                          <button
-                            key={row.model + ':' + row.operation}
-                            type="button"
-                            className="hx-option"
-                            role="option"
-                            aria-selected={false}
-                            tabIndex={active ? 0 : -1}
-                            disabled={!!busy || !!row.unavailable}
-                            onClick={() => {
-                              close();
-                              onMediaPick?.(row);
-                            }}
-                          >
-                            <span className="hx-option__text">
-                              <span className="hx-option__name">{row.model}</span>
-                              <span className="hx-option__desc">
-                                {t(`next.providerMedia.${row.unavailable || row.operation}`)}
-                              </span>
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    );
-                  })}
-                  {extra && (
-                    <div className="hx-options" data-active={browse === EXTRA_KEY} role="listbox">
-                      {extra.signIn}
-                      {!extra.signIn && extra.models === null && (
-                        <div className="hx-options__note">{t('next.picker.chatLoading')}</div>
-                      )}
-                      {!extra.signIn &&
-                        extra.models?.map((m) => (
-                          <div key={m.id} className="hx-option-row">
-                            <button
-                              type="button"
-                              role="option"
-                              className="hx-option"
-                              tabIndex={browse === EXTRA_KEY ? 0 : -1}
-                              aria-selected={false}
-                              onClick={() => {
-                                setOpen(false);
-                                extra.onPick(m.id);
-                              }}
-                            >
-                              <span className="hx-option__text">
-                                <span className="hx-option__name">{m.label}</span>
-                              </span>
-                              <Icon name="arrow-right" size="sm" className="hx-option__go" />
-                            </button>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </div>
+                  );
+                })}
               </div>
-              {multi && <div className="hx-picker__hint">{t('next.picker.multiHint')}</div>}
-              {catalogLine && <div className="hx-picker__hint">{catalogLine}</div>}
-              {blocked && <div className="hx-picker__hint">{blocked}</div>}
-            </div>
+            )}
 
-            {machine && (
-              <div className="hx-picker__pane" data-pane="machines" data-active={view === VIEW.machines}>
-                <div className="hx-picker__head">
+            {/* 5. PROVIDER MODELS SCREEN */}
+            {view === VIEW.prov && (
+              <div
+                key={`prov-${activeGroup?.key ?? ''}`}
+                className="hx-picker__pane"
+                data-pane="prov"
+                data-active="true"
+                data-dir={dir || undefined}
+              >
+                <div className="hx-pk__hd">
                   <button
                     type="button"
-                    className="hx-picker__back"
+                    className="hx-pk__back"
                     aria-label={t('next.picker.back')}
-                    onClick={() => setView(VIEW.effort)}
+                    onClick={() => navigate(VIEW.all)}
                   >
                     <Icon name="chevron-left" size="sm" />
-                    <span>{t('next.picker.machineTitle')}</span>
                   </button>
+                  <span className="hx-pk__logo">
+                    <i
+                      className="hx-agent"
+                      data-agent={activeGroup?.agent ? agentMark(activeGroup.agent) : 'codex'}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span>{activeGroup?.agent ? activeGroup.agent.short : t('next.picker.openai')}</span>
                 </div>
-                <div className="hx-options" data-active="true" role="listbox">
-                  {machine.choices.map((c) => (
+
+                {activeGroup &&
+                  activeGroup.members.length > 1 &&
+                  (() => {
+                    const activeIdx = Math.max(
+                      0,
+                      activeGroup.members.findIndex((m) => m.key === activeMemberKey),
+                    );
+                    return (
+                      <div className="hx-pk__fld" style={{ paddingTop: 2 }}>
+                        <div className="hx-pk__seg" role="group" aria-label={t('next.picker.modeTitle')}>
+                          <div
+                            className="hx-pk__seg-th"
+                            style={stretchThumbStyle(activeIdx, activeGroup.members.length, thumbDir.run)}
+                          />
+                          {activeGroup.members.map((m, mIdx) => {
+                            const mode = m.mode ?? OPENAI_MODE.harnessly;
+                            return (
+                              <button
+                                key={m.key}
+                                type="button"
+                                className="hx-pk__seg-btn"
+                                aria-pressed={m.key === activeMemberKey}
+                                onClick={() => {
+                                  if (mIdx !== activeIdx) {
+                                    setThumbDir((d) => ({ ...d, run: mIdx > activeIdx ? 1 : -1 }));
+                                  }
+                                  setBrowseMemberKey(m.key);
+                                  setShowOlder(false);
+                                }}
+                              >
+                                <Icon name={MODE_ICON[mode]} size="sm" />
+                                <span>{t(`next.picker.mode.${mode}`)}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                {activeMemberKey === EXTRA_KEY && extra ? (
+                  <div role="listbox">
+                    {extra.signIn}
+                    {!extra.signIn && extra.models === null && (
+                      <div className="hx-options__note">{t('next.picker.chatLoading')}</div>
+                    )}
+                    {!extra.signIn &&
+                      extra.models?.map((m, idx) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          role="option"
+                          className="hx-pk__row hx-option is-st"
+                          style={{ animationDelay: `${idx * 22}ms` }}
+                          aria-selected={false}
+                          onClick={() => {
+                            setOpen(false);
+                            extra.onPick(m.id);
+                          }}
+                        >
+                          <span className="hx-pk__nm">{m.label}</span>
+                          <Icon name="arrow-right" size="sm" className="hx-pk__chev" />
+                        </button>
+                      ))}
+                  </div>
+                ) : (
+                  activeAgent && (
+                    <div role="listbox">
+                      {!activeAgent.available && (
+                        <div className="hx-options__note">{unavailableNote(activeAgent)}</div>
+                      )}
+                      {!activeAgent.available && openAIMode(activeAgent) && extra?.signIn}
+                      {activeAgent.available &&
+                        shownProvModels.map((m, idx) => renderModelRow(activeAgent, m, idx, false))}
+                      {activeAgent.available && olderProvModels.length > 0 && (
+                        <button
+                          type="button"
+                          className={`hx-pk__more${showOlder ? ' is-open' : ''}`}
+                          onClick={() => setShowOlder((v) => !v)}
+                        >
+                          <Icon name="chevron-down" size="sm" />
+                          <span>
+                            {showOlder
+                              ? t('next.picker.hideOlder')
+                              : t('next.picker.olderVersions', { n: olderProvModels.length })}
+                          </span>
+                        </button>
+                      )}
+                      {activeOperations.map((row) => (
+                        <button
+                          key={`${row.model}:${row.operation}`}
+                          type="button"
+                          className="hx-pk__row hx-option"
+                          role="option"
+                          aria-selected={false}
+                          disabled={!!busy || !!row.unavailable}
+                          onClick={() => {
+                            close();
+                            onMediaPick?.(row);
+                          }}
+                        >
+                          <span className="hx-pk__nm">{row.model}</span>
+                          <span className="hx-pk__side">
+                            {t(`next.providerMedia.${row.unavailable || row.operation}`)}
+                          </span>
+                        </button>
+                      ))}
+                      {catalogNote(activeAgent) && (
+                        <div className="hx-picker__hint">{catalogNote(activeAgent)}</div>
+                      )}
+                    </div>
+                  )
+                )}
+                {multi && <div className="hx-picker__hint">{t('next.picker.multiHint')}</div>}
+                {blocked && <div className="hx-picker__hint">{blocked}</div>}
+              </div>
+            )}
+
+            {/* 6. ACCOUNT / VM PICKER SCREEN */}
+            {canOpenVmPane && view === VIEW.vm && (
+              <div
+                key="vm"
+                className="hx-picker__pane"
+                data-pane="vm"
+                data-active="true"
+                data-dir={dir || undefined}
+              >
+                <div className="hx-pk__hd">
+                  <button
+                    type="button"
+                    className="hx-pk__back"
+                    aria-label={t('next.picker.back')}
+                    onClick={() => navigate(VIEW.main)}
+                  >
+                    <Icon name="chevron-left" size="sm" />
+                  </button>
+                  <span>
+                    {showAccountRow
+                      ? t('next.picker.accountTitle', { agent: agent.short })
+                      : t('next.picker.whereAgentWorks')}
+                  </span>
+                </div>
+                {showAccountRow && accounts ? (
+                  <div role="listbox" aria-label={t('next.picker.accountTitle', { agent: agent.short })}>
                     <button
-                      key={c.id}
                       type="button"
                       role="option"
-                      className="hx-option"
-                      tabIndex={view === VIEW.machines ? 0 : -1}
-                      disabled={c.off}
-                      aria-selected={c.id === machine.current}
+                      className={`hx-pk__row hx-option is-st${accounts.isAuto ? ' is-cur' : ''}`}
+                      aria-selected={accounts.isAuto}
                       onClick={() => {
-                        machine.onPick(c.id);
-                        setView(VIEW.effort);
+                        accounts.onPick('auto');
+                        navigate(VIEW.main);
                       }}
                     >
-                      <span className="hx-option__text">
-                        <span className="hx-option__name">{c.name}</span>
-                        {c.note && <span className="hx-option__desc">{c.note}</span>}
+                      <Icon name="sparkles" size="sm" className="hx-pk__ic" />
+                      <span className="hx-pk__nm">
+                        {t('next.picker.accountAuto')}
+                        <span className="hx-pk__acc">{t('next.picker.accountAutoHint')}</span>
                       </span>
-                      <Icon name="check" size="sm" className="hx-option__check" />
+                      <span className="hx-pk__ckw">
+                        {accounts.isAuto && <Icon name="check" size="sm" className="hx-pk__ck" />}
+                      </span>
                     </button>
-                  ))}
+                    {(() => {
+                      const machineOrder: string[] = [];
+                      const byMachine = new Map<string, IProviderAccount[]>();
+                      for (const acc of accounts.list) {
+                        const existing = byMachine.get(acc.machineId);
+                        if (existing) existing.push(acc);
+                        else {
+                          machineOrder.push(acc.machineId);
+                          byMachine.set(acc.machineId, [acc]);
+                        }
+                      }
+                      let rowIdx = 1;
+                      return machineOrder.map((mid) => {
+                        const group = byMachine.get(mid) ?? [];
+                        const first = group[0];
+                        if (!first) return null;
+                        const hdrDelay = `${rowIdx++ * 22}ms`;
+                        return (
+                          <div key={mid}>
+                            <div className="hx-pk__grp" style={{ animationDelay: hdrDelay }}>
+                              <span className={`hx-pk__dotst${first.online ? ' is-ok' : ''}`} />
+                              <span>{first.machineName}</span>
+                            </div>
+                            {group.map((acc) => {
+                              const selected = !accounts.isAuto && accounts.selectedId === acc.id;
+                              const accWins = accountWindowsOf(acc);
+                              const accLbl = [acc.name, acc.plan].filter(Boolean).join(' ');
+                              const delay = `${rowIdx++ * 22}ms`;
+                              return (
+                                <button
+                                  key={acc.id}
+                                  type="button"
+                                  role="option"
+                                  className={`hx-pk__row hx-option is-st${selected ? ' is-cur' : ''}${acc.online ? '' : ' is-dis'}`}
+                                  style={{ animationDelay: delay }}
+                                  disabled={!acc.online}
+                                  aria-selected={selected}
+                                  onClick={() => {
+                                    accounts.onPick(acc.id);
+                                    navigate(VIEW.main);
+                                  }}
+                                >
+                                  <span className="hx-pk__logo">
+                                    <i
+                                      className="hx-agent"
+                                      data-agent={agentMark(agent)}
+                                      aria-hidden="true"
+                                    />
+                                  </span>
+                                  <span className="hx-pk__nm">
+                                    {acc.name}
+                                    {acc.plan && <span className="hx-pk__acc">{acc.plan}</span>}
+                                  </span>
+                                  {accWins.length > 0 && (
+                                    <span className="hx-pk__limw">
+                                      <LimitRingChip
+                                        name={agent.short}
+                                        windows={accWins}
+                                        nowSec={nowSec}
+                                        flat
+                                        accountLabel={accLbl}
+                                      />
+                                    </span>
+                                  )}
+                                  <span className="hx-pk__ckw">
+                                    {selected && <Icon name="check" size="sm" className="hx-pk__ck" />}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                ) : (
+                  machine && (
+                    <>
+                      <div role="listbox">
+                        {machine.choices.map((c, idx) => {
+                          const selected = c.id === machine.current;
+                          const isAuto = c.id === 'auto';
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              role="option"
+                              className={`hx-pk__row hx-option is-st${selected ? ' is-cur' : ''}${c.off ? ' is-dis' : ''}`}
+                              style={{ animationDelay: `${idx * 22}ms` }}
+                              disabled={c.off}
+                              aria-selected={selected}
+                              onClick={() => {
+                                machine.onPick(c.id);
+                                navigate(VIEW.main);
+                              }}
+                            >
+                              {isAuto ? (
+                                <Icon name="sparkles" size="sm" className="hx-pk__ic" />
+                              ) : (
+                                <span className="hx-pk__logo">
+                                  <span className={`hx-pk__dotst${c.off ? '' : ' is-ok'}`} />
+                                </span>
+                              )}
+                              <span className="hx-pk__nm">{c.name}</span>
+                              {c.note && <span className="hx-pk__side">{c.note}</span>}
+                              {selected && <Icon name="check" size="sm" className="hx-pk__ck" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="hx-pk__foot">
+                        <Icon name="info" size="sm" />
+                        <span>{t('next.picker.vmOnlyNewChats')}</span>
+                      </div>
+                    </>
+                  )
+                )}
+              </div>
+            )}
+
+            {/* 7. INLINE NEW CHAT HANDOFF SCREEN (Sinopia board #141) */}
+            {pendingSwitch && view === VIEW.switch && (
+              <div
+                key="switch"
+                className="hx-picker__pane"
+                data-pane="switch"
+                data-active="true"
+                data-dir={dir || undefined}
+              >
+                <div className="hx-pk__hd">
+                  <button
+                    type="button"
+                    className="hx-pk__back"
+                    aria-label={t('next.picker.back')}
+                    disabled={switchBusy}
+                    onClick={() => navigate(pendingSwitch.fromView)}
+                  >
+                    <Icon name="chevron-left" size="sm" />
+                  </button>
+                  <span>{t('next.picker.switchTitle')}</span>
                 </div>
-                <div className="hx-picker__hint">{t('next.picker.machineHint')}</div>
+                <div className="hx-pk__swft">
+                  <span className="hx-pk__swm">
+                    <span className="hx-pk__logo">
+                      <i className="hx-agent" data-agent={agentMark(agent)} aria-hidden="true" />
+                    </span>
+                    <span>{name}</span>
+                  </span>
+                  <Icon name="arrow-right" size="sm" className="hx-pk__swarr" />
+                  <span className="hx-pk__swm">
+                    <span className="hx-pk__logo">
+                      <i
+                        className="hx-agent"
+                        data-agent={agentMark(pendingSwitch.target)}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span>{pendingSwitch.model.label}</span>
+                  </span>
+                </div>
+                <div className="hx-pk__swwhy">
+                  {t('next.picker.switchWhy', {
+                    from: agent.short,
+                    to: pendingSwitch.target.short,
+                    model: pendingSwitch.model.label,
+                  })}
+                </div>
+                <div className="hx-pk__lbl" style={{ margin: '10px 8px 6px' }}>
+                  {t('next.picker.switchCarryLabel')}
+                </div>
+                <div
+                  className="hx-pk__cards"
+                  role="radiogroup"
+                  aria-label={t('next.picker.switchCarryLabel')}
+                >
+                  {(
+                    [
+                      {
+                        id: 'note' as const,
+                        title: t('next.picker.switchNoteTitle'),
+                        meta: '',
+                        desc: t('next.picker.switchNoteDesc', { model: name }),
+                        ok: !limitOut,
+                        why: limitOut
+                          ? limitResetStr
+                            ? t('next.picker.switchNoteNoLimitReset', {
+                                agent: agent.short,
+                                reset: limitResetStr,
+                              })
+                            : t('next.picker.switchNoteNoLimit', { agent: agent.short })
+                          : '',
+                      },
+                      {
+                        id: 'history' as const,
+                        title: t('next.picker.switchHistoryTitle'),
+                        meta: '',
+                        desc: t('next.picker.switchHistoryDesc'),
+                        ok: true,
+                        why: '',
+                      },
+                      {
+                        id: 'link' as const,
+                        title: t('next.picker.switchLinkTitle'),
+                        meta: t('next.picker.switchLinkMeta'),
+                        desc: t('next.picker.switchLinkDesc'),
+                        ok: true,
+                        why: '',
+                      },
+                    ] as const
+                  ).map((item, idx) => {
+                    const effective = carryMode === 'note' && limitOut ? 'history' : carryMode;
+                    const on = effective === item.id && item.ok;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="radio"
+                        className={`hx-pk__card${on ? ' is-on' : ''}`}
+                        style={{ animationDelay: `${idx * 40}ms` }}
+                        aria-checked={on}
+                        disabled={!item.ok || switchBusy}
+                        onClick={() => setCarryMode(item.id)}
+                      >
+                        <span className="hx-pk__radio" aria-hidden="true" />
+                        <span className="hx-pk__card-m">
+                          <span className="hx-pk__card-t">
+                            <span>{item.title}</span>
+                            {item.meta && <span className="hx-pk__card-meta">{item.meta}</span>}
+                          </span>
+                          <span className="hx-pk__card-d" style={{ display: 'block' }}>
+                            {item.desc}
+                          </span>
+                          {item.why && (
+                            <span className="hx-pk__card-why">
+                              <Icon name="triangle-alert" size="sm" />
+                              <span>{item.why}</span>
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {switchErr && (
+                  <div className="hx-pk__swerr" role="alert">
+                    {switchErr}
+                  </div>
+                )}
+                <div className="hx-pk__acts">
+                  <button
+                    type="button"
+                    className="hx-pk__btn"
+                    disabled={switchBusy}
+                    onClick={() => navigate(pendingSwitch.fromView)}
+                  >
+                    {t('next.picker.switchCancel')}
+                  </button>
+                  <button
+                    type="button"
+                    className="hx-pk__btn hx-pk__btn--pri"
+                    disabled={switchBusy}
+                    onClick={() => void confirmSwitch()}
+                  >
+                    <Icon name="message-square-plus" size="sm" />
+                    <span>
+                      {switchBusy ? t('next.picker.switchOpening') : t('next.picker.switchConfirm')}
+                    </span>
+                  </button>
+                </div>
               </div>
             )}
           </div>

@@ -16,6 +16,26 @@ body,
   color: var(--hx-fg-1);
 }
 
+/* Guest entry does not load Tailwind preflight: give buttons the same zero-specificity reset as the main app. */
+:where(.hx-guest button) {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.hx-guest .hx-site-menu :is(.hx-option, .hx-more__item) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hx-guest .hx-site-menu :is(.hx-option, .hx-more__item):hover {
+  background: var(--hx-bg-hover);
+}
+
 .hx-guest .hx-main {
   flex: 1;
   margin: 10px;
@@ -32,6 +52,41 @@ body,
   margin: auto;
   color: var(--hx-fg-2);
   font-size: var(--hx-text-md);
+}
+
+/* Top-right view-first share actions («Войти», «Открыть в Workspace»), styled as native .hx-btn pills. */
+.hx-guest-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: 2px;
+  padding-left: 8px;
+  border-left: 1px solid var(--hx-border);
+}
+
+a.hx-guest-act {
+  text-decoration: none;
+  box-sizing: border-box;
+  gap: 6px;
+}
+
+.hx-guest-act .hx-icon {
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .hx-guest-acts {
+    margin-left: 0;
+    padding-left: 6px;
+  }
+  .hx-guest-act span {
+    display: none;
+  }
+  a.hx-guest-act {
+    width: var(--h);
+    padding: 0;
+  }
 }
 
 /* Under the page: «Смотреть во весь экран» on a phone and the list of the comments, where the owner's island is. */

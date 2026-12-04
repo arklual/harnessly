@@ -3,6 +3,7 @@
 // this browser as the other switches of the look are: a new site of the installation reaches everyone who did not
 // take it off.
 import { useSyncExternalStore } from 'react';
+import { notePrefWrite } from '@/next/core/pref-write';
 import { defaultSites, siteOf } from '@/next/features/chat/pane-sites';
 
 const KEY = 'hl:pane-sites';
@@ -42,6 +43,7 @@ const save = (next: IPaneSitesChoice): void => {
   } catch {
     // Private mode or a full storage: the list holds for this page.
   }
+  notePrefWrite(KEY);
   for (const listener of [...listeners]) listener();
 };
 

@@ -52,8 +52,16 @@ func (a *Agent) handler(w http.ResponseWriter, r *http.Request) {
 		a.envProposeRoute(w, r)
 		return
 	}
+	if a.localToken != "" && r.Method == http.MethodPost && r.URL.RequestURI() == "/push/apns" {
+		a.pushAPNsRoute(w, r)
+		return
+	}
 	if a.localToken != "" && r.Method == http.MethodPost && r.URL.RequestURI() == "/env/own" {
 		a.envOwnRoute(w, r)
+		return
+	}
+	if a.localToken != "" && r.Method == http.MethodPost && (r.URL.RequestURI() == DevicesListRoute || r.URL.RequestURI() == DevicesCallRoute) {
+		a.devicesRoute(w, r)
 		return
 	}
 	if a.localToken != "" && r.Method == http.MethodPost && r.URL.RequestURI() == RoutinesRoute {

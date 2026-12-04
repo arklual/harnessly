@@ -54,7 +54,7 @@ export const useGptExtra = (
           // The chat's voice (voice-live-gpt.tsx) takes the ask as its field comes on screen.
           if (opts?.voice) askVoiceStart();
         },
-        () => goTo({ kind: ROUTE.settings, section: 'accounts' }),
+        () => goTo({ kind: ROUTE.settings, section: 'models' }),
       );
     },
   };

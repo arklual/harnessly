@@ -20,6 +20,7 @@ export interface IMoveChoice {
   agent: IMoveAgent;
   model: IMoveModel;
   withoutFiles: boolean;
+  withChanges?: boolean;
   opId: string;
 }
 
@@ -29,6 +30,7 @@ export interface IMoveSheetProps {
   load: () => Promise<IMoveTargets>;
   /** Moves the chat; rejects with the reason and leaves the sheet open. */
   onMove: (choice: IMoveChoice) => Promise<void>;
+  onSleep?: (choice: IMoveChoice | null) => Promise<void>;
   /** The machine chosen at first («Продолжить здесь» that needs the person's word on the files). */
   prefer?: string | null;
 }
@@ -60,11 +62,12 @@ export const newOpId = (): string =>
 
 const agentKey = (a: IMoveAgent): string => `${a.provider}/${a.profile}`;
 
-const SheetBody = ({ load, onMove, onClose, prefer = null }: Omit<IMoveSheetProps, 'open'>) => {
+const SheetBody = ({ load, onMove, onSleep, onClose, prefer = null }: Omit<IMoveSheetProps, 'open'>) => {
   const [state, setState] = useState<TLoad>({ k: 'loading' });
   const [picked, setPicked] = useState<string | null>(prefer);
   const [agentPick, setAgentPick] = useState<{ machine: string; key: string; model: string } | null>(null);
   const [skipFiles, setSkipFiles] = useState(false);
+  const [carryChanges, setCarryChanges] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // One id for the whole life of the sheet: a second press is the same move, never a second session.
@@ -119,9 +122,12 @@ const SheetBody = ({ load, onMove, onClose, prefer = null }: Omit<IMoveSheetProp
   // A source that is off (HRN-1115): the chat goes on from its last snapshot, the folder's loose changes stay there, and the
   // files may be missing on the target, which only the target finds out: the switch is offered, never required.
   const snapshot = source?.fromSnapshot === true;
-  const needsSkip = target !== null && (!target.filesOk || dirty);
-  const offerSkip = needsSkip || (snapshot && target !== null);
-  const withoutFiles = needsSkip && skipFiles;
+  const needsChanges = dirty || target?.needsBundle === true;
+  const offerChanges = target?.changesOk === true && needsChanges;
+  const withChanges = offerChanges && carryChanges && !skipFiles;
+  const needsSkip = target !== null && (!target.filesOk || (needsChanges && !withChanges));
+  const offerSkip = needsSkip || offerChanges || (snapshot && target !== null);
+  const withoutFiles = offerSkip && skipFiles;
   const canSend =
     state.k === 'ready' &&
     !blocked &&
@@ -131,12 +137,39 @@ const SheetBody = ({ load, onMove, onClose, prefer = null }: Omit<IMoveSheetProp
     (!needsSkip || skipFiles) &&
     !sending;
 
+  const canSaveSleep =
+    source?.sleepMove && target?.sleepTarget && target.filesOk && target.changesOk && agent && model;
+  const saveSleep = async (enabled: boolean) => {
+    if (!onSleep || (enabled && (!canSaveSleep || !target || !agent || !model))) return;
+    setError(null);
+    setSending(true);
+    try {
+      await onSleep(
+        enabled && target && agent && model
+          ? { target, agent, model, withoutFiles: false, withChanges: true, opId: opId.current }
+          : null,
+      );
+      onClose();
+    } catch (failure) {
+      setError(failure instanceof Error && failure.message ? failure.message : t('next.moveVm.sleepFailed'));
+    } finally {
+      setSending(false);
+    }
+  };
+
   const send = async () => {
     if (!canSend || !target || !agent || !model) return;
     setError(null);
     setSending(true);
     try {
-      await onMove({ target, agent, model, withoutFiles, opId: opId.current });
+      await onMove({
+        target,
+        agent,
+        model,
+        withoutFiles,
+        ...(withChanges ? { withChanges } : {}),
+        opId: opId.current,
+      });
       onClose();
     } catch (failure) {
       setError(failure instanceof Error && failure.message ? failure.message : t('next.moveVm.failed'));
@@ -189,6 +222,8 @@ const SheetBody = ({ load, onMove, onClose, prefer = null }: Omit<IMoveSheetProp
                   disabled={!x.ok || sending}
                   onClick={() => {
                     setError(null);
+                    setSkipFiles(false);
+                    setCarryChanges(false);
                     setPicked(x.machineId);
                   }}
                 >
@@ -223,6 +258,26 @@ const SheetBody = ({ load, onMove, onClose, prefer = null }: Omit<IMoveSheetProp
             )}
           </div>
         )}
+        {offerChanges && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={withChanges}
+            className="hx-mv__skip"
+            data-on={withChanges || undefined}
+            disabled={sending}
+            onClick={() => {
+              setSkipFiles(false);
+              setCarryChanges(!withChanges);
+            }}
+          >
+            <span className="hx-mv__knob" aria-hidden="true" />
+            <span className="hx-mv__skiptxt">
+              <strong>{t('next.moveVm.withChanges')}</strong>
+              <span>{t('next.moveVm.changesHint')}</span>
+            </span>
+          </button>
+        )}
         {offerSkip && (
           <button
             type="button"
@@ -245,6 +300,34 @@ const SheetBody = ({ load, onMove, onClose, prefer = null }: Omit<IMoveSheetProp
               </span>
             </span>
           </button>
+        )}
+        {source?.sleepMove && onSleep && (canSaveSleep || source.sleepTarget) && (
+          <div className="hx-mv__skip">
+            <span className="hx-mv__skiptxt">
+              <strong>{t('next.moveVm.sleepTitle')}</strong>
+              <span>{t('next.moveVm.sleepHint')}</span>
+            </span>
+            {canSaveSleep && (
+              <button
+                type="button"
+                className="hx-btn"
+                disabled={sending}
+                onClick={() => void saveSleep(true)}
+              >
+                {t('next.moveVm.sleepEnable')}
+              </button>
+            )}
+            {source.sleepTarget && (
+              <button
+                type="button"
+                className="hx-btn"
+                disabled={sending}
+                onClick={() => void saveSleep(false)}
+              >
+                {t('next.moveVm.sleepDisable')}
+              </button>
+            )}
+          </div>
         )}
         {error && (
           <p className="hx-create__err" role="alert">

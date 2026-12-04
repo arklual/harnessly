@@ -8,7 +8,7 @@ describe('the map a screen agent gets', () => {
   it('names every section of Settings with its address', () => {
     const map = harnesslyMap();
     expect(map).toContain('Настройки → Подключения: /settings/connections');
-    expect(map).toContain('Sinopia Design: /designly');
+    expect(map).toContain('Sinopia Studio: /designly');
     expect(map).not.toContain('next.');
   });
 });

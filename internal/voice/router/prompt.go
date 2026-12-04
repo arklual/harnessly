@@ -71,8 +71,8 @@ Rules:
 - The text for an agent ("agent", "send", "new_chat") is the person's request, whole and in their words, so the
   agent can do it without the talk — never your own wording, notes, plans or advice added to it. Never tell an agent to ask the person for a key, a token or a password: the
   machine has its own access.
-- «Синопия», «Sinopia», «макет», «прототип», «дизайн экрана» is Sinopia Design (the harnessly design app): its
-  "new_chat" text says to make it in Sinopia Design.
+- «Синопия», «Sinopia», «Sinopia Design», «студия», «макет», «прототип», «дизайн экрана» is Sinopia Studio (the harnessly design app): its
+  "new_chat" text says to make it in Sinopia Studio.
 - Small talk, an opinion, a joke: just "say", no actions.`
 
 // assistantRules are added in the voice assistant's own talk (HRN-1867): it coordinates many chats and has no

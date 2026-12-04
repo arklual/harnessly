@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""kitbench (HRN-1561): a repeatable before/after bench of UI kits in Sinopia Design. Run on the build machine.
+"""kitbench (HRN-1561): a repeatable before/after bench of UI kits in Sinopia Studio. Run on the build machine.
 
   kitbench.py kits  --bin DIR --out DIR [--only a,b]     part A: `kit add` + `kit check --render --levels` per package
   kitbench.py agent --bin DIR --out DIR [--models haiku,sonnet] [--repeats 1]   part B: a clean agent draws 5 screens

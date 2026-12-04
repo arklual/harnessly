@@ -1,7 +1,7 @@
 // «Продолжить на другой ВМ» on the cluster's gateway (TCK-3194): whether the switch is on, where a chat can go, the
 // move itself. The gateway checks the person's own machines and talks to them; the page only asks and shows its words.
 // Standalone there is no gateway: the status then reads as «off» and the menu offers nothing.
-import { clusterApi, gatewayPath } from '@/next/core/net/machine';
+import { clusterApi, gatewayPath, platformPath, runtimePath } from '@/next/core/net/machine';
 import { t } from '@/next/i18n';
 
 export interface IMoveCheck {
@@ -36,6 +36,10 @@ export interface IMoveTarget {
   checks: readonly IMoveCheck[];
   /** The project's files can come along: the repository, the commit and a clean tree are there. */
   filesOk: boolean;
+  changesOk?: boolean;
+  needsBundle?: boolean;
+  sleepTarget?: boolean;
+  nativeCodex?: boolean;
   agents: readonly IMoveAgent[];
 }
 
@@ -48,6 +52,8 @@ export interface IMoveSource {
   /** The machine does not answer: nothing is known of its folder, and the chat goes on from its last snapshot. */
   offline?: boolean;
   fromSnapshot?: boolean;
+  sleepMove?: boolean;
+  sleepTarget?: string;
 }
 
 export interface IMoveTargets {
@@ -77,6 +83,8 @@ export interface IMoveRequest {
   profile?: string;
   model: { id: string };
   withoutFiles: boolean;
+  withChanges?: boolean;
+  nativeCodex?: boolean;
 }
 
 export interface IMoveResult {
@@ -210,4 +218,27 @@ export const moveEnabled = (machine: string): Promise<boolean> => {
   const value = fetchMoveStatus(machine).then((s) => s.enabled);
   enabledCache.set(machine, { at: Date.now(), value });
   return value;
+};
+
+export const sleepMovePath = (machine: string, conv: string) =>
+  runtimePath(platformPath(`/desktop-sleep-move/${encodeURIComponent(conv)}`), machine);
+
+export const readSleepMove = async (machine: string, conv: string): Promise<string> => {
+  const response = await fetch(sleepMovePath(machine, conv));
+  if (!response.ok) return '';
+  const data = (await response.json()) as { targetMachineId?: string };
+  return data.targetMachineId ?? '';
+};
+
+export const setSleepMove = async (
+  machine: string,
+  conv: string,
+  choice: Pick<IMoveRequest, 'targetMachineId' | 'provider' | 'profile' | 'model'> | null,
+) => {
+  const response = await fetch(sleepMovePath(machine, conv), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(choice ?? { targetMachineId: '' }),
+  });
+  if (!response.ok) throw new Error(t('next.moveVm.sleepFailed'));
 };

@@ -677,3 +677,33 @@ func TestDeckSettingsMayLeaveTheLengthToTheAgent(t *testing.T) {
 		t.Fatalf("a slide of an open deck gets %d s", seconds)
 	}
 }
+
+// HRN-1917: a slide's comment of before reads as a board's thread (the slide's board, y in its pixels, its author
+// the person who wrote it), and takes a reply and «Решено» as one.
+func TestSlideCommentReadsAsABoardThread(t *testing.T) {
+	g := newDeckRig(t)
+	p := g.pages(t)[0]
+	anna := DeckPerson{Name: "Анна", Email: "anna@example.com"}
+	h := deckSlideDefaultH
+	if p.H != nil {
+		h = *p.H
+	}
+	c, err := g.l.AddDeckComment("admin", DeckCommentSpec{Page: p.ID, X: 10, Y: 50, Text: "Крупнее", By: &anna})
+	if err != nil || c.By != anna {
+		t.Fatalf("add: %+v %v", c, err)
+	}
+	got := g.l.ReadSiteComments("admin", "", anna)
+	if len(got) != 1 || got[0].Board != p.File || got[0].View != DeckCommentSite || got[0].X != 10 || got[0].Y != float64(h)/2 {
+		t.Fatalf("read: %+v", got)
+	}
+	if _, err := g.l.AddSiteComment("admin", anna, SiteCommentSpec{Parent: c.ID, Text: "Сделал"}); err != nil {
+		t.Fatalf("reply: %v", err)
+	}
+	yes := true
+	if done, err := g.l.ChangeSiteComment("admin", c.ID, anna, &yes, ""); err != nil || !done.Resolved || done.Board != p.File {
+		t.Fatalf("resolve: %+v %v", done, err)
+	}
+	if got := g.l.ReadSiteComments("admin", p.File, anna); len(got) != 2 || !got[0].Resolved {
+		t.Fatalf("after: %+v", got)
+	}
+}

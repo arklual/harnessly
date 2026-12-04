@@ -125,8 +125,8 @@
     },
     "IdleStop": {"enum": ["off", "1h", "2h", "6h"]},
     "OriginKind": {"enum": ["fork", "handoff"]},
-    "OriginVia": {"enum": ["session", "excerpt", "note", "history"]},
-    "HandoffMode": {"enum": ["excerpt", "note", "history"]},
+    "OriginVia": {"enum": ["session", "excerpt", "note", "history", "link"]},
+    "HandoffMode": {"enum": ["excerpt", "note", "history", "link"]},
     "DraftMode": {"enum": ["excerpt", "note", "result", "history"]},
     "Origin": {
       "type": "object",
@@ -597,6 +597,9 @@
         "profile": {"$ref": "#/$defs/ProfileId"},
         "model": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
         "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
+        "ultracode": {"type": "boolean"},
+        "fast": {"type": "boolean"},
+        "permission": {"$ref": "#/$defs/PermissionMode"},
         "designSystem": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 200}, {"type": "null"}]},
         "deck": {"$ref": "#/$defs/DesignlyDeck"},
         "video": {"$ref": "#/$defs/DesignlyVideo"},
@@ -3172,6 +3175,19 @@
             "profile": {"$ref": "#/$defs/ProfileId"},
             "mode": {"enum": ["excerpt", "note"]},
             "text": {"type": "string", "minLength": 1, "maxLength": 90000}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["opId", "id", "provider", "model", "mode"],
+          "additionalProperties": false,
+          "properties": {
+            "opId": {"type": "string", "minLength": 1},
+            "id": {"$ref": "#/$defs/ConvId"},
+            "provider": {"$ref": "#/$defs/Provider"},
+            "model": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
+            "profile": {"$ref": "#/$defs/ProfileId"},
+            "mode": {"const": "link"}
           }
         }
       ]

@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startStack, type Stack } from './stack';
 
-// HRN-1482 repro: a Sinopia Design board in the right pane of a chat, a step away to another page of the app and back.
+// HRN-1482 repro: a Sinopia Studio board in the right pane of a chat, a step away to another page of the app and back.
 // Every iframe document the page loads is recorded with the headers that decide whether Chrome shows it.
 
 const shotsDir = process.env.E2E_SHOTS_DIR ?? join('e2e-hub-results', 'shots', 'board-frame');
@@ -161,7 +161,7 @@ test('2. the board in the pane, away and back', async () => {
   const chatUrl = page.url();
   note(`chat url ${chatUrl}`);
 
-  // the pane: its button at the top right of the chat, then the Sinopia Design tool and the design's card
+  // the pane: its button at the top right of the chat, then the Sinopia Studio tool and the design's card
   await page
     .getByRole('button', { name: /got it|понятно/i })
     .click({ timeout: 5_000 })
@@ -180,7 +180,7 @@ test('2. the board in the pane, away and back', async () => {
       ),
   );
   await page
-    .getByText(/Sinopia Design/)
+    .getByText(/Sinopia Studio/)
     .last()
     .click({ timeout: 15_000 });
   await page.waitForTimeout(1500);

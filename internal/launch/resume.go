@@ -183,6 +183,7 @@ func tabLaunch(o *jsvalue.Object) *agents.Launch {
 	}
 	l.Apps = AppsOf(o)
 	l.Fast, l.Permission = ModesOf(o)
+	l.ReadOnly = ReadOnlyOf(o)
 	return l
 }
 

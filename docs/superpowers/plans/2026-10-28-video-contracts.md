@@ -1,6 +1,6 @@
 # Video: contracts and file ownership (TCK-3231, WP0)
 
-Handoff for the packages that build the «Видео» type of Sinopia Design on top of WP0. Sections 1–2 are the plan's fixed
+Handoff for the packages that build the «Видео» type of Sinopia Studio on top of WP0. Sections 1–2 are the plan's fixed
 decisions and contracts; section 3 records what WP0 settled where the plan left a choice, with the names as built;
 section 4 says who owns which file. Fill your own stubs, add your own files, and do not edit another package's files.
 If a contract here is wrong for you, say so to the lead instead of changing it in place.

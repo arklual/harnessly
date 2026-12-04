@@ -158,18 +158,22 @@ type Conn struct {
 	next    int
 	waiting map[int]chan Reply
 	ready   chan struct{} // closed once connected and greeted
+	dead    chan struct{} // closed when loop exits (socket gone or ECONNREFUSED)
 	asks    map[string]context.CancelFunc
 }
 
 func newConn(conv, socket string, sink Sink, gone func()) *Conn {
 	c := &Conn{conv: conv, socket: socket, sink: sink, gone: gone, waiting: map[int]chan Reply{},
-		ready: make(chan struct{}), asks: map[string]context.CancelFunc{}}
+		ready: make(chan struct{}), dead: make(chan struct{}), asks: map[string]context.CancelFunc{}}
 	go c.loop()
 	return c
 }
 
 func (c *Conn) loop() {
-	defer c.gone()
+	defer func() {
+		close(c.dead)
+		c.gone()
+	}()
 	backoff := 500 * time.Millisecond
 	for {
 		if !isSocket(c.socket) {
@@ -249,6 +253,9 @@ func (c *Conn) run(nc net.Conn) {
 			if !greeted {
 				if r, ok := <-hello; ok {
 					greeted = true
+					c.mu.Lock()
+					close(c.ready)
+					c.mu.Unlock()
 					if c.sink != nil && r.State != nil {
 						c.sink.State(c.conv, *r.State)
 						if !r.State.Busy {
@@ -256,9 +263,6 @@ func (c *Conn) run(nc net.Conn) {
 							c.sink.TurnEnded(c.conv, "idle", "")
 						}
 					}
-					c.mu.Lock()
-					close(c.ready)
-					c.mu.Unlock()
 				}
 			}
 			continue
@@ -335,6 +339,8 @@ func (c *Conn) do(ctx context.Context, r Request) (Reply, error) {
 	defer cancel()
 	select {
 	case <-ready:
+	case <-c.dead:
+		return Reply{}, ErrNoChannel
 	case <-wait.Done():
 		return Reply{}, ErrNoChannel
 	}

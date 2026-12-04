@@ -1345,7 +1345,7 @@
 .hx-rich__btn[data-copied='true'] {
   color: var(--hx-success);
 }
-/* «Продолжить в Sinopia Design» (HRN-1553): busy keeps the button's width steady, a failure is a quiet line beside it. */
+/* «Продолжить в Sinopia Studio» (HRN-1553): busy keeps the button's width steady, a failure is a quiet line beside it. */
 .hx-rich__btn[data-state='busy'] {
   cursor: progress;
 }

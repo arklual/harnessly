@@ -20,6 +20,7 @@ export interface IProjectMenuProps {
   onNewChat?: () => void;
   onLook?: () => void;
   onSettings?: () => void;
+  onRename?: () => void;
   onDelete?: () => Promise<void>;
 }
 
@@ -34,6 +35,7 @@ const ProjectMenu = ({
   onNewChat,
   onLook,
   onSettings,
+  onRename,
   onDelete,
 }: IProjectMenuProps) => {
   const menuActions = useMenuActions();
@@ -100,6 +102,12 @@ const ProjectMenu = ({
         <MenuItem className="hx-cmenu__item" onClick={onSettings}>
           <Icon name="settings" size="sm" />
           <span className="hx-cmenu__txt">{t('next.sidebar.projectSettings', { project: name })}</span>
+        </MenuItem>
+      )}
+      {onRename && (
+        <MenuItem className="hx-cmenu__item" onClick={onRename}>
+          <Icon name="pencil" size="sm" />
+          <span className="hx-cmenu__txt">{t('next.sidebar.renameProject')}</span>
         </MenuItem>
       )}
       {onDelete && (

@@ -15,7 +15,7 @@ const KIND_ICON: Readonly<Record<string, string>> = {
   asset: 'image',
   color: 'palette',
   type: 'type',
-  token: 'ruler',
+  token: 'sliders-horizontal',
 };
 
 interface IKitSearchDialogProps {

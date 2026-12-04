@@ -2,9 +2,11 @@ package designaccess
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -56,7 +58,7 @@ type siteMentioned struct {
 	} `json:"threadBy"`
 }
 
-func (s *Service) ringSiteMentions(t *txn, p project, m store.Machine, projectID, author string, rec *answerRecorder) {
+func (s *Service) ringSiteMentions(t *txn, p project, m store.Machine, projectID, author string, rec *answerRecorder, noun string) {
 	if rec.status != http.StatusOK || (s.bell == nil && s.notice == nil) {
 		return
 	}
@@ -91,9 +93,9 @@ func (s *Service) ringSiteMentions(t *txn, p project, m store.Machine, projectID
 		// The text stays with those the project is open to: anyone else learns only who called them and where to ask.
 		say := body
 		if f, err := t.fold(p, email); err != nil || f.Role == "" {
-			say = who + " позвал(а) вас в комментарии. Чтобы прочитать, запросите доступ к макету по ссылке"
+			say = who + " позвал(а) вас в комментарии. Чтобы прочитать, запросите доступ по ссылке"
 		}
-		s.send(m.ID, email, "mention:"+projectID+":"+c.ID, "Вас упомянули в комментарии к макету", say, link)
+		s.send(m.ID, email, "mention:"+projectID+":"+c.ID, "Вас упомянули в комментарии к "+noun, say, link)
 	}
 	// A reply reaches everyone who wrote in its thread, whatever their role: they are in the talk.
 	for _, by := range c.ThreadBy {
@@ -105,14 +107,14 @@ func (s *Service) ringSiteMentions(t *txn, p project, m store.Machine, projectID
 		if f, err := t.fold(p, email); err != nil || f.Role == "" {
 			continue
 		}
-		s.send(m.ID, email, "reply:"+projectID+":"+c.ID, "Ответ в обсуждении макета", body, link)
+		s.send(m.ID, email, "reply:"+projectID+":"+c.ID, "Ответ в обсуждении", body, link)
 	}
 	for _, email := range siteEditors(t, p, projectID) {
 		if seen[email] {
 			continue
 		}
 		seen[email] = true
-		s.send(m.ID, email, "comment:"+projectID+":"+c.ID, "Новый комментарий к макету", body, link)
+		s.send(m.ID, email, "comment:"+projectID+":"+c.ID, "Новый комментарий к "+noun, body, link)
 	}
 }
 
@@ -132,4 +134,48 @@ func siteEditors(t *txn, p project, projectID string) []string {
 		}
 	}
 	return out
+}
+
+// ringGuestComment tells the owner and the editors of a design of a comment left over a guest link (HRN-1917): the
+// gateway kept it in the hub and nobody heard of it until they opened the design.
+func (s *Service) ringGuestComment(m store.Machine, l *shareTarget, c guestComment, author string) {
+	if (s.bell == nil && s.notice == nil) || l == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), noticeTimeout)
+	defer cancel()
+	t, err := s.read(ctx, m)
+	if err != nil {
+		return
+	}
+	p, _, err := t.effective(l.Project)
+	if err != nil {
+		return
+	}
+	if p.Owner == "" && m.CreatedBy != "" {
+		if owner, err := s.db.S().UserByID(ctx, m.CreatedBy); err == nil {
+			p.Owner = owner.Email
+		}
+	}
+	text := strings.TrimSpace(c.Text)
+	if utf8.RuneCountInString(text) > 140 {
+		text = string([]rune(text)[:139]) + "…"
+	}
+	who := strings.TrimSpace(c.Name)
+	if who == "" {
+		who = "Гость"
+	}
+	link := s.pageURL(l.Project, "")
+	if c.Board != "" {
+		link += "?page=" + url.QueryEscape(c.Board)
+	}
+	key := "guest-comment:" + l.Project + ":" + strconv.FormatInt(c.ID, 10)
+	seen := map[string]bool{author: author != ""}
+	for _, email := range siteEditors(t, p, l.Project) {
+		if seen[email] {
+			continue
+		}
+		seen[email] = true
+		s.send(m.ID, email, key, "Комментарий по гостевой ссылке", who+": "+text, link)
+	}
 }

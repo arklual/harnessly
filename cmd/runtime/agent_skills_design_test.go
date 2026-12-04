@@ -7,11 +7,11 @@ import (
 	"github.com/ly-solutions/harnessly/internal/integrations"
 )
 
-// Agents hand a Sinopia Design page over with `harnessly design export`, not by rewriting its HTML.
+// Agents hand a Sinopia Studio page over with `harnessly design export`, not by rewriting its HTML.
 func TestWorkspacePromptSaysHowToExportDesign(t *testing.T) {
 	for _, agent := range []string{"Claude Code", "Codex"} {
 		p := workspacePromptText(agent, integrations.Config{})
-		for _, want := range []string{"## Sinopia Design", "harnessly design export <project> \"<page>\"", "--zip", "by hand"} {
+		for _, want := range []string{"## Sinopia Studio", "harnessly design export <project> \"<page>\"", "--zip", "by hand"} {
 			if !strings.Contains(p, want) {
 				t.Errorf("%s prompt lacks %q", agent, want)
 			}
@@ -39,7 +39,7 @@ func TestWorkspacePromptOpensTaskByKey(t *testing.T) {
 	}
 }
 
-// A mockup or a prototype asked in any chat is a board of Sinopia Design, not a file served from the folder (HRN-1553).
+// A mockup or a prototype asked in any chat is a board of Sinopia Studio, not a file served from the folder (HRN-1553).
 func TestWorkspacePromptDrawsMockupsInSinopia(t *testing.T) {
 	for _, agent := range []string{"Claude Code", "Codex"} {
 		p := workspacePromptText(agent, integrations.Config{})

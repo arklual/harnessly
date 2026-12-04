@@ -719,7 +719,7 @@ const DesignRow = ({ output, context }: { output: TurnOutput; context: IOutputsC
           <span className="hx-made__pages" onClick={stop}>
             {[...pages].reverse().map((page) => (
               <button key={page} type="button" className="hx-made__page" onClick={() => openPage(page)}>
-                <Icon name="file" size="sm" />
+                <Icon name="file-text" size="sm" />
                 {page.replace(/\.dc\.html$/, '')}
               </button>
             ))}

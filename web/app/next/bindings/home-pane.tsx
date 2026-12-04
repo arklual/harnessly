@@ -2,7 +2,7 @@
 // tool that needs no chat, in the same tiles as a chat's pane (features/pane/tools-launcher.tsx): the machine's —
 // «Терминал», «Браузер», «Файлы» in its projects' folder, «Машина» with its load — on the machine picked at the
 // «Машина …» label when the person has several; the services — GitLab (my merge requests and my reviews in every
-// project), «Сейф», Sinopia Design; and «Ревью» — a project of the deployment's GitLab, then a merge request, a branch
+// project), «Сейф», Sinopia Studio; and «Ревью» — a project of the deployment's GitLab, then a merge request, a branch
 // or a commit. What only a chat has (its plan, changes, subagents, side chat, correspondence, spend) is named in one
 // quiet line. A shell and the files go to the machine's own place (features/pane/place.ts: HOME_CONV) instead of a
 // chat's folder. «Спросить агента» on a change starts a new chat about it. Its state is kept as a chat's pane is

@@ -36,6 +36,10 @@
     }
   },
   "plugins": {
+    "updater": {
+      "endpoints": [],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIxRkRFQkJCNTg2ODYyRUMKUldUc1ltaFl1K3Y5c2NMcUdQQnhIMjVkcU91MGJ5NFY0TjlpL0lObUR0ODZwa1pNa1d0Y0NWcC8K"
+    },
     "deep-link": {
       "desktop": {
         "schemes": ["harnessly"]

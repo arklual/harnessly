@@ -187,6 +187,19 @@ pass the provider's signed token in a header and the person needs no hub sign-in
 
 `type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null }`
 
+The person's devices (switch `hub-devices`, all 404 while it is off; [devices.md](devices.md)):
+
+| Method, path | Request | Response |
+| --- | --- | --- |
+| `GET /api/me/devices` | | 200 `{ devices: Device[], grants: string[] }` (`grants`: every right a device can hold) |
+| `POST /api/me/devices` | `{ name, os, arch, publicKey }` (Ed25519, base64) | 200 `Device`; session only, 403 with a personal token; 409 `too_many_devices` past 20 |
+| `PATCH /api/me/devices/{id}` | `{ name?, revoke?: string[] }` | 200 `Device`; a revoked right stops at once and reaches the app by `device.revoke` (in `pending` while it is offline) |
+| `DELETE /api/me/devices/{id}` | | 204; the device's link closes with 4010 |
+
+`type Device = { id: string; name: string; os: string; arch: string; shellVersion?: string; online: boolean; grants: DeviceGrants; rights: string[]; tools: string[]; pending?: string[]; createdAt: string; lastSeenAt: string }`,
+`type DeviceGrants = { screen?: boolean; browser?: boolean; files?: string[]; apps?: boolean; clipboard?: boolean }`.
+`rights` are those both the hub and the app hold; `tools` are what an agent may call now.
+
 The person's numbers are described in [analytics.md](analytics.md#the-person-apime): `GET /api/me/usage`, `/api/me/sessions`,
 `/api/me/kpis`, `/api/me/kpis/{kpi}/series?org=` and `/api/me/week?org=` (chats and MRs of the last 7 days; HRN-633).
 

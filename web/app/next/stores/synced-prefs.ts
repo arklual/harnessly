@@ -24,6 +24,7 @@ export const SYNCED_PREFS = [
   'hl:beta',
   'hl:feed-kinds',
   'hl:pane-auto-open',
+  'hl:pane-sites',
   'hl:browser-agent',
   'hx-show-test-chats',
   VOICE_LANG,
@@ -33,6 +34,7 @@ export const SYNCED_PREFS = [
   'hx-looks',
   'hx-widgets',
   'hx-folders',
+  'hx.picker.quick',
 ] as const;
 export type TSyncedPref = (typeof SYNCED_PREFS)[number];
 

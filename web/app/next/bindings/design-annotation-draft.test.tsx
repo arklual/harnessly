@@ -13,7 +13,7 @@ import type { ISiteStage } from '@/next/features/designly/site-view';
 import { t } from '@/next/i18n';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 
-vi.mock('@/next/bindings/use-limits', () => ({ useAgentLimits: () => null }));
+vi.mock('@/next/bindings/use-limits', () => ({ useAgentLimits: () => null, useMachineLimits: () => null }));
 vi.mock('@/next/bindings/use-context-window', () => ({ useContextWindow: () => null }));
 
 const conv = 'tab-k3Jx9QmZ' as ConvId;

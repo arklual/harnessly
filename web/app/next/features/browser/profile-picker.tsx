@@ -112,7 +112,7 @@ export function ProfilePicker({
           <Menu.Separator className="hx-cmenu__sep" />
           <Menu.Item
             className="hx-cmenu__item"
-            onClick={() => goTo({ kind: ROUTE.settings, section: 'browser' })}
+            onClick={() => goTo({ kind: ROUTE.settings, section: 'env' })}
           >
             <Icon name="settings" size="sm" />
             {bp('settings')}

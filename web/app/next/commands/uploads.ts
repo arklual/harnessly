@@ -6,6 +6,7 @@
 // chunk has left.
 import { deviceId } from '@/next/core/device';
 import { gatewayPath, machineApi } from '@/next/core/net/machine';
+import { previewUrl } from '@/next/features/pane/delivered';
 import { appConfig } from '@/platform/config';
 import {
   DEVICE_HEADER,
@@ -46,7 +47,11 @@ export const uploadSrc = (m: MachineId, item: { id: string; mime?: string }): st
     return `${gatewayPath(`/uploads/blobs/${kept}`)}?machine=${encodeURIComponent(m)}${type}`;
   }
   const id = UPLOAD_ID.exec(item.id)?.[1];
-  if (!id) return null;
+  if (!id) {
+    // A picture stored on the machine (e.g. Antigravity's .user_uploaded/uploaded_media_*) opens through file-preview.
+    if (item.id.startsWith('/')) return previewUrl(m, item.id);
+    return null;
+  }
   // HRN-879: under a hub the upload is read from the hub's store (it sends the machine's copy on for older ones).
   if (appConfig().centralUploads)
     return localCopies.get(id) ?? `${gatewayPath(`/uploads/files/${id}`)}?machine=${encodeURIComponent(m)}`;

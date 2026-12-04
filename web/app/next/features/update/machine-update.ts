@@ -37,7 +37,7 @@ export type TUpdateInfo =
   | { kind: 'hub'; machine: IMachineUpdate }
   | { kind: 'standalone'; current: string; latest: string | null; url: string };
 
-const readAnswer = (v: unknown): TUpdateInfo | null => {
+export const readUpdateAnswer = (v: unknown): TUpdateInfo | null => {
   if (typeof v !== 'object' || v === null) return null;
   const o = v as Record<string, unknown>;
   const machine = readMachineUpdate(o.machine);
@@ -54,7 +54,7 @@ const readAnswer = (v: unknown): TUpdateInfo | null => {
 };
 
 export const loadUpdateInfo = async (machine: MachineId): Promise<TUpdateInfo | null> => {
-  const page = await getPage(runtimePath(platformPath('/update'), machine), readAnswer, TIMEOUT_MS);
+  const page = await getPage(runtimePath(platformPath('/update'), machine), readUpdateAnswer, TIMEOUT_MS);
   return 'ok' in page ? page.value : null;
 };
 

@@ -8,8 +8,8 @@ pinLocale('ru');
 describe('the window agent', () => {
   it("names the settings by their pages, at their section's path, without the hidden ones", () => {
     const places = settingPlaces(['voice']);
-    const enter = places.find((p) => p.title === 'Основные → Enter отправляет');
-    expect(enter?.id).toBe('/settings/general');
+    const enter = places.find((p) => p.title === 'Интерфейс → Enter отправляет');
+    expect(enter?.id).toBe('/settings/look');
     expect(places.some((p) => p.id === '/settings/voice')).toBe(false);
   });
 

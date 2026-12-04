@@ -452,7 +452,7 @@ func statusPage(w http.ResponseWriter, status int, text string, frameable bool) 
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"+map[bool]string{true: "", false: "; frame-ancestors 'none'"}[frameable])
 	w.WriteHeader(status)
-	fmt.Fprintf(w, `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Sinopia Design</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#f6f6f4;color:#1d1d1b}@media(prefers-color-scheme:dark){body{background:#161615;color:#ededeb}}main{padding:24px;text-align:center}h1{font-size:20px;margin:0 0 8px}p{margin:0;opacity:.7}</style></head><body><main><h1>%s</h1><p>Sinopia Design</p></main></body></html>`, html.EscapeString(text))
+	fmt.Fprintf(w, `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Sinopia Studio</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#f6f6f4;color:#1d1d1b}@media(prefers-color-scheme:dark){body{background:#161615;color:#ededeb}}main{padding:24px;text-align:center}h1{font-size:20px;margin:0 0 8px}p{margin:0;opacity:.7}</style></head><body><main><h1>%s</h1><p>Sinopia Studio</p></main></body></html>`, html.EscapeString(text))
 }
 
 func guestJSON(w http.ResponseWriter, status int, v any) {
@@ -757,6 +757,24 @@ func (s *Service) guestShell(w http.ResponseWriter, r *http.Request, g guestReq)
 	for k, v := range idx {
 		cfg[k] = v
 	}
+	if s.hubURL != "" {
+		cfg["hubUrl"] = s.hubURL
+		cfg["workspaceUrl"] = s.pageURL(g.l.Project, "")
+		if s.shareURL == "" || s.shareURL == s.hubURL {
+			cfg["signInUrl"] = s.hubURL + "/signin?next=" + url.QueryEscape(base)
+		} else {
+			cfg["signInUrl"] = s.hubURL + "/signin?next=" + url.QueryEscape("/agents/designly/"+url.PathEscape(g.l.Project))
+		}
+	}
+	if s.who != nil {
+		if u, ok := s.who(r); ok && u.Email != "" {
+			name := strings.TrimSpace(u.Name)
+			if name == "" {
+				name = localPart(normEmail(u.Email))
+			}
+			cfg["me"] = map[string]any{"name": name, "email": normEmail(u.Email)}
+		}
+	}
 	js, err := safeJSON(cfg)
 	if err != nil {
 		return err
@@ -1049,6 +1067,17 @@ func (s *Service) guestComments(w http.ResponseWriter, r *http.Request, g guestR
 	if err != nil {
 		return err
 	}
+	if s.who != nil {
+		if u, ok := s.who(r); ok && u.Email != "" {
+			if rawName, _ := body["name"].(string); strings.TrimSpace(rawName) == "" {
+				name := strings.TrimSpace(u.Name)
+				if name == "" {
+					name = localPart(normEmail(u.Email))
+				}
+				body["name"] = name
+			}
+		}
+	}
 	c, err := checkGuestComment(body)
 	if err != nil {
 		return err
@@ -1065,6 +1094,13 @@ func (s *Service) guestComments(w http.ResponseWriter, r *http.Request, g guestR
 		return err
 	}
 	guestJSON(w, http.StatusCreated, made)
+	author := ""
+	if s.who != nil {
+		if u, ok := s.who(r); ok {
+			author = normEmail(u.Email)
+		}
+	}
+	s.ringGuestComment(g.m, g.l, made, author)
 	return nil
 }
 

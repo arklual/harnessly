@@ -18,6 +18,7 @@ import { useOrg } from '../../org/context';
 import { useSignOut } from '../../lib/sign-out';
 import { Head } from '../shell';
 import { Btn, initial } from '../ui';
+import { Devices, useDevicesOn } from './devices';
 import { useUrl } from './teams/url';
 
 const TABS = [
@@ -25,6 +26,7 @@ const TABS = [
   ['login', 'Способы входа'],
   ['tokens', 'Ключи доступа'],
   ['orgs', 'Мои организации'],
+  ['devices', 'Устройства'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -97,7 +99,10 @@ const Screen = () => {
   const { mode } = useTheme();
   const url = useUrl([]);
   const raw = url.get('tab');
-  const tab: Tab = TABS.find(([id]) => id === raw)?.[0] ?? 'me';
+  // The devices' tab is there while the hub's switch is on for the person (the list answers, not 404).
+  const devicesOn = useDevicesOn(api);
+  const tabs = TABS.filter(([id]) => id !== 'devices' || devicesOn);
+  const tab: Tab = tabs.find(([id]) => id === raw)?.[0] ?? 'me';
 
   const [name, setName] = useState(me.user.name);
   const [saved, setSaved] = useState(false);
@@ -289,7 +294,18 @@ const Screen = () => {
     </Card>
   );
 
-  const body = tab === 'me' ? profile : tab === 'login' ? login : tab === 'tokens' ? <Keys /> : <Orgs />;
+  const body =
+    tab === 'me' ? (
+      profile
+    ) : tab === 'login' ? (
+      login
+    ) : tab === 'tokens' ? (
+      <Keys />
+    ) : tab === 'devices' ? (
+      <Devices api={api} />
+    ) : (
+      <Orgs />
+    );
 
   return (
     <>
@@ -304,7 +320,7 @@ const Screen = () => {
         }
       />
       <nav className="hx-set__nav hb-tabs hd-tabs">
-        {TABS.map(([id, label]) => (
+        {tabs.map(([id, label]) => (
           <button
             key={id}
             type="button"

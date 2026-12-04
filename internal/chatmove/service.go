@@ -37,13 +37,14 @@ type Info struct {
 
 // Open is a conversation to start on the target.
 type Open struct {
-	Title    string
-	Cwd      string
-	History  []byte
-	Provider string
-	Profile  string
-	Model    string
-	Effort   string
+	Title        string
+	Cwd          string
+	History      []byte
+	CodexRollout []byte
+	Provider     string
+	Profile      string
+	Model        string
+	Effort       string
 }
 
 // Errors of a Conversations.
@@ -72,11 +73,13 @@ type Agent struct {
 
 // Service is the move of a runtime. Its HTTP face is Handler.
 type Service struct {
-	Conv   Conversations
-	Agents func() []Agent
-	Roots  []string
-	Secret []byte
-	Store  *Store
+	SupportsSleepMoves bool
+	CodexRollout       func(conversation string) []byte
+	Conv               Conversations
+	Agents             func() []Agent
+	Roots              []string
+	Secret             []byte
+	Store              *Store
 	// Home is where a move without files gets its folder.
 	Home string
 	// Resume keeps and reads the chats' resume snapshots in the hub's store (HRN-1040); nil when it is off.
@@ -113,11 +116,14 @@ func validOp(id string) bool { return idPattern.MatchString(id) }
 
 // DescribeResponse answers describe.
 type DescribeResponse struct {
-	Project    *Project `json:"project"`
-	Clean      bool     `json:"clean"`
-	Busy       bool     `json:"busy"`
-	HasHistory bool     `json:"hasHistory"`
-	Title      string   `json:"title"`
+	Project            *Project `json:"project"`
+	Clean              bool     `json:"clean"`
+	Busy               bool     `json:"busy"`
+	HasHistory         bool     `json:"hasHistory"`
+	Title              string   `json:"title"`
+	SupportsChanges    bool     `json:"supportsChanges"`
+	SupportsSleepMoves bool     `json:"supportsSleepMoves,omitempty"`
+	SupportsCodexMove  bool     `json:"supportsCodexMove,omitempty"`
 }
 
 // Describe reads what a source has: where it worked, whether that is clean, whether it is at rest.
@@ -126,9 +132,12 @@ func (s *Service) Describe(ctx context.Context, conv string) (DescribeResponse, 
 	if !ok {
 		return DescribeResponse{}, refuse(http.StatusNotFound, CodeNotFound, "Чат не найден")
 	}
-	out := DescribeResponse{Busy: info.Busy, HasHistory: info.HasHistory, Title: info.Title, Clean: true}
+	out := DescribeResponse{Busy: info.Busy, HasHistory: info.HasHistory, Title: info.Title, Clean: true, SupportsChanges: true, SupportsSleepMoves: s.SupportsSleepMoves, SupportsCodexMove: s.CodexRollout != nil}
 	if r := Inspect(ctx, info.Cwd); r != nil {
 		p := r.Project
+		if base := changesBase(ctx, r); base != r.Commit {
+			p.BundleBase = base
+		}
 		out.Project, out.Clean = &p, r.Clean
 	}
 	return out, nil
@@ -136,17 +145,21 @@ func (s *Service) Describe(ctx context.Context, conv string) (DescribeResponse, 
 
 // PreflightRequest asks a target whether it can take a conversation.
 type PreflightRequest struct {
-	Project  *Project `json:"project"`
-	Provider string   `json:"provider"`
-	Profile  string   `json:"profile"`
-	Model    string   `json:"model"`
+	WithChanges bool     `json:"withChanges,omitempty"`
+	Project     *Project `json:"project"`
+	Provider    string   `json:"provider"`
+	Profile     string   `json:"profile"`
+	Model       string   `json:"model"`
 }
 
 // PreflightResponse answers preflight: what was checked, whether the files can come, and the agents to continue with.
 type PreflightResponse struct {
-	Checks  []Check `json:"checks"`
-	FilesOK bool    `json:"filesOk"`
-	Agents  []Agent `json:"agents"`
+	Checks            []Check `json:"checks"`
+	FilesOK           bool    `json:"filesOk"`
+	SupportsChanges   bool    `json:"supportsChanges"`
+	NeedsBundle       bool    `json:"needsBundle,omitempty"`
+	SupportsCodexMove bool    `json:"supportsCodexMove,omitempty"`
+	Agents            []Agent `json:"agents"`
 }
 
 func (s *Service) agents() []Agent {
@@ -181,10 +194,16 @@ func agentChecks(offers []Agent, provider, profile, model string) []Check {
 
 // Preflight is the target's look at a move before anything leaves the source.
 func (s *Service) Preflight(ctx context.Context, req PreflightRequest) PreflightResponse {
-	out := PreflightResponse{Checks: []Check{}, FilesOK: true, Agents: s.agents()}
+	out := PreflightResponse{Checks: []Check{}, FilesOK: true, Agents: s.agents(), SupportsChanges: true, SupportsCodexMove: s.CodexRollout != nil}
 	if req.Project != nil {
-		m := Locate(ctx, s.Roots, *req.Project)
+		project := *req.Project
+		if !req.WithChanges {
+			project.BundleBase = ""
+		}
+		m := Locate(ctx, s.Roots, project)
 		out.Checks, out.FilesOK = m.Checks, m.FilesOK()
+		out.NeedsBundle = out.FilesOK && m.Repo != nil && project.BundleBase != "" &&
+			!hasCommit(ctx, m.Repo.Root, project.Commit)
 	}
 	if req.Provider != "" {
 		out.Checks = append(out.Checks, agentChecks(out.Agents, req.Provider, req.Profile, req.Model)...)
@@ -201,11 +220,11 @@ type ExportResponse struct {
 // Export makes the bundle of a conversation at rest. Nothing changes on the source: it stays active until the cluster
 // switches. A tree with uncommitted changes is refused (they are not carried), unless the move goes without files.
 func (s *Service) Export(ctx context.Context, opID, conv string, withoutFiles bool) (ExportResponse, *Refusal) {
-	return s.export(ctx, opID, conv, withoutFiles, nil)
+	return s.export(ctx, opID, conv, withoutFiles, false, false, nil)
 }
 
 // export is Export with an optional one-time key (see OpKey): with it the bundle is made for the target directly.
-func (s *Service) export(ctx context.Context, opID, conv string, withoutFiles bool, key []byte) (ExportResponse, *Refusal) {
+func (s *Service) export(ctx context.Context, opID, conv string, withoutFiles, withChanges, nativeCodex bool, key []byte) (ExportResponse, *Refusal) {
 	if !validOp(opID) {
 		return ExportResponse{}, refuse(http.StatusBadRequest, CodeBadBundle, "Неверная операция")
 	}
@@ -223,13 +242,24 @@ func (s *Service) export(ctx context.Context, opID, conv string, withoutFiles bo
 		return ExportResponse{}, refuse(http.StatusUnprocessableEntity, CodeNoHistory, "В чате пока нет истории")
 	}
 	var project *Project
+	var changes *WorktreeChanges
 	if !withoutFiles {
 		if r := Inspect(ctx, info.Cwd); r != nil {
-			if !r.Clean {
+			if !r.Clean && !withChanges {
 				return ExportResponse{}, refuse(http.StatusConflict, CodeDirtySource,
 					"В папке чата есть незакоммиченные изменения: перенос их пока не умеет. Закоммитьте их или продолжите без локальных файлов")
 			}
 			p := r.Project
+			if withChanges {
+				collected, base, err := collectChanges(ctx, r, true)
+				if err != nil {
+					return ExportResponse{}, refuse(http.StatusConflict, CodeDirtySource, "Не удалось собрать изменения рабочей папки для переноса")
+				}
+				p.BundleBase = base
+				if collected.size() != 0 {
+					changes = &collected
+				}
+			}
 			project = &p
 		}
 	}
@@ -242,7 +272,11 @@ func (s *Service) export(ctx context.Context, opID, conv string, withoutFiles bo
 	case err != nil:
 		return ExportResponse{}, refuse(http.StatusInternalServerError, CodeInternal, "Не удалось прочитать историю")
 	}
-	raw, err := json.Marshal(Bundle{V: BundleVersion, Title: info.Title, History: string(history), Project: project})
+	bundle := Bundle{V: BundleVersion, Title: info.Title, History: string(history), Project: project, Changes: changes}
+	if nativeCodex && !withoutFiles && s.CodexRollout != nil {
+		bundle.CodexRollout = s.CodexRollout(conv)
+	}
+	raw, err := json.Marshal(bundle)
 	if err != nil {
 		return ExportResponse{}, refuse(http.StatusInternalServerError, CodeInternal, "Не удалось собрать перенос")
 	}
@@ -253,6 +287,13 @@ func (s *Service) export(ctx context.Context, opID, conv string, withoutFiles bo
 	env, err := Encrypt(secret, opID, dir, raw)
 	if err != nil {
 		return ExportResponse{}, refuse(http.StatusInternalServerError, CodeInternal, "Не удалось зашифровать перенос")
+	}
+	if withChanges && project != nil {
+		var working WorktreeChanges
+		if changes != nil {
+			working = *changes
+		}
+		fence = "worktree:" + changesDigest(project.Commit, working) + ":" + fence
 	}
 	return ExportResponse{BundleEnc: env, Fence: fence}, nil
 }
@@ -350,12 +391,32 @@ func (s *Service) Import(ctx context.Context, req ImportRequest) (ImportResponse
 			}
 			return ImportResponse{}, refuse(http.StatusConflict, c.Code, refusalText[c.Code], m.Checks...)
 		}
+		if bundle.Changes != nil {
+			if err := unpackCommit(ctx, m.Repo, *bundle.Project, bundle.Changes.Bundle); err != nil {
+				return ImportResponse{}, refuse(http.StatusConflict, CodeCommit, "Не удалось восстановить коммит на целевой машине")
+			}
+		}
+		worktree := filepath.Join(m.Repo.Root, ".worktrees", name)
+		if bundle.Changes != nil {
+			if _, err := os.Lstat(worktree); !errors.Is(err, os.ErrNotExist) {
+				return ImportResponse{}, refuse(http.StatusConflict, CodeDirty, "Рабочая папка для этого переноса уже существует")
+			}
+		}
 		dir, err := AddWorktree(ctx, m.Repo, name, bundle.Project.Commit, bundle.Project.RelDir)
 		if err != nil {
 			return ImportResponse{}, refuse(http.StatusInternalServerError, CodeInternal, "Не удалось создать рабочую папку")
 		}
-		cwd = dir
-		rec = opRecord{Repo: m.Repo.Root, Worktree: filepath.Join(m.Repo.Root, ".worktrees", name), Branch: "agent/" + name}
+		rec = opRecord{Repo: m.Repo.Root, Worktree: worktree, Branch: "agent/" + name}
+		if bundle.Changes != nil {
+			if err := applyChanges(ctx, worktree, *bundle.Changes); err != nil {
+				s.cleanup(context.WithoutCancel(ctx), rec)
+				return ImportResponse{}, refuse(http.StatusConflict, CodeDirty, "Изменения не применились. Исходная папка осталась доступна")
+			}
+		}
+		cwd = withRel(worktree, bundle.Project.RelDir)
+		if bundle.Changes == nil {
+			cwd = dir
+		}
 	} else {
 		dir := filepath.Join(s.Home, "moved-"+strings.ToLower(short))
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -364,7 +425,7 @@ func (s *Service) Import(ctx context.Context, req ImportRequest) (ImportResponse
 		cwd, rec = dir, opRecord{Dir: dir}
 	}
 	id, err := s.Conv.Open(Open{Title: bundle.Title, Cwd: cwd, History: []byte(bundle.History), Provider: req.Provider,
-		Profile: req.Profile, Model: req.Model.ID, Effort: req.Model.Effort})
+		Profile: req.Profile, Model: req.Model.ID, Effort: req.Model.Effort, CodexRollout: bundle.CodexRollout})
 	if err != nil {
 		s.cleanup(ctx, rec)
 		code, status := CodeInternal, http.StatusInternalServerError
@@ -424,6 +485,10 @@ func (s *Service) Discard(ctx context.Context, opID string) *Refusal {
 // Hold stops the source taking messages for a moment, if it is still what was exported: at rest and its transcript
 // unchanged. It is the last look before the cluster switches.
 func (s *Service) Hold(opID, conv, fence string) *Refusal {
+	return s.hold(context.Background(), opID, conv, fence)
+}
+
+func (s *Service) hold(ctx context.Context, opID, conv, fence string) *Refusal {
 	if !validOp(opID) || fence == "" {
 		return refuse(http.StatusBadRequest, CodeBadBundle, "Неверная операция")
 	}
@@ -433,6 +498,13 @@ func (s *Service) Hold(opID, conv, fence string) *Refusal {
 	}
 	if info.Busy {
 		return refuse(http.StatusConflict, CodeBusy, "Агент начал работать: перенос отменён, чат остался здесь")
+	}
+	digest := ""
+	if rest, ok := strings.CutPrefix(fence, "worktree:"); ok {
+		digest, fence, _ = strings.Cut(rest, ":")
+		if len(digest) != 64 || fence == "" {
+			return refuse(http.StatusBadRequest, CodeBadBundle, "Неверная версия рабочей папки")
+		}
 	}
 	if now, ok := s.Conv.Fence(conv); !ok || now != fence {
 		return refuse(http.StatusConflict, CodeChanged, "В чате появились новые сообщения: перенос отменён, чат остался здесь")
@@ -444,6 +516,17 @@ func (s *Service) Hold(opID, conv, fence string) *Refusal {
 	if now, ok := s.Conv.Fence(conv); !ok || now != fence {
 		_ = s.Store.release(conv, opID)
 		return refuse(http.StatusConflict, CodeChanged, "В чате появились новые сообщения: перенос отменён, чат остался здесь")
+	}
+	if digest != "" {
+		repo := Inspect(ctx, info.Cwd)
+		if repo != nil {
+			changes, _, err := collectChanges(ctx, repo, false)
+			if err == nil && changesDigest(repo.Commit, changes) == digest {
+				return nil
+			}
+		}
+		_ = s.Store.release(conv, opID)
+		return refuse(http.StatusConflict, CodeChanged, "Файлы изменились во время переноса. Запустите перенос снова")
 	}
 	return nil
 }
@@ -534,6 +617,8 @@ func (s *Service) dispatch(ctx context.Context, step string, body []byte) any {
 			OpID           string `json:"opId"`
 			ConversationID string `json:"conversationId"`
 			WithoutFiles   bool   `json:"withoutFiles"`
+			WithChanges    bool   `json:"withChanges"`
+			NativeCodex    bool   `json:"nativeCodex"`
 			Key            string `json:"key"`
 		}
 		if !decode(body, &q) {
@@ -547,7 +632,7 @@ func (s *Service) dispatch(ctx context.Context, step string, body []byte) any {
 			}
 			key = k
 		}
-		out, ref := s.export(ctx, q.OpID, q.ConversationID, q.WithoutFiles, key)
+		out, ref := s.export(ctx, q.OpID, q.ConversationID, q.WithoutFiles, q.WithChanges, q.NativeCodex, key)
 		return orRefusal(out, ref)
 	case "status":
 		var q struct {
@@ -582,7 +667,7 @@ func (s *Service) dispatch(ctx context.Context, step string, body []byte) any {
 		if !decode(body, &q) {
 			return bad
 		}
-		return orRefusal(struct{}{}, s.Hold(q.OpID, q.ConversationID, q.Fence))
+		return orRefusal(struct{}{}, s.hold(ctx, q.OpID, q.ConversationID, q.Fence))
 	case "seal":
 		var q struct {
 			OpID           string  `json:"opId"`

@@ -114,7 +114,7 @@ a.hx-brand__name {
 .hx-nav__group[aria-expanded='true'] .hx-nav__chev {
   transform: rotate(90deg);
 }
-/* A list's own chevron (the designs under «Sinopia Design»): beside the item, it folds the list; the item goes. */
+/* A list's own chevron (the designs under «Sinopia Studio»): beside the item, it folds the list; the item goes. */
 .hx-nav__group:has(> .hx-nav__fold) {
   position: relative;
 }
@@ -1837,16 +1837,13 @@ button.hx-project__add {
   margin-left: 10px;
 }
 
-/* The design on screen among the designs at work under «Sinopia Design». */
+/* The design on screen among the designs at work under «Sinopia Studio». */
 .hx-nav__kid[aria-current='page'] {
   background: var(--hx-shell-active);
   color: var(--hx-fg-1);
 }
-/* The pinned «Ассистент» row (HRN-1867): above the menu; the dot says a voice call is on. */
-.hx-nav--assistant {
-  padding-bottom: 0;
-}
-.hx-nav--assistant .hx-nav__dot {
+/* The «Ассистент» row (HRN-1867) under «Sinopia Studio»: its dot says a voice call is on. */
+.hx-nav__ic > .hx-nav__dot {
   opacity: 1;
   transform: none;
 }

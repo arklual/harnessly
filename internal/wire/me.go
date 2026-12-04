@@ -36,12 +36,77 @@ type PersonSettings struct {
 	Voice VoiceSettings       `json:"voice"`
 	// DayStartHour is the Moscow hour the person's day starts at (0–23): «today» of the spend is counted from it.
 	DayStartHour int `json:"dayStartHour"`
+	// LimitReset is when the person's weekly and monthly limit windows reset (Settings → Models → Limit reset).
+	LimitReset LimitResetSettings `json:"limitReset"`
+	// ProviderAccounts maps a provider/profile key (e.g. "claude", "codex") to the chosen account id ("auto" or "<machineId>[:<account>]").
+	ProviderAccounts map[string]string `json:"providerAccounts"`
 	// Nav is how the person laid out the sidebar's menu: the order of its items, the hidden ones, the apps raised to the
 	// top level and the order of the apps under «Приложения». Empty lists are the default layout.
 	Nav NavSettings `json:"nav"`
 	// Prefs are the person's choices a page keeps in its browser too (the theme, Beta, the feed's cards, the
 	// notices…), so every device has the same: the browser's own value of each, by its key.
 	Prefs PrefsSettings `json:"prefs"`
+}
+
+// LimitResetSettings is when the person's weekly and monthly limit windows reset (PersonSettings.LimitReset).
+type LimitResetSettings struct {
+	WeekDay   int    `json:"weekDay"`   // 0..6 (Mon..Sun)
+	WeekTime  string `json:"weekTime"`  // HH:MM
+	MonthDay  int    `json:"monthDay"`  // 1..31
+	MonthTime string `json:"monthTime"` // HH:MM
+}
+
+// DefaultLimitReset is Monday 03:00 and the 1st of the month at 03:00.
+func DefaultLimitReset() LimitResetSettings {
+	return LimitResetSettings{WeekDay: 0, WeekTime: "03:00", MonthDay: 1, MonthTime: "03:00"}
+}
+
+func validHHMM(s string) bool {
+	if len(s) != 5 || s[2] != ':' {
+		return false
+	}
+	for _, i := range []int{0, 1, 3, 4} {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	h := int(s[0]-'0')*10 + int(s[1]-'0')
+	m := int(s[3]-'0')*10 + int(s[4]-'0')
+	return h >= 0 && h <= 23 && m >= 0 && m <= 59
+}
+
+func validLimitReset(r LimitResetSettings) bool {
+	return r.WeekDay >= 0 && r.WeekDay <= 6 && r.MonthDay >= 1 && r.MonthDay <= 31 &&
+		validHHMM(r.WeekTime) && validHHMM(r.MonthTime)
+}
+
+const (
+	MaxProviderAccounts   = 64
+	maxProviderAccountLen = 128
+)
+
+func validAccountToken(s string, maxLen int) bool {
+	if s == "" || len(s) > maxLen {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_' || r == ':') {
+			return false
+		}
+	}
+	return true
+}
+
+func validProviderAccounts(m map[string]string) bool {
+	if m == nil || len(m) > MaxProviderAccounts {
+		return false
+	}
+	for k, v := range m {
+		if !validAccountToken(k, 64) || !validAccountToken(v, maxProviderAccountLen) {
+			return false
+		}
+	}
+	return true
 }
 
 // PrefsSettings are the browser-kept choices of the person (PersonSettings.Prefs). Synced says a page has put its
@@ -54,11 +119,12 @@ type PrefsSettings struct {
 // PrefKeys are the choices Prefs may hold: the browser's storage key of each (voice.lang is the dictation's language
 // out of the voice's record, whose microphone stays the device's).
 var PrefKeys = []string{
-	"hl-theme", "hl-palette", "hl:beta", "hl:feed-kinds", "hl:pane-auto-open", "hl:browser-agent",
+	"hl-theme", "hl-palette", "hl:beta", "hl:feed-kinds", "hl:pane-auto-open", "hl:pane-sites", "hl:browser-agent",
 	"hx-show-test-chats", "voice.lang", "hx-next-new-chat-choice", "hx.next.quickPrompts", "hx-top-tabs",
 	"hx-looks",
 	"hx-widgets",
 	"hx-folders",
+	"hx.picker.quick",
 }
 
 // Limit of one value of Prefs.
@@ -190,7 +256,7 @@ func DefaultSettings() PersonSettings {
 	return PersonSettings{UIVersion: "next", Locale: "ru", Density: "compact", TextSize: "m", NoticeColor: NoticeColorContrast, VoiceMascot: VoiceMascotH, EnterSends: true,
 		Notify:       NotifySettings{Types: []string{"turn-finished", "question", "permission"}},
 		QuickPrompts: []string{}, Keys: map[string][]string{}, Voice: VoiceSettings{Engine: VoiceEngineLocal, Words: []VoiceWord{}},
-		DayStartHour: DefaultDayStartHour, Nav: NavSettings{Order: []string{}, Hidden: []string{}, Apps: []string{}},
+		DayStartHour: DefaultDayStartHour, LimitReset: DefaultLimitReset(), ProviderAccounts: map[string]string{}, Nav: NavSettings{Order: []string{}, Hidden: []string{}, Apps: []string{}},
 		Prefs: PrefsSettings{Values: map[string]string{}}}
 }
 
@@ -302,6 +368,13 @@ func NormalizeSettings(st *PersonSettings) {
 	if st.Keys == nil {
 		st.Keys = map[string][]string{}
 	}
+	// A record from before the limit reset schedule: the default one.
+	if !validLimitReset(st.LimitReset) {
+		st.LimitReset = DefaultLimitReset()
+	}
+	if st.ProviderAccounts == nil {
+		st.ProviderAccounts = map[string]string{}
+	}
 	// A record from before the menu's layout: the default one.
 	if st.Prefs.Values == nil {
 		st.Prefs.Values = map[string]string{}
@@ -399,6 +472,14 @@ func applySettingsPatch(cur PersonSettings, patch json.RawMessage) (PersonSettin
 			var h int
 			ok = one(raw, &h) && h >= 0 && h <= 23
 			next.DayStartHour = h
+		case "limitReset":
+			var lr LimitResetSettings
+			ok = one(raw, &lr) && validLimitReset(lr)
+			next.LimitReset = lr
+		case "providerAccounts":
+			var pa map[string]string
+			ok = one(raw, &pa) && validProviderAccounts(pa)
+			next.ProviderAccounts = pa
 		case "nav":
 			var n NavSettings
 			ok = one(raw, &n) && validNav(n)

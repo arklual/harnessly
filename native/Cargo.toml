@@ -19,16 +19,35 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["unstable"] }
+tauri = { version = "2", features = ["unstable", "tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-deep-link = "2"
+# Push of the iOS app (HRN-1903); does nothing on other systems.
+tauri-plugin-harnessly-push = { path = "plugins/push" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
-
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-updater = "2"
+# The quick-prompt hotkey (hotkey.rs).
+tauri-plugin-global-shortcut = "2"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+# This computer as a device of a hub (device_link.rs): a signed WebSocket link and the tools the hub's agents call.
+ring = "0.17"
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "process", "io-util", "macros"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+
+# The device token in the system's keychain (keychain.rs); Linux keeps it in a 0600 file instead.
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
+
+# The paths of files dragged onto the window come from the system's drag pasteboard (dropped_files.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSString", "NSURL"] }
 
 [profile.dev]
 debug = 0

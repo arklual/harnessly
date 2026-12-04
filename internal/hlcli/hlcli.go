@@ -264,8 +264,12 @@ func (c *cli) run(args []string) error {
 		return c.job(rest)
 	case "memory", "mem":
 		return c.memory(rest)
+	case "desktop", "desktops":
+		return c.desktop(rest)
 	case "routine", "routines":
 		return c.routine(rest)
+	case "dot":
+		return c.dot(rest)
 	case "secret", "secrets":
 		return c.secret(rest)
 	case "settings", "setting":

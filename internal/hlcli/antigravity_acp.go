@@ -77,10 +77,6 @@ func (c *cli) antigravityACP(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	if file := c.env.Getenv("HARNESSLY_CLI_TOKEN_FILE"); file != "" && filepath.Base(file) == ".credentials.json" {
-		// The launch's token lives as long as the chat's agent: the bridge took the place of the shell that removed it.
-		defer os.Remove(file)
-	}
 	err = acpbridge.Run(ctx, cfg)
 	if errors.Is(err, context.Canceled) {
 		return nil

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pane-browser-open"
+description = "Enables the pane_browser_open command without any pre-configured scope."
+commands.allow = ["pane_browser_open"]
+
+[[permission]]
+identifier = "deny-pane-browser-open"
+description = "Denies the pane_browser_open command without any pre-configured scope."
+commands.deny = ["pane_browser_open"]

@@ -178,8 +178,8 @@ func (s *Service) viewIn(t *txn, p project, stored bool, email string) (map[stri
 			name = ref.Name
 		}
 		var level any
-		if p.TeamLevel != levelNone {
-			level = p.TeamLevel
+		if shown := t.teamLevelForView(p); shown != levelNone {
+			level = shown
 		}
 		out["homeTeam"] = map[string]any{"teamId": p.HomeTeam, "name": name, "role": level}
 	}

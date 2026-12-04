@@ -18,5 +18,7 @@
   "next.guest.exit": "Exit",
   "next.guest.newTab": "New tab",
   "next.guest.holdHint": "Hold a finger on a block to comment",
-  "next.guest.dragHint": "Pull the handle down to exit"
+  "next.guest.dragHint": "Pull the handle down to exit",
+  "next.guest.signIn": "Sign in",
+  "next.guest.openWorkspace": "Open in Workspace"
 }

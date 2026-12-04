@@ -1,0 +1,559 @@
+package dot
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/store"
+)
+
+func newID(prefix string) string {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return prefix + "_" + hex.EncodeToString(b[:])
+}
+
+func newToken() (raw, hash string) {
+	var b [24]byte
+	_, _ = rand.Read(b[:])
+	raw = hex.EncodeToString(b[:])
+	sum := sha256.Sum256([]byte(raw))
+	return raw, hex.EncodeToString(sum[:])
+}
+
+func hashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+// IsPaused returns whether the person paused background Dot work.
+func (s *Service) IsPaused(ctx context.Context, userID string) (bool, error) {
+	var p int
+	err := s.d.DB.QueryRow(ctx, `SELECT paused FROM dot_settings WHERE user_id = ?`, userID).Scan(&p)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return p != 0, nil
+}
+
+// SetPaused updates the person's kill-switch and cancels queued runs when paused.
+func (s *Service) SetPaused(ctx context.Context, userID string, paused bool) error {
+	now := store.Ms(s.d.Now())
+	val := 0
+	if paused {
+		val = 1
+	}
+	if _, err := s.d.DB.Exec(ctx, `INSERT INTO dot_settings (user_id, paused, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET paused = excluded.paused, updated_at = excluded.updated_at`,
+		userID, val, now); err != nil {
+		return err
+	}
+	if paused {
+		_, err := s.d.DB.Exec(ctx, `UPDATE dot_worker_runs SET status = ?, error = ?, finished_at = ?
+			WHERE user_id = ? AND status = ?`, RunSkipped, "paused_by_user", now, userID, RunQueued)
+		return err
+	}
+	return nil
+}
+
+// CreateWatchItem adds a reminder or 1-level case in dot_watch_items.
+func (s *Service) CreateWatchItem(ctx context.Context, userID string, in WatchItem) (WatchItem, error) {
+	in.Title = strings.TrimSpace(in.Title)
+	if in.Title == "" {
+		return WatchItem{}, httpx.New(http.StatusBadRequest, "empty_title", "Укажите название напоминания или дела")
+	}
+	if in.Kind == "" {
+		in.Kind = KindReminder
+	}
+	if in.Kind != KindReminder && in.Kind != KindCase {
+		return WatchItem{}, httpx.New(http.StatusBadRequest, "bad_kind", "Тип должен быть reminder или case")
+	}
+	in.SourceKind = NormalizeSourceKind("", in.SourceKind)
+	in.ParentID = strings.TrimSpace(in.ParentID)
+	if in.ParentID != "" {
+		if in.Kind != KindCase {
+			return WatchItem{}, httpx.New(http.StatusBadRequest, "bad_parent", "Вложенность поддерживается только для дел (case)")
+		}
+		var grandParent string
+		err := s.d.DB.QueryRow(ctx, `SELECT parent_id FROM dot_watch_items WHERE id = ? AND user_id = ?`, in.ParentID, userID).Scan(&grandParent)
+		if errors.Is(err, sql.ErrNoRows) {
+			return WatchItem{}, httpx.New(http.StatusNotFound, "parent_not_found", "Родительское дело не найдено")
+		}
+		if err != nil {
+			return WatchItem{}, err
+		}
+		if grandParent != "" {
+			return WatchItem{}, httpx.New(http.StatusBadRequest, "nesting_too_deep", "Максимальная вложенность — один уровень")
+		}
+	}
+	now := store.Ms(s.d.Now())
+	item := WatchItem{
+		ID:          newID("dw"),
+		UserID:      userID,
+		Kind:        in.Kind,
+		ParentID:    in.ParentID,
+		Title:       in.Title,
+		Notes:       strings.TrimSpace(in.Notes),
+		ExternalRef: strings.TrimSpace(in.ExternalRef),
+		SourceKind:  in.SourceKind,
+		Status:      StatusActive,
+		WakeAt:      in.WakeAt,
+		ExpiresAt:   in.ExpiresAt,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	if _, err := s.d.DB.Exec(ctx, `INSERT INTO dot_watch_items
+		(id, user_id, kind, parent_id, title, notes, external_ref, source_kind, status, wake_at, expires_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		item.ID, item.UserID, item.Kind, item.ParentID, item.Title, item.Notes, item.ExternalRef,
+		item.SourceKind, item.Status, item.WakeAt, item.ExpiresAt, item.CreatedAt, item.UpdatedAt); err != nil {
+		return WatchItem{}, err
+	}
+	return item, nil
+}
+
+// WatchPatch updates mutable fields on a WatchItem.
+type WatchPatch struct {
+	Title       *string `json:"title,omitempty"`
+	Notes       *string `json:"notes,omitempty"`
+	Status      *string `json:"status,omitempty"`
+	WakeAt      *int64  `json:"wakeAt,omitempty"`
+	ExternalRef *string `json:"externalRef,omitempty"`
+}
+
+// UpdateWatchItem patches status, wake_at, title, or notes on a person's watch item.
+func (s *Service) UpdateWatchItem(ctx context.Context, userID, id string, p WatchPatch) (WatchItem, error) {
+	item, err := s.GetWatchItem(ctx, userID, id)
+	if err != nil {
+		return WatchItem{}, err
+	}
+	if p.Title != nil {
+		t := strings.TrimSpace(*p.Title)
+		if t == "" {
+			return WatchItem{}, httpx.New(http.StatusBadRequest, "empty_title", "Название не может быть пустым")
+		}
+		item.Title = t
+	}
+	if p.Notes != nil {
+		item.Notes = strings.TrimSpace(*p.Notes)
+	}
+	if p.ExternalRef != nil {
+		item.ExternalRef = strings.TrimSpace(*p.ExternalRef)
+	}
+	if p.WakeAt != nil {
+		item.WakeAt = *p.WakeAt
+	}
+	if p.Status != nil {
+		st := strings.TrimSpace(*p.Status)
+		switch st {
+		case StatusActive, StatusFired, StatusDone, StatusArchived:
+			item.Status = st
+			if item.Kind == KindReminder && (st == StatusFired || st == StatusDone) && item.ExpiresAt == 0 {
+				item.ExpiresAt = store.Ms(s.d.Now().Add(ReminderTTL))
+			}
+		default:
+			return WatchItem{}, httpx.New(http.StatusBadRequest, "bad_status", "Неизвестный статус")
+		}
+	}
+	item.UpdatedAt = store.Ms(s.d.Now())
+	if _, err := s.d.DB.Exec(ctx, `UPDATE dot_watch_items
+		SET title = ?, notes = ?, external_ref = ?, status = ?, wake_at = ?, expires_at = ?, updated_at = ?
+		WHERE id = ? AND user_id = ?`,
+		item.Title, item.Notes, item.ExternalRef, item.Status, item.WakeAt, item.ExpiresAt, item.UpdatedAt, id, userID); err != nil {
+		return WatchItem{}, err
+	}
+	return item, nil
+}
+
+// DeleteWatchItem removes a person's watch item (and cascades its item_links).
+func (s *Service) DeleteWatchItem(ctx context.Context, userID, id string) error {
+	res, err := s.d.DB.Exec(ctx, `DELETE FROM dot_watch_items WHERE id = ? AND user_id = ?`, id, userID)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return httpx.New(http.StatusNotFound, "not_found", "Запись не найдена")
+	}
+	return nil
+}
+
+// GetWatchItem reads one watch item owned by userID.
+func (s *Service) GetWatchItem(ctx context.Context, userID, id string) (WatchItem, error) {
+	var it WatchItem
+	err := s.d.DB.QueryRow(ctx, `SELECT id, user_id, kind, parent_id, title, notes, external_ref, source_kind, status, wake_at, expires_at, created_at, updated_at
+		FROM dot_watch_items WHERE id = ? AND user_id = ?`, id, userID).Scan(
+		&it.ID, &it.UserID, &it.Kind, &it.ParentID, &it.Title, &it.Notes, &it.ExternalRef,
+		&it.SourceKind, &it.Status, &it.WakeAt, &it.ExpiresAt, &it.CreatedAt, &it.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return WatchItem{}, httpx.New(http.StatusNotFound, "not_found", "Запись не найдена")
+	}
+	if err != nil {
+		return WatchItem{}, err
+	}
+	links, err := s.ListItemLinks(ctx, userID, it.ID)
+	if err != nil {
+		return WatchItem{}, err
+	}
+	it.Links = links
+	return it, nil
+}
+
+// ListWatchItems lists active & recently fired watch items for userID with their links attached.
+func (s *Service) ListWatchItems(ctx context.Context, userID string) ([]WatchItem, error) {
+	rows, err := s.d.DB.Query(ctx, `SELECT id, user_id, kind, parent_id, title, notes, external_ref, source_kind, status, wake_at, expires_at, created_at, updated_at
+		FROM dot_watch_items
+		WHERE user_id = ? AND status IN (?, ?)
+		ORDER BY CASE WHEN wake_at > 0 THEN 0 ELSE 1 END, wake_at ASC, updated_at DESC
+		LIMIT ?`, userID, StatusActive, StatusFired, maxWatchItems)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WatchItem{}
+	byID := map[string]int{}
+	for rows.Next() {
+		var it WatchItem
+		if err := rows.Scan(&it.ID, &it.UserID, &it.Kind, &it.ParentID, &it.Title, &it.Notes, &it.ExternalRef,
+			&it.SourceKind, &it.Status, &it.WakeAt, &it.ExpiresAt, &it.CreatedAt, &it.UpdatedAt); err != nil {
+			return nil, err
+		}
+		byID[it.ID] = len(items)
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return items, nil
+	}
+	lrows, err := s.d.DB.Query(ctx, `SELECT id, item_id, user_id, ref_kind, ref_id, title, summary_3lines, created_at, updated_at
+		FROM dot_item_links WHERE user_id = ? ORDER BY updated_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer lrows.Close()
+	for lrows.Next() {
+		var ln ItemLink
+		if err := lrows.Scan(&ln.ID, &ln.ItemID, &ln.UserID, &ln.RefKind, &ln.RefID, &ln.Title, &ln.Summary3Lines, &ln.CreatedAt, &ln.UpdatedAt); err != nil {
+			return nil, err
+		}
+		if idx, ok := byID[ln.ItemID]; ok {
+			items[idx].Links = append(items[idx].Links, ln)
+		}
+	}
+	return items, lrows.Err()
+}
+
+// AddItemLink attaches (or updates by ref_kind+ref_id) a stable link and 3-line summary to a watch item.
+func (s *Service) AddItemLink(ctx context.Context, userID, itemID string, in ItemLink) (ItemLink, error) {
+	if _, err := s.GetWatchItem(ctx, userID, itemID); err != nil {
+		return ItemLink{}, err
+	}
+	in.RefKind = strings.TrimSpace(in.RefKind)
+	in.RefID = strings.TrimSpace(in.RefID)
+	if in.RefKind == "" || in.RefID == "" {
+		return ItemLink{}, httpx.New(http.StatusBadRequest, "bad_link", "Нужны refKind и refId")
+	}
+	now := store.Ms(s.d.Now())
+	var existingID string
+	err := s.d.DB.QueryRow(ctx, `SELECT id FROM dot_item_links WHERE item_id = ? AND user_id = ? AND ref_kind = ? AND ref_id = ?`,
+		itemID, userID, in.RefKind, in.RefID).Scan(&existingID)
+	if err == nil && existingID != "" {
+		if _, err := s.d.DB.Exec(ctx, `UPDATE dot_item_links SET title = ?, summary_3lines = ?, updated_at = ? WHERE id = ?`,
+			strings.TrimSpace(in.Title), strings.TrimSpace(in.Summary3Lines), now, existingID); err != nil {
+			return ItemLink{}, err
+		}
+		return ItemLink{
+			ID:            existingID,
+			ItemID:        itemID,
+			UserID:        userID,
+			RefKind:       in.RefKind,
+			RefID:         in.RefID,
+			Title:         strings.TrimSpace(in.Title),
+			Summary3Lines: strings.TrimSpace(in.Summary3Lines),
+			UpdatedAt:     now,
+		}, nil
+	}
+	ln := ItemLink{
+		ID:            newID("dl"),
+		ItemID:        itemID,
+		UserID:        userID,
+		RefKind:       in.RefKind,
+		RefID:         in.RefID,
+		Title:         strings.TrimSpace(in.Title),
+		Summary3Lines: strings.TrimSpace(in.Summary3Lines),
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if _, err := s.d.DB.Exec(ctx, `INSERT INTO dot_item_links
+		(id, item_id, user_id, ref_kind, ref_id, title, summary_3lines, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ln.ID, ln.ItemID, ln.UserID, ln.RefKind, ln.RefID, ln.Title, ln.Summary3Lines, ln.CreatedAt, ln.UpdatedAt); err != nil {
+		return ItemLink{}, err
+	}
+	return ln, nil
+}
+
+// ListItemLinks returns links attached to one watch item.
+func (s *Service) ListItemLinks(ctx context.Context, userID, itemID string) ([]ItemLink, error) {
+	rows, err := s.d.DB.Query(ctx, `SELECT id, item_id, user_id, ref_kind, ref_id, title, summary_3lines, created_at, updated_at
+		FROM dot_item_links WHERE item_id = ? AND user_id = ? ORDER BY updated_at DESC`, itemID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ItemLink{}
+	for rows.Next() {
+		var ln ItemLink
+		if err := rows.Scan(&ln.ID, &ln.ItemID, &ln.UserID, &ln.RefKind, &ln.RefID, &ln.Title, &ln.Summary3Lines, &ln.CreatedAt, &ln.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, ln)
+	}
+	return out, rows.Err()
+}
+
+// AutoLinkText deterministically links a conversation/summary to any existing active case
+// whose external_ref matches an extracted reference (TCK-/HRN-/MR/board URL). Never silently creates cases.
+func (s *Service) AutoLinkText(ctx context.Context, userID, refKind, refID, title, text, summary3Lines string) (int, error) {
+	refs := ExtractRefs(title + "\n" + text)
+	if len(refs) == 0 {
+		return 0, nil
+	}
+	items, err := s.ListWatchItems(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	linked := 0
+	for _, it := range items {
+		if it.Kind != KindCase || it.ExternalRef == "" {
+			continue
+		}
+		for _, r := range refs {
+			if strings.EqualFold(it.ExternalRef, r) {
+				if _, err := s.AddItemLink(ctx, userID, it.ID, ItemLink{
+					RefKind:       refKind,
+					RefID:         refID,
+					Title:         title,
+					Summary3Lines: summary3Lines,
+				}); err != nil {
+					return linked, err
+				}
+				linked++
+				break
+			}
+		}
+	}
+	return linked, nil
+}
+
+// AppendMessage inserts a message into the person's Dot chat stream.
+func (s *Service) AppendMessage(ctx context.Context, m Message) (Message, error) {
+	if m.ID == "" {
+		m.ID = newID("dm")
+	}
+	if m.CreatedAt == 0 {
+		m.CreatedAt = store.Ms(s.d.Now())
+	}
+	if m.SourceKind == "" {
+		m.SourceKind = SourceOwn
+	}
+	attJSON := ""
+	if m.Attachment != nil {
+		b, err := json.Marshal(m.Attachment)
+		if err != nil {
+			return Message{}, fmt.Errorf("marshal attachment: %w", err)
+		}
+		attJSON = string(b)
+	}
+	acts := m.Actions
+	if acts == nil {
+		acts = []ActionButton{}
+	}
+	actBytes, err := json.Marshal(acts)
+	if err != nil {
+		return Message{}, fmt.Errorf("marshal actions: %w", err)
+	}
+	if _, err := s.d.DB.Exec(ctx, `INSERT INTO dot_messages
+		(id, user_id, role, body, step_note, attachment_json, actions_json, source_kind, watch_item_id, worker_chat_id, worker_machine_id, telegram_sent_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.ID, m.UserID, m.Role, m.Body, m.StepNote, attJSON, string(actBytes), m.SourceKind,
+		m.WatchItemID, m.WorkerChatID, m.WorkerMachineID, m.TelegramSentAt, m.CreatedAt); err != nil {
+		return Message{}, err
+	}
+	return m, nil
+}
+
+// ListMessages returns the person's recent Dot chat messages in chronological order.
+func (s *Service) ListMessages(ctx context.Context, userID string, limit int) ([]Message, error) {
+	if limit <= 0 || limit > maxMessagesOut {
+		limit = maxMessagesOut
+	}
+	rows, err := s.d.DB.Query(ctx, `SELECT id, user_id, role, body, step_note, attachment_json, actions_json,
+		source_kind, watch_item_id, worker_chat_id, worker_machine_id, telegram_sent_at, created_at
+		FROM (
+			SELECT * FROM dot_messages WHERE user_id = ? ORDER BY created_at DESC LIMIT ?
+		) sub ORDER BY created_at ASC`, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Message{}
+	for rows.Next() {
+		var m Message
+		var attRaw, actRaw string
+		if err := rows.Scan(&m.ID, &m.UserID, &m.Role, &m.Body, &m.StepNote, &attRaw, &actRaw,
+			&m.SourceKind, &m.WatchItemID, &m.WorkerChatID, &m.WorkerMachineID, &m.TelegramSentAt, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		if attRaw != "" {
+			var att Attachment
+			if json.Unmarshal([]byte(attRaw), &att) == nil {
+				m.Attachment = &att
+			}
+		}
+		if actRaw != "" {
+			var acts []ActionButton
+			if json.Unmarshal([]byte(actRaw), &acts) == nil {
+				m.Actions = acts
+			}
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// CompleteMessageAction marks an inline action button on a message as done and persists it.
+func (s *Service) CompleteMessageAction(ctx context.Context, userID, msgID, actionID, doneText string) (Message, error) {
+	var m Message
+	var attRaw, actRaw string
+	err := s.d.DB.QueryRow(ctx, `SELECT id, user_id, role, body, step_note, attachment_json, actions_json,
+		source_kind, watch_item_id, worker_chat_id, worker_machine_id, telegram_sent_at, created_at
+		FROM dot_messages WHERE id = ? AND user_id = ?`, msgID, userID).Scan(
+		&m.ID, &m.UserID, &m.Role, &m.Body, &m.StepNote, &attRaw, &actRaw,
+		&m.SourceKind, &m.WatchItemID, &m.WorkerChatID, &m.WorkerMachineID, &m.TelegramSentAt, &m.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Message{}, httpx.New(http.StatusNotFound, "not_found", "Сообщение не найдено")
+	}
+	if err != nil {
+		return Message{}, err
+	}
+	if attRaw != "" {
+		var att Attachment
+		if json.Unmarshal([]byte(attRaw), &att) == nil {
+			m.Attachment = &att
+		}
+	}
+	if actRaw != "" {
+		_ = json.Unmarshal([]byte(actRaw), &m.Actions)
+	}
+	found := false
+	for i := range m.Actions {
+		if m.Actions[i].ID == actionID {
+			m.Actions[i].Done = true
+			if doneText != "" {
+				m.Actions[i].DoneText = doneText
+			} else if m.Actions[i].DoneText == "" {
+				m.Actions[i].DoneText = m.Actions[i].Label
+			}
+			found = true
+			break
+		}
+	}
+	if !found {
+		return Message{}, httpx.New(http.StatusNotFound, "action_not_found", "Действие не найдено")
+	}
+	b, err := json.Marshal(m.Actions)
+	if err != nil {
+		return Message{}, err
+	}
+	if _, err := s.d.DB.Exec(ctx, `UPDATE dot_messages SET actions_json = ? WHERE id = ? AND user_id = ?`, string(b), msgID, userID); err != nil {
+		return Message{}, err
+	}
+	// If the message was tied to a watch item and action is ack/dismiss, mark the watch item done with 14d TTL.
+	if m.WatchItemID != "" {
+		st := StatusDone
+		_, _ = s.UpdateWatchItem(ctx, userID, m.WatchItemID, WatchPatch{Status: &st})
+	}
+	return m, nil
+}
+
+// ActiveSlotCount returns the number of currently running hidden Dot workers for userID.
+func (s *Service) ActiveSlotCount(ctx context.Context, userID string) (int, error) {
+	var n int
+	err := s.d.DB.QueryRow(ctx, `SELECT COUNT(*) FROM dot_worker_runs WHERE user_id = ? AND status = ?`, userID, RunRunning).Scan(&n)
+	return n, err
+}
+
+// HasActiveDedupe checks if there is already a queued or running worker for this dedupe key.
+func (s *Service) HasActiveDedupe(ctx context.Context, userID, dedupeKey string) (bool, error) {
+	if dedupeKey == "" {
+		return false, nil
+	}
+	var n int
+	err := s.d.DB.QueryRow(ctx, `SELECT COUNT(*) FROM dot_worker_runs WHERE user_id = ? AND dedupe_key = ? AND status IN (?, ?)`,
+		userID, dedupeKey, RunQueued, RunRunning).Scan(&n)
+	return n > 0, err
+}
+
+// HasRecentOrActiveDedupe checks if there is a queued/running worker OR a run created within cooldown for this dedupe key.
+func (s *Service) HasRecentOrActiveDedupe(ctx context.Context, userID, dedupeKey string, cooldown time.Duration) (bool, error) {
+	if dedupeKey == "" {
+		return false, nil
+	}
+	since := store.Ms(s.d.Now().Add(-cooldown))
+	var n int
+	err := s.d.DB.QueryRow(ctx, `SELECT COUNT(*) FROM dot_worker_runs
+		WHERE user_id = ? AND dedupe_key = ? AND (status IN (?, ?) OR created_at >= ?)`,
+		userID, dedupeKey, RunQueued, RunRunning, since).Scan(&n)
+	return n > 0, err
+}
+
+// UpsertWatchItem creates a new watch item or updates an existing active one with the same external_ref or title.
+func (s *Service) UpsertWatchItem(ctx context.Context, userID string, in WatchItem) (WatchItem, error) {
+	in.Title = strings.TrimSpace(in.Title)
+	in.ExternalRef = strings.TrimSpace(in.ExternalRef)
+	in.Notes = strings.TrimSpace(in.Notes)
+	if in.Title == "" {
+		return WatchItem{}, httpx.New(http.StatusBadRequest, "empty_title", "Укажите название")
+	}
+	var existingID string
+	if in.ExternalRef != "" {
+		_ = s.d.DB.QueryRow(ctx, `SELECT id FROM dot_watch_items
+			WHERE user_id = ? AND status = ? AND LOWER(external_ref) = LOWER(?) LIMIT 1`,
+			userID, StatusActive, in.ExternalRef).Scan(&existingID)
+	}
+	if existingID == "" {
+		_ = s.d.DB.QueryRow(ctx, `SELECT id FROM dot_watch_items
+			WHERE user_id = ? AND status = ? AND LOWER(title) = LOWER(?) LIMIT 1`,
+			userID, StatusActive, in.Title).Scan(&existingID)
+	}
+	if existingID != "" {
+		patch := WatchPatch{Title: &in.Title}
+		if in.Notes != "" {
+			patch.Notes = &in.Notes
+		}
+		if in.WakeAt > 0 {
+			patch.WakeAt = &in.WakeAt
+		}
+		if in.ExternalRef != "" {
+			patch.ExternalRef = &in.ExternalRef
+		}
+		return s.UpdateWatchItem(ctx, userID, existingID, patch)
+	}
+	return s.CreateWatchItem(ctx, userID, in)
+}

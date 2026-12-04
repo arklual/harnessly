@@ -11,7 +11,8 @@ import { choiceKey, launchPrompt, toggleChoice } from '@/next/features/composer/
 import { createConversation, setConversationApps, type NewConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
 import type { OpFailure } from '@/next/stores/ops';
-import { useAgentLimits } from '@/next/bindings/use-limits';
+import { useAgentLimits, useMachineLimits } from '@/next/bindings/use-limits';
+import { useProviderAccounts } from '@/next/bindings/use-provider-accounts';
 import { limitsOwnerOf } from '@/next/features/limits/model';
 import { useUploads } from '@/next/bindings/use-uploads';
 import { rememberChoice } from '@/next/features/composer/start-choice';
@@ -67,7 +68,7 @@ import { toast } from '@/next/ui/toast';
 const NO_MACHINES = { kind: 'noMachines' } as const satisfies DockNotice;
 const SIGN_IN = {
   kind: 'signIn',
-  onOpen: () => goTo({ kind: ROUTE.settings, section: 'accounts' }),
+  onOpen: () => goTo({ kind: ROUTE.settings, section: 'models' }),
 } as const satisfies DockNotice;
 
 /** The folder a new conversation starts in: where the machine's latest one works, else the machine's default one. */
@@ -204,6 +205,13 @@ const HomeComposer = ({
     onPick(next);
   };
   const limits = useAgentLimits(machine, limitsOwnerOf(choice));
+  const allLimits = useMachineLimits(machine);
+  const accounts = useProviderAccounts({
+    provider: choice?.provider ?? null,
+    profile: choice?.profile ?? null,
+    machine,
+    onSwitchMachine: machines?.onPick,
+  });
   // «/» on the start page: the commands that may start a chat, the model and depth of the pill, the earlier sessions.
   const slashActions = useMemo<ISlashActions>(() => ({ resume: () => requestUi(UI_REQUEST.resume) }), []);
   const slash = useSlashSource({
@@ -270,7 +278,7 @@ const HomeComposer = ({
     if (plainTalk && gptExtra) {
       if (gptExtra.signIn) {
         toast(t('next.kind.talkSignIn'), { tone: 'info' });
-        goTo({ kind: ROUTE.settings, section: 'accounts' });
+        goTo({ kind: ROUTE.settings, section: 'models' });
         return;
       }
       // «Разговор» by voice: the plain chat with the model is made (empty unless words are typed) and talks at once.
@@ -546,6 +554,8 @@ const HomeComposer = ({
                     mediaMachine: machine,
                     multi,
                     machine: machines,
+                    accounts,
+                    allLimits,
                     extra: gptExtra,
                   }
                 : null

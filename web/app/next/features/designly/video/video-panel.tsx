@@ -10,7 +10,9 @@ import {
   type ReactNode,
 } from 'react';
 import { PANEL_DROP, panelDrop, panelFollow } from '@/next/features/designly/deck/panel-sheet';
+import { DOCK_W, type IPanelPlacement } from '@/next/features/designly/deck/panel-drag';
 import { DECK_PANEL, type TDeckPanelMode } from '@/next/features/designly/deck/types';
+import { dragChatHead, dragFloatCorner, dragSplit } from '@/next/features/designly/site-drag';
 import type { ISiteStage } from '@/next/features/designly/site-view';
 import { t } from '@/next/i18n';
 import { ChatTerminalButton } from '@/next/features/terminal/chat-terminal';
@@ -49,6 +51,8 @@ export interface IVideoPanelProps {
   /** What the chat's field wears while the chat shows; null for nothing. */
   context: IVideoChatContext | null;
   site?: Pick<ISiteStage, 'context'>;
+  /** Unified drag/dock/float/island placement shared with SiteView. */
+  placement?: IPanelPlacement;
   /** «Чат на весь экран»: back to the chat with the video beside it (HRN-1629); absent where there is no such way. */
   onChatFull?: () => void;
 }
@@ -104,13 +108,16 @@ const VideoPanel = ({
   comments,
   context,
   site,
+  placement,
   onChatFull,
 }: IVideoPanelProps) => {
-  const shown = usePresence(mode === DECK_PANEL.off ? null : mode, phone ? SHEET_EXIT_MS : EXIT_MS);
+  const panelShown = mode !== DECK_PANEL.off && mode !== DECK_PANEL.island;
+  const shown = usePresence(panelShown ? mode : null, phone ? SHEET_EXIT_MS : EXIT_MS);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const sheet = useSheetGrab(panel, () => onMode(DECK_PANEL.off));
 
-  const chip = shown.value !== null && tab === VIDEO_TAB.chat ? context : null;
+  const chip =
+    (shown.value !== null && tab === VIDEO_TAB.chat) || mode === DECK_PANEL.island ? context : null;
   const label = chip?.label ?? null;
   const text = chip?.text ?? null;
   const selected = chip?.selected ?? false;
@@ -127,6 +134,19 @@ const VideoPanel = ({
   if (shown.value === null) return null;
   const closing = shown.state === PRESENCE.closing;
   const floating = shown.value === DECK_PANEL.float;
+  const dock = placement?.dock ?? 'left';
+
+  const onHeadDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (phone || !placement) return;
+    dragChatHead(event, {
+      mode: floating ? 'float' : 'chat',
+      dock: placement.dock,
+      float: placement.float,
+      onFloat: placement.onFloat,
+      onZone: placement.onZone,
+    });
+  };
+
   return (
     <section
       ref={setPanel}
@@ -137,7 +157,8 @@ const VideoPanel = ({
       aria-label={t('next.video.shell.panelLabel')}
     >
       <div className="hx-deck-pgrab" aria-label={t('next.video.shell.grab')} {...sheet.grab} />
-      <div className="hx-deck-ph">
+      <div className="hx-deck-ph" onPointerDown={onHeadDown}>
+        {!phone && <span className="hx-deck-pgrip" aria-hidden="true" />}
         <div className="hx-deck-seg" role="tablist" aria-label={t('next.video.shell.panelLabel')}>
           {TABS.map(({ id, key }) => (
             <button
@@ -167,6 +188,21 @@ const VideoPanel = ({
             <Icon name="message-square" size="sm" />
           </button>
         )}
+        {placement && (
+          <button
+            className="hx-btn"
+            data-variant="ghost"
+            data-size="sm"
+            data-shape="icon"
+            data-deck-float=""
+            type="button"
+            aria-label={t('next.site.zone.island')}
+            title={t('next.site.zone.island')}
+            onClick={() => placement.onZone('island', null)}
+          >
+            <Icon name="panel-bottom" size="sm" />
+          </button>
+        )}
         <button
           className="hx-btn"
           data-variant="ghost"
@@ -175,9 +211,13 @@ const VideoPanel = ({
           data-deck-float=""
           type="button"
           aria-label={floating ? t('next.video.shell.dock') : t('next.video.shell.float')}
+          title={floating ? t('next.video.shell.dock') : t('next.video.shell.float')}
           onClick={() => onMode(floating ? DECK_PANEL.dock : DECK_PANEL.float)}
         >
-          <Icon name={floating ? 'panel-left' : 'maximize-2'} size="sm" />
+          <Icon
+            name={floating ? (dock === 'right' ? 'panel-right' : 'panel-left') : 'picture-in-picture-2'}
+            size="sm"
+          />
         </button>
         <button
           className="hx-btn"
@@ -200,6 +240,32 @@ const VideoPanel = ({
         <div className="hx-video-panel__comments" role="tabpanel">
           {comments}
         </div>
+      )}
+      {!phone && !floating && placement && (
+        <div
+          className="hx-deck-psplit"
+          aria-hidden="true"
+          onPointerDown={(event) =>
+            dragSplit(event, {
+              w: placement.chatW,
+              dock: placement.dock,
+              onWidth: placement.onChatW,
+              onClose: () => onMode(DECK_PANEL.off),
+            })
+          }
+          onDoubleClick={() => placement.onChatW(DOCK_W.default)}
+        >
+          <span />
+        </div>
+      )}
+      {!phone && floating && placement && (
+        <div
+          className="hx-deck-pres"
+          aria-hidden="true"
+          onPointerDown={(event) => {
+            if (placement.float) dragFloatCorner(event, placement.float, placement.onFloat);
+          }}
+        />
       )}
     </section>
   );

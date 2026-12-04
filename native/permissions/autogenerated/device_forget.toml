@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-device-forget"
+description = "Enables the device_forget command without any pre-configured scope."
+commands.allow = ["device_forget"]
+
+[[permission]]
+identifier = "deny-device-forget"
+description = "Denies the device_forget command without any pre-configured scope."
+commands.deny = ["device_forget"]

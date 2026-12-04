@@ -31,6 +31,8 @@ func (c *cli) hookStatus(event string) {
 		SessionID        string `json:"session_id"`
 		NotificationType string `json:"notification_type"`
 		Prompt           string `json:"prompt"`
+		Error            string `json:"error"`
+		ErrorDetails     string `json:"error_details"`
 	}
 	_ = json.Unmarshal(c.hookInput(), &in)
 	now := time.Now
@@ -48,6 +50,13 @@ func (c *cli) hookStatus(event string) {
 	}
 	if event == "notification" && in.NotificationType != "" {
 		body["notificationType"] = in.NotificationType
+	}
+	if event == "stop-failure" && in.Error != "" {
+		// What went wrong: a limit, an overflowing context, a refused call. Without it the chat can only say «unknown».
+		body["error"] = in.Error
+		if d := strings.TrimSpace(in.ErrorDetails); d != "" {
+			body["errorDetails"] = truncRunes(d, hookErrorDetailsMax)
+		}
 	}
 	if hash := screen.MessageHash(in.Prompt); event == "prompt-submit" && hash != "" {
 		// Which prompt the agent took, not its words: the queue confirms the message it typed by this, and a prompt the
@@ -69,6 +78,16 @@ func (c *cli) hookStatus(event string) {
 	deliver := *c
 	deliver.env.Client = &client
 	_, _, _ = deliver.call(http.MethodPost, "/api/status/hook", nil, body)
+}
+
+// hookErrorDetailsMax is the most of a stop-failure's error_details the hook passes on, in characters.
+const hookErrorDetailsMax = 300
+
+func truncRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 // hookInput is the agent's JSON on stdin; nothing when the hook is run by hand from a terminal.

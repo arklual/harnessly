@@ -10,6 +10,7 @@ import {
   profileProjectOf,
   withMember,
   withProject,
+  withProjectName,
   withoutProject,
 } from '@/next/features/sidebar/profile-layout';
 import { parseCentral, type Favorites, type Project } from '@/next/protocol/v2';
@@ -98,6 +99,33 @@ describe('the person sidebar', () => {
     const removedProjectMembers = [{ machineId: 'old', projectId: 'prj-one' }];
     const next = parseCentral.sidebar({ ...old, doc: { ...old.doc, removedProjectMembers } });
     expect(next.doc?.removedProjectMembers).toEqual(removedProjectMembers);
+  });
+
+  it('renames the profile project without moving its chats', () => {
+    const doc = mergeMachine(
+      EMPTY_PROFILE,
+      'old',
+      [project('old', 'prj-work', 'Work')],
+      fav([], ['tab-1']),
+      ids,
+    );
+    const previous = doc.projects[0];
+    const next = withProjectName(doc, previous.id, ' Work 2027 ')!;
+    expect(next.projects[0]).toEqual({ ...previous, name: 'Work 2027' });
+    expect(next.favorites).toBe(doc.favorites);
+    expect(chatProjectOf(profileProjectOf(next), 'old', 'prj-work')).toBe(previous.id);
+    expect(mergeMachine(next, 'old', [project('old', 'prj-work', 'Work')], null, ids)).toBe(next);
+  });
+
+  it('validates the name against the current profile', () => {
+    const doc = withProject(withProject(EMPTY_PROFILE, 'Work', 'pp-work', 1), 'Stay', 'pp-stay', 2);
+    expect(withProjectName(doc, 'pp-missing', 'New')).toBeNull();
+    expect(withProjectName(doc, 'pp-work', ' Work ')).toBe(doc);
+    expect(withProjectName(doc, 'pp-work', 'WORK')?.projects[0].name).toBe('WORK');
+    expect(() => withProjectName(doc, 'pp-work', ' Remote ', ['REMOTE'])).toThrow();
+    for (const invalid of [' ', ' stay ', '💡'.repeat(201)]) {
+      expect(() => withProjectName(doc, 'pp-work', invalid)).toThrow();
+    }
   });
 
   it('changes nothing for what is merged already', () => {

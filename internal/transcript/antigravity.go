@@ -15,6 +15,17 @@ import (
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
+// antigravityMediaPath returns the local absolute file path from an Antigravity media URI (plain /abs/path or file:///abs/path).
+func antigravityMediaPath(uri string) string {
+	if strings.HasPrefix(uri, "/") {
+		return uri
+	}
+	if u, err := url.Parse(uri); err == nil && u.Scheme == "file" && u.Host == "" && strings.HasPrefix(u.Path, "/") {
+		return u.Path
+	}
+	return ""
+}
+
 // ParseAntigravityContent normalizes native Antigravity JSONL records.
 func ParseAntigravityContent(content string) []*jsvalue.Object {
 	return ParseAntigravityContentAt(content, 0)
@@ -78,9 +89,21 @@ func ParseAntigravityContentAt(content string, start int64) []*jsvalue.Object {
 					text, _, _ = strings.Cut(text, "<ADDITIONAL_METADATA>")
 					text, _, _ = strings.Cut(text, "<USER_SETTINGS_CHANGE>")
 				}
+				images := []any{}
+				for _, m := range r.Media {
+					if strings.HasPrefix(m.MIME, "image/") {
+						if p := antigravityMediaPath(m.URI); p != "" {
+							images = append(images, p)
+						}
+					}
+				}
 				// The harnessly bridge's own continuation after a server error is not the person's message.
-				if text = strings.TrimSpace(text); text != "" && !strings.HasPrefix(text, "<harnessly-retry/>") {
-					add("user-message", "text", text)
+				text = strings.TrimSpace(text)
+				if (text != "" || len(images) > 0) && !strings.HasPrefix(text, "<harnessly-retry/>") {
+					e := add("user-message", "text", text)
+					if len(images) > 0 {
+						e.Set("images", images)
+					}
 				}
 			case r.Source == "MODEL" && r.Type == "PLANNER_RESPONSE":
 				if strings.TrimSpace(r.Thinking) != "" {
@@ -109,8 +132,8 @@ func ParseAntigravityContentAt(content string, start int64) []*jsvalue.Object {
 				paths := []any{}
 				for _, m := range r.Media {
 					if strings.HasPrefix(m.MIME, "image/") {
-						if u, err := url.Parse(m.URI); err == nil && u.Scheme == "file" && u.Host == "" {
-							paths = append(paths, u.Path)
+						if p := antigravityMediaPath(m.URI); p != "" {
+							paths = append(paths, p)
 						}
 					}
 				}

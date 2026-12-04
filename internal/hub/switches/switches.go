@@ -39,6 +39,8 @@ const (
 	// ConnectionsLocalTools: a machine publishes its own MCP servers, APIs, trackers and wikis to the hub with their keys
 	// left on it, and the agents of the person's other machines call them through it (HRN-1873).
 	ConnectionsLocalTools = "connections-local-tools"
+	// HubDot: proactive agent «Dot» in the hub (HRN-1912).
+	HubDot = "hub-dot"
 )
 
 type Gate interface {

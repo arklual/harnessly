@@ -10,6 +10,7 @@ import {
   type FocusEvent,
   type PointerEvent,
   type ReactElement,
+  type ReactNode,
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,6 +23,8 @@ const EXIT_MS = 140;
 
 interface ITooltipProps {
   label: string;
+  /** Optional rich floating content (e.g. structured limit breakdown card); falls back to label when omitted. */
+  content?: ReactNode;
   keys?: string[];
   /** A quieter second part after the label: how else the control can be used («Right click — settings»). */
   note?: string;
@@ -56,7 +59,15 @@ const assign = <T,>(ref: Ref<T> | undefined, value: T | null) => {
   else if (ref) ref.current = value;
 };
 
-const Tooltip = ({ label, keys, note, side = SIDE.top, disabled = false, children }: ITooltipProps) => {
+const Tooltip = ({
+  label,
+  content,
+  keys,
+  note,
+  side = SIDE.top,
+  disabled = false,
+  children,
+}: ITooltipProps) => {
   const container = usePortalContainer();
   const { open, getTrigger, setTrigger, triggerProps } = useHoverIntent({
     openDelay: HOVER.tipDelay,
@@ -106,12 +117,16 @@ const Tooltip = ({ label, keys, note, side = SIDE.top, disabled = false, childre
         host &&
         createPortal(
           <div ref={posRef} className="hx-tip-pos">
-            <div ref={tipRef} id={id} className="hx-tip" role="tooltip" data-state={state}>
-              {label}
-              {note && <span className="hx-tip__note">{note}</span>}
-              {keys?.map((key) => (
-                <kbd key={key}>{key}</kbd>
-              ))}
+            <div
+              ref={tipRef}
+              id={id}
+              className={content ? 'hx-tip hx-tip--rich' : 'hx-tip'}
+              role="tooltip"
+              data-state={state}
+            >
+              {content ?? label}
+              {!content && note && <span className="hx-tip__note">{note}</span>}
+              {!content && keys?.map((key) => <kbd key={key}>{key}</kbd>)}
             </div>
           </div>,
           host,

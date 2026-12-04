@@ -90,7 +90,7 @@ const nextId = (prefix: string) => `${prefix}${++seq}`;
 const MIN = 60_000;
 const CONV = 'tab-gallery' as ConvId;
 const GALLERY_MACHINE = 'gallery' as MachineId;
-// «Продолжить в Sinopia Design» on an html card (HRN-1553): the board is made after the usual wait; ?fail=mockup refuses.
+// «Продолжить в Sinopia Studio» on an html card (HRN-1553): the board is made after the usual wait; ?fail=mockup refuses.
 const GALLERY_MOCKUP: IMockupHost = {
   machine: GALLERY_MACHINE,
   conv: CONV,

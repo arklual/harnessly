@@ -4,7 +4,9 @@ const net = vi.hoisted(() => ({ getPage: vi.fn(), sendBody: vi.fn() }));
 vi.mock('@/next/core/net/http', () => ({ getPage: net.getPage, sendBody: net.sendBody }));
 vi.mock('@/next/core/net/machine', () => ({ gatewayPath: (p: string) => `/agents/api/x${p}` }));
 
+import { withProjectName } from '@/next/features/sidebar/profile-layout';
 import {
+  editProfileSidebar,
   profileSidebarStore,
   refreshProfileSidebar,
   resetProfileSidebar,
@@ -52,6 +54,20 @@ describe('the person sidebar under a cluster that answers «off» for a moment',
     answer({ enabled: false, rev: 0, doc: null });
     await refreshProfileSidebar();
     expect(profileSidebarStore.get().k).toBe('off');
+  });
+
+  it('rejects a name taken on a newer revision without replacing that revision', async () => {
+    const work = { id: 'pp-work', name: 'Work', createdAt: 1, members: [] };
+    const original = { ...doc([]), projects: [work] };
+    const latest = { ...original, projects: [work, { ...work, id: 'pp-new', name: 'New' }] };
+    answer({ enabled: true, rev: 1, doc: original });
+    await refreshProfileSidebar();
+    net.sendBody.mockResolvedValueOnce({ ok: true, value: { conflict: true, rev: 2, doc: latest } });
+    await expect(
+      editProfileSidebar((current) => withProjectName(current, 'pp-work', 'new')),
+    ).rejects.toThrow();
+    expect(net.sendBody).toHaveBeenCalledTimes(1);
+    expect(profileSidebarStore.get()).toEqual({ k: 'ready', rev: 2, doc: latest });
   });
 
   it('writes nothing by itself: only an edit sends the layout', async () => {

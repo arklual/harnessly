@@ -7,6 +7,7 @@ import '@/next/styles/base.css';
 import '@/next/styles/icons.css';
 import '@/next/styles/ui.css';
 import '@/next/styles/shell.css';
+import '@/next/styles/header.css';
 import '@/next/styles/guest.css';
 import '@/next/styles/deck.css';
 import '@/next/styles/deck-media.css';

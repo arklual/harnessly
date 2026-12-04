@@ -55,6 +55,12 @@ export interface IGuestConfig {
   mediaBase: string;
   /** Where the views of a board are reported. */
   seenUrl: string;
+  /** Signed-in hub identity when recognized on the share link; null for anonymous visitors. */
+  me?: { name: string; email: string } | null;
+  /** Address to sign into the hub (top-right «Войти» button when anonymous). */
+  signInUrl?: string | null;
+  /** Address to open this design in Workspace (`/agents/designly/<project>`). */
+  workspaceUrl?: string | null;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -62,6 +68,25 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const size = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const safeHref = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  if (s === '') return null;
+  if (s.startsWith('/') && !s.startsWith('//')) return s;
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? s : null;
+  } catch {
+    return null;
+  }
+};
+const readMe = (v: unknown): { name: string; email: string } | null => {
+  if (!isRecord(v)) return null;
+  const email = str(v.email).trim();
+  const name = str(v.name).trim();
+  if (email === '' && name === '') return null;
+  return { name: name || email, email };
+};
 
 const KINDS: readonly string[] = ['site', 'slides', 'ds'];
 const VIDEO_FORMATS: readonly DesignVideoFormat[] = ['16:9', '9:16'];
@@ -135,6 +160,9 @@ export const readGuestConfig = (doc: Document = document): IGuestConfig | null =
       commentsUrl: str(parsed.commentsUrl),
       mediaBase: mediaBaseOf(filesBase),
       seenUrl: seenUrlOf(commentsUrl),
+      me: readMe(parsed.me),
+      signInUrl: safeHref(parsed.signInUrl),
+      workspaceUrl: safeHref(parsed.workspaceUrl),
     };
   } catch {
     return null;

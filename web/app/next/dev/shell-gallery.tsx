@@ -21,9 +21,11 @@
 //   &route=doc|board                   an app's object in Sinopia's stage (appstage-demo.tsx), the chat at
 //   &place=chat|right|float|island     the left edge (default), the right one, a window or the field
 //   &space=1                           the object as a space: the field over it keeps the bottom free (HRN-1850)
+//   &route=dot                         Dot's stream (HRN-1916): «Дот» pinned first in the nav, its messages and field
 //   &voice=speak|listen|think          a talk going on in «Очередь сообщений v2» away from it (HRN-1466): its row
 //                                      lit in the sidebar and the bar on top; &head=face the other head
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import DotPage from '@/next/features/dot/dot-page';
 import {
   FIELD_FLOOR,
   setVoiceExpanded,
@@ -115,6 +117,68 @@ const APP_ROUTES: Record<string, TDemoKind> = { doc: 'doc', board: 'board' };
 const APP_PLACES: Record<string, TDemoPlace> = { right: 'right', float: 'float', island: 'island' };
 const APP_ROUTE: TDemoKind | null = APP_ROUTES[params.get('route') ?? ''] ?? null;
 const APP_PLACE: TDemoPlace = APP_PLACES[params.get('place') ?? ''] ?? 'chat';
+const DOT_ROUTE = params.get('route') === 'dot';
+if (DOT_ROUTE) {
+  // Dot's hub answers on made-up data: a morning stream with an urgent line that went to Telegram.
+  const at = Date.now();
+  const state = {
+    paused: false,
+    activeSlots: 1,
+    maxSlots: 3,
+    watchItems: [],
+    messages: [
+      {
+        id: 'm1',
+        userId: 'u1',
+        role: 'dot',
+        sourceKind: 'own',
+        createdAt: at - 3 * 3600e3,
+        body: 'Доброе утро. На сегодня: созвон с Сергеем в 12:00, в 19:00 теннис. Main зелёный, два MR ждут твоего ревью.',
+        actions: [
+          { id: 'a1', label: 'Открыть MR', primary: true },
+          { id: 'a2', label: 'Позже' },
+        ],
+      },
+      {
+        id: 'm2',
+        userId: 'u1',
+        role: 'user',
+        sourceKind: 'own',
+        createdAt: at - 2 * 3600e3,
+        body: 'Напомни про теннис за полчаса',
+      },
+      {
+        id: 'm3',
+        userId: 'u1',
+        role: 'dot',
+        sourceKind: 'own',
+        createdAt: at - 2 * 3600e3 + 6e4,
+        body: 'Хорошо, напомню в 18:30.',
+        actions: [{ id: 'a3', label: 'На контроле', done: true, doneText: 'На контроле' }],
+      },
+      {
+        id: 'm4',
+        userId: 'u1',
+        role: 'dot',
+        sourceKind: 'own',
+        createdAt: at - 6e5,
+        telegramSentAt: at - 6e5,
+        body: 'Красный main: упал web-test после f478b29. Похоже на флак e2e-smoke, перезапустить?',
+        actions: [
+          { id: 'a4', label: 'Перезапустить', primary: true },
+          { id: 'a5', label: 'Посмотреть лог' },
+        ],
+      },
+    ],
+  };
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (input, init) =>
+    String(input).includes('/api/dot/state')
+      ? Promise.resolve(
+          new Response(JSON.stringify(state), { headers: { 'content-type': 'application/json' } }),
+        )
+      : realFetch(input, init);
+}
 pinLocale(params.get('lang') === 'en' ? 'en' : 'ru');
 
 const STRIP_TABS: readonly IStripTab[] = [
@@ -1024,6 +1088,7 @@ const Gallery = () => {
         },
       ]}
       actions={actions}
+      dot={DOT_ROUTE ? { current: true, onOpen: () => {} } : undefined}
       onOpen={(id) => {
         setCurrentId(id);
         setDrawerOpen(false);
@@ -1169,7 +1234,8 @@ const Gallery = () => {
           toolPane={{ open: pane, onToggle: () => setPane((current) => !current) }}
         />
       )}
-      {!APP_ROUTE && (
+      {DOT_ROUTE && <DotPage onOpenDrawer={() => setDrawerOpen(true)} />}
+      {!APP_ROUTE && !DOT_ROUTE && (
         <ChatHeader
           chat={chat}
           parent={parentChat && { title: parentChat.title, onOpen: () => setCurrentId(parentChat.id) }}
@@ -1195,8 +1261,10 @@ const Gallery = () => {
           }}
         />
       )}
-      {!APP_ROUTE && currentId === null && <Greeting name="Пётр" onResume={() => setResume(true)} />}
-      {!APP_ROUTE && currentId !== null && (
+      {!APP_ROUTE && !DOT_ROUTE && currentId === null && (
+        <Greeting name="Пётр" onResume={() => setResume(true)} />
+      )}
+      {!APP_ROUTE && !DOT_ROUTE && currentId !== null && (
         <ChatStage key={currentId} paneOpen={pane}>
           {chat?.status === CHAT_STATUS.thinking ? null : (
             <div className="hx-chat">

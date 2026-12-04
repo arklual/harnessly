@@ -326,7 +326,7 @@ func (s *Starter) Start(o Options) (Result, error) {
 		return fail(500, msgNoPane.String()), nil
 	}
 	launch := o.Launch
-	if launch != nil && launch.Model == nil && launch.Effort == nil && len(launch.Apps) == 0 && !launch.Lean &&
+	if launch != nil && launch.Model == nil && launch.Effort == nil && len(launch.Apps) == 0 && !launch.Lean && !launch.ReadOnly &&
 		(o.Provider != agents.Antigravity || launch.Permission == "") {
 		launch = nil
 	}
@@ -471,6 +471,20 @@ func setLaunchModes(o *jsvalue.Object, l *agents.Launch) {
 	} else {
 		o.Delete("permission")
 	}
+	// A read-only chat stays one (HRN-1915): the mark is only ever written, never taken off by another launch.
+	if l.ReadOnly {
+		o.Set("readOnly", true)
+	}
+}
+
+// ReadOnlyOf reads whether a tab's launch is a read-only one (agents.Launch.ReadOnly).
+func ReadOnlyOf(o *jsvalue.Object) bool {
+	if o == nil {
+		return false
+	}
+	v, _ := o.Get("readOnly")
+	ro, _ := v.(bool)
+	return ro
 }
 
 // ModesOf reads the fast and permission modes a tab's launch keeps; an unknown permission reads as none.

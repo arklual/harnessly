@@ -28,6 +28,8 @@ import {
   type ComponentProps,
 } from 'react';
 import { appConfig } from '@/platform/config';
+import { HUB_MACHINE } from '@/next/core/net/machine';
+import { machinesStore } from '@/next/stores/machines';
 import { startMachineOf } from '@/next/bindings/start-machine';
 import { QueuedChatScreen } from '@/next/bindings/queued-chat';
 import { queuedChatId, queuedItemOf } from '@/next/commands/queued-chats';
@@ -57,6 +59,7 @@ import { bootNext, shutdownNext, useBoot } from '@/next/boot';
 import { interrupt, resumeConversation, setGoal } from '@/next/commands';
 import { useReadWhileVisible } from '@/next/bindings/read-while-visible';
 import { connectionStore } from '@/next/stores/connection';
+import { prefetchSettingsBundle } from '@/next/stores/settings-bundle';
 import { useAll } from '@/next/core/store';
 import { hub } from '@/next/core/realtime/hub';
 import useFolderSuggestion from '@/next/features/folder-suggest/use-folder-suggestion';
@@ -65,12 +68,15 @@ import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
 import { settled } from '@/next/bindings/outcome';
 import { BackgroundButton, TerminalButton } from '@/next/features/header/header-buttons';
 import { ChatTerminalContext, ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
+import DotPage from '@/next/features/dot/dot-page';
+import { useHubSwitches } from '@/next/features/manage/hub-switches';
 import NotificationCenter from '@/next/features/notifications/notification-center';
 import { readOpened, useNotificationCenter } from '@/next/bindings/notification-center';
 import { BrowserProfileAskHost } from '@/next/bindings/browser-profile-asks';
 import { BrowserLoginAskHost } from '@/next/bindings/browser-login-asks';
 import { SecretAskHost } from '@/next/bindings/safe-asks';
-import { useNotices } from '@/next/bindings/notices';
+import { useNotices, useTabNoticeCount } from '@/next/bindings/notices';
+import { useDesktopShell } from '@/next/bindings/desktop-shell';
 import { useTurnSummaries } from '@/next/bindings/turn-summary';
 import SmartNoticeHost, { noticeQuiet } from '@/next/bindings/smart-notice';
 import { setHistoryPerson } from '@/next/stores/notice-history';
@@ -126,6 +132,7 @@ import {
 import { keptBudget } from '@/next/features/shell/kept-budget';
 import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
+import { useBuiltInApps } from '@/next/bindings/use-builtin-apps';
 import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
 import {
   AppAboutPage,
@@ -168,10 +175,16 @@ import { useWorkingDesigns } from '@/next/bindings/working-designs';
 import { useDesignBound } from '@/next/bindings/design-conv';
 import { designKey } from '@/next/features/designly/design-conv';
 import SiteWait from '@/next/features/designly/site-wait';
-import { useProjectDialog, useProjectSettingsDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
+import {
+  useProjectDialog,
+  useProjectRenameDialog,
+  useProjectSettingsDialog,
+  useResumeDialog,
+} from '@/next/bindings/shell-dialogs';
 import { useAppUpdate } from '@/next/bindings/use-app-update';
 import { useRelease } from '@/next/bindings/use-release';
 import ReleaseNotice from '@/next/features/update/release-notice';
+import ShellNotice from '@/next/features/update/shell-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
 import RolloutBanner from '@/next/features/rollout/rollout-banner';
 import { usePushFirstVisit } from '@/next/bindings/push-first-visit';
@@ -185,6 +198,7 @@ import VoiceLayer from '@/next/features/voice-live/voice-layer';
 import { gptChatsChanged, useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
 import { gptIdOf } from '@/next/features/chatgpt/voice-bridge';
 import { deleteChat as deleteGptChat, renameChat as renameGptChat } from '@/next/features/chatgpt/api';
+import AppsIntro from '@/next/features/builtin-apps/apps-intro';
 import LearnWelcome from '@/next/features/learn/learn-welcome';
 import TourOverlay from '@/next/features/tour/tour-overlay';
 import WhatsNew from '@/next/features/whats-new/whats-new';
@@ -936,6 +950,11 @@ const Shell = ({ owner }: IShellProps) => {
     now: route.kind,
     before: null,
   });
+  const lastNonSettingsRef = useRef<TRoute>(HOME);
+  useEffect(() => {
+    if (route.kind !== ROUTE.settings) lastNonSettingsRef.current = route;
+  }, [route]);
+  const isSettings = route.kind === ROUTE.settings;
   const screenBefore = screens.now !== route.kind ? screens.now : screens.before;
   if (screens.now !== route.kind) setScreens({ now: route.kind, before: screens.now });
   // A chat that opens from the start page: its field comes down from under the greeting, as in the design. From
@@ -1076,6 +1095,16 @@ const Shell = ({ owner }: IShellProps) => {
     toggleNavigator: () => setNavigatorOpen((current) => !current && currentId !== null),
   });
 
+  // The menu-bar icon, its chats and the quick prompt's hotkey of the desktop shell (HRN-1899).
+  useDesktopShell({
+    chats: shownChats,
+    openChat,
+    newChat: () => {
+      resetHome();
+      navigate(HOME);
+    },
+  });
+
   // The chat in sight, the open one or the one beside an app's page: its replies are no news.
   const notices = useNotices({
     person: owner || 'local',
@@ -1132,7 +1161,9 @@ const Shell = ({ owner }: IShellProps) => {
   });
   const notificationItems = center.items;
   const [machineReveal, setMachineReveal] = useState(0);
-  const unread = notificationItems?.some((item) => item.unread) ?? false;
+  const unreadCount = notificationItems?.filter((item) => item.unread).length ?? 0;
+  const unread = unreadCount > 0;
+  useTabNoticeCount(unreadCount);
   // The apps of the search: read once the dialog is open, so a page that never searches does not ask.
   const searchAppsRead = useInstalledApps(model.active ?? 'local', 0, searchOpen && model.active !== null);
   const searchApps = searchAppsRead.list;
@@ -1196,6 +1227,7 @@ const Shell = ({ owner }: IShellProps) => {
       onSelect: () => openScreen({ kind: ROUTE.settings, section: null }),
     },
   ];
+  const hubSwitches = useHubSwitches();
   const moreAll: readonly IMoreItem[] = [
     {
       id: 'routines',
@@ -1236,7 +1268,9 @@ const Shell = ({ owner }: IShellProps) => {
   // «Hub first»: no Tasks and Help; Management is the hub's row (and only when this person has a hub).
   const moreBase: readonly IMoreItem[] = hubFirst
     ? hubEntry
-      ? [{ ...moreAll[1]!, onSelect: () => window.location.assign(hubEntry), current: false }]
+      ? moreAll
+          .filter((m) => m.id === 'manage')
+          .map((m) => ({ ...m, onSelect: () => window.location.assign(hubEntry), current: false }))
       : []
     : moreAll;
   // HRN-842: test chats stay out of the list; the item that shows them is there while there are any (or they are shown).
@@ -1254,12 +1288,19 @@ const Shell = ({ owner }: IShellProps) => {
       : [];
   const more: readonly IMoreItem[] = [...moreBase, ...testItem];
 
-  // No machine runs the new runtime: nothing will load, the list is empty rather than a skeleton forever.
-  const noV2 = boot.k === 'ready' && boot.machines.length === 0;
+  // Only show the outdated-runtime notice when machines exist and every single one of them is outdated.
+  // Zero machines is a valid hub-only state (e.g. viewing Sinopia directly from the hub store).
+  const hasOutdated = useAll(machinesStore, (m) => [...m.values()].some((v) => v.runtime === 'outdated'));
+  const noV2 = boot.k === 'ready' && boot.machines.length === 0 && hasOutdated;
+  const noMachines = boot.k === 'ready' && boot.machines.length === 0 && !hasOutdated;
+  const designMachineId: MachineId | null = model.active ?? (noMachines ? HUB_MACHINE : null);
   const machineName = model.machine?.name ?? '';
   // A list that does not come says so, with a retry, instead of a skeleton for ever; the chats already listed stay
   // whatever the link does.
   const connection = useConnection(model.active);
+  useEffect(() => {
+    if (model.active) void prefetchSettingsBundle(model.active);
+  }, [model.active]);
   const chatsWait = useDeadline(model.chats === null && boot.k === 'ready' && !noV2);
   const retryChats = () => {
     if (boot.k === 'failed') return shutdownNext().then(() => bootNext());
@@ -1328,6 +1369,7 @@ const Shell = ({ owner }: IShellProps) => {
   };
   const projectDialog = useProjectDialog(model.active, model.personSidebar);
   const projectSettings = useProjectSettingsDialog(model.active, model.personSidebar);
+  const projectRename = useProjectRenameDialog(model.personSidebar, model.projects);
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
     navigate({ kind: ROUTE.chat, id }),
   );
@@ -1370,9 +1412,9 @@ const Shell = ({ owner }: IShellProps) => {
         : null,
     [startOn, model.startMachines],
   );
-  // Sinopia Design makes a design on the open machine (its library is that machine's): picking another one in the
+  // Sinopia Studio makes a design on the open machine (its library is that machine's): picking another one in the
   // create screen's model popover opens that machine, so the new design shows up where the person is.
-  // The designs at work under «Sinopia Design»: read again whenever the person moves between screens.
+  // The designs at work under «Sinopia Studio»: read again whenever the person moves between screens.
   const workingDesigns = useWorkingDesigns(
     noV2 ? null : model.active,
     model.conversations,
@@ -1408,6 +1450,8 @@ const Shell = ({ owner }: IShellProps) => {
     [navigate],
   );
   const sidebarApps = useSidebarApps(noV2 ? null : model.active, model.conversations, route, openAppScreen);
+  const builtInApps = useBuiltInApps(noV2 ? null : model.active);
+  const builtInOn = useMemo(() => builtInApps.apps.filter((app) => app.on), [builtInApps.apps]);
   const designMachine = useMemo(
     () =>
       model.active && model.startMachines.length > 1
@@ -1437,6 +1481,7 @@ const Shell = ({ owner }: IShellProps) => {
     onOpenInNewTab: tabs.enabled ? (id: string) => openInNewTab({ kind: ROUTE.chat, id }, true) : undefined,
     onNewProject: projectDialog.show,
     onProjectSettings: projectSettings.show,
+    onRenameProject: projectRename.show,
     onAttachChat:
       currentId !== null && isConvId(currentId)
         ? (id: string) => {
@@ -1482,6 +1527,11 @@ const Shell = ({ owner }: IShellProps) => {
         current: route.kind === ROUTE.assistant,
         onOpen: () => openScreen({ kind: ROUTE.assistant }),
       }}
+      dot={
+        hubSwitches?.dot
+          ? { current: route.kind === ROUTE.dot, onOpen: () => openScreen({ kind: ROUTE.dot }) }
+          : undefined
+      }
       onNewChat={() => {
         newChatProjectStore.set(null);
         newChatMachineStore.set(null);
@@ -1507,7 +1557,7 @@ const Shell = ({ owner }: IShellProps) => {
       onToggleRail={toggleRail}
       onCloseDrawer={() => setDrawerOpen(false)}
       onPickMachine={pickMachine}
-      onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
+      onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'hosts' })}
       people={<PeopleBlock machine={noV2 ? null : model.active} />}
       apps={sidebarApps}
       nav={me.k === 'ready' ? me.me.settings.nav : undefined}
@@ -1565,6 +1615,7 @@ const Shell = ({ owner }: IShellProps) => {
       <KeptAppFrames />
       {projectDialog.dialog}
       {projectSettings.dialog}
+      {projectRename.dialog}
       <AppConfirmHost />
       <AppFilePickHost />
       {resumeDialog.dialog}
@@ -1743,8 +1794,18 @@ const Shell = ({ owner }: IShellProps) => {
       <InstallOffer />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
       <ReleaseNotice release={update.available ? null : release.release} onDismiss={release.dismiss} />
+      <ShellNotice />
       <WhatsNew ready={boot.k === 'ready'} updating={update.available} />
-      <LearnWelcome fresh={boot.k === 'ready' && model.chats !== null && model.chats.length === 0} />
+      <LearnWelcome
+        fresh={boot.k === 'ready' && model.chats !== null && model.chats.length === 0}
+        apps={builtInApps.apps}
+        onSwitchApp={builtInApps.onSwitch}
+      />
+      <AppsIntro
+        ready={boot.k === 'ready' && model.chats !== null && model.chats.length > 0}
+        apps={builtInOn}
+        onOpen={(app) => openAppScreen({ kind: ROUTE.app, id: app.id })}
+      />
       <TourOverlay />
       <VoiceLayer />
       <Suspense fallback={null}>
@@ -1804,23 +1865,26 @@ const Shell = ({ owner }: IShellProps) => {
     // card is where a machine is picked and its state seen, so it lists them all with their health.
     others: model.startMachines.filter((m) => m.id !== model.machine?.id),
     onPick: pickMachine,
-    onManage: () => openScreen({ kind: ROUTE.settings, section: 'machines' }),
+    onManage: () => openScreen({ kind: ROUTE.settings, section: 'hosts' }),
     reveal: machineReveal,
   };
 
   const frame = (
     <RailFrame
+      bare={isSettings}
       drawerOpen={drawerOpen}
       onDrawerChange={setDrawerOpen}
       sidebar={sidebar}
-      tabs={tabs.strip}
+      tabs={isSettings ? null : tabs.strip}
       aside={
-        <>
-          <Activity mode={boot.k !== 'failed' && !noV2 && paneLive ? 'visible' : 'hidden'}>
-            {pane.drawer}
-          </Activity>
-          {!(boot.k !== 'failed' && !noV2 && paneLive) && (homePane.drawer || null)}
-        </>
+        isSettings ? null : (
+          <>
+            <Activity mode={boot.k !== 'failed' && !noV2 && paneLive ? 'visible' : 'hidden'}>
+              {pane.drawer}
+            </Activity>
+            {!(boot.k !== 'failed' && !noV2 && paneLive) && (homePane.drawer || null)}
+          </>
+        )
       }
       overlays={overlays}
       textSize={me.k === 'ready' ? me.me.settings.textSize : undefined}
@@ -1834,6 +1898,7 @@ const Shell = ({ owner }: IShellProps) => {
         route.kind !== ROUTE.help &&
         route.kind !== ROUTE.learn &&
         route.kind !== ROUTE.assistant &&
+        route.kind !== ROUTE.dot &&
         route.kind !== ROUTE.chatgpt &&
         route.kind !== ROUTE.app &&
         route.kind !== ROUTE.review &&
@@ -1894,7 +1959,7 @@ const Shell = ({ owner }: IShellProps) => {
           setup={
             <MachineSetup
               machine={startOn}
-              onOpenSafe={() => openScreen({ kind: ROUTE.settings, section: 'safe' })}
+              onOpenSafe={() => openScreen({ kind: ROUTE.settings, section: 'env' })}
             />
           }
           composer={(hello) => (
@@ -1958,8 +2023,8 @@ const Shell = ({ owner }: IShellProps) => {
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && term.panel}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && pane.sideFloat}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designly && model.active && (
-        <DesignlyView key={model.active} machine={model.active} machines={designMachine} />
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designly && designMachineId && (
+        <DesignlyView key={designMachineId} machine={designMachineId} machines={designMachine} />
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designlyNew && model.active && (
         <DesignlyView
@@ -2011,12 +2076,15 @@ const Shell = ({ owner }: IShellProps) => {
         />
       )}
       {route.kind === ROUTE.learn && <LearnPage onOpenDrawer={() => setDrawerOpen(true)} />}
+      {boot.k !== 'failed' && route.kind === ROUTE.dot && (
+        <DotPage onOpenDrawer={() => setDrawerOpen(true)} machine={model.active} />
+      )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chatgpt && (route.machine ?? model.active) && (
         <ChatGptScreen
           key={`${route.machine ?? model.active}/${route.id}`}
           machine={(route.machine ?? model.active) as MachineId}
           id={route.id}
-          onOpenSettings={() => navigate({ kind: ROUTE.settings, section: 'accounts' })}
+          onOpenSettings={() => navigate({ kind: ROUTE.settings, section: 'models' })}
           onOpenDrawer={() => setDrawerOpen(true)}
         />
       )}
@@ -2038,6 +2106,7 @@ const Shell = ({ owner }: IShellProps) => {
           item={route.item}
           name={name ?? login}
           onOpenDrawer={() => setDrawerOpen(true)}
+          onLeave={phone ? () => setDrawerOpen(true) : () => navigate(lastNonSettingsRef.current)}
         />
       )}
       {!hubFirst && route.kind === ROUTE.manage && <ManageScreen onOpen={navigate} />}
@@ -2064,19 +2133,22 @@ const Shell = ({ owner }: IShellProps) => {
             onOpenDrawer={() => setDrawerOpen(true)}
           />
         )}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && !model.active && <SiteWait />}
-      {boot.k !== 'failed' && !noV2 && model.active && (
-        <KeptScreens
-          machine={model.active}
-          route={route}
-          activeId={tabs.activeId}
-          terminal={term.header}
-          onTermSlot={setTermSlot}
-          toolPane={pane.header}
-          open={designOpeners}
-          onOpenDrawer={() => setDrawerOpen(true)}
-        />
-      )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && !designMachineId && <SiteWait />}
+      {boot.k !== 'failed' &&
+        !noV2 &&
+        designMachineId &&
+        (model.active !== null || route.kind === ROUTE.site || route.kind === ROUTE.kit) && (
+          <KeptScreens
+            machine={designMachineId}
+            route={route}
+            activeId={tabs.activeId}
+            terminal={term.header}
+            onTermSlot={setTermSlot}
+            toolPane={pane.header}
+            open={designOpeners}
+            onOpenDrawer={() => setDrawerOpen(true)}
+          />
+        )}
       {boot.k !== 'failed' &&
         !noV2 &&
         (route.kind === ROUTE.site || route.kind === ROUTE.app) &&

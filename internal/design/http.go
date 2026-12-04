@@ -21,6 +21,9 @@ import (
 // API answers the library's routes as the previous runtime's dispatcher and handlers did.
 type API struct {
 	L *Library
+	// CommentsWait: a read of the comments may wait for a change (HRN-1917). The runtime's own library, which sees
+	// every write to it; never a hub's working copy, where a change lands in another copy.
+	CommentsWait bool
 	// Session: the request carries a page session. CLIToken: it carries the runtime's cli-token.
 	Session, CLIToken func(*http.Request) bool
 	// Person is the address of the person whose page session made the request ("" when unknown: no session, a

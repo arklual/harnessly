@@ -1,4 +1,4 @@
-// The designs at work, for the sidebar under «Sinopia Design»: the ones a live chat works on (in its folder or touching
+// The designs at work, for the sidebar under «Sinopia Studio»: the ones a live chat works on (in its folder or touching
 // its files), with the open one always among them, the pinned first, then the latest changed. Pure: the sidebar's hook
 // reads the library and the chats and asks this.
 import type { IDesign } from '@/next/features/designly/api';

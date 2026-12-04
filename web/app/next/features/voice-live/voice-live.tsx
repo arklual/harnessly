@@ -205,7 +205,7 @@ const VoiceLive = ({
         tone: 'warning',
         action: {
           label: t(st.subscription ? 'next.chatgpt.voice.signIn' : 'next.chatgpt.voice.settings'),
-          onClick: () => goTo({ kind: ROUTE.settings, section: 'accounts' }),
+          onClick: () => goTo({ kind: ROUTE.settings, section: 'models' }),
         },
       });
       return;

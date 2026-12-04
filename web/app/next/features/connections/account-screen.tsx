@@ -1,4 +1,8 @@
-import { useState, type ReactNode } from 'react';
+// Redesigned «Подключения» screen 1-to-1 with Sinopia board #139 (lk / cp, HRN-1874):
+// Segmented switch «Мои (N) | Каталог» + «Подключить в чате», clean search input,
+// compact 3-column grouped tiles with status dots (no bloated red pills), and a dedicated
+// detail page when a connection tile is clicked.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   accountKey,
   accountMatches,
@@ -34,34 +38,40 @@ interface IAccountScreenProps {
 
 const label = (key: string) => t(`next.connections.accounts.${key}`);
 
-const SOURCES: readonly AccountSource[] = ['native', 'connector', 'mcp', 'cli'];
-
-const AccountGlyph = ({ account }: { account: ConnectionAccount }) => {
-  if (account.source === 'native') return <ProductGlyph kind={account.provider} size="md" />;
+const AccountGlyph = ({ account, size = 'sm' }: { account: ConnectionAccount; size?: 'sm' | 'md' }) => {
+  if (account.source === 'native') return <ProductGlyph kind={account.provider} size={size} />;
   if (account.source === 'cli') {
     return (
-      <span className="hx-conn-glyph hx-ca-cli-glyph" data-size="md" aria-hidden="true">
+      <span className="hx-conn-glyph hx-ca-cli-glyph" data-size={size} aria-hidden="true">
         <Icon name="terminal" size="sm" />
       </span>
     );
   }
-  return <McpGlyph id={account.provider} name={account.name} size="md" />;
+  return <McpGlyph id={account.provider} name={account.name} size={size} />;
 };
 
-const Status = ({ account }: { account: ConnectionAccount }) => {
+const statusToneOf = (account: ConnectionAccount): 'ok' | 'warn' | 'err' | 'off' => {
+  const blocked =
+    account.route === 'hub-pending' ||
+    account.route === 'no-path' ||
+    account.route === 'waiting' ||
+    account.route === 'offline';
+  if (account.state === 'disabled') return 'off';
+  if (account.state === 'denied' || account.state === 'unreachable' || account.state === 'error')
+    return 'err';
+  if (account.state === 'signin' || blocked) return 'warn';
+  if (account.state === 'ready') return 'ok';
+  return 'off';
+};
+
+const statusTextOf = (account: ConnectionAccount): string => {
   const blocked =
     account.route === 'hub-pending' ||
     account.route === 'no-path' ||
     account.route === 'waiting' ||
     account.route === 'offline';
   const showRoute = blocked && (account.state === 'ready' || account.state === 'unknown');
-  const tone = showRoute ? 'blocked' : account.state;
-  return (
-    <span className="hx-ca-status" data-state={tone}>
-      <span className="hx-ca-status__dot" aria-hidden="true" />
-      {label(showRoute ? `route.${account.route}` : `state.${account.state}`)}
-    </span>
-  );
+  return label(showRoute ? `route.${account.route}` : `state.${account.state}`);
 };
 
 const capabilityLabel = (capability: string): string => {
@@ -75,6 +85,36 @@ const providerOf = (account: ConnectionAccount) => {
   if (account.providerLabel) return account.providerLabel;
   return label(`source.${account.source}`);
 };
+
+const groupOf = (account: ConnectionAccount): string => {
+  const raw = `${account.provider} ${account.name} ${account.host}`.toLowerCase();
+  if (
+    account.source === 'native' ||
+    /youtrack|gitlab|github|jira|linear|bitbucket|sentry|docs|confluence|notion/.test(raw)
+  ) {
+    return 'Задачи и код';
+  }
+  if (/telegram|slack|mail|gmail|cal|crm|twenty|hubspot|discord|whatsapp|wallet/.test(raw)) {
+    return 'Общение и сервисы';
+  }
+  if (/posthog|grafana|lake|trino|logs|elastic|postgres|clickhouse|metabase|analytics/.test(raw)) {
+    return 'Данные и аналитика';
+  }
+  if (/radar|k8s|kube|docker|cloud|vercel|ssh|server/.test(raw)) {
+    return 'Инфраструктура';
+  }
+  if (account.source === 'cli') return 'CLI на машине';
+  return 'MCP и API';
+};
+
+const GROUP_ORDER = [
+  'Задачи и код',
+  'Общение и сервисы',
+  'Данные и аналитика',
+  'Инфраструктура',
+  'MCP и API',
+  'CLI на машине',
+] as const;
 
 const Grants = ({ grants }: { grants: AccountGrants }) => {
   if (grants.kind === 'scopes') {
@@ -95,83 +135,76 @@ const Grants = ({ grants }: { grants: AccountGrants }) => {
   return <>{label('grantsNote')}</>;
 };
 
-const AccountRow = ({
+const AccountDetailView = ({
   account,
-  open,
-  onToggle,
+  onBack,
   manage,
 }: {
   account: ConnectionAccount;
-  open: boolean;
-  onToggle: () => void;
+  onBack: () => void;
   manage: (account: ConnectionAccount) => ReactNode;
 }) => {
+  const tone = statusToneOf(account);
   const sub = [providerOf(account), account.identity, account.host].filter(Boolean).join(' · ');
   return (
-    <div className="hx-ca-item" data-open={open || undefined}>
-      <button
-        type="button"
-        className="hx-ca-row"
-        aria-expanded={open}
-        aria-current={open || undefined}
-        onClick={onToggle}
-      >
-        <AccountGlyph account={account} />
-        <span className="hx-ca-row__text">
-          <span className="hx-ca-row__title">
-            <strong>{account.name}</strong>
-            {account.primary && <span className="hx-ca-badge">{t('next.connections.primary')}</span>}
-          </span>
-          {sub && <small title={sub}>{sub}</small>}
-        </span>
-        <span className="hx-ca-row__meta">
-          <Status account={account} />
-          <Icon name="chevron-down" size="sm" className="hx-ca-row__chev" />
-        </span>
+    <article className="hx-lk__cp" data-tone={tone}>
+      <button type="button" className="hx-set__subback" onClick={onBack}>
+        <Icon name="chevron-left" size="sm" />
+        <span>{label('mine')}</span>
       </button>
-      <div className="hx-ca-body">
-        <div className="hx-ca-body__in" inert={!open || undefined}>
-          {open && (
-            <div className="hx-ca-detail">
-              <dl className="hx-ca-facts">
-                <div>
-                  <dt>{label('identity')}</dt>
-                  <dd>{account.identity || label('notReported')}</dd>
-                </div>
-                <div>
-                  <dt>{label('route')}</dt>
-                  <dd>{[label(`route.${account.route}`), account.holder].filter(Boolean).join(' · ')}</dd>
-                </div>
-                <div>
-                  <dt>{label('capabilities')}</dt>
-                  <dd>
-                    {account.capabilities.length > 0
-                      ? account.capabilities.map(capabilityLabel).join(', ')
-                      : account.toolCount
-                        ? t('next.connections.accounts.tools', { count: account.toolCount })
-                        : !account.actions?.length && label('notReported')}
-                    {!!account.actions?.length && (
-                      <ul className="hx-ca-actions">
-                        {account.actions.map((action, index) => (
-                          <li key={`${index}:${action}`}>{action}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{label('grants')}</dt>
-                  <dd>
-                    <Grants grants={account.grants} />
-                  </dd>
-                </div>
-              </dl>
-              <div className="hx-ca-manage">{manage(account)}</div>
-            </div>
-          )}
+      <header className="hx-lk__cp-head">
+        <span className="hx-lk__cp-lg">
+          <AccountGlyph account={account} size="md" />
+        </span>
+        <div className="hx-lk__cp-titles">
+          <h2 className="hx-lk__cp-name">
+            {account.name}
+            {account.primary && <span className="hx-ca-badge">{t('next.connections.primary')}</span>}
+          </h2>
+          {sub && <p className="hx-lk__cp-sub">{sub}</p>}
         </div>
+        <span className="hx-set__st" data-tone={tone}>
+          <i />
+          {statusTextOf(account)}
+        </span>
+      </header>
+      <div className="hx-set__card hx-lk__cp-card">
+        <dl className="hx-ca-facts">
+          <div>
+            <dt>{label('identity')}</dt>
+            <dd>{account.identity || label('notReported')}</dd>
+          </div>
+          <div>
+            <dt>{label('route')}</dt>
+            <dd>{[label(`route.${account.route}`), account.holder].filter(Boolean).join(' · ')}</dd>
+          </div>
+          <div>
+            <dt>{label('capabilities')}</dt>
+            <dd>
+              {account.capabilities.length > 0
+                ? account.capabilities.map(capabilityLabel).join(', ')
+                : account.toolCount
+                  ? t('next.connections.accounts.tools', { count: account.toolCount })
+                  : !account.actions?.length && label('notReported')}
+              {!!account.actions?.length && (
+                <ul className="hx-ca-actions">
+                  {account.actions.map((action, index) => (
+                    <li key={`${index}:${action}`}>{action}</li>
+                  ))}
+                </ul>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>{label('grants')}</dt>
+            <dd>
+              <Grants grants={account.grants} />
+            </dd>
+          </div>
+        </dl>
+        <div className="hx-ca-manage">{manage(account)}</div>
       </div>
-    </div>
+    </article>
   );
 };
 
@@ -188,37 +221,53 @@ const AccountScreen = ({
 }: IAccountScreenProps) => {
   const [catalogOpen, setCatalogOpen] = useState(hasStart);
   const [query, setQuery] = useState('');
-  const [sourceFilter, setSourceFilter] = useState<AccountSource | 'all'>('all');
   const [picked, setPicked] = useState<string | null>(null);
+  const [lastPicked, setLastPicked] = useState<string | null>(null);
+  const wasServiceOpen = useRef(serviceOpen);
 
-  const presentSources = SOURCES.filter((src) => accounts.some((a) => a.source === src));
-  const activeFilter =
-    sourceFilter !== 'all' && !presentSources.includes(sourceFilter) ? 'all' : sourceFilter;
-  const visible = accounts.filter(
-    (account) =>
-      (activeFilter === 'all' || account.source === activeFilter) && accountMatches(account, query),
+  useEffect(() => {
+    if (wasServiceOpen.current && !serviceOpen) {
+      setPicked(null);
+    }
+    wasServiceOpen.current = serviceOpen;
+  }, [serviceOpen]);
+
+  const openAccount = (key: string) => {
+    setPicked(key);
+    setLastPicked(key);
+  };
+
+  const visible = useMemo(
+    () => accounts.filter((account) => accountMatches(account, query)),
+    [accounts, query],
   );
 
-  return (
-    <section className="hx-ca" aria-label={label('title')}>
-      {!serviceOpen && (
-        <header className="hx-ca-head">
-          <nav className="hx-ca-switch" aria-label={label('title')}>
-            <button type="button" aria-pressed={!catalogOpen} onClick={() => setCatalogOpen(false)}>
-              {label('mine')}
-              {accounts.length > 0 && <span className="hx-ca-count">{accounts.length}</span>}
-            </button>
-            <button type="button" aria-pressed={catalogOpen} onClick={() => setCatalogOpen(true)}>
-              {label('catalog')}
-            </button>
-          </nav>
-          <SetButton tone="primary" icon="sparkles" onClick={onConnect}>
-            {label('connect')}
-          </SetButton>
-        </header>
-      )}
-      <div hidden={!catalogOpen && !serviceOpen}>{catalog}</div>
-      <div className="hx-ca-mine" hidden={catalogOpen || serviceOpen}>
+  const groups = useMemo(() => {
+    const byName = new Map<string, ConnectionAccount[]>();
+    for (const acc of visible) {
+      const g = groupOf(acc);
+      const list = byName.get(g) ?? [];
+      list.push(acc);
+      byName.set(g, list);
+    }
+    const ordered: { title: string; items: ConnectionAccount[] }[] = [];
+    for (const title of GROUP_ORDER) {
+      const items = byName.get(title);
+      if (items && items.length > 0) ordered.push({ title, items });
+    }
+    for (const [title, items] of byName) {
+      if (!GROUP_ORDER.includes(title as (typeof GROUP_ORDER)[number]) && items.length > 0) {
+        ordered.push({ title, items });
+      }
+    }
+    return ordered;
+  }, [visible]);
+
+  const pickedAccount = picked ? (accounts.find((a) => accountKey(a) === picked) ?? null) : null;
+
+  if (!catalogOpen && !serviceOpen && pickedAccount) {
+    return (
+      <section className="hx-lk" aria-label={label('title')}>
         {problems.map(({ source, reason, retry }) => (
           <LoadFailed
             key={source}
@@ -227,76 +276,129 @@ const AccountScreen = ({
             onRetry={retry}
           />
         ))}
+        <AccountDetailView account={pickedAccount} onBack={() => setPicked(null)} manage={manage} />
+      </section>
+    );
+  }
+
+  return (
+    <section className="hx-lk" aria-label={label('title')}>
+      {!serviceOpen && (
+        <header className="hx-lk__top">
+          <nav className="hx-lk__tabs" aria-label={label('title')}>
+            <button
+              type="button"
+              data-on={!catalogOpen || undefined}
+              aria-pressed={!catalogOpen}
+              onClick={() => setCatalogOpen(false)}
+            >
+              {label('mine')}
+              {accounts.length > 0 && <em className="hx-lk__n">{accounts.length}</em>}
+            </button>
+            <button
+              type="button"
+              data-on={catalogOpen || undefined}
+              aria-pressed={catalogOpen}
+              onClick={() => setCatalogOpen(true)}
+            >
+              {label('catalog')}
+            </button>
+          </nav>
+          <SetButton tone="primary" icon="sparkles" onClick={onConnect}>
+            {label('connect')}
+          </SetButton>
+        </header>
+      )}
+
+      <div hidden={!catalogOpen && !serviceOpen}>{catalog}</div>
+
+      <div className="hx-lk__mine" hidden={catalogOpen || serviceOpen}>
+        {problems.map(({ source, reason, retry }) => (
+          <LoadFailed
+            key={source}
+            title={t('next.connections.accounts.failed', { source: label(`source.${source}`) })}
+            reason={reason}
+            onRetry={retry}
+          />
+        ))}
+
         {(accounts.length > 0 || query !== '') && (
-          <div className="hx-ca-toolbar">
-            <label className="hx-ca-search">
-              <Icon name="search" size="sm" />
-              <input
-                type="search"
-                aria-label={label('search')}
-                placeholder={label('search')}
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPicked(null);
-                }}
-              />
-            </label>
-            {presentSources.length > 1 && (
-              <div className="hx-ca-filters" role="group" aria-label={label('title')}>
-                <button
-                  type="button"
-                  className="hx-ca-chip"
-                  aria-pressed={activeFilter === 'all'}
-                  onClick={() => setSourceFilter('all')}
-                >
-                  {label('filterAll')}
-                </button>
-                {presentSources.map((src) => (
-                  <button
-                    key={src}
-                    type="button"
-                    className="hx-ca-chip"
-                    aria-pressed={activeFilter === src}
-                    onClick={() => setSourceFilter(src)}
-                  >
-                    {label(`source.${src}`)}
-                  </button>
-                ))}
-              </div>
+          <label className="hx-lk__srch">
+            <Icon name="search" size="sm" />
+            <input
+              type="search"
+              aria-label={label('search')}
+              placeholder={label('search')}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPicked(null);
+              }}
+            />
+            {query && (
+              <button
+                type="button"
+                className="hx-lk__srch-x"
+                aria-label="Очистить"
+                onClick={() => setQuery('')}
+              >
+                <Icon name="x" size="sm" />
+              </button>
             )}
+          </label>
+        )}
+
+        {groups.map((g) => (
+          <div key={g.title} className="hx-lk__cat">
+            <div className="hx-set__cat-t">{g.title}</div>
+            <div className="hx-lk__grid">
+              {g.items.map((account) => {
+                const key = accountKey(account);
+                const tone = statusToneOf(account);
+                const sub = account.host || account.identity || providerOf(account);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="hx-lk__tile"
+                    aria-current={lastPicked === key ? 'true' : undefined}
+                    title={`${account.name} · ${statusTextOf(account)}`}
+                    onClick={() => openAccount(key)}
+                  >
+                    <span className="hx-lk__lg">
+                      <AccountGlyph account={account} size="sm" />
+                    </span>
+                    <span className="hx-lk__t">
+                      <span className="hx-lk__l1">
+                        <span className="hx-lk__nm">{account.name}</span>
+                        <i className="hx-lk__dot" data-tone={tone} aria-hidden="true" />
+                        <span className="hx-lk__sr">{statusTextOf(account)}</span>
+                      </span>
+                      <span className="hx-lk__sub">{sub}</span>
+                    </span>
+                    <Icon name="arrow-right" size="sm" className="hx-lk__go" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+
+        {pending && accounts.length === 0 && (
+          <Delayed>
+            <Skeleton className="hx-conn-sk__row" />
+          </Delayed>
+        )}
+
+        {!pending && visible.length === 0 && (accounts.length > 0 || problems.length === 0) && (
+          <div className="hx-lk__empty">
+            <span>{label(accounts.length > 0 ? 'noMatches' : 'empty')}</span>
+            <button type="button" className="hx-set__rs-reset" onClick={() => setCatalogOpen(true)}>
+              {label('catalog')}
+            </button>
           </div>
         )}
-        <div className="hx-ca-card">
-          {visible.map((account) => {
-            const key = accountKey(account);
-            const open = picked === key;
-            return (
-              <AccountRow
-                key={key}
-                account={account}
-                open={open}
-                onToggle={() => setPicked(open ? null : key)}
-                manage={manage}
-              />
-            );
-          })}
-          {pending && (
-            <Delayed>
-              <Skeleton className="hx-conn-sk__row" />
-            </Delayed>
-          )}
-          {!pending && visible.length === 0 && (accounts.length > 0 || problems.length === 0) && (
-            <div className="hx-ca-empty">
-              <p>{label(accounts.length > 0 ? 'noMatches' : 'empty')}</p>
-              {accounts.length === 0 && (
-                <SetButton tone="ghost" onClick={() => setCatalogOpen(true)}>
-                  {label('catalog')}
-                </SetButton>
-              )}
-            </div>
-          )}
-        </div>
+
         {waiting}
       </div>
     </section>

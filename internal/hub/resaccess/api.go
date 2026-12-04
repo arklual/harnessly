@@ -356,7 +356,17 @@ func (s *Service) route(r *http.Request, a Actor, ref Ref, rest []string, info I
 		if err != nil {
 			return nil, 0, err
 		}
-		return change(func(t *txn) error { return t.setTeam(ref, email, str(b, "level")) })
+		level := str(b, "level")
+		if level == "" {
+			if v, ok := b["role"]; ok {
+				if v == nil {
+					level = levelNone
+				} else if s, ok := v.(string); ok {
+					level = s
+				}
+			}
+		}
+		return change(func(t *txn) error { return t.setTeam(ref, email, level) })
 
 	case (method == http.MethodPut || method == http.MethodDelete) && section == "people" && n == 2:
 		target := normEmail(second)

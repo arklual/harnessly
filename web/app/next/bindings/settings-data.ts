@@ -15,6 +15,7 @@ import {
 import { t } from '@/next/i18n';
 import type { AgentSettings, AgentSettingsPatch, AppsFeed, MachineId, Provider } from '@/next/protocol/v2';
 import { hasFeature } from '@/next/stores/machines';
+import { patchBundleAgent, useSettingsBundle } from '@/next/stores/settings-bundle';
 
 export type Loaded<T> = { k: 'loading' } | { k: 'failed'; text: string } | { k: 'ready'; value: T };
 
@@ -79,17 +80,28 @@ export const useAgentSettings = (
   enabled: boolean,
 ): IAgentSettingsHandle => {
   const supported = hasFeature(machine, 'settings');
-  const [data, setData] = useState<AgentSettings | null>(null);
+  const bundle = useSettingsBundle(machine);
+  const bundled = bundle?.agents[provider] ?? null;
+  const [data, setData] = useState<AgentSettings | null>(() => bundled);
   const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const latest = useRef<AgentSettings | null>(null);
+  const effective = data ?? bundled;
+  const latest = useRef<AgentSettings | null>(effective);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
-  const take = useCallback((next: AgentSettings) => {
-    latest.current = next;
-    setData(next);
-    setFailure(null);
-  }, []);
+  useEffect(() => {
+    if (effective) latest.current = effective;
+  }, [effective]);
+
+  const take = useCallback(
+    (next: AgentSettings) => {
+      latest.current = next;
+      setData(next);
+      setFailure(null);
+      patchBundleAgent(machine, provider, next);
+    },
+    [machine, provider],
+  );
 
   useEffect(() => {
     if (!enabled || !supported) return;
@@ -141,7 +153,7 @@ export const useAgentSettings = (
 
   let state: Loaded<AgentSettings> = { k: 'loading' };
   if (enabled && !supported) state = { k: 'failed', text: t('next.settings.unsupported') };
-  else if (data) state = { k: 'ready', value: data };
+  else if (effective) state = { k: 'ready', value: effective };
   else if (failure) state = { k: 'failed', text: failure };
   return { state, patch, retry };
 };

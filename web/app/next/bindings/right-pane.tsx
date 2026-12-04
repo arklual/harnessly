@@ -85,6 +85,8 @@ import { pageText } from '@/next/bindings/outcome';
 import { closeTerminal, loadOpenTarget, loadTasks, loadTerminals, openTerminal } from '@/next/commands/pages';
 import { machineApi, runtimeSocket } from '@/next/core/net/machine';
 import { useLinkRestored } from '@/next/stores/connection';
+import { nativeShell } from '@/next/lib/native/native';
+import { BROWSER_LOCATION_VIEW, supportsNativePane } from '@/next/features/browser/open-in-agent-browser';
 import { useBackground } from '@/next/stores/conversation';
 import { hasFeature, useMachines } from '@/next/stores/machines';
 import type {
@@ -156,7 +158,7 @@ const SubagentView = later(() => import('@/next/features/pane/subagent-view'));
 const MachineTab = later(() => import('@/next/bindings/machine-tab'));
 const DesignlyPane = later(() => import('@/next/bindings/designly-pane'));
 
-/** A design opened beside the chat, full screen: Sinopia Design with this chat; a document of an app's type, its own page.
+/** A design opened beside the chat, full screen: Sinopia Studio with this chat; a document of an app's type, its own page.
  *  Without a chat (the start page's pane) the design opens on its own. */
 export const openDesignFull = async (machine: MachineId, design: string, chat?: ConvId, edit = false) => {
   const docs = await loadKindDocs(machine).catch(() => []);
@@ -170,7 +172,7 @@ export const openDesignFull = async (machine: MachineId, design: string, chat?: 
 const FilesView = later(() => import('@/next/features/pane/files-view'));
 const UploadsStrip = later(() => import('@/next/legacy/uploads-strip'));
 const DeliveredView = later(() => import('@/next/features/pane/delivered-view'));
-const AgentBrowserView = later(() => import('@/next/features/pane/agent-browser-view'));
+const DesktopBrowserView = later(() => import('@/next/features/pane/desktop-browser-view'));
 
 /** The launcher's tools in the design's order; one not named keeps its place after them. */
 const TOOL_ORDER = [
@@ -699,6 +701,17 @@ const PaneBody = (props: IPaneBodyProps) => {
     subagents.filter((x) => x.status === 'running').length +
     useBackground(conv.id).filter((x) => x.kind === 'workflow' && x.status === 'running').length;
   const shells = hasFeature(conv.machineId, 'terminal');
+  const machineBrowser = hasFeature(conv.machineId, 'agent-browser');
+  const [desktopBrowser, setDesktopBrowser] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    void nativeShell().then((native) => {
+      if (!gone && supportsNativePane(native)) setDesktopBrowser(true);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
   const machineTool = hasFeature(conv.machineId, 'machine');
   const { legacy } = props;
   const installed = useInstalledApps(conv.machineId);
@@ -809,7 +822,7 @@ const PaneBody = (props: IPaneBodyProps) => {
       hint: t('next.pane.browserHint'),
       live: openCount(tabs, 'browser'),
     },
-    ...(hasFeature(conv.machineId, 'agent-browser')
+    ...(machineBrowser || desktopBrowser
       ? [
           {
             id: 'agent-browser',
@@ -972,6 +985,17 @@ const PaneBody = (props: IPaneBodyProps) => {
       return;
     }
     const closing = tabs.find((x) => x.id === id);
+    if (closing?.kind === 'agent-browser' && desktopBrowser) {
+      void nativeShell()
+        .then(async (native) => {
+          if (native?.has('browser.pane.close')) await native.call('browser.pane.close', { tab: conv.id });
+          removeTab(id);
+        })
+        .catch((failure) => {
+          toast(t('next.agentBrowser.desktopCloseError'), { tone: 'error', description: String(failure) });
+        });
+      return;
+    }
     if (closing?.kind !== 'shell') {
       guard([id], () => removeTab(id));
       return;
@@ -1175,7 +1199,7 @@ const PaneBody = (props: IPaneBodyProps) => {
       }}
       onCloseTab={closeTab}
       onToggleMax={() => {
-        // A design opened beside the chat goes full screen as Sinopia Design, with this chat as its chat.
+        // A design opened beside the chat goes full screen as Sinopia Studio, with this chat as its chat.
         if (tab?.kind === 'designly' && tab.design !== null && !props.maxed)
           void openDesignFull(conv.machineId, tab.design, conv.id);
         // An app goes full screen as the app's own page, with this chat beside it.
@@ -1267,9 +1291,10 @@ const PaneBody = (props: IPaneBodyProps) => {
         />
       )}
       {tab?.kind === 'agent-browser' && (
-        <AgentBrowserView
+        <DesktopBrowserView
           key={`${conv.machineId}:${conv.id}:${tab.id}`}
           machine={conv.machineId}
+          machineBrowser={machineBrowser}
           conv={conv.id}
           url={runtimeSocket(`/api/agent-browser?conv=${encodeURIComponent(conv.id)}`, conv.machineId)}
         />
@@ -1371,6 +1396,36 @@ export const useRightPane = (
   useEffect(() => {
     shownConv.current = convId;
   }, [convId]);
+  // A Mac tool can open the shared browser before the web tab is mounted. A
+  // pane the person is already using keeps its front tab.
+  useEffect(() => {
+    if (!convId || !paneKey) return;
+    let gone = false;
+    let stop: (() => void) | undefined;
+    void nativeShell().then((native) => {
+      if (gone || !supportsNativePane(native)) return;
+      stop = native.on('browser.pane', (event) => {
+        if (event.tab !== convId || typeof event.url !== 'string' || !/^https?:/.test(event.url)) return;
+        chatPanes.update(paneKey, machineId, (pane) => {
+          if (pane.tabs.some((tab) => tab.kind === 'agent-browser')) return pane;
+          const id = 'agent-browser';
+          const busy = pane.open && pane.active !== '' && pane.active !== TOOLS_TAB;
+          return {
+            ...pane,
+            open: true,
+            active: busy ? pane.active : id,
+            tabs: [...pane.tabs, { id, kind: 'agent-browser' }],
+            unread: busy ? [...pane.unread, id] : pane.unread,
+            view: { ...pane.view, [BROWSER_LOCATION_VIEW]: 'mac' },
+          };
+        });
+      });
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, [convId, paneKey, machineId]);
   // The side chat over the window: open, leaving (its exit plays), or not there; docked, it is a tab of the pane.
   const [float, setFloat] = useState<'open' | 'closing' | null>(null);
   const [floatConv, setFloatConv] = useState(convId);
@@ -1934,7 +1989,7 @@ export const useRightPane = (
       return { ...s, tabs: [...s.tabs, added], active: added.id };
     });
   };
-  // Asked in words to edit a design (HRN-1501): Sinopia Design on the whole screen with this chat, in «Редактирование»;
+  // Asked in words to edit a design (HRN-1501): Sinopia Studio on the whole screen with this chat, in «Редактирование»;
   // on the phone the design's sheet, which covers the whole screen.
   useDesignFull(conv, works.conv === convId ? works.works : NO_WORKS.works, (design) => {
     if (!conv) return;

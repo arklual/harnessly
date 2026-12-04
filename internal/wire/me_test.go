@@ -183,7 +183,7 @@ func TestMePrefs(t *testing.T) {
 			t.Fatalf("%s taken", bad)
 		}
 	}
-	code, me := meCall(t, srv, "PATCH", "/api/v2/me/settings", `{"rev":4,"patch":{"prefs":{"synced":true,"values":{"hl-theme":"dark","voice.lang":"en"}}}}`)
+	code, me := meCall(t, srv, "PATCH", "/api/v2/me/settings", `{"rev":4,"patch":{"prefs":{"synced":true,"values":{"hl-theme":"dark","voice.lang":"en","hx.picker.quick":"[\"claude:opus\"]","hl:pane-sites":"{\"added\":[\"docs.example\"],\"removed\":[]}"}}}}`)
 	settings, _ = me["me"].(map[string]any)["settings"].(map[string]any)
 	prefs, _ = settings["prefs"].(map[string]any)
 	if values, _ := prefs["values"].(map[string]any); code != 200 || prefs["synced"] != true || values["hl-theme"] != "dark" {
@@ -216,5 +216,62 @@ func TestMeNoticeColor(t *testing.T) {
 	wire.NormalizeSettings(&st)
 	if st.NoticeColor != wire.NoticeColorContrast {
 		t.Fatalf("normalized: %q", st.NoticeColor)
+	}
+}
+
+// Weekly and monthly limit reset schedule: Monday 03:00 and the 1st at 03:00 by default and for an older record,
+// valid values taken, out-of-range days or malformed times refused.
+func TestMeLimitReset(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "v2", "me.json")
+	_ = os.MkdirAll(filepath.Dir(file), 0o755)
+	_ = os.WriteFile(file, []byte(`{"settings":{"uiVersion":"next","locale":"en","textSize":"m","enterSends":true},"rev":4}`), 0o600)
+	srv := &wire.Server{Me: &wire.FileMe{Path: file}}
+	_, me := meCall(t, srv, "GET", "/api/v2/me", "")
+	settings, _ := me["settings"].(map[string]any)
+	lr, _ := settings["limitReset"].(map[string]any)
+	if lr["weekDay"] != float64(0) || lr["weekTime"] != "03:00" || lr["monthDay"] != float64(1) || lr["monthTime"] != "03:00" {
+		t.Fatalf("an older record: %v", me)
+	}
+	for _, bad := range []string{
+		`{"weekDay":7,"weekTime":"03:00","monthDay":1,"monthTime":"03:00"}`,
+		`{"weekDay":0,"weekTime":"25:00","monthDay":1,"monthTime":"03:00"}`,
+		`{"weekDay":0,"weekTime":"03:00","monthDay":0,"monthTime":"03:00"}`,
+		`{"weekDay":0,"weekTime":"03:00","monthDay":32,"monthTime":"03:00"}`,
+		`{"weekDay":0,"weekTime":"3:00","monthDay":1,"monthTime":"03:00"}`,
+	} {
+		if code, _ := meCall(t, srv, "PATCH", "/api/v2/me/settings", `{"rev":4,"patch":{"limitReset":`+bad+`}}`); code == 200 {
+			t.Fatalf("%s taken", bad)
+		}
+	}
+	code, me := meCall(t, srv, "PATCH", "/api/v2/me/settings", `{"rev":4,"patch":{"limitReset":{"weekDay":4,"weekTime":"09:30","monthDay":15,"monthTime":"00:00"}}}`)
+	settings, _ = me["me"].(map[string]any)["settings"].(map[string]any)
+	lr, _ = settings["limitReset"].(map[string]any)
+	if code != 200 || lr["weekDay"] != float64(4) || lr["weekTime"] != "09:30" || lr["monthDay"] != float64(15) || lr["monthTime"] != "00:00" {
+		t.Fatalf("patch: %d %v", code, me)
+	}
+}
+
+// Provider accounts selection: empty map by default and for an older record, valid provider->account tokens taken, bad tokens refused.
+func TestMeProviderAccounts(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "v2", "me.json")
+	_ = os.MkdirAll(filepath.Dir(file), 0o755)
+	_ = os.WriteFile(file, []byte(`{"settings":{"uiVersion":"next","locale":"en","textSize":"m","enterSends":true},"rev":4}`), 0o600)
+	srv := &wire.Server{Me: &wire.FileMe{Path: file}}
+	_, me := meCall(t, srv, "GET", "/api/v2/me", "")
+	settings, _ := me["settings"].(map[string]any)
+	pa, ok := settings["providerAccounts"].(map[string]any)
+	if !ok || len(pa) != 0 {
+		t.Fatalf("an older record: %v", me)
+	}
+	for _, bad := range []string{`null`, `{"":"m1"}`, `{"claude":"bad value"}`, `[]`} {
+		if code, _ := meCall(t, srv, "PATCH", "/api/v2/me/settings", `{"rev":4,"patch":{"providerAccounts":`+bad+`}}`); code == 200 {
+			t.Fatalf("%s taken", bad)
+		}
+	}
+	code, me := meCall(t, srv, "PATCH", "/api/v2/me/settings", `{"rev":4,"patch":{"providerAccounts":{"claude":"auto","codex":"m-1:personal"}}}`)
+	settings, _ = me["me"].(map[string]any)["settings"].(map[string]any)
+	pa, _ = settings["providerAccounts"].(map[string]any)
+	if code != 200 || pa["claude"] != "auto" || pa["codex"] != "m-1:personal" {
+		t.Fatalf("patch: %d %v", code, me)
 	}
 }

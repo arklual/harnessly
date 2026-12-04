@@ -113,7 +113,7 @@ func pageConfigFromEnv() pageConfig {
 	}
 	c := pageConfig{
 		ProductName: env("RUNTIME_APP_NAME", "harnessly"),
-		DesignName:  env("RUNTIME_DESIGN_NAME", "Sinopia Design"),
+		DesignName:  env("RUNTIME_DESIGN_NAME", "Sinopia Studio"),
 		MarkURL:     optional(os.Getenv("RUNTIME_APP_MARK_URL")),
 		// Empty while RUNTIME_LOCALE is not set: the page then speaks the person's browser language.
 		Locale:            strings.TrimSpace(os.Getenv("RUNTIME_LOCALE")),

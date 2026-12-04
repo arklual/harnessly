@@ -182,6 +182,32 @@ export type AppToken = {
   ip: string;
 };
 
+/** What the person allows the hub's agents on a device (docs/hub/devices.md); files is the shared folders. */
+export type DeviceGrants = {
+  screen?: boolean;
+  browser?: boolean;
+  files?: string[];
+  apps?: boolean;
+  clipboard?: boolean;
+};
+
+/** A computer of the person paired with the hub through the desktop app (docs/hub/devices.md). */
+export type Device = {
+  id: string;
+  name: string;
+  os: string;
+  arch: string;
+  shellVersion?: string;
+  online: boolean;
+  grants: DeviceGrants;
+  rights: string[];
+  tools: string[];
+  /** Rights taken away in the hub that the device has not confirmed yet (it was offline). */
+  pending?: string[];
+  createdAt: string;
+  lastSeenAt: string;
+};
+
 /** An app that asks to be connected: what the consent page shows. */
 export type DeviceRequest = {
   client: string;

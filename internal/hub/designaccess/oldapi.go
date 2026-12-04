@@ -60,7 +60,7 @@ func (t *txn) view(p project, email string) (map[string]any, folded, error) {
 		return nil, f, err
 	}
 	out := map[string]any{
-		"role": nullStr(f.Role), "owner": nullStr(p.Owner), "ownerName": p.OwnerName, "team": p.TeamLevel,
+		"role": nullStr(f.Role), "owner": nullStr(p.Owner), "ownerName": p.OwnerName, "team": t.teamLevelForView(p),
 		"teamInvites": true, "canManage": f.CanManage, "editorsCanShare": p.EditorsCanShare, "request": nil,
 		"can": resaccess.CanAll(f.Role, p.EditorsCanShare),
 	}

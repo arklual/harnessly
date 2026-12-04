@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
 	"time"
 
@@ -367,6 +368,28 @@ func (s *Service) dispatch(ctx context.Context, l *link.Link, m store.Machine, e
 				}
 			})
 		}
+	case hubproto.EventPushAPNs:
+		raw := ev.Raw
+		safego.Go("machines push.apns", func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			res := hubproto.APNsPushResult{Status: http.StatusNotImplemented, Error: "this hub has no key for Apple's push service"}
+			if s.apns != nil {
+				res = s.apns.Push(ctx, m, raw)
+			} else {
+				var in struct {
+					RequestID string `json:"requestId"`
+				}
+				_ = json.Unmarshal(raw, &in)
+				res.RequestID = in.RequestID
+			}
+			if res.RequestID == "" {
+				return
+			}
+			if _, err := l.Call(ctx, hubproto.OpPushAPNsResult, res); err != nil {
+				s.log.Warn("push.apns.result not delivered", "machine", m.ID, "error", err)
+			}
+		})
 	case hubproto.EventTbotJoin:
 		if s.tbotJoin != nil {
 			raw := ev.Raw

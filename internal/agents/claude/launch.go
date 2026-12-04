@@ -53,7 +53,10 @@ type LaunchConfig struct {
 	ExtraMCP func() (path string, allow []string)
 	// ClaudeDir is Claude Code's folder, whose settings name the person's plugins: a lean start (LeanSettings) turns
 	// some of them off.
-	ClaudeDir string
+	ClaudeDir            string
+	DesktopMCP           string
+	DesktopSandbox       string
+	DesktopWritableRoots []string
 }
 
 // ErrNoProfiles: a launch names a backend profile and this deployment has none.
@@ -318,6 +321,10 @@ func (c LaunchConfig) Flags(workspaceID string, launch *agents.Launch, promptFil
 // flagsAndWrap are Flags and the words the CLI runs under: the apps' environment and wall (agents.ClaudeApps Env and
 // Wrap), in that order.
 func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, promptFiles []string) (string, string, error) {
+	if launch != nil && launch.ReadOnly {
+		flags, err := c.readOnlyFlags(workspaceID, launch, promptFiles)
+		return flags, "", err
+	}
 	settings := c.HooksPath
 	// settingsFile is the same file unquoted, for the apps' file to extend.
 	settingsFile := c.HooksPath
@@ -432,7 +439,32 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 	if apps.RuntimeMCPConfig != "" {
 		mcp = agents.ShellQuote(apps.RuntimeMCPConfig)
 	}
+	if c.DesktopSandbox != "" {
+		if apps.Settings != "" {
+			settingsFile = apps.Settings
+		}
+		path, err := desktopSandboxSettings(settingsFile, c.DesktopSandbox == "on", c.DesktopWritableRoots)
+		if err != nil {
+			return "", "", err
+		}
+		settings = agents.ShellQuote(path)
+	}
+	if c.DesktopMCP != "" {
+		if apps.Settings != "" {
+			settingsFile = apps.Settings
+		} else if c.DesktopSandbox != "" {
+			return "", "", errors.New("Mac CLI replacements are only available from a VM runtime")
+		}
+		path, err := DenySettings(settingsFile, []string{"Bash", "Read", "Edit", "Write", "Glob", "Grep"})
+		if err != nil {
+			return "", "", err
+		}
+		settings = agents.ShellQuote(path)
+	}
 	parts := []string{"--settings " + settings}
+	if c.DesktopMCP != "" {
+		parts = append(parts, "--mcp-config "+agents.ShellQuote(c.DesktopMCP))
+	}
 	if disableMCP {
 		parts = append(parts, "--strict-mcp-config")
 	} else if !noRuntime {
@@ -506,6 +538,58 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 		journalLaunch(launch, excludedNote(excluded, deniedTools), configs...)
 	}
 	return strings.Join(parts, " "), strings.TrimSpace(lineEnv + " " + apps.Env + " " + apps.Wrap), nil
+}
+
+// ReadOnlyTools are the only built-in tools of a read-only chat (agents.Launch.ReadOnly): Bash only for the commands
+// of ReadOnlyAllow; whatever else it asks for is refused without a prompt.
+const ReadOnlyTools = "Read,Grep,Glob,Bash"
+
+// ReadOnlyAllow are the commands a read-only chat runs: git's reading ones, the tracker's and wiki's reads through the
+// runtime, and the report of the hub's run. ReadOnlyDeny closes the ways they could write.
+var (
+	ReadOnlyAllow = []string{
+		"Read", "Grep", "Glob",
+		"Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git blame:*)",
+		"Bash(harnessly issue:*)", "Bash(harnessly issues:*)", "Bash(harnessly page:*)", "Bash(harnessly pages:*)",
+		"Bash(harnessly connectors)", "Bash(harnessly connectors:*)", "Bash(harnessly connector read:*)",
+		"Bash(harnessly dot report:*)",
+	}
+	ReadOnlyDeny = []string{
+		"Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch",
+		"Bash(*--output*)", "Bash(*--ext-diff*)", "Bash(*--textconv*)",
+		"Bash(harnessly issue create:*)", "Bash(harnessly issue update:*)", "Bash(harnessly issue comment:*)",
+		"Bash(harnessly page create:*)", "Bash(harnessly page update:*)",
+		"Bash(harnessly connector act:*)",
+	}
+)
+
+// readOnlyFlags are the flags of a read-only chat (HRN-1915): the CLI's restricted mode, which reads no settings file of
+// the person or the project, with the built-in tools of ReadOnlyTools, no MCP server, no plugin and no app; the
+// runtime's hooks settings with ReadOnlyAllow and ReadOnlyDeny; and dontAsk, so whatever the rules do not allow is
+// refused, never put to a person and never skipped. A profile, the apps and the machine's skip-permissions do not
+// apply. A CLI that does not know a flag fails to start: the chat does not run unrestricted.
+func (c LaunchConfig) readOnlyFlags(workspaceID string, launch *agents.Launch, promptFiles []string) (string, error) {
+	settings, err := AllowSettings(c.HooksPath, ReadOnlyAllow)
+	if err != nil {
+		return "", err
+	}
+	if settings, err = DenySettings(settings, ReadOnlyDeny); err != nil {
+		return "", err
+	}
+	parts := []string{"--settings " + agents.ShellQuote(settings), "--restricted", "--strict-mcp-config",
+		"--tools " + agents.ShellQuote(ReadOnlyTools), "--permission-mode dontAsk"}
+	prompts, err := c.promptFileFlags(workspaceID, promptFiles)
+	if err != nil {
+		return "", err
+	}
+	parts = append(parts, prompts...)
+	flags, err := LaunchFlags(&agents.Launch{Model: launch.Model, Effort: launch.Effort})
+	if err != nil {
+		return "", err
+	}
+	parts = append(parts, flags...)
+	journalLaunch(launch, nil)
+	return strings.Join(parts, " "), nil
 }
 
 // journalLaunch writes down an agent's launch with the MCP servers it is given, by their names (HRN-976): an agent
@@ -585,10 +669,14 @@ func (c LaunchConfig) LaunchCommand(workspaceID string, launch *agents.Launch, p
 
 // ResumeCommand is the line that resumes a conversation; the id must be a UUID.
 func (c LaunchConfig) ResumeCommand(sessionID, workspaceID string, launch *agents.Launch) (string, error) {
+	return c.ResumeWithPrompts(sessionID, workspaceID, launch, nil)
+}
+
+func (c LaunchConfig) ResumeWithPrompts(sessionID, workspaceID string, launch *agents.Launch, prompts []string) (string, error) {
 	if !agents.IsUUID(sessionID) {
 		return "", errors.New("Invalid session ID format: " + sessionID)
 	}
-	flags, wrap, err := c.flagsAndWrap(workspaceID, launch, nil)
+	flags, wrap, err := c.flagsAndWrap(workspaceID, launch, prompts)
 	if err != nil {
 		return "", err
 	}

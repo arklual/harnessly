@@ -86,6 +86,17 @@ YOUR ROUTINES: RECURRING AGENT TASKS (docs/hub/routines.md)
   harnessly routine set|pause|resume|run|runs|forget|delete ID
                                     change, pause, run now, its history, clear its memory, delete
 
+YOUR MAC WITH THE APP CLOSED (docs/hub/devices.md; on when the person paired the desktop app)
+  harnessly desktop [list]          the person's desktop apps paired with the hub: online or not, what each allows
+  harnessly desktop screenshot      a screenshot of the Mac's screen, saved to a file; prints its path (Read it)
+  harnessly desktop open URL        open a site in the Mac's browser
+  harnessly desktop app NAME        open an app on the Mac (Safari, Notes, …)
+  harnessly desktop files FOLDER | read FILE [--out F]   a folder the person shared, a file in it
+  harnessly desktop clipboard [--set TEXT]               read or write the Mac's clipboard
+  harnessly desktop call TOOL --params JSON              any tool; --device NAME|ID picks one of several Macs
+                                    each right is the person's, set on the Mac; a refusal (grant_missing) means they did
+                                    not allow it there: say so, do not work around it
+
 INSTALLING A RELEASE
   harnessly upgrade plan|apply|rollback
                                     a signed release as one set: what changes and which extensions break (plan), replace,
@@ -234,10 +245,15 @@ TRACKERS AND WIKIS (the person's Jira, Confluence, YouTrack, Linear, GitLab, Git
   harnessly issue KEY|URL [--conn ID]
                                     one issue with its description and last comments; a link is read by the
                                     connection it belongs to
+  harnessly issue create [--conn ID] --project KEY --title TEXT [--body TEXT|--body-file PATH] [--labels a,b] [--type T] [--priority P] [--assignee U] [--parent KEY]
+  harnessly issue update KEY|URL [--conn ID] [--title TEXT] [--body TEXT|--body-file PATH] [--status S] [--labels a,b] [--priority P] [--assignee U]
+  harnessly issue comment KEY|URL [--conn ID] [--body TEXT|--body-file PATH] [TEXT...]
   harnessly mrs [--conn ID] [--state opened|merged|closed|all] [--limit N] TEXT...
                                     merge requests of the GitLab connection whose title or description has TEXT
                                     (up to 10): project!iid, state, pipeline, title, link
   harnessly pages [--conn ID] TEXT...   search wiki pages;  harnessly page ID|URL [--conn ID]   read one
+  harnessly page create [--conn ID] [--space KEY] [--parent ID] --title TEXT [--body TEXT|--body-file PATH]
+  harnessly page update ID|URL [--conn ID] [--title TEXT] [--body TEXT|--body-file PATH]
                                     Never ask for a tracker's token: if a service is not connected, ask the person to
                                     connect it in Settings → Connections.
 
@@ -263,7 +279,7 @@ DESIGN PROJECTS
                                     components, props and tokens; the fix with each finding), else draws its boards in Chrome
   harnessly design code <project> --to <repo> [--dry-run]   turn the page modules into the application's code by its
                                     sinopia.export.json: views, fixtures, stories, tests, routes; containers are never touched
-  harnessly design new "<title>" [--page "<page>"] [--kit ID[@VERSION][/THEME]]   a new Sinopia Design project with
+  harnessly design new "<title>" [--page "<page>"] [--kit ID[@VERSION][/THEME]]   a new Sinopia Studio project with
                                     its first board, from any chat (a mockup, a prototype, a screen by a screenshot);
                                     --kit pins a UI kit installed on the machine; opens the board in the pane
   harnessly design page list <project>        the pages of a design project: id, title, board file
@@ -516,6 +532,7 @@ and the setting changes only after they say yes: the command waits (--wait secon
 	"connectors":  connectorsHelp,
 	"connector":   connectorsHelp,
 	"devices":     pushHelp,
+	"desktop":     desktopHelp,
 	"push":        pushHelp,
 	"issues":      connectionsHelp,
 	"issue":       connectionsHelp,
@@ -656,6 +673,12 @@ as <peer-message person=… machine=… chat=… ref=…>…</peer-message>: bui
 "harnessly peers send <ref> …"; the envelope carries no command to copy. The
 other side decides who may write to it (Settings → Machines → «Связь между агентами»); a refusal says why.
 `,
+	"dot": `harnessly dot report --summary TEXT [--outcome quiet|urgent] [--body TEXT]
+
+  Only inside a run of the hub's Dot (its worker): sends the run's result to this machine's agent, which hands it to
+  the hub. quiet closes the case silently (already done or cancelled), urgent tells the person now, no --outcome is an
+  ordinary line in the chat. The run's id, token and the agent's port come from the run's environment.
+`,
 	"routine": `harnessly routine [list] | show ID | create FLAGS | set ID FLAGS | pause ID | resume ID | run ID | fire ID --text T|- | fire-key ID | runs ID | forget ID | delete ID
 
   harnessly routine create --name "Дайджест дня" --cron "0 9 * * 1-5" --words "по будням в 9:00" \
@@ -775,8 +798,8 @@ and say so, or stop and leave the question for the person.
 const connectionsHelp = `harnessly connections | issues | issue | mrs | pages | page
 
 The person's trackers, wikis and code hosts are connected in Settings → Connections (Jira, Confluence, YouTrack, Linear,
-GitLab, GitHub, …, in the cloud or on their own servers). These commands read them through the runtime: you never hold
-their tokens. Reads only.
+GitLab, GitHub, …, in the cloud or on their own servers). These commands read and write through the runtime: you never
+hold their tokens.
 
   harnessly connections                       id, product, name, address, capabilities, state (primary, deployment)
   harnessly issues --mine --open              my open issues in the primary tracker
@@ -784,9 +807,14 @@ their tokens. Reads only.
   harnessly issues --native 'project = ABC AND status = "In Review"'   a query in the product's own language
   harnessly issue ABC-12                      a key of the primary tracker (--conn for another one)
   harnessly issue https://acme.atlassian.net/browse/ABC-12   a link: the connection that owns it answers
+  harnessly issue create --project org/repo --title "Bug" --body "Details" [--conn ID] [--labels bug]
+  harnessly issue update org/repo#12 --status closed [--title …] [--body …] [--conn ID]
+  harnessly issue comment org/repo#12 "Fixed in main" [--conn ID]
   harnessly mrs --state opened HRN-796       merge requests that name a task, with their pipelines (GitLab)
   harnessly pages onboarding checklist        search the primary wiki
   harnessly page https://acme.atlassian.net/wiki/spaces/ENG/pages/123456/Runbook
+  harnessly page create --space ENG --title "Runbook" --body "..." [--parent ID] [--conn ID]
+  harnessly page update 123456 --title "Runbook" --body "..." [--conn ID]
 
 --json prints the runtime's answer as it is. "refused: denied" means the service no longer accepts the connection: ask
 the person to reconnect it. A link no connection owns, or a product that is not connected: ask the person to connect

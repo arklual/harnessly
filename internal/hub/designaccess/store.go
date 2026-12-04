@@ -287,14 +287,54 @@ func (t *txn) fold(p project, email string) (folded, error) {
 	if err != nil {
 		return folded{}, err
 	}
-	if p.TeamLevel != levelNone && !t.homeOpens(p.ID, person.user) && !t.teamChosen(p.ID) {
-		// HRN-1411. The team level a project got by default is the space's door to it; a machine closed to the person
-		// (a private one, or one whose owner's work their role may not read) keeps it shut, and with it the stewardship
-		// it carries. The owner, the person's own grant and a grant to their team still count. A level the owner chose
-		// in the access dialog is their sharing, not a default: the hub serves the project, not the machine (HRN-1756).
-		p.TeamLevel = levelNone
-	}
+	p.TeamLevel = t.effectiveTeamLevel(p, person.user)
 	return foldAccess(p, m, grants, person, t.w.orgOf(p.HomeTeam), t.now), nil
+}
+
+// effectiveTeamLevel is the project's team level as it applies to userID: a default level on a closed machine is
+// suppressed until someone explicitly sets the team level in the access dialog (HRN-1411, HRN-1756).
+func (t *txn) effectiveTeamLevel(p project, userID string) string {
+	if p.TeamLevel != levelNone && !t.homeOpens(p.ID, userID) && !t.teamChosen(p.ID) {
+		return levelNone
+	}
+	return p.TeamLevel
+}
+
+// teamLevelForView is the team level shown in the access dialog: when a default (unchosen) team level is blocked by
+// the holder machine's privacy/own-work rule for other members of the home team, report levelNone so the owner sees
+// the real effective state and can explicitly enable team access (writing the "team" log entry that unlocks fold).
+func (t *txn) teamLevelForView(p project) string {
+	if p.TeamLevel == levelNone || t.opens == nil || t.teamChosen(p.ID) {
+		return p.TeamLevel
+	}
+	ownerID := ""
+	if p.Owner != "" {
+		if owner, err := t.w.person(p.Owner); err == nil {
+			ownerID = owner.user
+		}
+	}
+	if p.HomeTeam != "" && !strings.HasPrefix(p.HomeTeam, implicitPrefix) {
+		if members, err := t.st.TeamMembers(t.ctx, p.HomeTeam); err == nil {
+			for _, mb := range members {
+				if mb.UserID != "" && mb.UserID != ownerID && !t.homeOpens(p.ID, mb.UserID) {
+					return levelNone
+				}
+			}
+			return p.TeamLevel
+		}
+	}
+	spaceID := t.w.space.ID
+	if strings.HasPrefix(p.HomeTeam, implicitPrefix) {
+		spaceID = strings.TrimPrefix(p.HomeTeam, implicitPrefix)
+	}
+	if members, err := t.st.Members(t.ctx, spaceID); err == nil {
+		for _, mb := range members {
+			if mb.UserID != "" && mb.UserID != ownerID && !t.homeOpens(p.ID, mb.UserID) {
+				return levelNone
+			}
+		}
+	}
+	return p.TeamLevel
 }
 
 // teamChosen says whether the project's team level was set by someone in the access dialog (a "team" line of its log)

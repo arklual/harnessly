@@ -12,6 +12,7 @@ export interface IProjectHeadProps {
   onNewChat?: () => void;
   onLook: () => void;
   onSettings?: () => void;
+  onRename?: () => void;
   onDelete?: () => Promise<void>;
 }
 
@@ -27,6 +28,7 @@ const ProjectHead = ({
   onNewChat,
   onLook,
   onSettings,
+  onRename,
   onDelete,
 }: IProjectHeadProps) => {
   const [mounted, setMounted] = useState(false);
@@ -101,6 +103,7 @@ const ProjectHead = ({
             onNewChat={onNewChat}
             onLook={onLook}
             onSettings={onSettings}
+            onRename={onRename}
             onDelete={onDelete}
           />
         )}

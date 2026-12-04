@@ -119,6 +119,8 @@ func (s *Service) serveWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The page: only for a person whose organization has the fleet, so a hub without it keeps /agents/ answering 404.
+	// A signed-in person with no machines (or outside a fleet space with a shared Sinopia project) may still open
+	// Sinopia routes served directly from the hub store.
 	if _, err := s.fleet(r.Context(), p.User.ID, true); err != nil {
 		// Links the hub gives out lead here (a design's notice, a copied chat): without the fleet the same page of a
 		// machine of the person's opens them.
@@ -126,8 +128,10 @@ func (s *Service) serveWorkspace(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, to, http.StatusFound)
 			return
 		}
-		s.fail(w, r, err)
-		return
+		if !(errors.Is(err, errFleetOff) && (rest == "/designly" || strings.HasPrefix(rest, "/designly/")) && s.hasHubDesignOnly(r.Context(), p.User)) {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		httpx.WriteError(w, r, httpx.ErrNotFound)
@@ -184,14 +188,18 @@ func (s *Service) workspaceAPI(w http.ResponseWriter, r *http.Request, p *auth.P
 	}
 	q := r.URL.Query()
 	id := q.Get("machine")
-	if id == "" || id == "local" {
+	if id == "" || id == "local" || id == "hub" {
 		id = s.anchorOf(r.Context(), p.User.ID, rest)
 	}
 	if id == "" {
-		if id = s.home(r.Context(), p.User.ID, true); id == "" {
-			s.fail(w, r, s.workspaceEmpty(r.Context(), p.User.ID))
+		id = s.home(r.Context(), p.User.ID, true)
+	}
+	if id == "" {
+		if s.serveDesignHubOnly(w, r, p.User, rest, q) {
 			return
 		}
+		s.fail(w, r, s.workspaceEmpty(r.Context(), p.User.ID))
+		return
 	}
 	if !machineID.MatchString(id) {
 		httpx.WriteError(w, r, httpx.ErrNotFound)
@@ -261,6 +269,25 @@ func (s *Service) workspaceEmpty(ctx context.Context, userID string) error {
 		return err
 	}
 	return httpx.ErrNotFound
+}
+
+// serveDesignHubOnly serves hub-owned Sinopia routes (store files, access, store-library, comments) when the caller
+// has no admitted machine. It never forwards to any runtime machine.
+func (s *Service) serveDesignHubOnly(w http.ResponseWriter, r *http.Request, u store.User, rest string, q url.Values) bool {
+	hd, ok := s.design.(HubDesignOnly)
+	if !ok {
+		return false
+	}
+	q2 := make(url.Values, len(q))
+	for k, v := range q {
+		q2[k] = v
+	}
+	q2.Del("machine")
+	asked := r.Clone(r.Context())
+	u2 := url.URL{Path: rest, RawQuery: q2.Encode()}
+	asked.URL = &u2
+	asked.RequestURI = ""
+	return hd.ServeHubOnly(w, asked, u)
 }
 
 // workspacePage serves the bundle's files and, for any other path, the page itself.

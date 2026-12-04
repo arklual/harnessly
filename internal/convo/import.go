@@ -42,6 +42,8 @@ type ImportTab struct {
 	Apps []string
 	// From is the app that started the tab's chat for the person (its meta's from), with the chat's title.
 	From *wire.ChatFrom
+	// Test makes the chat a background one the sidebar leaves out (see wire.Conversation.Test).
+	Test bool
 }
 
 // TabFromLayout reads a tab object of a Legacy workspace layout (state.TabFromLayout's fields); ok is false for a
@@ -97,6 +99,10 @@ func TabFromLayout(tab *jsvalue.Object, cwd, metaKey string) (ImportTab, bool) {
 	}
 	if f := tab.Object(metaKey).Object("from"); metaKey != "" && f != nil {
 		t.From = (&wire.ChatFrom{App: str(f, "app"), Label: str(f, "label"), Title: str(f, "title")}).Clean()
+		// A hidden run (the hub's Dot worker, HRN-1914) lands as a background chat: off the sidebar, open by its link.
+		if h, _ := f.Get("hidden"); h == true {
+			t.Test = true
+		}
 	}
 	if v, ok := tab.Get("createdAt"); ok {
 		if f, isNum := v.(float64); isNum {
@@ -227,6 +233,7 @@ func (r *Runtime) Import(tabs []ImportTab, queues map[string][]outbox.LegacyItem
 			TitleSource: wire.TitleFromAgent, CreatedAt: created, LastActivityAt: created, LastPromptAt: created, SeenAt: ms(now),
 			State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1,
 			Session: t.Session, TranscriptPath: t.TranscriptPath, AgentSessionID: t.AgentSessionID}
+		rec.Test = t.Test
 		if t.From != nil {
 			rec.From = t.From
 			if t.From.Title != "" {

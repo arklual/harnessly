@@ -113,7 +113,7 @@ const VersionsTab = ({
               data-current={current || undefined}
               data-named={named.has(p.id) || undefined}
             >
-              <Icon name={named.has(p.id) ? 'bookmark' : p.agent ? 'sparkles' : 'user'} size="sm" />
+              <Icon name={named.has(p.id) ? 'bookmark-plus' : p.agent ? 'sparkles' : 'user'} size="sm" />
               <div className="hx-ds-ver__main">
                 <div className="hx-ds-ver__t">{p.name ?? p.subject}</div>
                 <div className="hx-ds__muted">

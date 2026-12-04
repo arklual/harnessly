@@ -136,6 +136,9 @@ func (a *API) Scene3DComments(r *http.Request) Answer {
 	}
 	spec := DeckCommentSpec{Text: in.Text, Label: in.Label,
 		Scene: &Scene3DAnchor{Object: in.Object, P: in.P, Cam: in.Cam, Frame: in.Frame, Render: in.Render}}
+	if by, err := a.commenter(r); err == nil {
+		spec.By = &by
+	}
 	c, err := a.L.AddScene3DComment(id, spec, shot)
 	if err != nil {
 		return a.deckFail(r, err, "save the comment")

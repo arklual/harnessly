@@ -963,7 +963,7 @@ func (l *Library) AddScene3DComment(id string, spec DeckCommentSpec, shot []byte
 	if existing, _ := l.ReadDeckComments(id); len(existing) >= maxDeckComments {
 		return DeckComment{}, deckErr(http409, "Too many comments on the scene", "Слишком много комментариев к сцене")
 	}
-	by, err := l.author()
+	by, err := l.commentAuthor(spec)
 	if err != nil {
 		return DeckComment{}, err
 	}

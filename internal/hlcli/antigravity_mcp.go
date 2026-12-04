@@ -16,9 +16,6 @@ func (c *cli) antigravityMCP() error {
 	if c.env.Getenv("HARNESSLY_ANTIGRAVITY_CONVERSATION") == "" || c.env.Getenv("HARNESSLY_ANTIGRAVITY_GENERATION") == "" || c.session() == "" {
 		return fail("Antigravity MCP requires a Harnessly-owned native launch")
 	}
-	if c.env.Getenv("HARNESSLY_CLI_TOKEN_FILE") == "" {
-		return fail("Antigravity MCP requires a launch-scoped CLI token file")
-	}
 	getenv := c.env.Getenv
 	c.env.Getenv = func(key string) string {
 		if key == "HARNESSLY_CLI_TOKEN" {

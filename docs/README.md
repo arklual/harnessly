@@ -60,7 +60,7 @@ search and read it with `harnessly docs`. Sections are folders with a `section.j
 | [Self-hosting overview](self-host/README.md) ([RU](ru/self-host/README.md)) | Choosing standalone vs team hub vs Kubernetes, update channels, observability, telemetry |
 | [Configuration](configuration.md) | Every `RUNTIME_*` and `AGENT_*` environment variable |
 | [Voice input](voice.md) & [Voice takes](hub/voice-takes.md) | Built-in local `whisper.cpp` dictation and hub recording sync |
-| [Native desktop (Tauri 2)](../native/README.md) & [Electron desktop](../desktop/README.md) | Native desktop shells for macOS, Windows, and Linux |
+| [Native desktop (Tauri 2)](../native/README.md) | The desktop app for macOS, Windows, and Linux |
 
 ## Internals & reference
 

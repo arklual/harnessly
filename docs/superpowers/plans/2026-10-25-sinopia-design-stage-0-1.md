@@ -1,10 +1,10 @@
-# Sinopia Design — этапы 0 и 1: скорость досок и дизайн из чата
+# Sinopia Studio — этапы 0 и 1: скорость досок и дизайн из чата
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** доска открывается за ~1–2 с вместо 6–8 с, а дизайн из любого чата создаётся кодом рантайма и наполняется агентом по явному вызову навыка.
 
-**Architecture:** этап 0 меняет только то, как сервер библиотеки и веб отдают и показывают доски: одинаковые файлы получают один адрес по хэшу (один скачок и один разбор на все доски и проекты), React/ReactDOM/Babel отдаются из рантайма вместо unpkg, переходы между страницами идут внутри уже открытого слота превью. Формат Claude Design и движок `support.js` не меняются. Этап 1 добавляет создание проекта без нового диалога, команду `harnessly design info`, навык `harnessly:design` в плагине, который рантайм уже ставит агентам, пункт «Sinopia Design» в меню «+» и карточку проекта в ленте, которую рисует рантайм по своему состоянию.
+**Architecture:** этап 0 меняет только то, как сервер библиотеки и веб отдают и показывают доски: одинаковые файлы получают один адрес по хэшу (один скачок и один разбор на все доски и проекты), React/ReactDOM/Babel отдаются из рантайма вместо unpkg, переходы между страницами идут внутри уже открытого слота превью. Формат Claude Design и движок `support.js` не меняются. Этап 1 добавляет создание проекта без нового диалога, команду `harnessly design info`, навык `harnessly:design` в плагине, который рантайм уже ставит агентам, пункт «Sinopia Studio» в меню «+» и карточку проекта в ленте, которую рисует рантайм по своему состоянию.
 
 **Tech Stack:** Go 1.x (рантайм, `internal/design`, `internal/hlcli`, `internal/agentskills`), React + TypeScript + vitest (`web/app/next`), Playwright (замер).
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Имя в интерфейсе — **Sinopia Design** (по-английски). Код, пакеты, команды и пути (`design`, `designly`, `/srv/ticksly-design`) не переименовываются.
+- Имя в интерфейсе — **Sinopia Studio** (по-английски). Код, пакеты, команды и пути (`design`, `designly`, `/srv/ticksly-design`) не переименовываются.
 - Формат Claude Design не трогаем: `*.dc.html`, `support.js`, `canvas.json` не правим; своё кладём рядом (сервер, инъекция в HTML, кэш).
 - Только публичные точки расширения Claude Code и Codex: плагин (`--plugin-dir`), навыки, флаги. Экран TUI не читаем в новом коде.
 - UI: минимализм, без счётчиков и бейджей, скелет с задержкой 150 мс, закрытия с анимацией, без inline styles, без нативных `<select>`, состояние загрузки `null` ≠ пусто, мутации pessimistic.
@@ -154,9 +154,9 @@
 
 - [ ] **Step 1: Тест** `TestProvisionInstallsDesignSkill` (после `Provision` есть `agent-skills/claude/skills/design/SKILL.md` и Codex-копия; `RUNTIME_AGENT_SKILLS=off` — нет).
 - [ ] **Step 2–4:** FAIL → реализовать → PASS.
-- [ ] **Step 5: Commit** `feat(skills): harnessly:design — fill a Sinopia Design project by its id (TCK-3177)`
+- [ ] **Step 5: Commit** `feat(skills): harnessly:design — fill a Sinopia Studio project by its id (TCK-3177)`
 
-### Task 9: «Sinopia Design» в меню «+» и отправка в чат
+### Task 9: «Sinopia Studio» в меню «+» и отправка в чат
 
 **Files:**
 - Modify: `web/app/next/features/composer/plus-menu.tsx` (новый пункт), `web/app/next/features/composer/composer.tsx`
@@ -174,9 +174,9 @@
   для Codex — `$harnessly:design`; вторая строка с путём нужна на случай, если навыка у агента нет (Review Focus 3).
 - Ошибка отправки после успешного создания → карточка в поле «Проект создан, сообщение не ушло · Повторить», повтор шлёт тот же текст с тем же `id` (Review Focus 4).
 
-- [ ] **Step 1: Тесты** `plus menu lists Sinopia Design`, `creating sends the skill line with the project path`, `codex gets the $ form`, `a failed send keeps the project and retries with the same id`, `the create button is pessimistic (disabled until the runtime answers)`.
+- [ ] **Step 1: Тесты** `plus menu lists Sinopia Studio`, `creating sends the skill line with the project path`, `codex gets the $ form`, `a failed send keeps the project and retries with the same id`, `the create button is pessimistic (disabled until the runtime answers)`.
 - [ ] **Step 2–4:** FAIL → реализовать → PASS.
-- [ ] **Step 5: Commit** `feat(web): Sinopia Design in the composer's + menu creates the project and hands it to the agent (TCK-3177)`
+- [ ] **Step 5: Commit** `feat(web): Sinopia Studio in the composer's + menu creates the project and hands it to the agent (TCK-3177)`
 
 ### Task 10: Карточка проекта в ленте по состоянию рантайма
 
@@ -195,7 +195,7 @@
 - [ ] **Step 2–4:** FAIL → реализовать → PASS.
 - [ ] **Step 5: Commit** `feat(web): the design card in a chat shows what the runtime sees, not what the agent says (TCK-3177)`
 
-### Task 11: Имя Sinopia Design в интерфейсе
+### Task 11: Имя Sinopia Studio в интерфейсе
 
 **Files:**
 - Modify: словари веба (все строки «Claude Design», «Designly», «Дизайн-библиотека» в пользовательском тексте), `internal/design/routes.go` (уведомление `Title: "Claude Design"` ~:525), страница сервера библиотеки (`<h1>Claude Design</h1>` в `server.go`), `docs/integrations.md`, `README.md` (упоминания раздела)
@@ -204,7 +204,7 @@
 - [ ] **Step 1:** тест `no user-facing text says Claude Design or Designly` (словари ru/en) → FAIL.
 - [ ] **Step 2:** заменить тексты; идентификаторы, ключи словарей, маршруты, CSS-классы не трогать.
 - [ ] **Step 3:** `cd web && nice pnpm vitest run` и `nice go test ./...` → PASS.
-- [ ] **Step 4: Commit** `feat: the design section is called Sinopia Design (TCK-3177)`
+- [ ] **Step 4: Commit** `feat: the design section is called Sinopia Studio (TCK-3177)`
 
 ---
 
@@ -214,7 +214,7 @@
 - [ ] Замер Task 3 на standalone-рантайме: цифры в доке и в комментарии TCK-3177.
 - [ ] MR в `gl` main (ветка `agent/tck-3177-sinopia`), CHANGELOG. Перед мержем — свериться с соседним выпуском TCK-3156 (параллельная сессия катит 0.15.21): не обгонять чужой незавершённый выпуск, ребейз на свежий `gl/main`.
 - [ ] Выкат по процессу harnessly (тег → CI → ручная джоба рантаймов → мост шлюза). Перед прод-джобой — одна строка Сергею: «Качу на прод harnessly <версия>: …».
-- [ ] Проверка на проде: доска ticksly-admin в Sinopia Design, событие `design.board_visible` медиана ≤ 2 с; «+» → Sinopia Design в обычном чате создаёт проект и карточку.
+- [ ] Проверка на проде: доска ticksly-admin в Sinopia Studio, событие `design.board_visible` медиана ≤ 2 с; «+» → Sinopia Studio в обычном чате создаёт проект и карточку.
 
 ## Дорожная карта следующих планов
 

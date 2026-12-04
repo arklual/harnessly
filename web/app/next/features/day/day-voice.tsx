@@ -32,7 +32,7 @@ const toSettings = (fail: TVoiceFail) =>
   fail === VOICE_FAIL.off || fail === VOICE_FAIL.noLogin
     ? {
         label: t(fail === VOICE_FAIL.noLogin ? 'next.chatgpt.voice.signIn' : 'next.chatgpt.voice.settings'),
-        onClick: () => goTo({ kind: ROUTE.settings, section: 'accounts' }),
+        onClick: () => goTo({ kind: ROUTE.settings, section: 'models' }),
       }
     : undefined;
 

@@ -1,8 +1,10 @@
 package design
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A site board's thread (HRN-1764): a pin, a reply under it, a reaction turned on and off, «Решено», the agent's
@@ -87,5 +89,32 @@ func TestSiteReplyNamesTheThreadsPeople(t *testing.T) {
 	got := l.threadPeople("admin", root.ID)
 	if len(got) != 2 || got[0].Email != "anna@example.com" || got[1].Email != "petr@example.com" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// HRN-1917: a read that waits on a design's comments wakes at the next comment, and only waits as long as asked.
+func TestSiteCommentsReadWaitsForAChange(t *testing.T) {
+	l := testLibrary(t, legacyLibrary(t))
+	anna := DeckPerson{Name: "Анна", Email: "anna@example.com"}
+	before := commentsSig(l.ReadSiteComments("admin", "", anna))
+	woke := make(chan bool, 1)
+	go func() { woke <- l.waitComments(context.Background(), "admin", 5*time.Second) }()
+	time.Sleep(100 * time.Millisecond)
+	if _, err := l.AddSiteComment("admin", anna, SiteCommentSpec{Board: "All.dc.html", X: 1, Y: 1, Text: "Новый"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ok := <-woke:
+		if !ok {
+			t.Fatal("the wait ended without the change")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the wait did not wake")
+	}
+	if commentsSig(l.ReadSiteComments("admin", "", anna)) == before {
+		t.Fatal("the list's name did not change")
+	}
+	if l.waitComments(context.Background(), "admin", 50*time.Millisecond) {
+		t.Fatal("a wait with no change said it saw one")
 	}
 }

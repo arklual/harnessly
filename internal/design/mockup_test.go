@@ -81,7 +81,7 @@ func TestBoardOfMockupIsMadeOnce(t *testing.T) {
 
 	// The chip of the press tells the agent the mockup is the board now; a name that is no page of it tells nothing.
 	art := l.ReadArtifact(first.Project)
-	if note := l.MockupNote(art, first.File); !strings.Contains(note, first.File) || !strings.Contains(note, "Sinopia Design") || !strings.Contains(note, "design panel "+first.Project) {
+	if note := l.MockupNote(art, first.File); !strings.Contains(note, first.File) || !strings.Contains(note, "Sinopia Studio") || !strings.Contains(note, "design panel "+first.Project) {
 		t.Fatalf("note: %q", note)
 	}
 	if note := l.MockupNote(art, "../../etc/passwd"); note != "" {

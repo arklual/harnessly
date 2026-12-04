@@ -151,5 +151,19 @@
     "many": "{n} дней назад",
     "other": "{n} дня назад"
   },
-  "next.apps.sort.menu": "Сортировка"
+  "next.apps.sort.menu": "Сортировка",
+  "next.apps.builtin.title": "Встроенные",
+  "next.apps.builtin.boards.name": "Доски",
+  "next.apps.builtin.boards.sub": "Схемы и наброски: рисуете вы или агент",
+  "next.apps.builtin.boards.open": "Открыть доски",
+  "next.apps.builtin.docs.name": "Документы",
+  "next.apps.builtin.docs.sub": "Планы, разборы и отчёты: пишете вы или агент",
+  "next.apps.builtin.docs.open": "Открыть документы",
+  "next.apps.builtin.add": "Поставить",
+  "next.apps.builtin.remove": "Убрать",
+  "next.apps.builtin.failed": "Не получилось, попробуйте ещё раз",
+  "next.apps.builtin.intro.title": "Появились доски и документы",
+  "next.apps.builtin.intro.text": "Они встроены в harnessly: рисуйте схемы и пишите документы сами или поручите это агенту — он создаёт и правит их по вашей просьбе.",
+  "next.apps.builtin.ok": "Понятно",
+  "next.apps.builtin.close": "Закрыть"
 }

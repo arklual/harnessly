@@ -158,6 +158,8 @@ type DeviceInfo struct {
 	UserAgent string
 	// Via is the ?machine= the page reached the runtime through.
 	Via string
+	// Name, when set, names the device instead of its User-Agent (the iOS app, HRN-1903).
+	Name string
 }
 
 // seenEvery: a page load of an unchanged device writes lastSeen no oftener than this.
@@ -177,7 +179,11 @@ func (s *Store) AddDevice(endpoint string, keys any, deviceID string, mobile *bo
 	if mobile != nil {
 		stored.Set("mobile", *mobile)
 	}
-	if name := DeviceName(info.UserAgent); name != "" {
+	name := info.Name
+	if name == "" {
+		name = DeviceName(info.UserAgent)
+	}
+	if name != "" {
 		stored.Set("name", name)
 	}
 	if info.Via != "" {

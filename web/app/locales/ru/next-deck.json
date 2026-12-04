@@ -30,6 +30,8 @@
   "next.deck.comments.added": "Комментарий добавлен",
   "next.deck.comments.cancel": "Отмена",
   "next.deck.comments.chip": "Слайд {n} · {label}",
+  "next.deck.comments.slide": "Слайд {n} · {title}",
+  "next.deck.comments.guests": "Гости по ссылке",
   "next.deck.comments.empty": "Комментариев пока нет.",
   "next.deck.comments.emptyHint": "Нажмите «Комментировать» или C и выберите место на слайде.",
   "next.deck.comments.fallback": "Поправить это место",

@@ -217,6 +217,12 @@ export const fetchProjectDiff = (
         cache: 'no-store',
       });
 
+/** A restore's answer: the revision now and, from the machine, the one saved just before it (HRN-1888). */
+export interface IRestored {
+  revision: string;
+  before?: string;
+}
+
 export const restoreProjectVersion = (
   m: MachineId,
   artifact: string,
@@ -224,15 +230,11 @@ export const restoreProjectVersion = (
   via?: IVersionsVia,
 ) =>
   via?.hub
-    ? hubJson<{ revision: string }>(
+    ? hubJson<IRestored>(
         withCard(`${storeRoot(artifact)}/restore`, via.card) as TPath,
         postJson({ version: revision }),
       )
-    : runtimeJson<{ revision: string }>(
-        m,
-        projectPath('/versions/restore'),
-        postJson({ artifact, revision }),
-      );
+    : runtimeJson<IRestored>(m, projectPath('/versions/restore'), postJson({ artifact, revision }));
 
 const encodeSegments = (p: string) => p.split('/').map(encodeURIComponent).join('/');
 

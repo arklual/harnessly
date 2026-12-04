@@ -8,7 +8,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/locale"
 )
 
-// A mockup of a chat's feed (an ```html answer) continued in Sinopia Design (HRN-1553): the button of the chat's card
+// A mockup of a chat's feed (an ```html answer) continued in Sinopia Studio (HRN-1553): the button of the chat's card
 // makes a board of it, in the chat's project when the person may edit it, else in a new project, and the same mockup
 // of the same chat is that board ever after.
 
@@ -143,11 +143,11 @@ func (l *Library) MockupNote(a *Artifact, board string) string {
 		cli, title, file := l.cfg.Texts.CLI, plain(p.Title, 120), filepath.Join(l.ArtifactDir(a.ID), ProjectDirname, p.File)
 		if !locale.Russian() {
 			return " The HTML mockup of this chat is now the board \"" + title + "\" (" + file + ") of the project \"" + plain(a.Title, 120) +
-				"\" in Sinopia Design: make the changes the person asks for on that board, not as a new HTML block in the chat; " +
+				"\" in Sinopia Studio: make the changes the person asks for on that board, not as a new HTML block in the chat; " +
 				"when done, show it with `" + cli + " design panel " + a.ID + " show --board " + p.File + "`."
 		}
 		return " HTML-макет из этого чата теперь доска «" + title + "» (" + file + ") проекта «" + plain(a.Title, 120) +
-			"» в Sinopia Design: правки, о которых просит человек, вноси в эту доску, а не присылай новый HTML в чат; " +
+			"» в Sinopia Studio: правки, о которых просит человек, вноси в эту доску, а не присылай новый HTML в чат; " +
 			"закончил — покажи её командой `" + cli + " design panel " + a.ID + " show --board " + p.File + "`."
 	}
 	return ""

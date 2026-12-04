@@ -143,10 +143,13 @@ func (s *Service) handoffTo(c wire.ConversationHandoffCmd) wire.CmdResult {
 		return wire.Refused(wire.RefuseNotFound)
 	}
 	via := wire.ViaExcerpt
-	if c.Mode == wire.HandoffNote {
+	switch c.Mode {
+	case wire.HandoffNote:
 		via = wire.ViaNote
-	} else if c.Mode == wire.HandoffHistory {
+	case wire.HandoffHistory:
 		via = wire.ViaHistory
+	case wire.HandoffLink:
+		via = wire.ViaLink
 	}
 	origin := wire.Origin{K: wire.OriginHandoff, FromID: src.rec.ID, FromTitle: src.rec.Title, FromProvider: src.rec.Provider,
 		FromModel: src.rec.Model, Via: via, At: s.now()}
@@ -154,9 +157,14 @@ func (s *Service) handoffTo(c wire.ConversationHandoffCmd) wire.CmdResult {
 	if src.rec.Model != nil {
 		from.Model = src.rec.Model.ID
 	}
-	firstText := handoff.Handoff(from, c.Mode, false, c.Text)
-	if c.Mode == wire.HandoffHistory {
+	var firstText string
+	switch c.Mode {
+	case wire.HandoffHistory:
 		firstText = handoff.Bootstrap(from, c.Mode, false, "/private/handoffs/"+c.ArtifactID+".jsonl")
+	case wire.HandoffLink:
+		firstText = handoff.Link(from)
+	default:
+		firstText = handoff.Handoff(from, c.Mode, false, c.Text)
 	}
 	first := &wire.FirstMessage{ClientID: c.OpID, Text: firstText, AttachmentIDs: []string{}}
 	return s.branch(src, c.Provider, c.Model, origin, first)

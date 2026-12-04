@@ -112,7 +112,7 @@ describe('the agent of the Settings window', () => {
     expect(call.ask.map).toContain('/settings/');
 
     act(() => call.onEvent({ type: 'go', place: '/settings/plugins', label: 'Плагины' }));
-    expect(goTo).toHaveBeenCalledWith(expect.objectContaining({ section: 'plugins' }));
+    expect(goTo).toHaveBeenCalledWith(expect.objectContaining({ section: 'more' }));
 
     act(() => call.onEvent({ type: 'delta', text: 'Открываю ' }));
     act(() => call.onEvent({ type: 'delta', text: 'плагины.' }));

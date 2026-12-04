@@ -168,7 +168,7 @@ func (m *Manager) ReadyFor(ctx context.Context, conv string) Status {
 		return Status{T: "status", State: "error", Error: err.Error()}
 	}
 	if p.Kind == "attached" {
-		return Status{T: "status", State: "up", Hint: "Using externally managed Chrome"}
+		return attachedStatus(p)
 	}
 	return m.Ready(ctx)
 }
@@ -183,7 +183,15 @@ func (m *Manager) RetryFor(ctx context.Context, conv string) Status {
 		return Status{T: "status", State: "error", Error: err.Error()}
 	}
 	if p.Kind == "attached" {
-		return Status{T: "status", State: "up", Hint: "Using externally managed Chrome"}
+		return attachedStatus(p)
 	}
 	return m.Retry(ctx)
+}
+
+// Existing desktop profiles remain visible in Settings with a reason they cannot be used.
+func attachedStatus(p Profile) Status {
+	if strings.HasPrefix(p.CDP, retiredDesktopScheme) {
+		return Status{T: "status", State: "error", Error: errRetiredDesktop.Error()}
+	}
+	return Status{T: "status", State: "up", Hint: "Using externally managed Chrome"}
 }

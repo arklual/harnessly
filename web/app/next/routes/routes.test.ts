@@ -49,6 +49,8 @@ describe('routes', () => {
 
   it('reads the routines screen, one routine open and its run unfolded', () => {
     expect(parseRoute('/routines')).toEqual({ kind: ROUTE.routines });
+    expect(parseRoute('/dot')).toEqual({ kind: ROUTE.dot });
+    expect(routePath({ kind: ROUTE.dot })).toBe('/dot');
     expect(parseRoute('/routines/r1abc')).toEqual({ kind: ROUTE.routines, id: 'r1abc' });
     expect(parseRoute('/routines/r1abc?run=x9')).toEqual({ kind: ROUTE.routines, id: 'r1abc', run: 'x9' });
     expect(routePath({ kind: ROUTE.routines, id: 'r1abc', run: 'x9' })).toBe('/routines/r1abc?run=x9');
@@ -80,7 +82,7 @@ describe('routes', () => {
     expect(parseRoute(routePath(route))).toEqual(route);
     expect(parseRoute('/settings/general?connect=https://x.io')).toEqual({
       kind: ROUTE.settings,
-      section: 'general',
+      section: 'look',
     });
   });
 
@@ -178,16 +180,59 @@ describe('routes', () => {
   it('reads Settings with or without a section and writes it back the same', () => {
     expect(parseRoute('/settings')).toEqual({ kind: ROUTE.settings, section: null });
     expect(parseRoute('/settings/')).toEqual({ kind: ROUTE.settings, section: null });
-    expect(parseRoute('/settings/machines')).toEqual({ kind: ROUTE.settings, section: 'machines' });
+    expect(parseRoute('/settings/hosts')).toEqual({ kind: ROUTE.settings, section: 'hosts' });
     expect(parseRoute('/settings/claude/?x=1')).toEqual({ kind: ROUTE.settings, section: 'claude' });
-    expect(parseRoute('/settings/models')).toEqual({ kind: ROUTE.settings, section: 'accounts' });
+    // Legacy slugs redirect cleanly to the 7-section map (HRN-1874).
+    expect(parseRoute('/settings/machines')).toEqual({ kind: ROUTE.settings, section: 'hosts' });
+    expect(parseRoute('/settings/accounts')).toEqual({ kind: ROUTE.settings, section: 'models' });
+    expect(parseRoute('/settings/general')).toEqual({ kind: ROUTE.settings, section: 'look' });
+    expect(parseRoute('/settings/appearance')).toEqual({ kind: ROUTE.settings, section: 'look' });
+    expect(parseRoute('/settings/skills')).toEqual({ kind: ROUTE.settings, section: 'env' });
+    expect(parseRoute('/settings/safe')).toEqual({ kind: ROUTE.settings, section: 'env' });
+    expect(parseRoute('/settings/browser')).toEqual({ kind: ROUTE.settings, section: 'env' });
+    expect(parseRoute('/settings/apps')).toEqual({ kind: ROUTE.settings, section: 'connections' });
+    expect(parseRoute('/settings/design')).toEqual({ kind: ROUTE.settings, section: 'hosts' });
+    expect(parseRoute('/settings/plugins')).toEqual({ kind: ROUTE.settings, section: 'more' });
+    expect(parseRoute('/settings/beta')).toEqual({ kind: ROUTE.settings, section: 'more' });
+    expect(parseRoute('/settings/developer')).toEqual({ kind: ROUTE.settings, section: 'more' });
+    expect(parseRoute('/settings/extensions')).toEqual({ kind: ROUTE.settings, section: 'more' });
+    // Item sub-paths for connections, models, and hosts round-trip cleanly.
+    expect(parseRoute('/settings/models/providers')).toEqual({
+      kind: ROUTE.settings,
+      section: 'models',
+      item: 'providers',
+    });
+    expect(parseRoute('/settings/models/ext-kimi-code')).toEqual({
+      kind: ROUTE.settings,
+      section: 'models',
+      item: 'ext-kimi-code',
+    });
+    expect(parseRoute('/settings/models/ext-Kimi_01')).toEqual({
+      kind: ROUTE.settings,
+      section: 'models',
+      item: 'ext-Kimi_01',
+    });
+    expect(parseRoute('/settings/models/add-deepseek')).toEqual({
+      kind: ROUTE.settings,
+      section: 'models',
+      item: 'add-deepseek',
+    });
+    expect(routePath({ kind: ROUTE.settings, section: 'models', item: 'ext-kimi-code' })).toBe(
+      '/settings/models/ext-kimi-code',
+    );
+    expect(parseRoute('/settings/hosts/m1')).toEqual({
+      kind: ROUTE.settings,
+      section: 'hosts',
+      item: 'm1',
+    });
     expect(routePath({ kind: ROUTE.settings, section: null })).toBe('/settings');
-    expect(routePath({ kind: ROUTE.settings, section: 'skills' })).toBe('/settings/skills');
+    expect(routePath({ kind: ROUTE.settings, section: 'env' })).toBe('/settings/env');
+    expect(routePath({ kind: ROUTE.settings, section: 'hosts', item: 'm1' })).toBe('/settings/hosts/m1');
     for (const section of SETTINGS_SECTIONS) {
       const route = { kind: ROUTE.settings, section } as const;
       expect(parseRoute(routePath(route))).toEqual(route);
     }
-    // A section the screen does not have, and a path below one, are the greeting.
+    // A section the screen does not have, and a path below a non-item section, are the greeting.
     expect(parseRoute('/settings/nope')).toEqual(HOME);
     expect(parseRoute('/settings/claude/extra')).toEqual(HOME);
   });

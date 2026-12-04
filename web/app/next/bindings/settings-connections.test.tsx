@@ -165,7 +165,7 @@ afterEach(() => {
 const accountRows = (name: string) =>
   screen
     .queryAllByRole('button', { name: new RegExp(name) })
-    .filter((el) => el.classList.contains('hx-ca-row'));
+    .filter((el) => el.classList.contains('hx-lk__tile'));
 
 describe('Settings → Connections', () => {
   it('keeps the old settings when the flag is off', async () => {
@@ -181,7 +181,7 @@ describe('Settings → Connections', () => {
     await waitFor(() => expect(accountRows('Jira Work')).toHaveLength(2));
     expect(screen.queryByRole('button', { name: 'Manage connection' })).toBeNull();
     fireEvent.click(accountRows('Jira Work')[1]!);
-    const item = accountRows('Jira Work')[1]!.closest('.hx-ca-item')! as HTMLElement;
+    const item = document.querySelector('.hx-lk__cp')! as HTMLElement;
     expect(within(item).getByText('Tools: 1')).toBeTruthy();
     expect(within(item).getByText('Not reported by provider')).toBeTruthy();
     expect(item.textContent).not.toContain('private=value');
@@ -211,6 +211,7 @@ describe('Settings → Connections', () => {
     fireEvent.click(accountRows('Jira Work')[1]!);
     expect(screen.getByText('read:issues')).toBeTruthy();
     expect(screen.getByText('write:comments')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'My connections' }));
     fireEvent.click(accountRows('Telegram bot')[0]!);
     expect(screen.getByText('Reading; external actions require confirmation in chat')).toBeTruthy();
   });
@@ -226,6 +227,7 @@ describe('Settings → Connections', () => {
     expect(screen.getByText('Reading; external actions require confirmation in chat')).toBeTruthy();
     expect(stub.loadMcp).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'My connections' }));
     await waitFor(() => expect(accountRows('Jira Work')).toHaveLength(2));
     expect(stub.loadMcp).toHaveBeenCalledTimes(2);
     expect(stub.loadConnectors).toHaveBeenCalledTimes(1);

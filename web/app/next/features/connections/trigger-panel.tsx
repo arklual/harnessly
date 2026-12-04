@@ -1,8 +1,6 @@
-// «Может быть триггером» on the page of an MCP connection (HRN-1816): the tools the runtime's classifier finds fit
-// (read-only, they list things), each a chip with a person's name of what it catches. A chip opens the form of a
-// trigger: the tool's arguments, a draft of the recipe from one call of the tool, the paths of a thing's fields, how
-// often, a filter and the mode of the catalog. «Проверить» shows the newest things as they will be events; «Сохранить»
-// makes the trigger (a connection of the connector mcp-recipe) and links to /events → Triggers.
+// The triggers on the page of a connection. More are picked in a chat with the agent (HRN-1725): it looks at every service
+// and offers triggers as a choice in the chat. TriggerForm, the form of a recipe made by hand (HRN-1816), stays for the
+// pages that still call it, the panel itself no longer opens it.
 import { useEffect, useId, useState } from 'react';
 import type {
   ICandidate,
@@ -13,6 +11,8 @@ import type {
 } from '@/next/features/connections/triggers-api';
 import { FormError, SetButton } from '@/next/features/settings/rows';
 import { locale, t } from '@/next/i18n';
+import { goTo, ROUTE } from '@/next/routes/routes';
+import { draftText, NEW_CHAT, setDraftText } from '@/next/stores/drafts';
 
 // These routes authorize a new trigger, not a transfer of an existing account's credentials.
 const TriggerStorageNote = ({ api, webhook = false }: { api: ITriggerApi; webhook?: boolean }) => {
@@ -536,69 +536,28 @@ export const API_CANDIDATE: ICandidate = {
   args: [],
 };
 
-/** The chips of the tools that can be a trigger, and the form of the one chosen; an API's form at once. */
-const TriggerPanel = ({ api, isApi = false }: { api: ITriggerApi; isApi?: boolean }) => {
-  const [cands, setCands] = useState<readonly ICandidate[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => {
-    if (isApi) return;
-    let live = true;
-    void api.load().then((res) => {
-      if (!live) return;
-      if (res.ok) setCands(res.value.filter((c) => c.fits));
-      else setError(res.error);
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, isApi]);
-  if (isApi)
-    return (
-      <>
-        <ReadyTriggers api={api} />
-        <section className="hx-svc-sec hx-trg" aria-label={t('next.connections.trigger.title')}>
-          {open === null ? (
-            <SetButton tone="primary" onClick={() => setOpen('api')}>
-              {t('next.connections.trigger.make')}
-            </SetButton>
-          ) : (
-            <TriggerForm candidate={API_CANDIDATE} api={api} onClose={() => setOpen(null)} />
-          )}
-        </section>
-      </>
-    );
-  if (error !== null || cands === null || cands.length === 0) return <ReadyTriggers api={api} />;
-  const chosen = cands.find((c) => c.tool === open) ?? null;
-  return (
-    <>
-      <ReadyTriggers api={api} />
-      <section className="hx-svc-sec hx-trg" aria-label={t('next.connections.trigger.title')}>
-        <div className="hx-trg__chips">
-          <span className="hx-trg__lead">{t('next.connections.trigger.can')}</span>
-          {cands.map((c) => (
-            <button
-              key={`${c.gateway?.server ?? ''}/${c.tool}`}
-              type="button"
-              className="hx-trg__chip"
-              aria-pressed={open === c.tool}
-              title={[c.tool, c.description].filter(Boolean).join(' — ')}
-              onClick={() => setOpen(open === c.tool ? null : c.tool)}
-            >
-              {labelOf(c)}
-            </button>
-          ))}
-        </div>
-        {chosen === null ? (
-          <SetButton tone="primary" onClick={() => setOpen(cands[0].tool)}>
-            {t('next.connections.trigger.make')}
-          </SetButton>
-        ) : (
-          <TriggerForm key={chosen.tool} candidate={chosen} api={api} onClose={() => setOpen(null)} />
-        )}
-      </section>
-    </>
-  );
+/** The words of a new chat in which the agent picks triggers with the person (HRN-1725): it looks at every service, connected
+ * or not, and offers the triggers as a choice in the chat; this connection is where the person came from. */
+export const pickDraft = (name: string): string => t('next.connections.trigger.pickDraft', { name });
+
+const askAgent = (name: string) => {
+  const text = pickDraft(name);
+  const current = draftText(NEW_CHAT);
+  if (!current.includes(text)) setDraftText(NEW_CHAT, [current, text].filter(Boolean).join('\n\n'));
+  goTo({ kind: ROUTE.home });
 };
+
+/** The triggers of a connection: the ones that are on, and the way to get more — a chat with the agent, not a form. */
+const TriggerPanel = ({ api, name }: { api: ITriggerApi; name: string }) => (
+  <>
+    <ReadyTriggers api={api} />
+    <section className="hx-svc-sec hx-trg" aria-label={t('next.connections.trigger.title')}>
+      <p className="hx-trg__lead">{t('next.connections.trigger.pickLead')}</p>
+      <SetButton tone="primary" onClick={() => askAgent(name)}>
+        {t('next.connections.trigger.make')}
+      </SetButton>
+    </section>
+  </>
+);
 
 export default TriggerPanel;

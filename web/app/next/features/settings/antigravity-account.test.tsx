@@ -40,4 +40,14 @@ describe('Antigravity in providers', () => {
     rerender(<AntigravityAccount agent={{ ...agent, status: 'ready' }} />);
     expect(screen.getByText(t('next.settings.antigravity.quotaUnavailable'))).toBeTruthy();
   });
+
+  it('shows an Install button when Antigravity CLI is missing and onInstall is provided', () => {
+    const onInstall = vi.fn();
+    render(
+      <AntigravityAccount agent={{ ...agent, status: 'missing', version: null }} onInstall={onInstall} />,
+    );
+    const btn = screen.getByRole('button', { name: t('next.settings.install') });
+    fireEvent.click(btn);
+    expect(onInstall).toHaveBeenCalledTimes(1);
+  });
 });

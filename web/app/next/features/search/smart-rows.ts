@@ -51,8 +51,8 @@ const ROWS_OWN = 40;
 /** The section of Settings a setting of the catalog is changed in. */
 export const sectionOfSetting = (key: string): SettingsSection => {
   if (key.startsWith('background.')) return 'smart';
-  if (key === 'providers') return 'accounts';
-  return 'general';
+  if (key === 'providers') return 'models';
+  return 'hosts';
 };
 
 const widgetOf = (setting: ICatalogSetting): ISearchWidget | undefined => {
@@ -107,21 +107,20 @@ const pageRow = (setting: IPageSetting, person: PersonSettings | null): ISearchR
 
 /** The sections of Settings the search leads to, with the words each is found by. */
 const SECTIONS: readonly SettingsSection[] = [
-  'general',
-  'appearance',
-  'keys',
-  'notifications',
-  'voice',
-  'accounts',
-  'smart',
+  'models',
   'claude',
   'codex',
-  'skills',
-  'safe',
-  'browser',
-  'machines',
-  'apps',
+  'smart',
   'connections',
+  'env',
+  'look',
+  'themes',
+  'voice',
+  'takes',
+  'keys',
+  'notifications',
+  'hosts',
+  'more',
 ];
 
 const sectionRow = (section: SettingsSection): ISearchRow => ({

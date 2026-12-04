@@ -601,6 +601,25 @@ describe('handoff history protocol', () => {
     expect(
       parseCommand('conversation.handoff', fixture('cmd.conversation.handoff-history').body).body,
     ).toMatchObject({ mode: 'history', artifactId: '0123456789abcdef0123456789abcdef' });
+    expect(
+      parseCommand('conversation.handoff', {
+        opId: 'h-link',
+        id: 'tab-source_123',
+        provider: 'codex',
+        model: null,
+        mode: 'link',
+      }).body,
+    ).toMatchObject({ mode: 'link', provider: 'codex' });
+    expect(
+      parseCommand('conversation.handoff', {
+        opId: 'h-link-prof',
+        id: 'tab-source_123',
+        provider: 'claude',
+        profile: 'kimi',
+        model: null,
+        mode: 'link',
+      }).body,
+    ).toMatchObject({ mode: 'link', profile: 'kimi' });
   });
 
   it('refuses text in history and artifacts in editable modes', () => {

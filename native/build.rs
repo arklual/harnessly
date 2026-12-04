@@ -5,6 +5,14 @@ const COMMANDS: &[&str] = &[
     "recent_servers",
     "forget_server",
     "use_local",
+    "dropped_files",
+    "get_system_resources",
+    "check_for_updates",
+    "install_update",
+    "set_tray_status",
+    "device_token_set",
+    "device_token_get",
+    "device_token_clear",
     "open_external",
     "show_notification",
     "open_new_window",
@@ -17,7 +25,12 @@ const COMMANDS: &[&str] = &[
     "pane_browser_go",
     "pane_browser_history",
     "pane_browser_close",
-    "pane_browser_act",
+    "device_begin",
+    "device_finish",
+    "device_status",
+    "device_set_grants",
+    "device_choose_folder",
+    "device_forget",
 ];
 
 fn main() {

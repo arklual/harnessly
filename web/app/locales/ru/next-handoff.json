@@ -59,8 +59,10 @@
   "next.moveVm.network": "Нет связи",
   "next.moveVm.sourceBusy": "Агент ещё работает. Дождитесь ответа или остановите его.",
   "next.moveVm.noHistory": "В этом чате пока нет истории.",
-  "next.moveVm.sourceDirty": "В папке чата есть незакоммиченные изменения: перенос их пока не умеет.",
+  "next.moveVm.sourceDirty": "В папке чата есть незакоммиченные изменения.",
   "next.moveVm.filesHint": "Нужного репозитория или коммита на этой ВМ нет. Чат начнётся с историей, в пустой папке.",
+  "next.moveVm.withChanges": "Перенести изменения в Git",
+  "next.moveVm.changesHint": "Незакоммиченные правки и локальные коммиты будут применены в отдельной рабочей копии.",
   "next.moveVm.withoutFiles": "Продолжить без локальных файлов",
   "next.moveVm.reason.project": "Нет этого репозитория",
   "next.moveVm.reason.commit": "Нет нужного коммита",
@@ -75,5 +77,13 @@
   "next.moveVm.here.off": "«{machine}» выключена — история только для чтения. Продолжить здесь можно, когда она включится.",
   "next.moveVm.here.moving": "Переношу чат сюда…",
   "next.moveVm.here.go": "Продолжить здесь",
-  "next.moveVm.here.notTarget": "Этой машины нет среди ваших подключённых — перенести чат сюда нельзя."
+  "next.moveVm.here.notTarget": "Этой машины нет среди ваших подключённых — перенести чат сюда нельзя.",
+  "next.desktopMode.label": "Инструменты чата",
+  "next.desktopMode.vm": "ВМ",
+  "next.desktopMode.failed": "Не удалось изменить место исполнения инструментов",
+  "next.moveVm.sleepTitle": "Перенос при сне",
+  "next.moveVm.sleepHint": "Когда Mac начнёт засыпать, хаб попробует перенести этот чат и Git-изменения на выбранную ВМ.",
+  "next.moveVm.sleepEnable": "Включить перенос",
+  "next.moveVm.sleepDisable": "Выключить перенос",
+  "next.moveVm.sleepFailed": "Не удалось сохранить перенос при сне"
 }

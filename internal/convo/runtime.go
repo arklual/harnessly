@@ -716,8 +716,9 @@ type Hook struct {
 	Kind string
 	// Notification is the notification's type (permission_prompt, idle_prompt, …).
 	Notification string
-	// Failure is what a stop-failure says went wrong.
+	// Failure is what a stop-failure says went wrong (StopFailureCode), Detail its own words.
 	Failure wire.TurnFailureCode
+	Detail  string
 	// PromptHash of a prompt-submit names the prompt the agent took, "" when the hook did not say.
 	PromptHash string
 }
@@ -745,14 +746,23 @@ func (r *Runtime) Hook(id string, h Hook) error {
 			}
 			in = c.stopInput("")
 		case "stop-failure":
-			in.K, in.TurnFailure = agentstate.StopFailure, h.Failure
+			in.K, in.TurnFailure, in.TurnDetail = agentstate.StopFailure, h.Failure, h.Detail
 			if in.TurnFailure == "" {
 				in.TurnFailure = wire.TurnFailedUnknown
 			}
+			if c.compacting(now) {
+				// Claude reports a failed call of its compaction (and retries it) while the compaction still runs: the
+				// turn is not over. The failure waits for the turn to end on its own (HRN-1881).
+				c.d.Log.Info("stop-failure while compacting held", "conv", c.rec.ID, "failure", string(in.TurnFailure))
+				c.heldFailure = &in
+				return
+			}
+			c.failedTurn, c.failedAt = c.fd.OpenTurn(), now
 		case "pre-compact":
 			in.K = agentstate.PreCompact
 		case "post-compact":
 			in.K = agentstate.PostCompact
+			c.heldFailure = nil
 		case "notification":
 			if h.Notification == "permission_prompt" {
 				// The prompt itself is read off the screen: its options and the call it is about. The agent has said it
@@ -764,10 +774,15 @@ func (r *Runtime) Hook(id string, h Hook) error {
 		default:
 			return
 		}
+		if in.K == agentstate.Stop || in.K == agentstate.PromptSubmit {
+			c.heldFailure = nil
+		}
 		c.input(in, now)
 		if in.K == agentstate.PreCompact {
-			// Claude compacts on its own only mid-turn: a turn ended on silence is still at work.
+			// Claude compacts on its own only mid-turn: a turn ended on silence is still at work, and so is one its
+			// StopFailure ended just before (a context too long, compacted and tried again: HRN-1881).
 			c.resumeQuiet(now)
+			c.resumeFailed(now)
 		}
 		c.observe(now)
 	})
@@ -2156,4 +2171,23 @@ func (r *Runtime) ProjectList() []wire.Project {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.projects)
+}
+
+// StopFailureCode is the failure of a turn by what Claude's StopFailure hook said (its error and error_details): a
+// limit, a context too long for the model, any other refused call; "" when the hook did not say.
+func StopFailureCode(err, details string) wire.TurnFailureCode {
+	d := strings.ToLower(details)
+	switch {
+	case err == "":
+		return ""
+	case err == "rate_limit":
+		return wire.TurnFailedRateLimit
+	case strings.Contains(d, "prompt is too long") || strings.Contains(d, "prompt_too_long") ||
+		strings.Contains(d, "context window") || strings.Contains(d, "context limit"):
+		return wire.TurnFailedContextOverflow
+	case err == "unknown":
+		return wire.TurnFailedUnknown
+	default:
+		return wire.TurnFailedApiError
+	}
 }

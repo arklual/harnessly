@@ -227,6 +227,7 @@ func (s *Service) meStats(w http.ResponseWriter, r *http.Request, p *auth.Princi
 type MeSwitchesResponse struct {
 	Stats    bool `json:"stats"`
 	Projects bool `json:"projects"`
+	Dot      bool `json:"dot"`
 }
 
 func (s *Service) meSwitches(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
@@ -235,6 +236,7 @@ func (s *Service) meSwitches(w http.ResponseWriter, r *http.Request, p *auth.Pri
 		email := strings.ToLower(p.User.Email)
 		out.Stats = s.sw.On(r.Context(), switches.HubStats, email, "")
 		out.Projects = s.sw.On(r.Context(), switches.HubProjects, email, "")
+		out.Dot = s.sw.On(r.Context(), switches.HubDot, email, "")
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 	return nil

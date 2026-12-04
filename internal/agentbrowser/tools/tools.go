@@ -13,6 +13,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/agentbrowser"
 	"github.com/ly-solutions/harnessly/internal/agentbrowser/host"
+	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/mcpserver"
 	"github.com/ly-solutions/harnessly/internal/secrets"
@@ -41,6 +42,8 @@ type SecretStore interface {
 // Close releases subscriptions before the browser manager is closed.
 type Service struct {
 	Manager *agentbrowser.Manager
+	// Desktop calls a paired desktop without changing the VM browser or its tabs.
+	Desktop func(ctx context.Context, device, conversation, tool string, args *jsvalue.Object) *jsvalue.Object
 	// Secrets and Identity are runtime-owned; tool arguments cannot supply project authority.
 	Secrets       SecretStore
 	Identity      func(string) (secrets.Use, error)
@@ -111,6 +114,15 @@ func (t Tools) Call(ctx context.Context, name string, args *jsvalue.Object) (res
 	}()
 	if err := validateArgs(name, args); err != nil {
 		return mcpserver.TextResult(err.Error(), true)
+	}
+	if args.Has("device") {
+		device := strings.TrimSpace(args.String("device"))
+		if device == "" || hubproto.DeviceMCPGrant(name) != hubproto.GrantBrowser || t.S.Desktop == nil {
+			return mcpserver.TextResult("The selected desktop browser tool is unavailable", true)
+		}
+		input := args.Copy()
+		input.Delete("device")
+		return t.S.Desktop(ctx, device, t.Caller, name, input)
 	}
 	if name == "chrome_request_login" {
 		return t.loginCall(ctx, args)

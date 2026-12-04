@@ -130,14 +130,24 @@ func (h *hub) peersCall(ctx context.Context, path string, body, out any) error {
 
 // signedCall posts body to the hub's path with a header sign makes from the machine's key, and reads the answer.
 func (h *hub) signedCall(ctx context.Context, sign func(ed25519.PrivateKey, string, time.Time, string) (string, error), path string, body, out any) error {
-	m := h.machine
-	host, err := hubproto.DialHost(m.DialURL)
+	status, data, err := h.signedPost(ctx, peersTimeout, sign, path, body)
 	if err != nil {
 		return err
 	}
+	return readSigned(status, data, out)
+}
+
+// signedPost posts body to the hub's path signed with the machine's key and gives the hub's status and answer as they
+// are; an error only when the hub could not be reached.
+func (h *hub) signedPost(ctx context.Context, timeout time.Duration, sign func(ed25519.PrivateKey, string, time.Time, string) (string, error), path string, body any) (int, []byte, error) {
+	m := h.machine
+	host, err := hubproto.DialHost(m.DialURL)
+	if err != nil {
+		return 0, nil, err
+	}
 	u, err := url.Parse(m.DialURL)
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
 	switch u.Scheme {
 	case "wss":
@@ -148,28 +158,34 @@ func (h *hub) signedCall(ctx context.Context, sign func(ed25519.PrivateKey, stri
 	u.Path, u.RawQuery = path, ""
 	auth, err := sign(m.SigningKey(), m.MachineID, time.Now(), host)
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, peersTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	raw, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(raw))
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
 	req.Header.Set("Authorization", auth)
 	req.Header.Set("Content-Type", "application/json")
-	res, err := (&http.Client{Timeout: peersTimeout}).Do(req)
+	res, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return fmt.Errorf("could not reach the hub: %w", err)
+		return 0, nil, fmt.Errorf("could not reach the hub: %w", err)
 	}
 	defer res.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
-	switch res.StatusCode {
+	// 16 MiB: a device's screenshot or file comes back in the answer (HRN-1900).
+	data, _ := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	return res.StatusCode, data, nil
+}
+
+// readSigned reads the hub's answer to a signed call into out, or the error the hub said.
+func readSigned(status int, data []byte, out any) error {
+	switch status {
 	case http.StatusOK:
 		if json.Unmarshal(data, out) != nil {
 			return errors.New("the hub gave an answer that is not JSON")
@@ -207,9 +223,9 @@ func (h *hub) signedCall(ctx context.Context, sign func(ed25519.PrivateKey, stri
 		Message string `json:"message"`
 	}
 	if json.Unmarshal(data, &said) == nil && said.Message != "" {
-		return fmt.Errorf("%s (HTTP %d)", said.Message, res.StatusCode)
+		return fmt.Errorf("%s (HTTP %d)", said.Message, status)
 	}
-	return fmt.Errorf("the hub answered HTTP %d", res.StatusCode)
+	return fmt.Errorf("the hub answered HTTP %d", status)
 }
 
 // opPeers serves peers.deliver and peers.directory: the hub hands this machine's runtime a message from another machine,

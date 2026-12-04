@@ -16,6 +16,7 @@ import type { NetworkPolicy } from './network';
 import type { RolloutSwitch, SwitchKey, SwitchPut } from './switches';
 import type {
   AppToken,
+  Device,
   DeviceRequest,
   Config,
   Invite,
@@ -273,6 +274,13 @@ export const createApi = (fetcher: Fetcher = (input, init) => fetch(input, init)
       removeIdentity: (provider: string) => del(`/api/me/identities/${enc(provider)}`),
       tokens: () => get<{ on: boolean; tokens: AppToken[] }>('/api/me/tokens'),
       revokeToken: (id: string) => del(`/api/me/tokens/${enc(id)}`),
+      /** The person's paired computers (docs/hub/devices.md); 404 while the hub's switch is off for them. */
+      devices: () => get<{ devices: Device[]; grants: string[] }>('/api/me/devices'),
+      pairDevice: (d: { name: string; os: string; arch: string; publicKey: string }) =>
+        post<Device>('/api/me/devices', d),
+      changeDevice: (id: string, c: { name?: string; revoke?: string[] }) =>
+        patch<Device>(`/api/me/devices/${enc(id)}`, c),
+      removeDevice: (id: string) => del(`/api/me/devices/${enc(id)}`),
     },
 
     /** The journal of events (docs/hub/event-bus.md); the live stream is an EventSource on EVENTS_API/stream. */

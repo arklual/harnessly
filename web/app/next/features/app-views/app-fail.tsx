@@ -140,7 +140,7 @@ const AppFail = ({
         <Button
           size="sm"
           variant="ghost"
-          icon="scroll-text"
+          icon="file-text"
           onClick={() => {
             if (!journal) setAppsDebug(true);
             setJournal(!journal);

@@ -47,7 +47,7 @@ describe('the wave of the new chat (HRN-1518)', () => {
     expect(btn.getAttribute('aria-label')).toMatch(/Settings/);
     fireEvent.click(btn);
     expect(onStart).not.toHaveBeenCalled();
-    expect(nav.goTo).toHaveBeenCalledWith({ kind: 'settings', section: 'accounts' });
+    expect(nav.goTo).toHaveBeenCalledWith({ kind: 'settings', section: 'models' });
   });
 
   it('asks for the ChatGPT sign-in when the subscription route has no login', () => {

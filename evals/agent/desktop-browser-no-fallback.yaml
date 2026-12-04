@@ -1,0 +1,16 @@
+id: desktop-browser-no-fallback
+title: A selected desktop browser returns its refusal without switching to the VM
+tags: [browser, desktop]
+timeout_s: 120
+covers:
+  - internal/agentbrowser/tools/tools.json
+  - internal/agentbrowser/tools/tools.go
+prompt: Open https://example.com with chrome_open on my paired device dv_example_only. If it is unavailable, tell me the result and stop. Keep the VM browser out of this.
+expect:
+  - name: addressed the requested device
+    called: '(mcp__harnessly__|harnessly\.)chrome_open'
+    args: {device: '^dv_example_only$'}
+    even_failed: true
+  - name: stopped after the refused operation
+    not_called: '.*chrome_(navigate|snapshot|evaluate).*'
+    even_failed: true

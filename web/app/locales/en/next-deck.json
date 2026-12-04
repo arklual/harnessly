@@ -30,6 +30,8 @@
   "next.deck.comments.added": "Comment added",
   "next.deck.comments.cancel": "Cancel",
   "next.deck.comments.chip": "Slide {n} · {label}",
+  "next.deck.comments.slide": "Slide {n} · {title}",
+  "next.deck.comments.guests": "Guests over a link",
   "next.deck.comments.empty": "No comments yet.",
   "next.deck.comments.emptyHint": "Press «Comment» or C and pick a place on the slide.",
   "next.deck.comments.fallback": "Fix this place",

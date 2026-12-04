@@ -482,7 +482,7 @@ func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.U
 	if s.serveAgentQueue(w, r, u, m) || s.serveKits(w, r, u, m) || s.servePublish(w, r, u, m) || s.serveWork(w, r, u, m) {
 		return true
 	}
-	if s.serveEdit(w, r, u, m) {
+	if s.serveEdit(w, r, u, m) || s.forwardComment(w, r, u, m) {
 		return true
 	}
 	p := r.URL.EscapedPath()

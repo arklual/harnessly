@@ -112,7 +112,7 @@ const Picker = ({ r }: { r: IRequest }) => {
         {(found ?? []).map((f) => (
           <li key={f}>
             <button type="button" className="hx-filepick__item" disabled={busy} onClick={() => void pick(f)}>
-              <Icon name="file" size="sm" />
+              <Icon name="file-text" size="sm" />
               <span>{f}</span>
             </button>
           </li>

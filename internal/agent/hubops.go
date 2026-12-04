@@ -98,7 +98,14 @@ func (h *hub) automationsServed(pol hubproto.Policy) bool {
 // and only while the link may serve automations (automationsServed): on the hub the machine belongs to, the machine's
 // policy lets the hub reach the runtime; on an observe link, the operator opted in with AGENT_HUB_AUTOMATIONS=on.
 // Anything else is refused as before.
-func (h *hub) opAutomationStart(req map[string]json.RawMessage, pol hubproto.Policy) (any, func(), error) {
+//
+// The read-only operation (hubproto.OpConversationsStartReadOnly) starts the chat able only to read whatever its
+// parameters say: the mode is set here. A plain start may ask for it too (safetyMode), never for less.
+func (h *hub) opAutomationStart(op string, req map[string]json.RawMessage, pol hubproto.Policy) (any, func(), error) {
+	if op == hubproto.OpConversationsStartReadOnly {
+		mode, _ := json.Marshal(hubproto.SafetyReadOnlyDraft)
+		req["safetyMode"] = mode
+	}
 	runID, _ := field[string](req, "runId")
 	resultToken, _ := field[string](req, "resultToken")
 	if runID == "" || resultToken == "" {
@@ -328,8 +335,8 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 		return h.opHistory(op, req)
 	case hubproto.OpReplStart, hubproto.OpReplAck:
 		return h.opRepl(l, op, req)
-	case opConversationsStart:
-		return h.opAutomationStart(req, pol)
+	case opConversationsStart, hubproto.OpConversationsStartReadOnly:
+		return h.opAutomationStart(op, req, pol)
 	case hubproto.OpRoutineGate:
 		return h.opRoutineGate(req, pol)
 	case opConversationsSend:
@@ -343,6 +350,11 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 			return nil, nil, h.allow(op, false, "changes of the organization's environment")
 		}
 		return h.opEnvProposed(req)
+	case hubproto.OpPushAPNsResult:
+		if h.observe {
+			return nil, nil, h.allow(op, false, "notifications of the person's app")
+		}
+		return h.opPushAPNsResult(req)
 	case hubproto.OpTbotJoined:
 		return h.opTbotJoined(req)
 	case hubproto.OpEnvOwned:

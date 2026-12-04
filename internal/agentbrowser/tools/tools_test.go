@@ -191,3 +191,30 @@ func TestRecordingOverlappingProfileValues(t *testing.T) {
 		t.Fatal("response masking exposed an overlapping tab value")
 	}
 }
+
+func TestDesktopBrowserKeepsConversationAndRefusal(t *testing.T) {
+	manager := agentbrowser.New(agentbrowser.Config{DataDir: t.TempDir(), CDP: "invalid URL"})
+	t.Cleanup(func() { manager.Close() })
+	calls := 0
+	tools := Tools{Caller: "trusted-chat", S: &Service{
+		Manager: manager,
+		Desktop: func(ctx context.Context, device, conversation, tool string, args *jsvalue.Object) *jsvalue.Object {
+			calls++
+			if device != "dv_example" || conversation != "trusted-chat" || tool != "chrome_click" ||
+				args.Has("device") || args.String("id") != "e1" {
+				t.Fatalf("wrong desktop dispatch: %q, %q, %q, %v", device, conversation, tool, args)
+			}
+			return mcpserver.TextResult("outcome_unknown", true)
+		},
+	}}
+	args := jsvalue.NewObject("device", "dv_example", "id", "e1")
+	out := tools.Call(t.Context(), "chrome_click", args)
+	if calls != 1 || !strings.Contains(string(jsvalue.Stringify(out, "")), "outcome_unknown") || !args.Has("device") {
+		t.Fatalf("desktop call: %v, count %d", out, calls)
+	}
+	args.Set("secret", "example-entry")
+	out = tools.Call(t.Context(), "chrome_fill_secret", args)
+	if calls != 1 || !strings.Contains(string(jsvalue.Stringify(out, "")), "unavailable") {
+		t.Fatalf("desktop secrets should be unavailable: %v", out)
+	}
+}

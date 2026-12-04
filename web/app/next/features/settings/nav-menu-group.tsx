@@ -1,5 +1,5 @@
 // «Меню слева» in Settings → «Оформление»: the sidebar menu as the person lays it out — the order of the items (by hand,
-// a finger holds a row on a phone), an app carried between the main buttons and «Приложения», shown or hidden, raised to the top level beside Sinopia Design or put back
+// a finger holds a row on a phone), an app carried between the main buttons and «Приложения», shown or hidden, raised to the top level beside Sinopia Studio or put back
 // under «Приложения». Pure: the binding says what there is and saves what this asks (the person's settings, every device).
 import { useRef } from 'react';
 import { Group } from '@/next/features/settings/rows';

@@ -1,0 +1,265 @@
+{
+  "$comment": "The one contract between the web page and the desktop shell (window.harnessly, HRN-1898). Only additive changes: a changed method gets a new name (browser.open.v2) and the old one lives on while shells with it are in use. Types are TypeScript type expressions; tools/native-bridge.mjs generates web/app/next/lib/native/schema.gen.ts from this file and CI checks that the page and the shell's bridge (native/src/bridge.js) name only what is here.",
+  "protocol": 2,
+  "methods": {
+    "external.open": {
+      "doc": "Opens a link in the system (the default browser, the mail app).",
+      "params": {
+        "url": "string"
+      },
+      "result": "void"
+    },
+    "notify.show": {
+      "doc": "A system notification while no window of the app is focused; false when it was not shown.",
+      "params": {
+        "title": "string",
+        "body": "string"
+      },
+      "result": "boolean"
+    },
+    "notify.show.v2": {
+      "doc": "A system notification while no window of the app is focused, about a chat or a page: a click brings the window back and fires notify.open with the chat (an id, '' for none) and the address (a path or URL of the same server, '' for none); false when it was not shown.",
+      "params": {
+        "title": "string",
+        "body": "string",
+        "chat": "string",
+        "url": "string"
+      },
+      "result": "boolean"
+    },
+    "window.new": {
+      "doc": "A new window of the same server.",
+      "params": {},
+      "result": "void"
+    },
+    "window.close": {
+      "doc": "Closes the window of the page (⌘W on the last tab).",
+      "params": {},
+      "result": "void"
+    },
+    "dock.badge": {
+      "doc": "The number on the app's Dock icon; 0 takes it away.",
+      "params": {
+        "count": "number"
+      },
+      "result": "void"
+    },
+    "app.locale": {
+      "doc": "The language of the shell's own menus and dialogs.",
+      "params": {
+        "locale": "string"
+      },
+      "result": "void"
+    },
+    "app.theme": {
+      "doc": "The shell's light or dark appearance, following the page's theme.",
+      "params": {
+        "theme": "'light' | 'dark' | 'system'"
+      },
+      "result": "void"
+    },
+    "app.connect": {
+      "doc": "Retired. Current shells and pages disable this capability.",
+      "params": {
+        "url": "string"
+      },
+      "result": "boolean"
+    },
+    "updates.check": {
+      "doc": "Asks the update feed for a newer shell; it downloads and installs on quit. Null when there is none or no feed.",
+      "params": {},
+      "result": "string | null"
+    },
+    "updates.install": {
+      "doc": "Installs the downloaded update and restarts the app into it; false when no update is downloaded yet.",
+      "params": {},
+      "result": "boolean"
+    },
+    "tray.status": {
+      "doc": "What the person's chats are doing, for the menu-bar (tray) icon: the counts and the chats to list (the first few are shown).",
+      "params": {
+        "working": "number",
+        "waiting": "number",
+        "chats": "{ id: string; title: string; state: 'working' | 'waiting' | 'done' | 'failed' | 'idle' }[]"
+      },
+      "result": "void"
+    },
+    "device.token.set": {
+      "doc": "Keeps the device token of the page's server in the system's keychain (macOS Keychain, Windows Credential Manager); false when it was not kept.",
+      "params": {
+        "token": "string"
+      },
+      "result": "boolean"
+    },
+    "device.token.get": {
+      "doc": "The device token of the page's server from the keychain; null when none is kept.",
+      "params": {},
+      "result": "string | null"
+    },
+    "device.token.clear": {
+      "doc": "Forgets the device token of the page's server.",
+      "params": {},
+      "result": "boolean"
+    },
+    "system.resources": {
+      "doc": "Memory and processor load of the computer.",
+      "params": {},
+      "result": "unknown"
+    },
+    "files.path": {
+      "doc": "The real path on disk of a file dropped on or picked in the page.",
+      "params": {
+        "file": "File"
+      },
+      "result": "string"
+    },
+    "browser.pane.open": {
+      "doc": "Retired. Current shells and pages disable this capability.",
+      "params": {
+        "tab": "string",
+        "url": "string",
+        "script": "string",
+        "bounds": "{ x: number; y: number; width: number; height: number }"
+      },
+      "result": "void"
+    },
+    "browser.pane.open.v2": {
+      "doc": "Opens or shows a native pane tab for an HTTP(S) address.",
+      "params": {
+        "tab": "string",
+        "url": "string",
+        "bounds": "{ x: number; y: number; width: number; height: number }"
+      },
+      "result": "void"
+    },
+    "browser.pane.bounds": {
+      "doc": "Moves or hides the pane's browser webview of a tab.",
+      "params": {
+        "tab": "string",
+        "bounds": "{ x: number; y: number; width: number; height: number }",
+        "visible": "boolean"
+      },
+      "result": "void"
+    },
+    "browser.pane.go": {
+      "doc": "Navigates the pane's browser webview of a tab.",
+      "params": {
+        "tab": "string",
+        "url": "string"
+      },
+      "result": "void"
+    },
+    "browser.pane.history": {
+      "doc": "Back (step < 0), forward (step > 0) or reload (0) in the pane's browser webview of a tab.",
+      "params": {
+        "tab": "string",
+        "step": "number"
+      },
+      "result": "void"
+    },
+    "browser.pane.close": {
+      "doc": "Closes the pane's browser webview of a tab.",
+      "params": {
+        "tab": "string"
+      },
+      "result": "void"
+    },
+    "browser.pane.act": {
+      "doc": "Retired. Current shells and pages disable this capability.",
+      "params": {
+        "tab": "string",
+        "message": "unknown",
+        "timeoutMs": "number"
+      },
+      "result": "unknown"
+    },
+    "push.token": {
+      "doc": "Asks the system for notifications and answers the device's push token of Apple's service (iOS); null when the person refused or the system gave none.",
+      "params": {},
+      "result": "{ env: 'production' | 'sandbox'; token: string } | null"
+    },
+    "browser.helper.status": {
+      "doc": "Retired. Current shells and pages disable this capability.",
+      "params": {},
+      "result": "{ available: boolean; enabled: boolean; state: 'off' | 'downloading' | 'starting' | 'running' | 'failed'; downloaded: number; error?: string; device: string; computer: string }"
+    },
+    "browser.helper.enable": {
+      "doc": "Retired. Current shells and pages disable this capability.",
+      "params": {
+        "enabled": "boolean"
+      },
+      "result": "{ available: boolean; enabled: boolean; state: 'off' | 'downloading' | 'starting' | 'running' | 'failed'; downloaded: number; error?: string; device: string; computer: string }"
+    },
+    "browser.helper.send": {
+      "doc": "Retired. Current shells and pages disable this capability.",
+      "params": {
+        "message": "string"
+      },
+      "result": "void"
+    },
+    "hub.device.begin": {
+      "doc": "Starts pairing this computer with the hub of the page (macOS): a new key; the page sends what it answers to POST /api/me/devices and then calls hub.device.finish with the device's id.",
+      "params": {},
+      "result": "{ name: string; os: string; arch: string; publicKey: string }"
+    },
+    "hub.device.finish": {
+      "doc": "Ends pairing: the key goes to the keychain under the id the hub gave and the link to the hub starts, with no rights yet.",
+      "params": {
+        "id": "string"
+      },
+      "result": "{ paired: boolean; id?: string; hub?: string; grants: { screen?: boolean; browser?: boolean; files?: string[]; apps?: boolean; clipboard?: boolean }; link: { state: 'off' | 'connecting' | 'online' | 'waiting' | 'revoked'; error?: string; lastCall?: string }; screenPermission: boolean }"
+    },
+    "hub.device.status": {
+      "doc": "This computer as a device of the hub: paired or not, its rights, the link's state, whether macOS lets the app read the screen. Only the paired hub's pages may ask once paired.",
+      "params": {},
+      "result": "{ paired: boolean; id?: string; hub?: string; grants: { screen?: boolean; browser?: boolean; files?: string[]; apps?: boolean; clipboard?: boolean }; link: { state: 'off' | 'connecting' | 'online' | 'waiting' | 'revoked'; error?: string; lastCall?: string }; screenPermission: boolean }"
+    },
+    "hub.device.grants": {
+      "doc": "Sets the rights of the hub's agents on this computer. Taking one away is at once; turning one on asks the person in the app's own dialog (and macOS for the screen); folders are only removed here, hub.device.folder adds one.",
+      "params": {
+        "grants": "{ screen?: boolean; browser?: boolean; files?: string[]; apps?: boolean; clipboard?: boolean }"
+      },
+      "result": "{ paired: boolean; id?: string; hub?: string; grants: { screen?: boolean; browser?: boolean; files?: string[]; apps?: boolean; clipboard?: boolean }; link: { state: 'off' | 'connecting' | 'online' | 'waiting' | 'revoked'; error?: string; lastCall?: string }; screenPermission: boolean }"
+    },
+    "hub.device.folder": {
+      "doc": "Adds a folder the hub's agents may read, chosen in the system's folder picker.",
+      "params": {},
+      "result": "{ paired: boolean; id?: string; hub?: string; grants: { screen?: boolean; browser?: boolean; files?: string[]; apps?: boolean; clipboard?: boolean }; link: { state: 'off' | 'connecting' | 'online' | 'waiting' | 'revoked'; error?: string; lastCall?: string }; screenPermission: boolean }"
+    },
+    "hub.device.forget": {
+      "doc": "Unpairs this computer here: the link stops and the key leaves the keychain (the page removes the device in the hub).",
+      "params": {},
+      "result": "{ paired: boolean; id?: string; hub?: string; grants: { screen?: boolean; browser?: boolean; files?: string[]; apps?: boolean; clipboard?: boolean }; link: { state: 'off' | 'connecting' | 'online' | 'waiting' | 'revoked'; error?: string; lastCall?: string }; screenPermission: boolean }"
+    }
+  },
+  "events": {
+    "notify.action": {
+      "doc": "A click on a notification the shell showed.",
+      "payload": "{ action?: string }"
+    },
+    "notify.open": {
+      "doc": "A click on a notification of notify.show.v2: the chat and the address it was about (absent when none).",
+      "payload": "{ chat?: string; url?: string }"
+    },
+    "chat.open": {
+      "doc": "A chat picked in the menu-bar (tray) menu: the window comes forward and the page opens it.",
+      "payload": "{ chat: string }"
+    },
+    "quick.prompt": {
+      "doc": "The quick prompt's global hotkey (or its tray item): the window comes forward and the page puts the person on a new chat's prompt.",
+      "payload": "Record<string, never>"
+    },
+    "browser.pane": {
+      "doc": "A move of the pane's browser of a tab: its address, title, loading state.",
+      "payload": "Record<string, unknown>"
+    },
+    "push.open": {
+      "doc": "A tap on a push notification of the app (iOS): the conversation it leads to; also the tap that launched the app.",
+      "payload": "{ tabId: string; workspaceId?: string; machine?: string; kind?: string }"
+    },
+    "browser.helper": {
+      "doc": "Retired. Current shells and pages disable this capability.",
+      "payload": "{ status?: Record<string, unknown>; messages?: string[] }"
+    }
+  }
+}

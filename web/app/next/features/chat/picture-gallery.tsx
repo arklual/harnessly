@@ -47,14 +47,27 @@ export const PictureGallery = ({
   viewing,
 }: IPictureGalleryProps) => {
   const [grid, setGrid] = useState(false);
+  const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
   const strip = useRef<HTMLDivElement>(null);
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   const swiped = useRef(false);
   useHScroll(strip);
-  const n = pictures.length;
+  const markBroken = (id: string) =>
+    setBroken((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  const alive = pictures.filter((picture) => !broken.has(picture.id));
+  const n = alive.length;
   const i = Math.min(Math.max(at, 0), n - 1);
-  const current = pictures[i];
+  const current = alive[i];
   if (!current) return null;
+  const origIndex = (picture: Picture) => {
+    const idx = pictures.findIndex((p) => p.id === picture.id);
+    return idx >= 0 ? idx : 0;
+  };
   const step = (delta: 1 | -1) => onAt(stepIndex(i, delta, n));
 
   const down = (event: ReactPointerEvent) => {
@@ -109,7 +122,7 @@ export const PictureGallery = ({
               swiped.current = false;
               return;
             }
-            onOpen(i);
+            onOpen(origIndex(current));
           }}
         >
           <img
@@ -119,6 +132,7 @@ export const PictureGallery = ({
             alt=""
             decoding="async"
             draggable={false}
+            onError={() => markBroken(current.id)}
           />
         </button>
         {n > 1 && (
@@ -146,7 +160,7 @@ export const PictureGallery = ({
       </div>
       {n > 1 && (
         <div ref={strip} className="hx-gal__strip" role="listbox" aria-label={t('next.pictures.strip')}>
-          {pictures.map((picture, k) => (
+          {alive.map((picture, k) => (
             <button
               key={picture.id}
               type="button"
@@ -156,21 +170,28 @@ export const PictureGallery = ({
               aria-label={t('next.pictures.open', { name: nameOf(picture) })}
               onClick={() => onAt(k)}
             >
-              <img src={srcOf(picture)} alt="" loading="lazy" decoding="async" draggable={false} />
+              <img
+                src={srcOf(picture)}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                onError={() => markBroken(picture.id)}
+              />
             </button>
           ))}
         </div>
       )}
       {grid && (
         <GalleryGrid
-          pictures={pictures}
+          pictures={alive}
           srcOf={srcOf}
           title={title}
           at={i}
           viewing={viewing}
           onPick={(k) => {
             onAt(k);
-            onOpen(k);
+            onOpen(origIndex(alive[k]));
           }}
           onClose={() => setGrid(false)}
         />

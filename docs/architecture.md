@@ -7,12 +7,12 @@ four programs, all static Go binaries with no cgo:
 | --- | --- | --- |
 | [`cmd/hub`](../cmd/hub) | once per team: one process, or [several replicas](hub/replicas.md) on Postgres | sign-in, spaces and rights, the registry of machines and their links, the proxy to each runtime, the [store](hub/store.md) of files, usage and limits, automations and routines, the hub's safe, sites, search; it serves the page too. How it is built: [hub/architecture.md](hub/architecture.md) |
 | [`cmd/agent`](../cmd/agent) | once per Unix account on a machine | the machine's single link to the hub: one outbound WebSocket, tunnels to the runtime, transcripts and state, logins of the agent CLIs, sealed secrets |
-| [`cmd/runtime`](../cmd/runtime) | once per person on a machine | the HTTP and WebSocket API of that person's workspaces: tmux tabs with Claude Code, Codex or a shell, their live state, prompts, files, conversations, apps, Sinopia Design. `runtime render-worker` is the hub's [picture worker](hub/render-worker.md) from the same binary |
+| [`cmd/runtime`](../cmd/runtime) | once per person on a machine | the HTTP and WebSocket API of that person's workspaces: tmux tabs with Claude Code, Codex or a shell, their live state, prompts, files, conversations, apps, Sinopia Studio. `runtime render-worker` is the hub's [picture worker](hub/render-worker.md) from the same binary |
 | [`cmd/harnessly`](../cmd/harnessly) | in the person's terminal | the `harnessly` CLI over the runtime's API and the hub |
 
 A fifth, [`cmd/agentprobe`](../cmd/agentprobe), talks to an agent the way the hub's link does, for testing. The
-clients are the web page ([`web/`](../web)), the desktop app ([`desktop/`](../desktop), Electron), the native app
-([`native/`](../native), Tauri) and the Obsidian and Raycast plugins ([`clients/`](../clients)).
+clients are the web page ([`web/`](../web)), the desktop app ([`native/`](../native), Tauri) and the Obsidian and
+Raycast plugins ([`clients/`](../clients)).
 
 A runtime does not need a hub: alone on a laptop it is the whole product, with its own store inside
 (`RUNTIME_STORE=embedded`, see [configuration](configuration.md)). On a hub's machine the agent dials the hub, the page
@@ -191,11 +191,11 @@ files, so point it at a throwaway data directory.
 | `internal/tmux`, `internal/screen`, `internal/terminal`, `internal/proc` | tmux, screens, the terminal socket, the process table |
 | `internal/agents/{claude,codex}`, `internal/agentdetect`, `internal/launch` | the agent CLIs: detection, launch lines, resume |
 | `internal/transcript`, `internal/timeline`, `internal/sessions`, `internal/economics` | conversations read from the agents' files |
-| `internal/apps`, `internal/design`, `internal/filesync`, `internal/connections`, `internal/connectors`, `internal/preview` | apps, Sinopia Design, connected services, the preview pane |
+| `internal/apps`, `internal/design`, `internal/filesync`, `internal/connections`, `internal/connectors`, `internal/preview` | apps, Sinopia Studio, connected services, the preview pane |
 | `internal/storelink`, `internal/selfupdate`, `internal/memsync`, `internal/peers` | the runtime's ties to the hub: store, updates, memory, the fleet's chats |
 | `internal/agent`, `internal/agentnet`, `internal/hubproto` | the machine agent and the link protocol |
 | `internal/sites`, `internal/renderworker` | static sites and the render worker |
 | `internal/nodejson`, `internal/jsvalue`, `internal/jscompat` | byte-for-byte JSON and the few JavaScript behaviours answers depend on |
-| `web/`, `desktop/`, `native/`, `clients/` | the page, the desktop and native apps, the Obsidian and Raycast plugins |
+| `web/`, `native/`, `clients/` | the page, the desktop app, the Obsidian and Raycast plugins |
 | `deploy/` | compose files, the Helm chart, systemd units |
 | `tools/` | maintenance scripts |

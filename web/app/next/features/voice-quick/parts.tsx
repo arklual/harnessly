@@ -55,7 +55,7 @@ export const QuickFoot = ({
   section,
   onNavigate,
 }: {
-  section: 'voice' | 'accounts';
+  section: 'voice' | 'models';
   onNavigate: () => void;
 }) => (
   <button

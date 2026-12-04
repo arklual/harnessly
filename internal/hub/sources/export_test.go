@@ -16,3 +16,11 @@ func (s *Service) SetStateForTest(ctx context.Context, source string, st hubprot
 	_, err := s.db.Exec(ctx, `UPDATE source_state SET cursor = ?, memo = ? WHERE source_id = ?`, st.Cursor, s.memo.seal(owner, source, st.Memo), source)
 	return err
 }
+
+// SetSelfPushForTest puts a test connector's direct action first among the ones PushSelf may use; the returned func
+// puts the list back.
+func SetSelfPushForTest(connector, action string) func() {
+	old := selfPush
+	selfPush = append([]struct{ connector, action string }{{connector, action}}, old...)
+	return func() { selfPush = old }
+}

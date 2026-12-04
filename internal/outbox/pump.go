@@ -611,9 +611,10 @@ func (b *Box) PromptSubmittedAs(hash string, turn *string, working bool, now tim
 }
 
 // Delivered: the agent's structured channel says it has this very message, named by its client id. It is accepted
-// without an entry (the transcript gives it one when it is read) and joins the running turn when it was steered. No
-// hook is waited for, and none that comes later confirms this send a second time.
-func (b *Box) Delivered(clientID string, turn *string, now time.Time) Change {
+// without an entry — the transcript gives it one (and moves a steer into its turn) when the agent reads it — so a
+// mid-turn steer stays visible in the feed while it waits in the agent's queue. No hook is waited for, and none that
+// comes later confirms this send a second time.
+func (b *Box) Delivered(clientID string, _ *string, now time.Time) Change {
 	var ch Change
 	r := b.recs[clientID]
 	if r == nil {
@@ -624,7 +625,6 @@ func (b *Box) Delivered(clientID string, turn *string, now time.Time) Change {
 	}
 	r.HookSend = r.Send
 	b.accept(&ch, r, nil, now)
-	b.join(&ch, r, turn, now)
 	return ch
 }
 

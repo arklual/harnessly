@@ -172,7 +172,7 @@ func TestQuickCallAsksForNoThinking(t *testing.T) {
 }
 
 func TestPlacesOfMapReadsTheWindowsMap(t *testing.T) {
-	got := PlacesOfMap("Где что в harnessly:\n- Настройки → Плагины: /settings/plugins\n- Sinopia Design: /designly\n- без адреса\n- Чужое: https://example.com\n")
+	got := PlacesOfMap("Где что в harnessly:\n- Настройки → Плагины: /settings/plugins\n- Sinopia Studio: /designly\n- без адреса\n- Чужое: https://example.com\n")
 	if len(got) != 2 || got[0].ID != "/settings/plugins" || got[0].Title != "Настройки → Плагины" || got[1].ID != "/designly" {
 		t.Fatalf("%+v", got)
 	}

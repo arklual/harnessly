@@ -16,7 +16,8 @@ import {
 import { showFeedNote, useFeedNoteChips } from '@/next/features/chat/selbar';
 import type { INoteChipGroup } from '@/next/ui/notes/note-chips';
 import { useContextWindow } from '@/next/bindings/use-context-window';
-import { useAgentLimits } from '@/next/bindings/use-limits';
+import { useAgentLimits, useMachineLimits } from '@/next/bindings/use-limits';
+import { useProviderAccounts } from '@/next/bindings/use-provider-accounts';
 import { limitsOwnerOf } from '@/next/features/limits/model';
 import { useLimitAlerts } from '@/next/features/limits/alerts';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -81,7 +82,7 @@ import { useDockStatus } from '@/next/bindings/use-dock-status';
 import Queue from '@/next/features/composer/queue';
 import { inQueueOrder } from '@/next/features/composer/queue-order';
 import type { ComposerMode, DockNotice, QueueRow } from '@/next/features/composer/types';
-import QuestionCard from '@/next/features/questions/question-card';
+import QuestionCard, { type TCardSend } from '@/next/features/questions/question-card';
 import type { AttachmentRef, ConvId, Conversation, MachineId, PromoteTo } from '@/next/protocol/v2';
 import { reconnectNow, useConnection } from '@/next/stores/connection';
 import { openGates, useFedClients, useGates, useQueue } from '@/next/stores/conversation';
@@ -213,6 +214,11 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   const enterSends = useEnterSends();
   const record = useConversationOn(conv, dockView);
   const machineView = useMachine(machine);
+  const accounts = useProviderAccounts({
+    provider: record?.provider ?? null,
+    profile: record?.model?.profile ?? null,
+    machine,
+  });
   const bridged = agyBridgedOf(machineView);
   const connection = useConnection(machine);
   const queue = useQueue(conv);
@@ -299,7 +305,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
           : {
               kind: 'key',
               vendor: goneVendor,
-              onOpen: () => goTo({ kind: ROUTE.settings, section: 'accounts' }),
+              onOpen: () => goTo({ kind: ROUTE.settings, section: 'models' }),
               onContinue: handoff ? () => requestContinue(conv) : null,
             },
     [longOff, machineName, goneVendor, handoff, conv],
@@ -354,6 +360,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     machine,
     limitsOwnerOf(record ? { provider: record.provider, profile: record.model?.profile } : null),
   );
+  const allLimits = useMachineLimits(machine);
   // A limit running out is told at the top as it reaches each step (HRN-1496).
   useLimitAlerts(limits);
   const compacting = chatState?.k === 'working' && chatState.compacting;
@@ -425,7 +432,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     onChat,
     appMentions: (installedApps?.apps ?? []).some((a) => a.mentions && chatApps.on.includes(a.id)),
   });
-  const cardSend = useRef<(() => boolean) | null>(null);
+  const cardSend = useRef<(() => TCardSend) | null>(null);
   // The marks sent from the pane's browser: chips in the field, in words after the text once the message goes.
   const withMarks = useCallback(
     (words: string): string => {
@@ -448,8 +455,16 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         return;
       }
       if (question) {
-        if (!cardSend.current?.()) toast(t('next.ask.useCard'), { tone: 'info' });
-        return;
+        // Files ride only with a message: with them the words go to the chat too, never into the card, which would
+        // drop them. Words the card cannot take (HRN-1911) go on below as a message: the machine closes the dialog
+        // by «Chat about this» and types them in as the reply.
+        const sent =
+          uploads.ready.length > 0 || uploads.uploading ? 'chat' : (cardSend.current?.() ?? 'none');
+        if (sent === 'answered') return;
+        if (sent === 'none') {
+          toast(t('next.ask.useCard'), { tone: 'info' });
+          return;
+        }
       }
       if (uploads.uploading) {
         toast(t('next.composer.uploadingWait'), { tone: 'info' });
@@ -625,6 +640,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         onSendReady={(send) => {
           cardSend.current = send;
         }}
+        onWrite={() => sendRef.current?.()}
         onAnswer={async (id, answers) => {
           await settled(answerQuestion(machine, conv, id, answers));
           clearDraft(conv);
@@ -690,6 +706,8 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
                 mediaMachine: machine,
                 locked: true,
                 handoff,
+                accounts,
+                allLimits,
                 onChange: (choice) => void onModel(choice),
               }
             : null

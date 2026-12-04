@@ -958,7 +958,7 @@ export const useSiteStage = ({
     },
     tools: pickTool,
     voiceContext: [
-      `Sinopia Design: «${title}»`,
+      `Sinopia Studio: «${title}»`,
       pageUrl ? `open page: ${pageUrl}` : '',
       notes.length > 0 ? `${notes.length} block(s) picked on the page` : '',
     ]
@@ -1150,6 +1150,9 @@ export const useSiteStage = ({
     float: shownFloat,
     dock,
     chatW,
+    onZone,
+    onFloat: setFloat,
+    onChatW: setChatW,
     context: (ctx) =>
       setDeckCtx((have) =>
         have?.label === ctx?.label &&

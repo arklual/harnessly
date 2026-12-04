@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-vi.mock('@/next/bindings/use-limits', () => ({ useAgentLimits: () => null }));
+vi.mock('@/next/bindings/use-limits', () => ({ useAgentLimits: () => null, useMachineLimits: () => null }));
 vi.mock('@/next/bindings/use-context-window', () => ({ useContextWindow: () => null }));
 const toasts: string[] = [];
 vi.mock('@/next/ui/toast', async (load) => ({

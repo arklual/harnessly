@@ -214,6 +214,7 @@ export interface IChatActions {
   onNewChatIn?: (projectId: string) => void;
   /** Opens the project's settings: its name and the folder its new chats start in. */
   onProjectSettings?: (projectId: string) => void;
+  onRenameProject?: (project: ISidebarProject) => void;
   /** Remove the grouping; its chats remain. */
   onDeleteProject?: (project: ISidebarProject) => Promise<void>;
   onCopyLink?: (id: string) => Promise<void>;

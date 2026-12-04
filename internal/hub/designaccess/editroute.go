@@ -156,7 +156,7 @@ func (s *Service) serveEdit(w http.ResponseWriter, r *http.Request, u store.User
 	err = s.view.Edit(ctx, out, in, targetMachine.SpaceID, project, normEmail(u.Email), route)
 	if err == nil && rec != nil {
 		rec.flush()
-		s.ringSiteMentions(t, p, targetMachine, project, normEmail(u.Email), rec)
+		s.ringSiteMentions(t, p, targetMachine, project, normEmail(u.Email), rec, commentNoun(route))
 	}
 	switch {
 	case errors.Is(err, ErrConflict):
@@ -166,4 +166,66 @@ func (s *Service) serveEdit(w http.ResponseWriter, r *http.Request, u store.User
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Правка не сохранилась: попробуйте ещё раз", "code": "unavailable"})
 	}
 	return true
+}
+
+// forwardComment passes a new comment the hub does not save itself (a project its store has not got, a machine it
+// does not serve from the store) to the machine, and rings those who should hear of it from the machine's answer
+// (HRN-1917): before, only a comment the hub saved rang anybody, so a teammate's comment that went to the machine
+// reached nobody. Any design: a site's board, a deck's slide, a video, a 3D scene.
+func (s *Service) forwardComment(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) bool {
+	if r.Method != http.MethodPost || s.forward == nil || (s.bell == nil && s.notice == nil) {
+		return false
+	}
+	match := editPath.FindStringSubmatch(strings.TrimPrefix(r.URL.EscapedPath(), "/m/"+m.ID))
+	if match == nil || !strings.HasSuffix(match[1], "/comments") {
+		return false
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, editBodyMax+1))
+	r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(raw), r.Body))
+	if err != nil || len(raw) > editBodyMax {
+		return false
+	}
+	var b struct {
+		Artifact string `json:"artifact"`
+	}
+	_ = json.Unmarshal(raw, &b)
+	if !projectIDRe.MatchString(b.Artifact) {
+		return false
+	}
+	rec := &answerRecorder{ResponseWriter: w}
+	s.forward(rec, r, u, m)
+	rec.flush()
+	if rec.status != http.StatusOK {
+		return true
+	}
+	ctx := r.Context()
+	t, err := s.read(ctx, m)
+	if err != nil {
+		return true
+	}
+	p, _, err := t.effective(b.Artifact)
+	if err != nil {
+		return true
+	}
+	if p.Owner == "" && m.CreatedBy != "" {
+		// A project the hub has no record of is its machine's maker's.
+		if owner, err := s.db.S().UserByID(ctx, m.CreatedBy); err == nil {
+			p.Owner = owner.Email
+		}
+	}
+	s.ringSiteMentions(t, p, m, b.Artifact, normEmail(u.Email), rec, commentNoun(match[1]))
+	return true
+}
+
+// commentNoun is what a notice calls the design a comment is on.
+func commentNoun(route string) string {
+	switch {
+	case strings.HasPrefix(route, "deck"):
+		return "презентации"
+	case strings.HasPrefix(route, "video"):
+		return "видео"
+	case strings.HasPrefix(route, "scene3d"):
+		return "3D-сцене"
+	}
+	return "макету"
 }

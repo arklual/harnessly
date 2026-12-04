@@ -60,5 +60,9 @@
   "next.versions.kit.settings": "Kit settings",
   "next.versions.kit.startFailed": "Could not open the kit's draft",
   "next.versions.kit.inChat": "Added to the message in the kit's chat",
-  "next.versions.kit.where": "The theme's files in the draft"
+  "next.versions.kit.where": "The theme's files in the draft",
+  "next.undo.back": "Back",
+  "next.undo.backTip": "Back · ⌘Z, forward · ⌘⇧Z",
+  "next.undo.nothing": "Nothing to go back to: the history has no earlier version",
+  "next.undo.nothingForward": "Nothing to go forward to"
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-device-set-grants"
+description = "Enables the device_set_grants command without any pre-configured scope."
+commands.allow = ["device_set_grants"]
+
+[[permission]]
+identifier = "deny-device-set-grants"
+description = "Denies the device_set_grants command without any pre-configured scope."
+commands.deny = ["device_set_grants"]

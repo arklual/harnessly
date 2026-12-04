@@ -431,7 +431,7 @@ describe('the quick settings of the wave', () => {
     fireEvent.click(barge);
     expect(voice.save).toHaveBeenLastCalledWith(M, expect.objectContaining({ noBarge: true }));
     fireEvent.click(screen.getByRole('button', { name: 'All voice settings' }));
-    expect(nav.goTo).toHaveBeenCalledWith({ kind: 'settings', section: 'accounts' });
+    expect(nav.goTo).toHaveBeenCalledWith({ kind: 'settings', section: 'models' });
   });
 
   it('says what to do while the voice mode is off, and keeps the microphone', async () => {

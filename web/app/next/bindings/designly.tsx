@@ -56,6 +56,7 @@ import {
   type IAppKind,
   type IKindDoc,
 } from '@/next/features/app-catalog/api';
+import { HUB_MACHINE } from '@/next/core/net/machine';
 import { t } from '@/next/i18n';
 
 /** How often the library is asked again while an agent draws. */
@@ -152,11 +153,15 @@ const useDesignLibrary = (machine: MachineId, withAppDocs = false) => {
   const load = useCallback(
     (signal?: AbortSignal) => {
       // The home's parts in one answer of the machine (HRN-1410); each reader below takes its own from it.
-      primeHome(machine);
+      if (machine !== HUB_MACHINE) primeHome(machine);
       // The machine's library when it answers in time, else the hub's copy from its store until it does.
       return readLibrary(
         machine,
-        { machine: () => fetchLibrary(machine, signal), store: () => fetchStoreLibrary(machine, signal) },
+        {
+          machine: () =>
+            machine === HUB_MACHINE ? Promise.reject(new Error('no machine')) : fetchLibrary(machine, signal),
+          store: () => fetchStoreLibrary(machine, signal),
+        },
         (view) => {
           if (signal?.aborted) return;
           loaded.current = true;
@@ -166,7 +171,8 @@ const useDesignLibrary = (machine: MachineId, withAppDocs = false) => {
         },
       ).then(
         async () => {
-          const docs = withAppDocs ? await loadKindDocs(machine).catch(() => []) : null;
+          const docs =
+            withAppDocs && machine !== HUB_MACHINE ? await loadKindDocs(machine).catch(() => []) : null;
           if (signal?.aborted) return;
           if (docs) setAppDocs(docs);
         },
@@ -419,6 +425,9 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
         ...(choice?.profile ? { profile: choice.profile } : {}),
         model: choice?.model ?? null,
         effort: choice?.effort ?? null,
+        ...(choice?.ultracode ? { ultracode: true } : {}),
+        ...(choice?.fast ? { fast: true } : {}),
+        ...(choice?.permission ? { permission: choice.permission } : {}),
         designSystem,
         ...(deck ? { deck } : {}),
         ...(video ? { video } : {}),
@@ -490,7 +499,6 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
             value: choice,
             agents,
             locked: false,
-            offersUltracode: false,
             mediaMachine: machine,
             onChange: onPick,
             machine: machines,

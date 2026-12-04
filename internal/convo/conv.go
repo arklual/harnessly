@@ -186,6 +186,12 @@ type conv struct {
 	quietSize  int64
 	// quietTurn: the turn ended on silence, not by the transcript; the agent seen at work again opens it again.
 	quietTurn string
+	// failedTurn: the turn a StopFailure hook ended at failedAt; a compaction that starts within FailedResumeWindow
+	// opens it again.
+	failedTurn string
+	failedAt   time.Time
+	// heldFailure: a StopFailure that came while the agent compacted; it ends the turn only if the turn ends on silence.
+	heldFailure *agentstate.Input
 	// compactAt: when the agent's state took compacting (see CompactHold).
 	compactAt time.Time
 	// interrupting: we pressed Escape for a Stop that pauses the queue; the interrupt it brings pauses it.
@@ -567,6 +573,14 @@ func (c *conv) input(in agentstate.Input, now time.Time) {
 		}
 	}
 	c.effects(effects, before, now)
+	if c.rec.State.K == wire.StateStopped {
+		// The agent has exited: no one is left to read an answer. Every question or permission still open closes, also
+		// one the state did not name (a subagent's, one the state lost through a restart), or its card stays on the
+		// chat for good with a button that does nothing (HRN-1911). A lost tmux (gone) may come back, and keeps them.
+		for id := range c.gates {
+			c.closeGate(id, wire.ClosedAgentGone, now)
+		}
+	}
 	if c.liftInterrupt(effects, now) {
 		c.pump(now)
 	}
@@ -1000,6 +1014,7 @@ func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
 			if st.Entry.T == wire.EntryCompaction {
 				// The compaction's line (compact_boundary) is written when it is done: the end, should its PostCompact
 				// hook be lost or not configured.
+				c.heldFailure = nil
 				c.input(agentstate.Input{K: agentstate.PostCompact}, now)
 				break
 			}
@@ -1027,6 +1042,26 @@ func (c *conv) resumeQuiet(now time.Time) {
 	if !ok {
 		return
 	}
+	c.emit(wire.TurnStartedEv{Turn: t})
+	c.input(agentstate.Input{K: agentstate.TurnOpened, TurnID: id, At: ms(now)}, now)
+	c.lastTurn()
+}
+
+// FailedResumeWindow is how soon after a StopFailure a compaction still belongs to the failed turn.
+const FailedResumeWindow = 30 * time.Second
+
+// resumeFailed opens again the turn a StopFailure just ended (failedTurn): Claude compacts and goes on with it.
+func (c *conv) resumeFailed(now time.Time) {
+	id, at := c.failedTurn, c.failedAt
+	c.failedTurn = ""
+	if id == "" || now.Sub(at) > FailedResumeWindow {
+		return
+	}
+	t, ok := c.fd.ResumeFailed(id)
+	if !ok {
+		return
+	}
+	c.d.Log.Info("failed turn resumed by compaction", "conv", c.rec.ID, "turn", id)
 	c.emit(wire.TurnStartedEv{Turn: t})
 	c.input(agentstate.Input{K: agentstate.TurnOpened, TurnID: id, At: ms(now)}, now)
 	c.lastTurn()
@@ -1362,10 +1397,16 @@ func (c *conv) seeing(s seen, now time.Time) {
 			c.quietSince, c.quietSize = now, c.fd.Size()
 		} else if now.Sub(c.quietSince) >= QuietAfter && !c.typing && c.quietOver(look, k, now) {
 			c.quietSince = time.Time{}
-			open := c.fd.OpenTurn()
-			c.input(agentstate.Input{K: agentstate.Quiet, TurnEnded: open == ""}, now)
-			if open != "" && c.fd.OpenTurn() == "" {
-				c.quietTurn = open
+			if held := c.heldFailure; held != nil {
+				// The compaction that failed while it ran did not go on: the turn ends on that failure.
+				c.heldFailure = nil
+				c.input(*held, now)
+			} else {
+				open := c.fd.OpenTurn()
+				c.input(agentstate.Input{K: agentstate.Quiet, TurnEnded: open == ""}, now)
+				if open != "" && c.fd.OpenTurn() == "" {
+					c.quietTurn = open
+				}
 			}
 		}
 	} else {

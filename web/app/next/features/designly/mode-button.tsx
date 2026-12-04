@@ -1,6 +1,7 @@
 // The mode of a project, at the head of its bar beside the address: two parts side by side, «Просмотр» | «Редактирование».
 // The part of the mode the screen is in is lit; a click on the other goes there (or, where editing is not allowed, asks
-// for access). Without a way to the other mode it is one quiet label. The site's bar, a deck's, a video's and an app
+// for access). Without a way to the other mode it is one quiet label. Beside it: «Назад» while editing, «Версии» while
+// looking (the versions stay in the side panel). The site's bar, a deck's, a video's and an app
 // document's draw the same switch.
 import type { ISiteMode } from '@/next/features/designly/site-view';
 import Icon from '@/next/ui/icon';
@@ -24,6 +25,24 @@ const VersionsButton = ({ mode }: { mode: ISiteMode }) =>
     </button>
   ) : null;
 
+/** «Назад» while editing (HRN-1888): one step back through the project's history; ⌘Z does the same, ⌘⇧Z forward. */
+const UndoButton = ({ undo }: { undo: NonNullable<ISiteMode['undo']> }) => (
+  <button
+    type="button"
+    className="hx-head-btn hx-tipped"
+    data-k="undo"
+    aria-label={t('next.undo.back')}
+    aria-busy={undo.busy || undefined}
+    disabled={undo.busy}
+    onClick={undo.back}
+  >
+    <Icon name="undo-2" />
+    <span className="hx-tip" data-pos="below">
+      {t('next.undo.backTip')}
+    </span>
+  </button>
+);
+
 interface IModeButtonProps {
   mode: ISiteMode;
   /** A phone's bar: each part said by its icon only (the hint says the rest). */
@@ -35,7 +54,7 @@ interface IModeButtonProps {
 const ModeButton = ({ mode, compact = false, icons = false }: IModeButtonProps) => (
   <>
     <ModeSwitch mode={mode} compact={compact} icons={icons} />
-    <VersionsButton mode={mode} />
+    {mode.undo ? <UndoButton undo={mode.undo} /> : <VersionsButton mode={mode} />}
   </>
 );
 

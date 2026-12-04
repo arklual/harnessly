@@ -84,6 +84,64 @@ export const fixMachineCheck = async (machine: MachineId, id: string): Promise<I
   return 'ok' in page ? page.value : null;
 };
 
+/** Basepkg item IDs that the runtime's `install:<id>` fix knows how to install. */
+export const BASEPKG_INSTALLABLE_IDS: ReadonlySet<string> = new Set([
+  'tmux',
+  'git',
+  'bash',
+  'curl',
+  'ssh',
+  'python3',
+  'unzip',
+  'node',
+  'ffmpeg',
+  'bubblewrap',
+  'jq',
+  'ripgrep',
+  'chrome',
+  'libreoffice',
+  'voice',
+]);
+
+export type InstallResult = { ok: true; checks: IMachineCheck[] } | { ok: false; error: string };
+
+const readInstallAnswer = (v: unknown): InstallResult => {
+  const checks = readChecks(v);
+  if (checks !== null) return { ok: true, checks };
+  if (typeof v === 'object' && v !== null && typeof (v as Record<string, unknown>).error === 'string') {
+    return { ok: false, error: (v as Record<string, unknown>).error as string };
+  }
+  return { ok: false, error: '' };
+};
+
+/** Runs a runtime install (`install:claude`, `install:codex`, `install:antigravity`, `install:<basepkg>`) or check fix. */
+export const installMachineItem = async (machine: MachineId, id: string): Promise<InstallResult> => {
+  const page = await sendBody('POST', checksPath(machine, '/fix'), { id }, readInstallAnswer, FIX_TIMEOUT_MS);
+  if ('ok' in page) return page.value;
+  return { ok: false, error: '' };
+};
+
+/** Maps a failing machine check to the runtime fix/install ID, when one exists. */
+export const installActionOfCheck = (c: IMachineCheck): { id: string; kind: 'install' | 'fix' } | null => {
+  if (c.ok) return null;
+  if (c.fixable) return { id: c.id, kind: 'fix' };
+  if (BASEPKG_INSTALLABLE_IDS.has(c.id)) return { id: `install:${c.id}`, kind: 'install' };
+  if (c.id === 'agent_cli') return { id: 'install:claude', kind: 'install' };
+  if (c.id === 'apps_boundary' && c.fixCommand.includes('bubblewrap')) {
+    return { id: 'install:bubblewrap', kind: 'install' };
+  }
+  return null;
+};
+
+/** Extracts the manual shell command when the runtime reports `run on machine: <cmd>`. */
+export const extractManualCommand = (error: string): string | null => {
+  const prefix = 'run on machine: ';
+  const idx = error.indexOf(prefix);
+  if (idx < 0) return null;
+  const cmd = error.slice(idx + prefix.length).trim();
+  return cmd || null;
+};
+
 /** What this browser knows about its microphone: a page that is not https gets none, and one may have been refused. */
 export const browserChecks = async (): Promise<IMachineCheck[]> => {
   const secure = window.isSecureContext;

@@ -3,6 +3,7 @@
 // for projects of the machines (`members`): a chat is in it when its machine's project is one of them, and a chat of a
 // machine the project has no folder on yet gets one there when it moves in. Which chats are favorites stays each
 // chat's own `pinned`; the document says only where they stand. Pure: the store writes it, the shell reads it.
+import { t } from '@/next/i18n';
 import type {
   ConvId,
   Favorites,
@@ -80,6 +81,28 @@ export const withProject = (
   ...doc,
   projects: [...doc.projects, { id, name: name.trim(), createdAt: now, members: [] }],
 });
+
+/** Rename the profile grouping, not the projects or folders on its machines. */
+export const withProjectName = (
+  doc: IProfileSidebar,
+  projectId: string,
+  value: string,
+  reservedNames: readonly string[] = [],
+): IProfileSidebar | null => {
+  const project = doc.projects.find((p) => p.id === projectId);
+  if (!project) return null;
+  const name = value.trim();
+  if (!name) throw new Error(t('next.newProject.nameMissing'));
+  if (name === project.name) return doc;
+  if ([...name].length > 200) throw new Error(t('next.sidebar.renameProjectTooLong'));
+  if (
+    doc.projects.some((p) => p.id !== projectId && sameName(p.name, name)) ||
+    reservedNames.some((other) => sameName(other, name))
+  ) {
+    throw new Error(t('next.sidebar.renameProjectTaken'));
+  }
+  return { ...doc, projects: doc.projects.map((p) => (p.id === projectId ? { ...p, name } : p)) };
+};
 
 /** Remove only the grouping; remember its machine projects so that a sync cannot bring it back. */
 export const withoutProject = (

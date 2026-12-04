@@ -22,3 +22,6 @@ __pycache__/
 
 # pnpm's content-addressed store, never part of the tree (it was committed once by mistake)
 web/.pnpm-store/
+
+# The binary `go build` leaves in cmd/runtime (5f591f761 committed one by mistake).
+/cmd/runtime/runtime

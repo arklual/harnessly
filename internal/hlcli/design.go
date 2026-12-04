@@ -325,7 +325,7 @@ func (c *cli) pageCommand(body map[string]any, format string) error {
 }
 
 // designNew makes a project of the person's with a first page, from any chat (HRN-1553): a mockup or a prototype is
-// drawn on a board of Sinopia Design, which the pane shows and whose logic runs, not in a file served from the chat's
+// drawn on a board of Sinopia Studio, which the pane shows and whose logic runs, not in a file served from the chat's
 // folder. From a chat, the board opens in its pane.
 func (c *cli) designNew(args []string) error {
 	f, err := parseFlags(args, map[string]string{"page": "page", "p": "page", "kit": "kit"})

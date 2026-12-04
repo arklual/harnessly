@@ -194,8 +194,8 @@
     transform 460ms var(--site-ease),
     translate 420ms var(--site-ease);
 }
-.hx-site[data-resizing='island'] .hx-island__box,
-.hx-site[data-resizing='mini'] .hx-island__mini {
+:is(.hx-site, .hx-deck)[data-resizing='island'] .hx-island__box,
+:is(.hx-site, .hx-deck)[data-resizing='mini'] .hx-island__mini {
   transition: none;
 }
 .hx-island__grab {
@@ -228,7 +228,7 @@
 .hx-island:hover .hx-island__grab::after {
   opacity: 0.4;
 }
-.hx-site[data-resizing='island'] .hx-island__grab::after {
+:is(.hx-site, .hx-deck)[data-resizing='island'] .hx-island__grab::after {
   opacity: 0.6;
   width: 48px;
   margin-left: -24px;
@@ -283,27 +283,27 @@
   width: 18px;
   height: 18px;
 }
-.hx-site[data-min='true'] .hx-island__box {
+:is(.hx-site, .hx-deck)[data-min='true'] .hx-island__box {
   opacity: 0;
   transform: translateY(28px) scale(0.94);
   pointer-events: none;
 }
-.hx-site[data-min='true'] .hx-island__mini {
+:is(.hx-site, .hx-deck)[data-min='true'] .hx-island__mini {
   opacity: 1;
   transform: translate(-50%, 0);
   pointer-events: auto;
   transition-delay: 80ms;
 }
-.hx-site[data-min='true'][data-mode='island'] .hx-island__status {
+:is(.hx-site, .hx-deck)[data-min='true'][data-mode='island'] .hx-island__status {
   margin-bottom: 4px;
 }
-.hx-site[data-min='true'][data-mode='island'] .hx-island {
+:is(.hx-site, .hx-deck)[data-min='true'][data-mode='island'] .hx-island {
   bottom: 20px;
 }
 .hx-site[data-mode='chat'] .hx-island__mini {
   display: none;
 }
-.hx-site .hx-island,
+:is(.hx-site, .hx-deck) .hx-island,
 .hx-site[data-mode='notes']:not([data-run='idle']) .hx-island {
   pointer-events: none;
 }
@@ -347,10 +347,10 @@
 .hx-site[data-dock='right'][data-mode='chat'] .hx-island {
   left: calc(100% - 4px - var(--site-chat));
 }
-.hx-site[data-resizing='island'] .hx-island__grab {
+:is(.hx-site, .hx-deck)[data-resizing='island'] .hx-island__grab {
   cursor: grabbing;
 }
-.hx-site[data-resizing='island'] .hx-island__box {
+:is(.hx-site, .hx-deck)[data-resizing='island'] .hx-island__box {
   transition: none;
   box-shadow:
     0 24px 60px rgba(12, 14, 34, 0.26),

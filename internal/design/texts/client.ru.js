@@ -1762,6 +1762,19 @@
       event.stopPropagation();
       if (event.stopImmediatePropagation) event.stopImmediatePropagation();
     }, true);
+    // Undo and redo of the project (HRN-1888): ⌘Z / Ctrl+Z, ⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y go to the host, which steps the
+    // project's history back and forth. A text being typed keeps the browser's own undo of its letters.
+    if (!guest) {
+      window.addEventListener('keydown', function (event) {
+        if (event.defaultPrevented || event.altKey || !(event.metaKey || event.ctrlKey)) return;
+        var redo = event.code === 'KeyY' ? !event.metaKey : event.code === 'KeyZ' ? event.shiftKey : null;
+        if (redo === null || (event.code === 'KeyY' && event.shiftKey)) return;
+        var target = event.target;
+        if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ''))) return;
+        event.preventDefault();
+        tellHostDom({ type: 'tk:undo', redo: redo });
+      });
+    }
     // A guest's keys go to the page that frames the board, where they open and close the full screen and the comments and
     // step through a deck's slides (a deck's own keys are sent by the deck below).
     if (guest) {
@@ -3486,7 +3499,7 @@
       location.href = carryTheme(page);
     });
 
-    var bar = make('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Доски макета Sinopia Design' });
+    var bar = make('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Доски макета Sinopia Studio' });
     var pill = make('div', { class: 'pill' });
     var expand = iconButton('boards', 'Показать панель досок');
     pill.appendChild(expand);

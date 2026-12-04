@@ -249,10 +249,18 @@ func uploadsRoute(r *http.Request) ([]string, string, bool) {
 	return parts[2:], apiPath, true
 }
 
+// antigravityBrainDir is where Antigravity CLI keeps conversation artifacts, tool media, and user uploads.
+func antigravityBrainDir(d deps) string {
+	if d.Home == "" {
+		return ""
+	}
+	return filepath.Join(d.Home, ".gemini", "antigravity-cli", "brain")
+}
+
 // workspaceAccess is which files the viewer shows, hands over and the agent delivers: the workspace's folders, the
 // shared projects, the machine's design library and the temp folders, no secrets.
 func workspaceAccess(d deps) *files.Access {
-	roots := []string{d.WorkspaceRoot, sharedProjects, files.NodeTempDir(), "/tmp", imagesDir(d), mediaDir(d), codexImagesDir(d)}
+	roots := []string{d.WorkspaceRoot, sharedProjects, files.NodeTempDir(), "/tmp", imagesDir(d), mediaDir(d), codexImagesDir(d), antigravityBrainDir(d)}
 	// The design library is the team's (the machine's design folder): its boards and their sources open like the workspace's
 	// files, never as «only files of the current project» (HRN-1450).
 	if lib := design.RootOf(designConfig(d)); lib != "" {
@@ -267,7 +275,7 @@ func workspaceAccess(d deps) *files.Access {
 	if key := secrets.DefaultKeyFile(os.Getenv, d.Home); filepath.IsAbs(key) {
 		denied = append(denied, key)
 	}
-	open := append([]string{imagesDir(d), mediaDir(d), codexImagesDir(d), os.Getenv("RUNTIME_UPLOADS_DIR")}, roots...)
+	open := append([]string{imagesDir(d), mediaDir(d), codexImagesDir(d), antigravityBrainDir(d), os.Getenv("RUNTIME_UPLOADS_DIR")}, roots...)
 	for _, data := range []string{d.DataDir, filepath.Join(d.Home, ".harnessly")} {
 		for _, shown := range []string{"uploads", "v2/uploads", "v2/chat-exports", "design-artifacts", "design/library"} {
 			if data != "" {

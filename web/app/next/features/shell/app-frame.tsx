@@ -14,6 +14,8 @@ export interface IAppFrameProps {
   rail: boolean;
   /** A screen that takes the whole window (an app, a design): the open sidebar is narrower there. */
   full?: boolean;
+  /** Fullscreen screen with its own navigation (Settings): no chat sidebar, no tab strip, no rounded window margins. */
+  bare?: boolean;
   /** The phone drawer is out. */
   drawerOpen: boolean;
   onDrawerChange: (open: boolean) => void;
@@ -44,6 +46,7 @@ const ENTRANCE_MS = 2400;
 const AppFrame = ({
   rail: wantRail,
   full = false,
+  bare = false,
   drawerOpen,
   onDrawerChange,
   sidebar,
@@ -96,15 +99,16 @@ const AppFrame = ({
         data-drawer={drawer}
         data-side={side}
         data-peek={peek ?? undefined}
-        data-tabs={tabs ? 'on' : undefined}
+        data-tabs={!bare && tabs ? 'on' : undefined}
         data-text={textSize}
         data-full={full || undefined}
+        data-bare={bare || undefined}
         data-play={play}
         data-hidden={hidden || undefined}
       >
         <div ref={scrimRef} className="hx-scrim" aria-hidden="true" onClick={() => onDrawerChange(false)} />
-        {sidebar}
-        {tabs && (
+        {(!bare || phone) && sidebar}
+        {!bare && tabs && (
           <div ref={stripRef} className="hx-app__tabs">
             {tabs}
           </div>

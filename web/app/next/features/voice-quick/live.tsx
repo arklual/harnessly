@@ -98,7 +98,7 @@ const LiveQuick = ({ machine, inCall = false, sub, setSub, onNavigate }: ILiveQu
           {t(state.subscription ? 'next.chatgpt.voice.noLogin' : 'next.chatgpt.voice.offHint')}
         </p>
       )}
-      <QuickFoot section="accounts" onNavigate={onNavigate} />
+      <QuickFoot section="models" onNavigate={onNavigate} />
     </div>
   );
 };

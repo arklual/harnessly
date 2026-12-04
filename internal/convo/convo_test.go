@@ -1852,6 +1852,28 @@ func TestImportKeepsTheAppMarkUntilMoved(t *testing.T) {
 	}
 }
 
+// The hub's Dot worker chat (meta.from.hidden) lands as a background chat the sidebar leaves out (HRN-1914).
+func TestImportHiddenAppRunIsBackground(t *testing.T) {
+	tab := jsvalue.NewObject("id", "tab-dot1", "sessionName", "ws-1-dot1", "panelType", "claude-code",
+		"meta", jsvalue.NewObject("mode", "automation", "from", jsvalue.NewObject("app", "dot", "label", "Дот", "hidden", true)))
+	got, ok := TabFromLayout(tab, "/w", "meta")
+	if !ok || !got.Test || got.From == nil || got.From.App != "dot" {
+		t.Fatalf("tab: %+v", got)
+	}
+	r := newRig(t)
+	if n := r.rt.Import([]ImportTab{got}, nil); n != 1 {
+		t.Fatalf("imported %d", n)
+	}
+	if rec, _ := r.rt.Record("tab-dot1"); !rec.Test || rec.From == nil {
+		t.Fatalf("record: test %v from %+v", rec.Test, rec.From)
+	}
+	shown, _ := TabFromLayout(jsvalue.NewObject("id", "tab-dot2", "sessionName", "ws-1-dot2", "panelType", "claude-code",
+		"meta", jsvalue.NewObject("from", jsvalue.NewObject("app", "routines", "label", "R"))), "/w", "meta")
+	if shown.Test {
+		t.Fatalf("an app chat without hidden is shown: %+v", shown)
+	}
+}
+
 // GitHub #108: a chat asked to start in a folder that is gone is refused at once; nothing is launched or queued.
 func TestCreateInAGoneFolderIsRefused(t *testing.T) {
 	r := newRig(t)

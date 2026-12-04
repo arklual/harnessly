@@ -186,7 +186,9 @@ func (s *Service) askCard(host string, u store.User, id string) {
 		ON CONFLICT (machine_id) DO UPDATE SET runtime = excluded.runtime, agents = excluded.agents, agents_at = excluded.agents_at`,
 		id, runtime, string(ab), store.Ms(s.now())); err != nil {
 		s.log.Warn("machine cards: not kept", "machine", id, "err", err)
+		return
 	}
+	s.maybeWarmSettingsBundle(host, u, m)
 }
 
 // usageTee passes the platform's …/machines to the page and keeps a copy of what it said.

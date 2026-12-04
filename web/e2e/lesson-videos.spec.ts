@@ -401,7 +401,7 @@ const home = async (page: Page) => {
 };
 const openSinopia = async (page: Page) => {
   await home(page);
-  await page.getByRole('button', { name: 'Sinopia Design' }).first().click();
+  await page.getByRole('button', { name: 'Sinopia Studio' }).first().click();
   await expect(page.getByText('Что нарисуем?')).toBeVisible();
   await page.waitForTimeout(800);
 };

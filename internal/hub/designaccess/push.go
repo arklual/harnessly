@@ -92,7 +92,9 @@ func (s *Service) build(ctx context.Context, m store.Machine) (snapshot, error) 
 			if err != nil {
 				return snapshot{}, err
 			}
-			f := foldAccess(p, byEmail[e], grants, person, org, t.now)
+			pp := p
+			pp.TeamLevel = t.effectiveTeamLevel(p, person.user)
+			f := foldAccess(pp, byEmail[e], grants, person, org, t.now)
 			sec := people[e]
 			if f.Role == "" {
 				sec.Team[p.ID] = levelNone
@@ -101,7 +103,7 @@ func (s *Service) build(ctx context.Context, m store.Machine) (snapshot, error) 
 			sec.Projects[p.ID] = snapGrant{Role: f.Role, Owner: p.Owner, OwnerName: p.OwnerName, Until: f.Until}
 			_, inHome := person.teams[p.HomeTeam]
 			if p.HomeTeam == "" || inHome {
-				sec.Team[p.ID] = p.TeamLevel
+				sec.Team[p.ID] = pp.TeamLevel
 			} else {
 				sec.Team[p.ID] = levelNone
 			}

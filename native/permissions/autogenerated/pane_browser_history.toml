@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pane-browser-history"
+description = "Enables the pane_browser_history command without any pre-configured scope."
+commands.allow = ["pane_browser_history"]
+
+[[permission]]
+identifier = "deny-pane-browser-history"
+description = "Denies the pane_browser_history command without any pre-configured scope."
+commands.deny = ["pane_browser_history"]

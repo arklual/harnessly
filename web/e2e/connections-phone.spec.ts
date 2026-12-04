@@ -78,9 +78,9 @@ test('the unified connections screen works on a phone and connects through an un
     });
 
     await page.goto(new URL('settings/connections', page.url()).href);
-    const screen = page.locator('section.hx-ca');
+    const screen = page.locator('section.hx-lk');
     const row = (name: string) =>
-      screen.locator('.hx-ca-row', { has: page.locator('strong', { hasText: name }) });
+      screen.locator('.hx-lk__tile', { has: page.locator('.hx-lk__nm', { hasText: name }) });
     await expect(row('Personal')).toBeVisible();
     await expect(row('Work')).toBeVisible();
     // The screen fits the phone: no row runs past its edge.
@@ -97,6 +97,7 @@ test('the unified connections screen works on a phone and connects through an un
     await expect(screen.getByText('Agent route', { exact: true })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('connections-phone-account.png') });
 
+    await screen.getByRole('button', { name: 'My connections', exact: true }).click();
     await screen.getByRole('navigation').getByRole('button', { name: 'Catalog', exact: true }).click();
     await expect(page.getByPlaceholder('Search services or paste a link…')).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('connections-phone-catalog.png') });

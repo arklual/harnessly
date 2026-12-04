@@ -7,6 +7,9 @@ internal/hooksetup/**
 internal/agentskills/**
 skills/upstream/agent-skills/plugins/harnessly/**
 internal/*/tools.go
+internal/agentbrowser/tools/tools.go
+internal/agentbrowser/tools/tools.json
+internal/desktoptools/tools.json
 internal/design/kittools.go
 internal/mcpserver/**
 internal/mcpconn/hub.go

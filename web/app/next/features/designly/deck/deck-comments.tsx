@@ -22,6 +22,8 @@ import {
 import { nextNumber, pinsOf, type IDeckCommentItem } from '@/next/features/designly/deck/comments-model';
 import type { IPressPoint } from '@/next/features/designly/deck/press';
 import type { IDeckComments } from '@/next/features/designly/deck/use-deck-comments';
+import SiteCommentsTab from '@/next/features/designly/panel/comments-tab';
+import type { ISiteComments } from '@/next/features/designly/panel/use-site-comments';
 import { useVars } from '@/next/features/designly/deck/use-vars';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
@@ -103,6 +105,57 @@ export const CommentsTab = ({
           <br />
           {t('next.deck.comments.emptyHint')}
         </div>
+      )}
+    </div>
+  );
+};
+
+/** The third tab where the design's threads are (HRN-1917): the list of a site's «Комментарии», each thread named by
+ *  its slide; the guests' comments over a link (the gateway keeps them) under it, as before. */
+export const ThreadsTab = ({
+  threads,
+  slides,
+  slideIndex,
+  comments,
+  onGo,
+}: {
+  threads: ISiteComments;
+  slides: readonly { path: string; title: string }[];
+  slideIndex: number;
+  comments: IDeckComments;
+  onGo: (slide: number) => void;
+}) => {
+  const [busy, setBusy] = useState<string | null>(null);
+  const at = (path: string) => slides.findIndex((s) => s.path === path);
+  const guests = comments.items?.filter((item) => item.guest) ?? [];
+  const resolve = async (item: IDeckCommentItem) => {
+    setBusy(item.key);
+    await comments.resolve(item);
+    setBusy(null);
+  };
+  return (
+    <div className="hx-deck-pbody hx-deck-threads" role="tabpanel">
+      <SiteCommentsTab
+        threads={threads.threads}
+        boardName={(path) => {
+          const i = at(path);
+          return i < 0 ? path : t('next.deck.comments.slide', { n: i + 1, title: slides[i].title });
+        }}
+        current={slides[slideIndex]?.path ?? null}
+        onOpen={(th) => {
+          const i = at(th.root.board);
+          if (i >= 0 && i !== slideIndex) onGo(i);
+          threads.setOpen(th.root.id);
+        }}
+        onStart={() => threads.setPlacing(true)}
+      />
+      {guests.length > 0 && (
+        <>
+          <div className="hx-deck-cm-h">{t('next.deck.comments.guests')}</div>
+          {guests.map((item) => (
+            <Row key={item.key} item={item} busy={busy === item.key} onGo={onGo} onResolve={resolve} />
+          ))}
+        </>
       )}
     </div>
   );
@@ -191,6 +244,7 @@ const CommentPopover = ({ root, draft, closing, phone, slide, onSend, onCancel }
       data-closing={closing ? '1' : '0'}
       role="dialog"
       aria-label={t('next.deck.comments.new')}
+      onClick={(event) => event.stopPropagation()}
     >
       <div className="hx-deck-cpop__a">
         <Icon name="locate" size="sm" />
@@ -236,7 +290,12 @@ const PickBar = ({
   onCancel: () => void;
 }) =>
   createPortal(
-    <div className="hx-deck-pickbar" data-closing={closing ? '1' : '0'} role="status">
+    <div
+      className="hx-deck-pickbar"
+      data-closing={closing ? '1' : '0'}
+      role="status"
+      onClick={(event) => event.stopPropagation()}
+    >
       {t('next.deck.comments.pickBar')}
       <button type="button" onClick={onCancel}>
         {t('next.deck.comments.cancel')}
@@ -252,6 +311,8 @@ export interface IDeckCommentLayerProps {
   comments: IDeckComments;
   /** Which block the board has under a point (percent of the slide): the popover's chip. Absent: no label. */
   hit?: (x: number, y: number) => Promise<string>;
+  /** True when the slide iframe's bridge handles live component hover & picking (`tk:pick`). */
+  boardPick?: boolean;
   /** ≤560: a comment is a sheet, and a finger held on the slide leaves one. */
   phone: boolean;
   /** The comment went to the runtime: the shell shows the panel's «Комментарии». */
@@ -270,6 +331,7 @@ export const DeckCommentLayer = ({
   slideIndex,
   comments,
   hit,
+  boardPick = false,
   phone,
   onAdded,
   submit,
@@ -316,25 +378,28 @@ export const DeckCommentLayer = ({
 
   const pins = comments.items ? pinsOf(comments.items, slideIndex) : [];
   const ringVars = useVars<HTMLDivElement>({ '--x': `${ring?.px ?? 0}%`, '--y': `${ring?.py ?? 0}%` });
+  const capturePick = pick.picking && !boardPick;
   return (
-    <div
-      ref={layer}
-      className="hx-deck-clayer"
-      data-pick={pick.picking ? '1' : undefined}
-      onClick={pick.picking ? (event) => void onPick(event) : undefined}
-    >
-      {pins.map((p) => (
-        <Pin key={p.key} x={p.x ?? 0} y={p.y ?? 0} n={p.n} />
-      ))}
-      {draft.value && <Pin x={draft.value.x} y={draft.value.y} n={nextNumber(comments.items ?? [])} />}
-      {ring && (
-        <div ref={ringVars} className="hx-deck-press">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <circle className="track" cx="32" cy="32" r="28" />
-            <circle className="fill" cx="32" cy="32" r="28" />
-          </svg>
-        </div>
-      )}
+    <>
+      <div
+        ref={layer}
+        className="hx-deck-clayer"
+        data-pick={capturePick ? '1' : undefined}
+        onClick={capturePick ? (event) => void onPick(event) : undefined}
+      >
+        {pins.map((p) => (
+          <Pin key={p.key} x={p.x ?? 0} y={p.y ?? 0} n={p.n} />
+        ))}
+        {draft.value && <Pin x={draft.value.x} y={draft.value.y} n={nextNumber(comments.items ?? [])} />}
+        {ring && (
+          <div ref={ringVars} className="hx-deck-press">
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <circle className="track" cx="32" cy="32" r="28" />
+              <circle className="fill" cx="32" cy="32" r="28" />
+            </svg>
+          </div>
+        )}
+      </div>
       {root && bar.value && (
         <PickBar
           root={root}
@@ -354,6 +419,6 @@ export const DeckCommentLayer = ({
           onCancel={() => closeDeckDraft(artifact)}
         />
       )}
-    </div>
+    </>
   );
 };

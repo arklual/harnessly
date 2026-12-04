@@ -33,7 +33,7 @@ const AppCard = ({ card }: { card: IAppCard }) => {
       />
       {pane && (
         <button type="button" className="hx-appcard__open" onClick={() => openAppTab(`${app.id}/${pane.id}`)}>
-          <Icon name="panel-right-open" size="sm" />
+          <Icon name="panel-right" size="sm" />
           <span>{t('next.appview.openInPane')}</span>
         </button>
       )}

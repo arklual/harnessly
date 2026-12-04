@@ -36,7 +36,7 @@ const VoiceStart = ({ machine, onStart, busy = false }: IVoiceStartProps) => {
               aria-disabled="true"
               label={t(label)}
               note={note}
-              onClick={() => goTo({ kind: ROUTE.settings, section: 'accounts' })}
+              onClick={() => goTo({ kind: ROUTE.settings, section: 'models' })}
             />
           )}
         </VoiceQuick>

@@ -254,6 +254,11 @@ type v2Machine struct {
 func (s *Service) v2List(w http.ResponseWriter, r *http.Request, u store.User, onHub bool) {
 	list, err := s.fleet(r.Context(), u.ID, onHub)
 	if err != nil {
+		if onHub && errors.Is(err, errFleetOff) && s.hasHubDesignOnly(r.Context(), u) {
+			w.Header().Set("Cache-Control", "no-store")
+			httpx.WriteJSON(w, http.StatusOK, []v2Machine{})
+			return
+		}
 		s.fail(w, r, err)
 		return
 	}
@@ -407,8 +412,10 @@ func (s *Service) fleetCall(w http.ResponseWriter, r *http.Request, u store.User
 	if me, settings := mePath(r.URL.Path); me {
 		// The person's settings are the hub user's, whatever machine is named: they never go to a runtime (HRN-890).
 		if _, err := s.fleet(r.Context(), u.ID, onHub); err != nil {
-			s.fail(w, r, err)
-			return
+			if !(onHub && errors.Is(err, errFleetOff) && s.hasHubDesignOnly(r.Context(), u)) {
+				s.fail(w, r, err)
+				return
+			}
 		}
 		s.serveMe(w, r, u, settings)
 		return
@@ -429,6 +436,22 @@ func (s *Service) fleetCall(w http.ResponseWriter, r *http.Request, u store.User
 			return
 		}
 		s.v2List(w, r, u, onHub)
+		return
+	}
+	if r.URL.Path == "/api/v2/provider-accounts" && id == "" {
+		if r.Method != http.MethodGet {
+			httpx.WriteError(w, r, httpx.ErrNotFound)
+			return
+		}
+		s.serveProviderAccounts(w, r, u, onHub)
+		return
+	}
+	if r.URL.Path == "/api/v2/settings/bundle" {
+		if r.Method != http.MethodGet {
+			httpx.WriteError(w, r, httpx.ErrNotFound)
+			return
+		}
+		s.serveSettingsBundle(w, r, u, onHub)
 		return
 	}
 	if id == "" && clusterPath(r.URL.Path) {

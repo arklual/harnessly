@@ -191,7 +191,10 @@ export const AgentAccount = ({ settings, credentials, limits, spend }: IAgentAcc
   return (
     <>
       <SeenAccounts seen={credentials.seen} />
-      <Group title={t('next.settings.agentPage.account')} card="hx-pcards hx-apage__account">
+      <Group
+        title={t('next.settings.agentPage.account')}
+        card={`hx-pcards hx-apage__account hx-apage__account--${provider}`}
+      >
         <ProviderCard
           logo={<i className="hx-agent" data-agent={provider} aria-hidden="true" />}
           name={name}

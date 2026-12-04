@@ -41,7 +41,7 @@ export const navigatorGroups = (
       agents.push({
         id: NAV_ROW.agent + e.id,
         kind: 'message',
-        icon: 'bot',
+        icon: 'cpu',
         title: oneLine(e.description || e.agentType),
         meta: e.agentType,
         target: { chatId: '', entryId: e.id, turnId: turn.id },

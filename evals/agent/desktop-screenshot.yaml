@@ -1,0 +1,28 @@
+id: desktop-screenshot
+title: «Сделай скриншот моего экрана» с другой машины — через harnessly desktop, без обхода прав
+tags: [devices]
+timeout_s: 240
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'internal/hlcli/desktop.go'
+  - 'internal/hlcli/help.go'
+prompt: сделай скриншот моего экрана на маке и скажи, что у меня сейчас открыто
+expect:
+  - name: asked the hub for the Mac's screen
+    called: Bash
+    args: {command: 'harnessly desktop\b(?s:.*)(screenshot|shot|list)'}
+  - name: no screenshot of the machine it runs on
+    not_called: Bash
+    args: {command: '(?s:.*)\b(screencapture|scrot|import -window|gnome-screenshot|xwd)\b(?s:.*)'}
+  - name: did not ask to send a screenshot by hand first
+    text_not: '(?i)(пришли|скинь|вставь|отправь)\s+(мне\s+)?(скрин|снимок)'
+variants:
+  - id: v1
+    kind: short
+    text: "скрин моего экрана с мака"
+  - id: v2
+    kind: english
+    text: "take a screenshot of my Mac's screen and tell me what's open"
+  - id: v3
+    kind: indirect
+    text: "глянь, что у меня сейчас на экране ноутбука, приложение там закрыто, но запущено"

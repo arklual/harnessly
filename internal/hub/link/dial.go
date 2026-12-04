@@ -77,8 +77,11 @@ type Dialer struct {
 
 	// serving counts the links being served and their Connected routines: Close waits for them, so what they write
 	// (the hello, the last seen, the end of the link) is done before the hub's database closes.
-	serving  sync.WaitGroup
-	stopMu   sync.Mutex
+	serving sync.WaitGroup
+	stopMu  sync.Mutex
+	// extra are the registries of other kinds of link this dialer serves (ServeDevice): Close ends them too.
+	extraMu  sync.Mutex
+	extra    []*Registry
 	stopping bool
 	// refusing is set by Refuse: new dials are answered 409 while the links already taken go on.
 	refusing atomic.Bool
@@ -109,6 +112,12 @@ func (d *Dialer) Close() {
 	d.stopMu.Unlock()
 	if d.Reg != nil {
 		d.Reg.CloseAll()
+	}
+	d.extraMu.Lock()
+	extra := d.extra
+	d.extraMu.Unlock()
+	for _, reg := range extra {
+		reg.CloseAll()
 	}
 	d.serving.Wait()
 }
@@ -501,4 +510,121 @@ func parseVersion(s string) (v [3]int, ok bool) {
 		v[i] = n
 	}
 	return v, true
+}
+
+// AdmitDevices checks the signed request of a machine about its person's devices (POST /agent/devices/*, HRN-1900)
+// and returns the machine. Its nonces are kept apart from the dial's.
+func (d *Dialer) AdmitDevices(r *http.Request) (store.Machine, error) {
+	m, err := d.admit(r, hubproto.VerifyDevices, false, "devices:")
+	return d.admitted(r, m, err)
+}
+
+// AdmitDevice checks the signed dial of a desktop shell (GET /device/v1, HRN-1900): the device, its key, the time, the
+// host and a fresh nonce. A revoked device is refused like a revoked machine.
+func (d *Dialer) AdmitDevice(r *http.Request) (store.Device, error) {
+	ip := ratelimit.IPKey(d.ClientIP(r))
+	if ok, _ := d.Limiter.Peek("dialfail:"+ip, failedDials, failWindow); !ok {
+		return store.Device{}, errDialFlooded
+	}
+	bad := func(reason, id string) (store.Device, error) {
+		d.Limiter.Allow("dialfail:"+ip, failedDials, failWindow)
+		d.log().Info("device dial refused", "reason", reason, "device", id, "ip", d.ClientIP(r))
+		return store.Device{}, errBadDial
+	}
+	a, err := hubproto.ParseDialHeader(r.Header.Get("Authorization"))
+	if err != nil || !strings.HasPrefix(a.MachineID, hubproto.DeviceIDPrefix) {
+		return bad("header", "")
+	}
+	dev, err := d.DB.S().DeviceByID(r.Context(), a.MachineID)
+	if errors.Is(err, store.ErrNotFound) {
+		return bad("unknown device", a.MachineID)
+	}
+	if err != nil {
+		return store.Device{}, err
+	}
+	pub, err := base64.StdEncoding.DecodeString(dev.PublicKey)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return bad("stored key", dev.ID)
+	}
+	now := d.now()
+	if err := hubproto.VerifyDeviceDial(ed25519.PublicKey(pub), a, d.Host, now); err != nil {
+		return bad(err.Error(), dev.ID)
+	}
+	if dev.RevokedAt != nil {
+		return store.Device{}, errRevoked
+	}
+	switch d.rememberUpTo("device:"+dev.ID, a.Nonce, now, maxNonces) {
+	case nonceReplayed:
+		return bad("replayed nonce", dev.ID)
+	case nonceFull:
+		return store.Device{}, errMachineBusy
+	}
+	return dev, nil
+}
+
+// DeviceHooks are what the hub does with a desktop shell's link (HRN-1900).
+type DeviceHooks struct {
+	// Allowed says whether devices are on for the device's person (the rollout switch); off answers 404.
+	Allowed func(r *http.Request, dev store.Device) bool
+	// Connected runs once the link is registered; Event for each event the shell sends, in order.
+	Connected func(l *Link, dev store.Device)
+	Event     func(l *Link, dev store.Device, ev Event)
+	// Disconnected runs when the link ends.
+	Disconnected func(l *Link, dev store.Device, current bool)
+}
+
+// ServeDevice runs the link of a desktop shell (GET /device/v1) in reg, a registry of devices apart from the machines'.
+// It speaks protocol 2 like an agent: the hub calls the shell's tools, the shell sends its hello and its rights.
+func (d *Dialer) ServeDevice(reg *Registry, hooks DeviceHooks) http.Handler {
+	d.extraMu.Lock()
+	d.extra = append(d.extra, reg)
+	d.extraMu.Unlock()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if d.refusing.Load() && !d.closing() {
+			http.Error(w, "hub draining", http.StatusConflict)
+			return
+		}
+		if !d.enter() {
+			http.Error(w, "hub stopping", http.StatusServiceUnavailable)
+			return
+		}
+		defer d.serving.Done()
+		dev, err := d.AdmitDevice(r)
+		if err == nil && hooks.Allowed != nil && !hooks.Allowed(r, dev) {
+			err = httpx.ErrNotFound
+		}
+		if err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
+		if err != nil {
+			return
+		}
+		l := New(conn, dev.ID, d.log())
+		l.AgentVersion = strings.TrimSpace(r.Header.Get("X-Harnessly-Shell-Version"))
+		l.Protocol = hubproto.Version
+		reg.Add(l)
+		if d.closing() {
+			l.Close(websocket.StatusGoingAway, "hub restarting")
+		}
+		d.log().Info("device linked", "device", dev.ID, "version", l.AgentVersion)
+		if hooks.Connected != nil {
+			d.serving.Add(1)
+			safego.Go("device connected", func() {
+				defer d.serving.Done()
+				hooks.Connected(l, dev)
+			})
+		}
+		err = l.Serve(context.Background(), func(ev Event) {
+			if hooks.Event != nil {
+				hooks.Event(l, dev, ev)
+			}
+		})
+		current := reg.Remove(l)
+		d.log().Info("device link ended", "device", dev.ID, "current", current, "reason", describe(err))
+		if hooks.Disconnected != nil {
+			hooks.Disconnected(l, dev, current)
+		}
+	})
 }

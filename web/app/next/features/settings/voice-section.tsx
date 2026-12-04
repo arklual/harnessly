@@ -54,6 +54,8 @@ export interface IVoiceSectionProps {
   /** Resolves with the machine's refusal in words, null when it kept the server. */
   onRemote: (form: IRemoteForm) => Promise<string | null>;
   onCopyInstall: () => void;
+  installingDecoder?: boolean;
+  onInstallDecoder?: () => void;
 }
 
 const stateText = (engine: IVoiceEngine): string => {
@@ -188,6 +190,8 @@ const VoiceSection = ({
   onBuiltin,
   onRemote,
   onCopyInstall,
+  installingDecoder = false,
+  onInstallDecoder,
 }: IVoiceSectionProps) => {
   // «Свой сервер» picked here, before the machine has a server to switch to.
   const [drafting, setDrafting] = useState(false);
@@ -226,9 +230,21 @@ const VoiceSection = ({
         >
           <Row type="link" label={stateText(engine)} hint={engine.decoder ? null : engine.install}>
             {!engine.decoder && (
-              <SetButton tone="ghost" icon="copy" onClick={onCopyInstall}>
-                {t('next.settings.voice.copy')}
-              </SetButton>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {onInstallDecoder && (
+                  <SetButton
+                    tone="primary"
+                    icon="download"
+                    busy={installingDecoder}
+                    onClick={onInstallDecoder}
+                  >
+                    {installingDecoder ? t('next.settings.installing') : t('next.settings.install')}
+                  </SetButton>
+                )}
+                <SetButton tone="ghost" icon="copy" onClick={onCopyInstall}>
+                  {t('next.settings.voice.copy')}
+                </SetButton>
+              </div>
             )}
           </Row>
           {engine.choosable && (

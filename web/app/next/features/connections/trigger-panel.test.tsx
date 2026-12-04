@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import TriggerPanel from '@/next/features/connections/trigger-panel';
+import TriggerPanel, { API_CANDIDATE, TriggerForm } from '@/next/features/connections/trigger-panel';
+import { draftText, NEW_CHAT, setDraftText } from '@/next/stores/drafts';
 import { readCandidate, readPreset, type ITriggerApi } from '@/next/features/connections/triggers-api';
 import { pinLocale } from '@/next/i18n';
 
@@ -55,24 +56,26 @@ const api = (over: Partial<ITriggerApi> = {}): ITriggerApi => ({
 });
 
 describe('TriggerPanel', () => {
-  it('shows a chip for each tool that fits, with its name for a person', async () => {
-    render(<TriggerPanel api={api()} />);
-    expect(await screen.findByRole('button', { name: 'Новые сообщения в канале' })).toBeTruthy();
-    expect(screen.getByText('Может быть триггером:')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'x' })).toBeNull();
+  it('opens no form: the button drafts a chat in which the agent picks triggers with the person', () => {
+    setDraftText(NEW_CHAT, '');
+    const a = api();
+    render(<TriggerPanel api={a} name="Mattermost" />);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(a.load).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Подобрать триггеры с агентом' }));
+    const draft = draftText(NEW_CHAT);
+    expect(draft).toContain('«Mattermost»');
+    expect(draft).toContain('выбором прямо в чате');
   });
+});
 
-  it('draws nothing when no tool fits', async () => {
-    const a = api({ load: vi.fn(async () => ({ ok: true as const, value: [post] })) });
-    const { container } = render(<TriggerPanel api={a} />);
-    await waitFor(() => expect(a.load).toHaveBeenCalled());
-    expect(container.firstChild).toBeNull();
-  });
+const form = (a: ITriggerApi, candidate = posts) =>
+  render(<TriggerForm candidate={candidate} api={a} onClose={() => {}} />);
 
+describe('TriggerForm', () => {
   it('drafts from one call, checks and saves the recipe with the mode', async () => {
     const a = api();
-    render(<TriggerPanel api={a} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Новые сообщения в канале' }));
+    form(a);
     const draft = screen.getByRole('button', { name: /Черновик/ });
     expect((draft as HTMLButtonElement).disabled).toBe(true); // channel_id is required
     fireEvent.change(screen.getByRole('textbox', { name: /channel_id/ }), { target: { value: 'c1' } });
@@ -121,8 +124,7 @@ describe('TriggerPanel', () => {
         },
       })),
     });
-    render(<TriggerPanel api={a} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Новые сообщения в канале' }));
+    form(a);
     expect(screen.getByText(/Сохранённые данные входа остаются на машине/)).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: /channel_id/ }), { target: { value: 'c1' } });
     fireEvent.click(screen.getByRole('button', { name: /Черновик/ }));
@@ -151,8 +153,7 @@ describe('TriggerPanel', () => {
 
   it('sends the v2 fields: watch, facts, next page and the script', async () => {
     const a = api();
-    render(<TriggerPanel api={a} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Новые сообщения в канале' }));
+    form(a);
     fireEvent.change(screen.getByRole('textbox', { name: /channel_id/ }), { target: { value: 'c1' } });
     fireEvent.click(screen.getByRole('button', { name: /Черновик/ }));
     await screen.findByText('second');
@@ -184,9 +185,8 @@ describe('TriggerPanel', () => {
 
   it('on an API connection asks a GET path and query, without the classifier', async () => {
     const a = api();
-    render(<TriggerPanel api={a} isApi />);
+    form(a, API_CANDIDATE);
     expect(a.load).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Сделать триггером' }));
     fireEvent.change(screen.getByRole('textbox', { name: /Путь GET/ }), { target: { value: '/v1/jobs' } });
     fireEvent.change(screen.getByRole('textbox', { name: /Параметры/ }), {
       target: { value: 'since={{cursor}}\nstatus=done' },
@@ -221,6 +221,7 @@ describe('ReadyTriggers', () => {
     const webhook = { ...project, webhook: 'generic' };
     render(
       <TriggerPanel
+        name="x"
         api={api({ hubConfigured: true, presets: async () => ({ ok: true as const, value: [webhook] }) })}
       />,
     );
@@ -230,7 +231,10 @@ describe('ReadyTriggers', () => {
   it('turns a ready trigger on with its one field, no recipe to write', async () => {
     const enable = vi.fn(async () => ({ ok: true as const, value: { connection: 'cx9', note: '' } }));
     render(
-      <TriggerPanel api={api({ presets: async () => ({ ok: true as const, value: [project] }), enable })} />,
+      <TriggerPanel
+        name="x"
+        api={api({ presets: async () => ({ ok: true as const, value: [project] }), enable })}
+      />,
     );
     expect(await screen.findByText('Изменения в проекте')).toBeTruthy();
     const on = screen.getByRole('button', { name: 'Включить' });

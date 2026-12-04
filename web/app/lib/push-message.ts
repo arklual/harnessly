@@ -65,9 +65,9 @@ export const buildDesignPushMessage = ({ title, url, tag }: IDesignPushInput): I
   const body = t('lib.pushMessage.designBody', { title: clip(title, DESIGN_TITLE_MAX) });
   return {
     kind: 'design',
-    title: 'Sinopia Design',
+    title: 'Sinopia Studio',
     body,
-    conversationTitle: 'Sinopia Design',
+    conversationTitle: 'Sinopia Studio',
     detail: body,
     provider: 'claude',
     tabId: '',

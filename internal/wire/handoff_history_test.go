@@ -19,6 +19,9 @@ func TestHandoffHistoryValidationIsModeSpecific(t *testing.T) {
 		{"excerpt without text", withHandoff(base, HandoffExcerpt, "", ""), false},
 		{"excerpt with artifact", withHandoff(base, HandoffExcerpt, "context", testArtifactID), false},
 		{"note text", withHandoff(base, HandoffNote, "context", ""), true},
+		{"link clean", withHandoff(base, HandoffLink, "", ""), true},
+		{"link with text", withHandoff(base, HandoffLink, "context", ""), false},
+		{"link with artifact", withHandoff(base, HandoffLink, "", testArtifactID), false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

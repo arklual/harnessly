@@ -24,7 +24,7 @@ import (
 //	POST design/project/versions {artifact, name}  Сохранить версию
 //	POST design/project/versions/rename {artifact, revision, name}
 //	GET  design/project/versions/diff?artifact=&revision=
-//	POST design/project/versions/restore {artifact, revision}
+//	POST design/project/versions/restore {artifact, revision} → {revision, before}
 
 func (a *API) kitFail(r *http.Request, err error, what string) Answer {
 	var ke *KitError
@@ -281,13 +281,11 @@ func (a *API) ProjectVersionRestore(r *http.Request) Answer {
 		return *no
 	}
 	rev, _ := strField(body, "revision")
-	snap, err := a.L.RestoreProjectVersion(id, rev, a.personLine())
+	done, err := a.L.RestoreProjectVersion(id, rev, a.personLine())
 	if err != nil {
 		return a.kitFail(r, err, locale.Pick("restore the version", "вернуть версию"))
 	}
-	return JSON(r, http.StatusOK, struct {
-		Revision string `json:"revision"`
-	}{snap}, noStore())
+	return JSON(r, http.StatusOK, done, noStore())
 }
 
 // KitAdopt is POST design/kits/adopt {kit, dryRun}: the projects that carry a copy of the kit's themes move onto the

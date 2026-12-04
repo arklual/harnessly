@@ -1,0 +1,182 @@
+/* «Доски» and «Документы» (features/builtin-apps): their rows in the settings and in the welcome of a first launch,
+   and the window that tells of them once. */
+.hx-bapps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hx-bapps__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 16px;
+}
+.hx-bapps__row + .hx-bapps__row {
+  border-top: 1px solid var(--hx-border);
+}
+.hx-bapps__ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+  transition: opacity 200ms var(--hx-ease-out);
+}
+.hx-bapps__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: opacity 200ms var(--hx-ease-out);
+}
+.hx-bapps__name {
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-sm);
+}
+.hx-bapps__sub {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  line-height: 1.45;
+}
+.hx-bapps__row[data-on='false'] .hx-bapps__ic,
+.hx-bapps__row[data-on='false'] .hx-bapps__text {
+  opacity: 0.56;
+}
+.hx-bapps__fail {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: var(--hx-danger);
+  font-size: var(--hx-text-xs);
+}
+
+/* In the welcome of a first launch the rows sit on the card itself, without the settings' side padding. */
+.hx-learn-hello .hx-bapps {
+  margin: 0 0 14px;
+  padding-top: 4px;
+  border-top: 1px solid var(--hx-border);
+}
+.hx-learn-hello .hx-bapps__row {
+  min-height: 48px;
+  padding: 8px 0;
+}
+.hx-learn-hello .hx-bapps__row + .hx-bapps__row {
+  border-top: 0;
+}
+.hx-learn-hello .hx-bapps__fail {
+  padding: 0 0 12px;
+}
+
+.hx-bapps-intro {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 8970;
+  width: min(480px, calc(100vw - 32px));
+  box-sizing: border-box;
+  /* The black material of the cards that come from the top: its own tokens, so its buttons turn white on black. */
+  --hx-fg-1: var(--hx-ink-fg);
+  --hx-fg-2: var(--hx-ink-fg2);
+  --hx-fg-3: var(--hx-ink-fg3);
+  --hx-bg-app: var(--hx-ink-bg);
+  --hx-bg-raised: var(--hx-ink-bg);
+  --hx-bg-hover: var(--hx-ink-fill);
+  --hx-border: var(--hx-ink-line);
+  --hx-border-strong: var(--hx-ink-fill2);
+  --hx-accent: var(--hx-ink-fg);
+  --hx-accent-soft: var(--hx-ink-fill2);
+  --hx-focus: var(--hx-ink-focus);
+  --hx-primary: var(--hx-ink-fg);
+  --hx-primary-fg: var(--hx-ink-bg);
+  padding: 20px 18px 14px;
+  border-radius: 26px;
+  background: var(--hx-ink-bg);
+  box-shadow: var(--hx-ink-shadow);
+  color: var(--hx-ink-fg);
+  transform: translateX(-50%);
+  transform-origin: center top;
+  animation: hx-bapps-intro-in 460ms var(--hx-ink-spring) backwards;
+}
+.hx-bapps-intro[data-state='closing'] {
+  animation: hx-bapps-intro-out 280ms var(--hx-ease-out) forwards;
+  pointer-events: none;
+}
+.hx-bapps-intro__x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--hx-radius-full);
+  background: none;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+.hx-bapps-intro__x:hover {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+.hx-bapps-intro__x:focus-visible {
+  outline: 2px solid var(--hx-ink-focus);
+  outline-offset: 2px;
+}
+.hx-bapps-intro__title {
+  margin: 0 32px 8px 0;
+  font-size: 20px;
+  font-weight: var(--hx-weight-semibold);
+  line-height: 26px;
+  letter-spacing: -0.015em;
+}
+.hx-bapps-intro__text {
+  margin: 0 0 16px;
+  color: var(--hx-fg-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hx-bapps-intro__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* «Понятно» keeps to the right edge, also when a narrow window puts it on a line of its own. */
+.hx-bapps-intro__acts > .hx-btn:last-child {
+  margin-left: auto;
+}
+
+@keyframes hx-bapps-intro-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(-50%, -12px) scale(0.6, 0.4);
+  }
+}
+@keyframes hx-bapps-intro-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.9, 0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-bapps-intro,
+  .hx-bapps-intro[data-state='closing'] {
+    animation: none;
+  }
+  .hx-bapps__ic,
+  .hx-bapps__text {
+    transition: none;
+  }
+}

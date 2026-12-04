@@ -24,4 +24,9 @@ export interface IDesignComments {
   /** A place or a block is being picked for a comment. */
   on: boolean;
   toggle: () => void;
+  /** The open threads of the board on screen: the «Комментарии» button shows while there are any (HRN-1917). */
+  count: number;
+  /** The pins are shown over the board. */
+  shown: boolean;
+  toggleShown: () => void;
 }

@@ -18,5 +18,7 @@
   "next.guest.exit": "Выйти",
   "next.guest.newTab": "В новой вкладке",
   "next.guest.holdHint": "Удерживайте палец на блоке, чтобы оставить комментарий",
-  "next.guest.dragHint": "Потяните ручку вниз, чтобы выйти"
+  "next.guest.dragHint": "Потяните ручку вниз, чтобы выйти",
+  "next.guest.signIn": "Войти",
+  "next.guest.openWorkspace": "Открыть в Workspace"
 }

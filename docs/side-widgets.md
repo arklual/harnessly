@@ -115,7 +115,7 @@ The agent of a chat with apps (inside the wall) may make these widgets and nothi
 
 ## The left menu
 
-The rail's top holds the main buttons (new chat, search, Sinopia Design, «Приложения», «Ещё»). An installed app —
+The rail's top holds the main buttons (new chat, search, Sinopia Studio, «Приложения», «Ещё»). An installed app —
 Доски, Документы, Артефакты, one an agent made — is carried by hand from under «Приложения» up among the main buttons and
 back, right in the rail or in Настройки → Оформление → «Меню слева» (where the pin raises and lowers it too). The layout
 is the person's settings (`nav`: `order`, `hidden`, `apps`), the same on every device. There is no command for it: an

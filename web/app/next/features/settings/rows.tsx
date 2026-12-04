@@ -40,6 +40,10 @@ interface IRowProps {
   type: 'switch' | 'seg' | 'menu' | 'link';
   label: string;
   hint?: string | null;
+  /** Optional leading icon box (.hx-set__pm2-lg). */
+  icon?: string;
+  /** Optional compact «?» info tooltip shown beside the label (board #139). */
+  tip?: string | null;
   busy?: boolean;
   /** The setting cannot be changed from here: the row is shown dimmed, its hint says why. */
   off?: boolean;
@@ -48,7 +52,17 @@ interface IRowProps {
   children: ReactNode;
 }
 
-export const Row = ({ type, label, hint, busy = false, off = false, mark, children }: IRowProps) => (
+export const Row = ({
+  type,
+  label,
+  hint,
+  icon,
+  tip,
+  busy = false,
+  off = false,
+  mark,
+  children,
+}: IRowProps) => (
   <div
     className="hx-set__row"
     data-type={type}
@@ -57,8 +71,25 @@ export const Row = ({ type, label, hint, busy = false, off = false, mark, childr
     data-changed={mark ? true : undefined}
     aria-busy={busy || undefined}
   >
+    {icon && (
+      <span className="hx-set__pm2-lg" aria-hidden="true">
+        <Icon name={icon} size="sm" />
+      </span>
+    )}
     <div className="hx-set__row-text">
-      <span className="hx-set__row-label">{label}</span>
+      <span className="hx-set__row-label">
+        {label}
+        {tip && (
+          <span className="hx-set__qtip" tabIndex={0} aria-label={tip}>
+            <span className="hx-set__qtip-ic" aria-hidden="true">
+              ?
+            </span>
+            <span className="hx-set__qtip-pop" role="tooltip">
+              {tip}
+            </span>
+          </span>
+        )}
+      </span>
       {hint && <span className="hx-set__row-hint">{hint}</span>}
       {mark}
     </div>
@@ -233,14 +264,16 @@ const portal = (phone: boolean, node: ReactNode): ReactNode =>
 interface ISwitchRowProps {
   label: string;
   hint?: string | null;
+  icon?: string;
+  tip?: string | null;
   on: boolean;
   busy?: boolean;
   mark?: ReactNode;
   onChange: (on: boolean) => void;
 }
 
-export const SwitchRow = ({ label, hint, on, busy, mark, onChange }: ISwitchRowProps) => (
-  <Row type="switch" label={label} hint={hint} busy={busy} mark={mark}>
+export const SwitchRow = ({ label, hint, icon, tip, on, busy, mark, onChange }: ISwitchRowProps) => (
+  <Row type="switch" label={label} hint={hint} icon={icon} tip={tip} busy={busy} mark={mark}>
     <Switch label={label} checked={on} onChange={onChange} />
   </Row>
 );
@@ -248,6 +281,8 @@ export const SwitchRow = ({ label, hint, on, busy, mark, onChange }: ISwitchRowP
 interface ISegRowProps<V extends string | number> {
   label: string;
   hint?: string | null;
+  icon?: string;
+  tip?: string | null;
   value: V | null;
   choices: readonly { value: V; label: string; icon?: string; art?: ReactNode }[];
   busy?: boolean;
@@ -259,6 +294,8 @@ interface ISegRowProps<V extends string | number> {
 export const SegRow = <V extends string | number>({
   label,
   hint,
+  icon,
+  tip,
   value,
   choices,
   busy,
@@ -266,7 +303,7 @@ export const SegRow = <V extends string | number>({
   mark,
   onPick,
 }: ISegRowProps<V>) => (
-  <Row type="seg" label={label} hint={hint} busy={busy} off={off} mark={mark}>
+  <Row type="seg" label={label} hint={hint} icon={icon} tip={tip} busy={busy} off={off} mark={mark}>
     <SegControl label={label} value={value as V} choices={choices} onPick={onPick} disabled={off} />
   </Row>
 );
@@ -274,6 +311,8 @@ export const SegRow = <V extends string | number>({
 interface IMenuRowProps {
   label: string;
   hint?: string | null;
+  icon?: string;
+  tip?: string | null;
   value: string | number | null;
   choices: readonly IChoice[];
   busy?: boolean;
@@ -282,8 +321,19 @@ interface IMenuRowProps {
   onPick: (value: string | number | null) => void;
 }
 
-export const MenuRow = ({ label, hint, value, choices, busy, off, mark, onPick }: IMenuRowProps) => (
-  <Row type="menu" label={label} hint={hint} busy={busy} off={off} mark={mark}>
+export const MenuRow = ({
+  label,
+  hint,
+  icon,
+  tip,
+  value,
+  choices,
+  busy,
+  off,
+  mark,
+  onPick,
+}: IMenuRowProps) => (
+  <Row type="menu" label={label} hint={hint} icon={icon} tip={tip} busy={busy} off={off} mark={mark}>
     <MenuControl label={label} value={value} choices={choices} onPick={onPick} disabled={off} />
   </Row>
 );

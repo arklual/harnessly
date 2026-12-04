@@ -14,12 +14,14 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
-// machineNotice puts a news of the hub (a request for access, a comment, a mention on a design) into the notices of
-// the person's own machines (the design's machine when they have none), for the person it is for, when the hub's own notices are off for them (switch
-// hub-notices, the default): the machine's store is what their window reads then. Without it the news reached nobody's
-// bell, and the person learned of a request only by opening the design. It reports whether the machine took it.
-func machineNotice(ctx context.Context, db *store.DB, px *proxy.Service, hubURL, platform, machineID, email, key, title, text, link string) bool {
-	if px == nil || db == nil || machineID == "" || email == "" || key == "" {
+// machineNotice puts a news of the hub (a request for access, a comment, a mention on a design) where the person's
+// window reads it, on each of their own machines (the design's machine when they have none in its space): the hub's own
+// notices (ring) for a machine where the switch hub-notices is on for them, else the machine's store. The switch is
+// turned on per person and machine, so it is asked for the person's machines, never for the machine the news came from:
+// a comment written over a teammate's machine rang the owner's bell only where the owner's window does not read it.
+// It reports whether any took it.
+func machineNotice(ctx context.Context, db *store.DB, px *proxy.Service, hubURL, platform string, hub hubBell, machineID, email, key, title, text, link string) bool {
+	if db == nil || machineID == "" || email == "" || key == "" {
 		return false
 	}
 	m, err := db.S().MachineByID(ctx, machineID)
@@ -46,13 +48,27 @@ func machineNotice(ctx context.Context, db *store.DB, px *proxy.Service, hubURL,
 	if len(targets) == 0 {
 		targets = []store.Machine{m}
 	}
-	took := false
+	took, rung := false, false
 	for _, target := range targets {
-		if putOn(ctx, px, hubURL, platform, target, u, body) {
+		if hub != nil && hub.Reads(ctx, u.Email, target.ID) {
+			// The hub's notices are one list for all the person's machines: one ring is enough.
+			if !rung {
+				rung = hub.Ring(ctx, target.ID, u.Email, key, title, text, link)
+			}
+			took = took || rung
+			continue
+		}
+		if px != nil && putOn(ctx, px, hubURL, platform, target, u, body) {
 			took = true
 		}
 	}
 	return took
+}
+
+// hubBell is the hub's own notices: whether a person's window on a machine reads them, and a news put there.
+type hubBell interface {
+	Reads(ctx context.Context, email, machineID string) bool
+	Ring(ctx context.Context, machineID, email, key, title, text, link string) bool
 }
 
 // putOn sends one notice to one machine as the person it is for.

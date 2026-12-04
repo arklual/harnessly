@@ -226,6 +226,9 @@ func (a *api) machineAgentPost(c *call) bool {
 	return true
 }
 
+// SafetyReadOnlyDraft is the hub's safetyMode of a run that may only read and draft (internal/hub/dot SafetyReadOnlyDraft).
+const SafetyReadOnlyDraft = "read_only_draft"
+
 // POST <platform>/automations/start: the automation's Claude conversation, tagged as one.
 func (a *api) automationStart(c *call) {
 	if !a.machineAgentPost(c) {
@@ -246,6 +249,14 @@ func (a *api) automationStart(c *call) {
 		c.fail(400, refusal)
 		return
 	}
+	// A run fed by someone else's words (the hub's Dot on an outside letter or chat, HRN-1915) starts able only to read:
+	// the CLI's restricted mode, not words of the prompt.
+	if mode, _ := c.str("safetyMode"); mode == SafetyReadOnlyDraft {
+		if choice == nil {
+			choice = &agents.Launch{}
+		}
+		choice.ReadOnly = true
+	}
 	cwd, _ := c.str("cwd")
 	var env []launch.EnvEntry
 	if v, _ := c.field("env"); jsvalue.Truthy(v) {
@@ -263,7 +274,7 @@ func (a *api) automationStart(c *call) {
 	}
 	ws, _ := c.str("workspaceId")
 	conv := a.start(c, launch.Options{Provider: agents.Claude, WorkspaceID: ws, Prompt: &prompt, Launch: choice, Cwd: cwd, Env: env,
-		Meta: automationMeta(appFrom(c))})
+		Meta: automationMeta(appFrom(c), fromHidden(c))})
 	if conv != nil {
 		c.reply(201, jsvalue.NewObject("conversationId", conv.String("id")))
 	}
@@ -272,12 +283,31 @@ func (a *api) automationStart(c *call) {
 // automationMeta is an automation chat's metadata: its mode, and the hub's mark of the run when it sent one (HRN-1284),
 // so the chat stands in the routines' folder of the sidebar under its rule's name. The prompt is the hub's own and is
 // not wrapped, and no app is turned on: the folder is not an app's.
-func automationMeta(from *wire.ChatFrom) *jsvalue.Object {
+//
+// A hidden run (the hub's Dot worker, HRN-1914) is kept off the sidebar: its chat is marked a background one and opens
+// only by its link.
+func automationMeta(from *wire.ChatFrom, hidden bool) *jsvalue.Object {
 	meta := jsvalue.NewObject("mode", "automation")
 	if from != nil {
-		meta.Set("from", jsvalue.NewObject("app", from.App, "label", from.Label, "title", from.Title))
+		f := jsvalue.NewObject("app", from.App, "label", from.Label, "title", from.Title)
+		if hidden {
+			f.Set("hidden", true)
+		}
+		meta.Set("from", f)
 	}
 	return meta
+}
+
+// fromHidden is the start's from.hidden: the run asks to stay off the sidebar.
+func fromHidden(c *call) bool {
+	v, _ := c.field("from")
+	o, ok := v.(*jsvalue.Object)
+	if !ok {
+		return false
+	}
+	h, _ := o.Get("hidden")
+	b, _ := h.(bool)
+	return b
 }
 
 // POST <platform>/docs/deliver: a person's comment for the conversation its document is bound to.

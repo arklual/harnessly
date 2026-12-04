@@ -412,23 +412,25 @@ const (
 	ViaExcerpt OriginVia = "excerpt"
 	ViaNote    OriginVia = "note"
 	ViaHistory OriginVia = "history"
+	ViaLink    OriginVia = "link"
 )
 
 // OriginVias is every OriginVia, in the schema's order.
-var OriginVias = []OriginVia{ViaSession, ViaExcerpt, ViaNote, ViaHistory}
+var OriginVias = []OriginVia{ViaSession, ViaExcerpt, ViaNote, ViaHistory, ViaLink}
 
 // HandoffMode is how a conversation's context goes to a new one on another agent or model: an excerpt of its
-// transcript, or a note its own agent writes for the next one.
+// transcript, a note its own agent writes, full history, or a clean chat with only a link back.
 type HandoffMode string
 
 const (
 	HandoffExcerpt HandoffMode = "excerpt"
 	HandoffNote    HandoffMode = "note"
 	HandoffHistory HandoffMode = "history"
+	HandoffLink    HandoffMode = "link"
 )
 
 // HandoffModes is every HandoffMode, in the schema's order.
-var HandoffModes = []HandoffMode{HandoffExcerpt, HandoffNote, HandoffHistory}
+var HandoffModes = []HandoffMode{HandoffExcerpt, HandoffNote, HandoffHistory, HandoffLink}
 
 // DraftMode is the text a handoff draft is: an excerpt or a note for a handoff, or the result note a fork sends back
 // into the conversation it came from.

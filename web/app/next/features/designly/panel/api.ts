@@ -133,14 +133,33 @@ export const fetchSiteComments = async (
   artifact: string,
   signal?: AbortSignal,
   card?: string,
-): Promise<ISiteComment[]> => {
-  const qs = `artifact=${encodeURIComponent(artifact)}${card ? `&card=${encodeURIComponent(card)}` : ''}`;
-  const answer = await readOrSnapshot(m, site(`/comments?${qs}`), {
-    signal,
-    cache: 'no-store',
-  });
+): Promise<ISiteComment[]> => (await readSiteComments(m, artifact, { signal, card })).list;
+
+/** How long a waiting read of the comments is given: the runtime answers by 25 s. */
+export const COMMENTS_WAIT_MS = 35_000;
+
+/** The comments and the name of the list (`sig`); with `since` (the name of the list the page has) the runtime waits
+ *  for a change before it answers (HRN-1917), so a new comment shows in a moment. */
+export const readSiteComments = async (
+  m: MachineId,
+  artifact: string,
+  o: { signal?: AbortSignal; card?: string; since?: string },
+): Promise<{ list: ISiteComment[]; sig: string }> => {
+  const qs =
+    `artifact=${encodeURIComponent(artifact)}` +
+    (o.card ? `&card=${encodeURIComponent(o.card)}` : '') +
+    (o.since ? `&since=${encodeURIComponent(o.since)}` : '');
+  const path = site(`/comments?${qs}`);
+  const init = { signal: o.signal, cache: 'no-store' as const };
+  // A waiting read goes to the machine alone and may take as long as the runtime waits; the snapshot is for a plain one.
+  const answer = o.since
+    ? await runtimeJson<unknown>(m, path, init, COMMENTS_WAIT_MS)
+    : await readOrSnapshot<unknown>(m, path, init);
   const list = isRecord(answer) && Array.isArray(answer.comments) ? answer.comments : [];
-  return list.map(readSiteComment).filter((c): c is ISiteComment => c !== null);
+  return {
+    list: list.map(readSiteComment).filter((c): c is ISiteComment => c !== null),
+    sig: isRecord(answer) && typeof answer.sig === 'string' ? answer.sig : '',
+  };
 };
 
 export interface ICommentDraft {

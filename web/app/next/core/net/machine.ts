@@ -5,6 +5,9 @@
 import type { MachineId } from '@/next/protocol/v2';
 import { platformApi } from '@/platform/config';
 
+/** Sentinel machine id for hub-only Sinopia viewing when the signed-in person has no admitted machines. */
+export const HUB_MACHINE = 'hub' as MachineId;
+
 type Path = `/${string}`;
 
 /** The prefix the runtime put in <meta name="api-base"> (e.g. /agents), without the trailing slash. */

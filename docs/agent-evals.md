@@ -81,7 +81,7 @@ tracker, documents and stands, the task keys) and the agents' environment (a pro
 Anthropic's). A scenario may add runtime settings of its own. Logins live in `<root>/login/` as copies without refresh
 tokens (`claude-credentials.json`, `claude-account.json`, `codex-auth.json`).
 
-Scenarios that export a Sinopia Design page need a browser in the stand: put Chrome (or chrome-headless-shell, with a
+Scenarios that export a Sinopia Studio page need a browser in the stand: put Chrome (or chrome-headless-shell, with a
 wrapper that sets its libraries) in a `--tools` folder and name it in the setup's `RUNTIME_DESIGN_CHROME` (runtime and
 agent environment both, with `RUNTIME_DESIGN_CHROME_ARGS: --no-sandbox` under Landlock). Without it the agent calls
 `harnessly design export` rightly and the export fails, which is the stand's fault, not the agent's. Pick a

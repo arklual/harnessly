@@ -129,6 +129,28 @@ func TestAntigravityBridgeRetryIsNoUserMessage(t *testing.T) {
 	}
 }
 
+func TestAntigravityUserMediaImages(t *testing.T) {
+	withText := `{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-03T15:01:28Z","content":"<USER_REQUEST>look</USER_REQUEST><ADDITIONAL_METADATA>meta</ADDITIONAL_METADATA>","media":[{"mime_type":"image/jpeg","uri":"/home/u/.gemini/antigravity-cli/brain/c1/.user_uploaded/a.jpg"},{"mime_type":"image/png","uri":"file:///home/u/.gemini/antigravity-cli/brain/c1/.user_uploaded/b.png"}]}` + "\n"
+	imageOnly := `{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-03T15:02:00Z","content":"<USER_REQUEST></USER_REQUEST>","media":[{"mime_type":"image/png","uri":"/home/u/.gemini/antigravity-cli/brain/c1/.user_uploaded/c.png"}]}` + "\n"
+	entries := ParseAntigravityContent(withText + imageOnly)
+	if len(entries) != 2 {
+		t.Fatalf("entries: %d", len(entries))
+	}
+	if entries[0].String("text") != "look" {
+		t.Fatalf("text: %q", entries[0].String("text"))
+	}
+	got0, _ := entries[0].Get("images")
+	want0 := []any{"/home/u/.gemini/antigravity-cli/brain/c1/.user_uploaded/a.jpg", "/home/u/.gemini/antigravity-cli/brain/c1/.user_uploaded/b.png"}
+	if !reflect.DeepEqual(got0, want0) {
+		t.Fatalf("images[0]: got %v, want %v", got0, want0)
+	}
+	got1, _ := entries[1].Get("images")
+	want1 := []any{"/home/u/.gemini/antigravity-cli/brain/c1/.user_uploaded/c.png"}
+	if !reflect.DeepEqual(got1, want1) {
+		t.Fatalf("images[1]: got %v, want %v", got1, want1)
+	}
+}
+
 // Native calls are told as Claude Code's tools, each paired with its own result by step, the plan as tasks.
 func TestAntigravityToolsLikeClaude(t *testing.T) {
 	line := func(s string) string { return s + "\n" }

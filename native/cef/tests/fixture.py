@@ -1,0 +1,85 @@
+import http.server
+import sys
+from pathlib import Path
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        cross = f"http://localhost:{self.server.server_port}"
+        if self.path == "/contract-ping":
+            self.send_response(204)
+            self.end_headers()
+            return
+        self.send_response(200)
+        if self.path == "/cookie":
+            self.send_header("Content-Type", "text/plain")
+            body = self.headers.get("Cookie", "")
+        else:
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            body = self.page(cross)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def page(self, cross):
+        match self.path:
+            case "/":
+                return f"""<!doctype html>
+<title>Harnessly test hub</title>
+<script>
+const frames = window.fixtureState = {{}};
+window.fixtureHandshake = typeof window.harnessly;
+addEventListener('unhandledrejection', event => {{
+  window.fixtureResult = {{error: String(event.reason)}};
+}});
+function report() {{
+  if (frames.same && frames.opaque && frames.cross && frames.protocol) {{
+    window.fixtureResult = {{ ...frames, mainIpc: typeof ipc }};
+  }}
+}}
+addEventListener('message', event => {{
+  for (const id of ['same', 'opaque', 'cross']) {{
+    if (event.source === document.getElementById(id)?.contentWindow) {{
+      frames[id] = event.data;
+      report();
+    }}
+  }}
+}});
+window.harnessly?.ready().then(info => {{
+  window.fixtureHandshake = "resolved";
+  frames.protocol = info.protocol;
+  report();
+}}).catch(error => {{ window.fixtureResult = {{error: String(error)}}; }});
+</script>
+<iframe id="same" src="/frame"></iframe>
+<iframe id="opaque" sandbox="allow-scripts" src="/opaque"></iframe>
+<iframe id="cross" src="{cross}/frame"></iframe>
+"""
+            case "/frame":
+                return """<!doctype html><script>
+parent.postMessage([typeof harnessly, typeof ipc], '*');
+</script>"""
+            case "/opaque":
+                return """<!doctype html><script>
+let blocked = false;
+try { void parent.harnessly; } catch (_) { blocked = true; }
+parent.postMessage([typeof harnessly, typeof ipc, blocked], '*');
+</script>"""
+            case "/desktop-browser-contract":
+                return (Path(__file__).resolve().parents[3] / "tools/desktop-bench/click-page.html").read_text(encoding="utf-8")
+            case "/panel":
+                return f"""<!doctype html><title>Panel</title>
+<p>Panel fixture</p>
+<input aria-label="Browser input" style="position:absolute;left:70px;top:45px;width:160px;height:30px">
+<iframe style="margin-top:100px" src="{cross}/oopif"></iframe>
+"""
+            case "/oopif":
+                return "<!doctype html><p>Cross-site frame</p>"
+            case _:
+                return "<!doctype html><p>Popup fixture</p>"
+
+
+# Listen on IPv4; localhost falls back to IPv4 and is a distinct Chromium site.
+with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    Path(sys.argv[1]).write_text(f"http://127.0.0.1:{server.server_port}")
+    server.serve_forever()

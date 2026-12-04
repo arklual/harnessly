@@ -68,6 +68,8 @@ type deps struct {
 	ReadChat func(ctx context.Context, chat string) (string, error)
 	// GPTModelsChanged rewrites the running GPT proxy after Codex refreshes its model manifest.
 	GPTModelsChanged func()
+	// RefreshMachine pushes fresh agent/tool availability to the hub after a runtime install.
+	RefreshMachine func()
 }
 
 // platformAPI is the prefix of the routes the platform's own pages call (peers, commands, file previews…); the

@@ -207,7 +207,9 @@ export const forkConversation = (m: MachineId, id: ConvId, atTurn?: TurnId) =>
   opening(m, runCommand(m, 'conversation.fork', atTurn ? { id, atTurn } : { id }));
 
 type HandoffContext =
-  { mode: 'history'; artifactId: string } | { mode: Exclude<HandoffMode, 'history'>; text: string };
+  | { mode: 'history'; artifactId: string }
+  | { mode: 'link' }
+  | { mode: Exclude<HandoffMode, 'history' | 'link'>; text: string };
 
 /** A new conversation on another agent or model that starts from approved text or a private history artifact. */
 export const handoffConversation = (

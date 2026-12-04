@@ -310,11 +310,44 @@ func TestChosenTeamLevelPassesAClosedMachine(t *testing.T) {
 	if role := listed(); role != "" {
 		t.Fatalf("a default team level of a private machine let the mate in: %q", role)
 	}
+	// The access dialog must reflect the real effective team level (null, not fake edit), so the owner can enable it.
+	viewBefore, err := r.svc.viewOf(ctx, r.owner, r.ownerU.Email, "team-site")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ht, _ := viewBefore["homeTeam"].(map[string]any); ht == nil || ht["role"] != nil {
+		t.Fatalf("unchosen default team level on private machine must show role=nil, got %+v", ht)
+	}
+	// Snapshot pushed to the runtime must agree with fold (no team access before explicit choice).
+	snapBefore, err := r.svc.build(ctx, r.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := snapBefore.People[normEmail(r.mateU.Email)].Projects["team-site"]; ok {
+		t.Fatalf("snapshot leaked unchosen default team level on private machine to mate")
+	}
+	if p, ok := HubRoute("/api/platform/access/design/team-site/team"); !ok || p != "team-site" {
+		t.Fatalf("HubRoute(/access/design/team-site/team) = (%q, %v), want (team-site, true)", p, ok)
+	}
 	if err := r.svc.write(ctx, r.owner, func(tx *txn) error { return tx.setTeam("team-site", r.ownerU.Email, roleComment) }); err != nil {
 		t.Fatal(err)
 	}
 	if role := listed(); role != roleComment {
 		t.Fatalf("the team level the owner chose: role %q, want %q", role, roleComment)
+	}
+	viewAfter, err := r.svc.viewOf(ctx, r.owner, r.ownerU.Email, "team-site")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ht, _ := viewAfter["homeTeam"].(map[string]any); ht == nil || ht["role"] != roleComment {
+		t.Fatalf("chosen team level must show role=%q, got %+v", roleComment, ht)
+	}
+	snapAfter, err := r.svc.build(ctx, r.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := snapAfter.People[normEmail(r.mateU.Email)].Projects["team-site"]; g.Role != roleComment {
+		t.Fatalf("snapshot after setTeam: mate role = %q, want %q", g.Role, roleComment)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/apns"
 	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
@@ -48,20 +49,34 @@ func (s *service) subscribe(r *http.Request, body any) (int, any, http.Header) {
 		}
 		endpoint, _ := getOr(sub, "endpoint").(string)
 		keys := getOr(sub, "keys")
-		if endpoint == "" || !httpsURL.MatchString(endpoint) || !jsvalue.Truthy(getOr(keys, "p256dh")) || !jsvalue.Truthy(getOr(keys, "auth")) {
-			return answer(r, 400, errorBody("Invalid subscription"), nil)
-		}
-		deviceID, _ := getOr(body, "deviceId").(string)
 		var mobile *bool
 		if m, ok := getOr(body, "mobile").(bool); ok {
 			mobile = &m
 		}
+		// The iOS app (HRN-1903) registers its APNs device token instead of a Web Push subscription: {apns:{env, token}}.
+		if native, has := field(body, "apns"); has && !nullish(native, has) {
+			env, _ := getOr(native, "env").(string)
+			token, _ := getOr(native, "token").(string)
+			token = strings.ToLower(token)
+			if (env != apns.Production && env != apns.Sandbox) || !apns.ValidToken(token) {
+				return answer(r, 400, errorBody("Invalid subscription"), nil)
+			}
+			endpoint, keys = apns.Endpoint(env, token), nil
+			yes := true
+			mobile = &yes
+		} else if endpoint == "" || !httpsURL.MatchString(endpoint) || !jsvalue.Truthy(getOr(keys, "p256dh")) || !jsvalue.Truthy(getOr(keys, "auth")) {
+			return answer(r, 400, errorBody("Invalid subscription"), nil)
+		}
+		deviceID, _ := getOr(body, "deviceId").(string)
 		// The machine the page reached this runtime through: the hub drops ?machine= on its way, so the page names it.
 		via, _ := getOr(body, "machine").(string)
 		if via == "" {
 			via = r.URL.Query().Get("machine")
 		}
 		info := push.DeviceInfo{UserAgent: r.Header.Get("User-Agent"), Via: via}
+		if strings.HasPrefix(endpoint, apns.Scheme) {
+			info.Name = push.NativeAppName(info.UserAgent)
+		}
 		if len(info.Via) > 128 {
 			info.Via = ""
 		}

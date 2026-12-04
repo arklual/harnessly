@@ -61,6 +61,7 @@ vi.mock('@/next/features/designly/versions/versions-api', async (original) => ({
 vi.mock('@/next/features/designly/panel/api', async (original) => ({
   ...(await original<typeof import('@/next/features/designly/panel/api')>()),
   fetchSiteComments: () => Promise.resolve([]),
+  readSiteComments: () => Promise.resolve({ list: [], sig: '' }),
   fetchSiteProps: () => Promise.resolve({}),
   fetchDesignDevice: () => Promise.resolve(''),
 }));

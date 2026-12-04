@@ -607,6 +607,17 @@ type DeckCommentSpec struct {
 	Block  string
 	// A 3D scene's pin (HRN-1679): set, the comment is one (AddScene3DComment), Page, X and Y are not used.
 	Scene *Scene3DAnchor
+	// By is who writes it, as the request names them (HRN-1917); nil: the machine's person, as before — a teammate's
+	// comment through the hub was saved in the owner's name.
+	By *DeckPerson
+}
+
+// commentAuthor is the comment's author: the person the request names, else the machine's.
+func (l *Library) commentAuthor(spec DeckCommentSpec) (DeckPerson, error) {
+	if spec.By != nil && (spec.By.Email != "" || spec.By.Name != "") {
+		return *spec.By, nil
+	}
+	return l.author()
 }
 
 func cleanCommentText(s string) string {
@@ -640,6 +651,9 @@ func (l *Library) writeCommentFile(id, name string, v any) error {
 		return errors.New(dir + " is not a plain folder")
 	}
 	_, err := writeIfChanged(filepath.Join(dir, name+".json"), deckJSON(v))
+	if err == nil {
+		l.commentsChanged(id)
+	}
 	return err
 }
 
@@ -668,7 +682,7 @@ func (l *Library) AddDeckComment(id string, spec DeckCommentSpec) (DeckComment, 
 	if existing, _ := l.ReadDeckComments(id); len(existing) >= maxDeckComments {
 		return DeckComment{}, deckErr(http409, "Too many comments on the deck", "Слишком много комментариев к презентации")
 	}
-	by, err := l.author()
+	by, err := l.commentAuthor(spec)
 	if err != nil {
 		return DeckComment{}, err
 	}

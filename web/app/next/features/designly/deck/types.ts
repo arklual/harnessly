@@ -325,8 +325,8 @@ export const DECK_SCREEN = {
 } as const;
 export type TDeckScreen = (typeof DECK_SCREEN)[keyof typeof DECK_SCREEN];
 
-/** The left panel: docked, over the canvas, hidden (`data-panel`). */
-export const DECK_PANEL = { dock: 'dock', float: 'float', off: 'off' } as const;
+/** The chat panel: docked left/right, floating over the canvas, bottom island, or hidden (`data-panel`). */
+export const DECK_PANEL = { dock: 'dock', float: 'float', island: 'island', off: 'off' } as const;
 export type TDeckPanelMode = (typeof DECK_PANEL)[keyof typeof DECK_PANEL];
 
 export const DECK_TAB = { chat: 'chat', notes: 'notes', comments: 'comments' } as const;

@@ -445,6 +445,27 @@ export class FakeHub {
     // the person's own apps (client API): the switch is off in the fake hub, the consent page answers as the hub does
     if (method === 'GET' && path === '/api/me/tokens') return { on: false, tokens: [] };
     if (m(/^\/api\/me\/tokens\/([^/]+)$/) && method === 'DELETE') return undefined;
+    // the person's paired computers (docs/hub/devices.md): one Mac on the link, the rights it gave
+    if (method === 'GET' && path === '/api/me/devices')
+      return {
+        grants: ['screen', 'browser', 'files', 'apps', 'clipboard'],
+        devices: [
+          {
+            id: 'dv_fake1',
+            name: 'MacBook Pro',
+            os: 'macos',
+            arch: 'aarch64',
+            shellVersion: '0.9.0',
+            online: true,
+            grants: { screen: true, browser: true, files: ['/Users/me/Documents'] },
+            rights: ['screen', 'browser', 'files'],
+            tools: ['screenshot', 'browser.open', 'files.list', 'files.read'],
+            createdAt: '2026-12-01T09:00:00Z',
+            lastSeenAt: '2026-12-03T10:00:00Z',
+          },
+        ],
+      };
+    if (m(/^\/api\/me\/devices\/([^/]+)$/) && (method === 'PATCH' || method === 'DELETE')) return undefined;
     if (method === 'GET' && path === '/api/auth/device') {
       if (!query.get('code')) throw this.err(404, 'code_unknown');
       return {

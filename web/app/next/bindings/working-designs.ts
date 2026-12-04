@@ -1,5 +1,5 @@
 // The sidebar's designs at work on the open machine: the library as the last read left it at once, then read anew when
-// the machine changes, the link comes back or the person goes to Sinopia Design (`fresh` changes), kept to the ones the
+// the machine changes, the link comes back or the person goes to Sinopia Studio (`fresh` changes), kept to the ones the
 // live chats work on and the open one. null until the first read; a failed read keeps what is shown.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchLibrary, keptLibrary, type IDesign } from '@/next/features/designly/api';

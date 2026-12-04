@@ -23,9 +23,11 @@ interface IGptSwitchProps {
   onSwitch: (on: boolean) => Promise<string | null>;
   /** A row of a settings card: the switch says it is on, no line under it lists the models. */
   quiet?: boolean;
+  /** Optional leading icon box (.hx-set__pm2-lg) to align with primary agent rows. */
+  icon?: string;
 }
 
-const GptSwitch = ({ kind = 'gpt', preset, ready, onSwitch, quiet = false }: IGptSwitchProps) => {
+const GptSwitch = ({ kind = 'gpt', preset, ready, onSwitch, quiet = false, icon }: IGptSwitchProps) => {
   const k = (key: string) => `next.providers.${kind}.${key}`;
   const [busy, setBusy] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +62,11 @@ const GptSwitch = ({ kind = 'gpt', preset, ready, onSwitch, quiet = false }: IGp
   return (
     <div className="hx-gpt">
       <div className="hx-gpt__head">
+        {icon && (
+          <span className="hx-set__pm2-lg" aria-hidden="true">
+            <Icon name={icon} size="sm" />
+          </span>
+        )}
         <div className="hx-gpt__text">
           <div className="hx-gpt__name">{t(k('title'))}</div>
           <p className="hx-preset__where">

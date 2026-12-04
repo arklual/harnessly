@@ -49,6 +49,7 @@ export async function probeMachine(m: MachineId): Promise<OfflineCause> {
 class Hub {
   private clients = new Map<MachineId, RealtimeClient>();
   private held = new Map<MachineId, (() => void)[]>();
+  private loadWatchers = new Map<MachineId, number>();
   private o: HubOptions = {};
   private hiddenTimer: unknown = null;
   private unVisible: (() => void) | null = null;
@@ -97,10 +98,30 @@ class Hub {
   setActive(m: MachineId | null): void {
     const prev = activeMachineStore.get();
     if (prev === m) return;
-    if (prev) this.holdMachine(prev, false);
     activeMachineStore.set(m);
+    if (prev && (this.loadWatchers.get(prev) ?? 0) === 0) this.holdMachine(prev, false);
     // The machine card at the bottom of the sidebar shows its load: the active machine reports it every 2 s.
     if (m) this.holdMachine(m, true);
+  }
+
+  /** Subscribes to live CPU/RAM/Disk load updates for a machine while its detail page is open. */
+  watchLoad(m: MachineId): () => void {
+    const next = (this.loadWatchers.get(m) ?? 0) + 1;
+    this.loadWatchers.set(m, next);
+    if (next === 1 && activeMachineStore.get() !== m) {
+      this.holdMachine(m, true);
+    }
+    return () => {
+      const cur = (this.loadWatchers.get(m) ?? 1) - 1;
+      if (cur <= 0) {
+        this.loadWatchers.delete(m);
+        if (activeMachineStore.get() !== m && this.clients.has(m)) {
+          this.holdMachine(m, false);
+        }
+      } else {
+        this.loadWatchers.set(m, cur);
+      }
+    };
   }
 
   /** The machine keeps convs and holds its record anew, with load or without (a channel's options are its first

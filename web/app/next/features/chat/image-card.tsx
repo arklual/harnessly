@@ -92,6 +92,7 @@ interface ITileProps {
   shape: Shape | null;
   tone: number;
   onOpen: () => void;
+  onBroken?: () => void;
   /** A clip plays in place (controls), a picture opens in the viewer. */
   clip: boolean;
   /** Music, speech or a sound: a player across the tile. */
@@ -100,10 +101,15 @@ interface ITileProps {
 
 const TONES = 4;
 
-const Tile = ({ src, name, shape, tone, onOpen, clip, audio = false }: ITileProps) => {
+const Tile = ({ src, name, shape, tone, onOpen, onBroken, clip, audio = false }: ITileProps) => {
   const [loaded, setLoaded] = useState(false);
   const [natural, setNatural] = useState<Shape | null>(null);
   const [broken, setBroken] = useState(false);
+  const fail = () => {
+    setBroken(true);
+    onBroken?.();
+  };
+  if (src !== null && broken) return null;
   const ready = src !== null && loaded;
   const frame = shape ?? natural ?? 'square';
   const media =
@@ -118,7 +124,7 @@ const Tile = ({ src, name, shape, tone, onOpen, clip, audio = false }: ITileProp
             setNatural('landscape');
             setLoaded(true);
           }}
-          onError={() => setBroken(true)}
+          onError={fail}
         />
       ) : clip ? (
         <video
@@ -133,7 +139,7 @@ const Tile = ({ src, name, shape, tone, onOpen, clip, audio = false }: ITileProp
             setNatural(shapeOfSize(event.currentTarget.videoWidth, event.currentTarget.videoHeight));
             setLoaded(true);
           }}
-          onError={() => setBroken(true)}
+          onError={fail}
         />
       ) : (
         <img
@@ -146,7 +152,7 @@ const Tile = ({ src, name, shape, tone, onOpen, clip, audio = false }: ITileProp
             setNatural(shapeOfSize(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight));
             setLoaded(true);
           }}
-          onError={() => setBroken(true)}
+          onError={fail}
         />
       )
     ) : null;
@@ -190,12 +196,21 @@ const Card = ({ host, entry }: { host: IImageHost; entry: ImageEntry }) => {
   const view = cardView(images, live);
   const [viewing, setViewing] = useState<number | null>(null);
   const [wide, setWide] = useState(false);
+  const [brokenPaths, setBrokenPaths] = useState<ReadonlySet<string>>(() => new Set());
+  const markBroken = (path: string) =>
+    setBrokenPaths((prev) => {
+      if (prev.has(path)) return prev;
+      const next = new Set(prev);
+      next.add(path);
+      return next;
+    });
+  const aliveTiles = view.tiles.filter((path) => path === null || !brokenPaths.has(path));
   // The viewer steps through the pictures; a clip plays in its tile.
-  const files = view.tiles.filter(
+  const files = aliveTiles.filter(
     (path): path is string => path !== null && !isClip(path) && !isTranscript(path),
   );
   const shape = shapeOf(images.shape);
-  const cols = columnsOf(view.tiles.length);
+  const cols = columnsOf(aliveTiles.length);
   const current = viewing === null ? undefined : files[viewing];
   const item: IImageViewItem | null =
     current === undefined ? null : { src: srcOfPath(host, current), name: nameOf(current) };
@@ -208,22 +223,26 @@ const Card = ({ host, entry }: { host: IImageHost; entry: ImageEntry }) => {
     current === undefined ? null : { id: current, src: srcOfPath(host, current) },
   );
   const annotate = useMarkupTarget({ to: host.conv });
+  if (aliveTiles.length === 0 && view.failed === null && live?.meta === undefined && images.prompt === '') {
+    return null;
+  }
   return (
-    <div className="hx-imgs" data-cols={cols} data-count={view.tiles.length} data-shape={shape ?? undefined}>
-      {view.tiles.length > 0 && (
+    <div className="hx-imgs" data-cols={cols} data-count={aliveTiles.length} data-shape={shape ?? undefined}>
+      {aliveTiles.length > 0 && (
         <div className="hx-imgs__grid">
-          {view.tiles.map((path, i) =>
+          {aliveTiles.map((path, i) =>
             path !== null && isTranscript(path) ? (
               <MediaTranscript key={path} src={srcOfPath(host, path)} />
             ) : (
               <Tile
-                key={i}
+                key={path ?? i}
                 src={path === null ? null : srcOfPath(host, path)}
                 name={path === null ? '' : nameOf(path)}
                 shape={shape}
                 tone={i}
                 clip={path !== null && isClip(path)}
                 audio={path !== null && isAudio(path)}
+                onBroken={path === null ? undefined : () => markBroken(path)}
                 onOpen={() => {
                   // A clip plays where it is; the viewer is for pictures.
                   if (path !== null && !isClip(path) && !isTranscript(path)) setViewing(files.indexOf(path));

@@ -447,8 +447,8 @@ func (a *API) CLIDesign(r *http.Request) Answer {
 				Pages   int    `json:"pages"`
 				Queued  bool   `json:"queued"`
 				Message string `json:"message"`
-			}{0, true, locale.Pick("The Sinopia Design tab is asked to open in the chat's pane (behind, with a dot); the command reaches the board as soon as it opens",
-				"Вкладка Sinopia Design открывается в правой панели чата (позади, с точкой); команда дойдёт до доски, как только она откроется")}, h)
+			}{0, true, locale.Pick("The Sinopia Studio tab is asked to open in the chat's pane (behind, with a dot); the command reaches the board as soon as it opens",
+				"Вкладка Sinopia Studio открывается в правой панели чата (позади, с точкой); команда дойдёт до доски, как только она откроется")}, h)
 		}
 		if pages == 0 {
 			return JSON(r, 409, errorBody(locale.Pick("The design is not open in a preview now, and this command runs outside a chat: open it with "+a.L.cfg.Texts.CLI+" open design "+artifact,
@@ -622,7 +622,7 @@ func PhoneTargets(subs []push.Subscription, sender string) []push.Subscription {
 // PushMessage is the notification of a board sent to a phone.
 func PushMessage(req PushRequest, tagPrefix string) push.Message {
 	body := locale.Pick("Take a look at the mobile version: ", "Посмотрите мобильную версию: ") + push.Clip(req.Title, 90)
-	return push.Message{Kind: "design", Title: "Sinopia Design", Body: body, ConversationTitle: "Sinopia Design", Detail: body,
+	return push.Message{Kind: "design", Title: "Sinopia Studio", Body: body, ConversationTitle: "Sinopia Studio", Detail: body,
 		Provider: "claude", Tag: tagPrefix + req.Tag, At: nowMs(), URL: req.URL}
 }
 

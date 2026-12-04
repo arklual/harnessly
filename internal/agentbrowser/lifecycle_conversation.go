@@ -98,7 +98,7 @@ func (m *Manager) closeConversationProfile(ctx context.Context, id, conv string)
 		defer cancel()
 		var c *cdp.Conn
 		if profile.Kind == "attached" {
-			c, err = cdp.Dial(callCtx, profile.CDP, nil)
+			c, err = dialAttached(callCtx, profile.CDP, nil)
 		} else {
 			socket := host.SocketPath(filepath.Join(m.cfg.DataDir, "agent-browser", "run"), id)
 			var nc net.Conn

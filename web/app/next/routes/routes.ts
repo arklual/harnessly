@@ -26,36 +26,57 @@ export const ROUTE = {
   help: 'help',
   learn: 'learn',
   assistant: 'assistant',
+  dot: 'dot',
   settings: 'settings',
   chatgpt: 'chatgpt',
 } as const;
 
-/** The sections of the Settings screen, in the order of its list. */
+/** The canonical sections and sub-pages of the redesigned 7-section Settings screen (HRN-1874). */
 export const SETTINGS_SECTIONS = [
-  'general',
-  'appearance',
-  'keys',
-  'notifications',
-  'voice',
-  'takes',
+  'models',
   'claude',
   'codex',
   'antigravity',
-  'accounts',
   'smart',
-  'skills',
-  'safe',
-  'browser',
-  'machines',
-  'apps',
   'connections',
-  'design',
-  'extensions',
-  'plugins',
-  'beta',
-  'developer',
+  'env',
+  'look',
+  'themes',
+  'voice',
+  'takes',
+  'keys',
+  'notifications',
+  'hosts',
+  'more',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+/** Old 22-section Settings slugs redirected to their new homes (HRN-1874). */
+export const LEGACY_SETTINGS_REDIRECT: Readonly<Record<string, SettingsSection>> = {
+  accounts: 'models',
+  general: 'look',
+  appearance: 'look',
+  skills: 'env',
+  safe: 'env',
+  browser: 'env',
+  machines: 'hosts',
+  apps: 'connections',
+  design: 'hosts',
+  extensions: 'more',
+  plugins: 'more',
+  beta: 'more',
+  developer: 'more',
+};
+
+/** Resolve a canonical or legacy Settings section slug; null if unknown. */
+export const resolveSettingsSection = (raw: string | null | undefined): SettingsSection | null => {
+  if (!raw) return null;
+  const mapped = LEGACY_SETTINGS_REDIRECT[raw] ?? raw;
+  return SETTINGS_SECTIONS.find((id) => id === mapped) ?? null;
+};
+
+/** Sections that take a sub-item path (`/settings/<section>/<item>`). */
+const ITEM_SECTIONS = new Set<SettingsSection>(['connections', 'models', 'hosts']);
 
 /** `?access=` of a design: the share dialog opens on its people or on its requests (a push says which). */
 export const ACCESS_FOCUS = ['people', 'requests'] as const;
@@ -121,6 +142,8 @@ export type TRoute =
   | { kind: typeof ROUTE.learn }
   /** The voice assistant's pinned talk (HRN-1867): `/assistant`. */
   | { kind: typeof ROUTE.assistant }
+  /** Proactive agent «Dot» in the hub (HRN-1912): `/dot`. */
+  | { kind: typeof ROUTE.dot }
   /**
    * `connect`: Connections opens with this address already found, to sign in to it (`?connect=`). `item`: the page of one
    * service in Connections, `/settings/connections/:item` — a catalog id or the id of a server the person has.
@@ -153,7 +176,8 @@ const APP_RE = /^\/apps\/([a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39})\/?$/
 const HELP_RE = /^\/help(?:\/([a-z0-9][a-z0-9-]{0,62})(?:\/([a-z0-9][a-z0-9-]{0,62}))?)?\/?$/;
 const LEARN_RE = /^\/learn\/?$/;
 const ASSISTANT_RE = /^\/assistant\/?$/;
-const SETTINGS_RE = /^\/settings(?:\/([a-z]+)(?:\/([a-z0-9][a-z0-9._-]{0,79}))?)?\/?$/;
+const DOT_RE = /^\/dot\/?$/;
+const SETTINGS_RE = /^\/settings(?:\/([a-z]+)(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,79}))?)?\/?$/;
 
 /** One parameter of an address's query, when it names one. */
 /** A path of this page (`/apps/…`), not an address of another site or a protocol-relative one. */
@@ -224,6 +248,7 @@ export const parseRoute = (path: string): TRoute => {
   }
   if (LEARN_RE.test(pathname)) return { kind: ROUTE.learn };
   if (ASSISTANT_RE.test(pathname)) return { kind: ROUTE.assistant };
+  if (DOT_RE.test(pathname)) return { kind: ROUTE.dot };
   const gpt = CHATGPT_RE.exec(pathname);
   if (gpt?.[1]) {
     const machine = queryParam(path, 'm');
@@ -258,14 +283,11 @@ export const parseRoute = (path: string): TRoute => {
   }
   const settings = SETTINGS_RE.exec(pathname);
   if (settings) {
-    // «Models» was a section of its own: its address leads to the page it moved to.
-    const section = SETTINGS_SECTIONS.find(
-      (id) => id === (settings[1] === 'models' ? 'accounts' : settings[1]),
-    );
     if (!settings[1]) return { kind: ROUTE.settings, section: null };
+    const section = resolveSettingsSection(settings[1]);
     const connect = section === 'connections' ? queryParam(path, 'connect') : null;
-    const item = section === 'connections' ? settings[2] : undefined;
-    // A path below a section is home, but for the page of a service in Connections.
+    const item = section && ITEM_SECTIONS.has(section) ? settings[2] : undefined;
+    // A path below a section is home, except for Connections service, Models provider, or Hosts machine pages.
     if (!section || (settings[2] && !item)) return HOME;
     return { kind: ROUTE.settings, section, ...(connect ? { connect } : {}), ...(item ? { item } : {}) };
   }
@@ -386,12 +408,15 @@ export const routePath = (route: TRoute): string => {
       return '/learn';
     case ROUTE.assistant:
       return '/assistant';
+    case ROUTE.dot:
+      return '/dot';
     case ROUTE.chatgpt:
       return route.machine
         ? `/chatgpt/${route.id}?${new URLSearchParams({ m: route.machine })}`
         : `/chatgpt/${route.id}`;
     case ROUTE.settings:
-      if (route.section === 'connections' && route.item) return `/settings/connections/${route.item}`;
+      if (route.section && ITEM_SECTIONS.has(route.section) && route.item)
+        return `/settings/${route.section}/${route.item}`;
       if (route.section && route.connect)
         return `/settings/${route.section}?${new URLSearchParams({ connect: route.connect })}`.replace(
           /%3A/gi,

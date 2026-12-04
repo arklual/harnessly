@@ -2,5 +2,7 @@
   "next.release.title": "Доступна версия {version}",
   "next.release.notes": "Что нового",
   "next.release.how": "Как обновить",
-  "next.release.hide": "Скрыть"
+  "next.release.hide": "Скрыть",
+  "next.release.shell": "Обновите приложение harnessly для компьютера: эта версия ({version}) устарела",
+  "next.release.shellGet": "Скачать"
 }

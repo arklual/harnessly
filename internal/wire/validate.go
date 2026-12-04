@@ -1178,12 +1178,20 @@ func (a HandoffArtifact) Validate() error {
 
 func (c ConversationHandoffCmd) Validate() error {
 	errs := []error{byID(c.OpID, c.ID), in("provider", c.Provider, Providers), in("mode", c.Mode, HandoffModes)}
-	if c.Mode == HandoffHistory {
+	switch c.Mode {
+	case HandoffHistory:
 		errs = append(errs, artifactID("artifactId", c.ArtifactID))
 		if c.Text != "" {
 			errs = append(errs, errors.New("text: forbidden for history"))
 		}
-	} else {
+	case HandoffLink:
+		if c.Text != "" {
+			errs = append(errs, errors.New("text: forbidden for link"))
+		}
+		if c.ArtifactID != "" {
+			errs = append(errs, errors.New("artifactId: forbidden for link"))
+		}
+	default:
 		errs = append(errs, handoffText(c.Text))
 		if c.ArtifactID != "" {
 			errs = append(errs, errors.New("artifactId: forbidden outside history"))

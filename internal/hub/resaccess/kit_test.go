@@ -94,6 +94,15 @@ func TestKitCeilings(t *testing.T) {
 	if kitRole(t, s, "mate@example.com") != "view" {
 		t.Fatalf("the team's view: %q", kitRole(t, s, "mate@example.com"))
 	}
+	// The shared resource UI sends {"role": null} / {"role": "view"}.
+	kitCall(t, s, maker, "PUT", "team", `{"role":null}`, 200)
+	if kitRole(t, s, "mate@example.com") != "" {
+		t.Fatalf("the team after role=null: %q", kitRole(t, s, "mate@example.com"))
+	}
+	kitCall(t, s, maker, "PUT", "team", `{"role":"view"}`, 200)
+	if kitRole(t, s, "mate@example.com") != "view" {
+		t.Fatalf("the team after role=view: %q", kitRole(t, s, "mate@example.com"))
+	}
 	// people: view or edit by name; no manage, no comment
 	kitCall(t, s, maker, "PUT", "people/ed@example.com", `{"role":"manage"}`, 400)
 	kitCall(t, s, maker, "PUT", "people/ed@example.com", `{"role":"comment"}`, 400)

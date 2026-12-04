@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-native-theme"
+description = "Enables the set_native_theme command without any pre-configured scope."
+commands.allow = ["set_native_theme"]
+
+[[permission]]
+identifier = "deny-set-native-theme"
+description = "Denies the set_native_theme command without any pre-configured scope."
+commands.deny = ["set_native_theme"]

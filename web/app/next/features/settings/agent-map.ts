@@ -16,12 +16,12 @@ const PAGES = [
   ['next.settings.help.title', '/help'],
 ] as const;
 
-/** The map as lines the agent reads: a place, its address. Sinopia Design is named as the product calls it. */
+/** The map as lines the agent reads: a place, its address. Sinopia Studio is named as the product calls it. */
 export const harnesslyMap = (): string => {
   const settings = t('next.settings.title');
   const lines = [
     ...SETTINGS_SECTIONS.map((id) => `- ${settings} → ${t(`next.settings.section.${id}`)}: /settings/${id}`),
-    '- Sinopia Design: /designly',
+    '- Sinopia Studio: /designly',
     ...PAGES.map(([key, path]) => `- ${t(key)}: ${path}`),
   ];
   return `${t('next.settings.agentIsle.mapIntro')}\n${lines.join('\n')}`;

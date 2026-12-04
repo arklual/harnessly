@@ -495,3 +495,73 @@
     animation: none;
   }
 }
+
+/* HRN-1917: the block a thread is about, outlined while its card is open or its pin pointed at; a pin's count of
+   messages; the head's button that shows or hides the pins, with the board's count of open threads. */
+.hx-cm-block {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  height: var(--h);
+  border: 2px solid var(--hx-accent, #6d5efc);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--hx-accent, #6d5efc) 8%, transparent);
+  pointer-events: none;
+  transition:
+    left 0.08s,
+    top 0.08s,
+    width 0.08s,
+    height 0.08s;
+}
+.hx-cm-pin__n {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--hx-text, #111);
+  color: var(--hx-bg, #fff);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+.hx-browser__comments {
+  position: relative;
+}
+.hx-browser__count {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--hx-fg-1, #111);
+  color: var(--hx-bg, #fff);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.hx-browser__comments[aria-pressed='false'] .hx-browser__count {
+  background: var(--hx-fg-3, #888);
+}
+.hx-deck__pins {
+  position: relative;
+}
+.hx-deck-threads .hx-ds__pane {
+  padding: 0;
+}
+.hx-deck-cm-h {
+  margin: 14px 4px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--hx-fg-3);
+}

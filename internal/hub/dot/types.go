@@ -1,0 +1,326 @@
+// Package dot implements the proactive agent «Dot» in the hub:
+//   - Hub-side watch_items (reminders with 14d TTL and 1-level cases with wake_at alarms) and item_links (stable ID + 3-line summary)
+//   - Deterministic 0-token delta filter (drops done/closed, empty, stale >14d backlog, duplicates, and active chats)
+//   - Hidden background worker pool capped at 2 active slots per person, 15m hard timeout, limitContinue=false,
+//     and code-enforced read-only+draft safety mode for external inputs
+//   - Calm unified chat stream with Dot + urgent push delivery even when the person's laptop sleeps.
+package dot
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/hub/auth"
+	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/link"
+	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
+	"github.com/ly-solutions/harnessly/internal/hub/store"
+)
+
+// Switch is the rollout switch for Dot (docs/hub/rollout-switches.md): off for a person, every Dot endpoint answers 404.
+const Switch = "hub-dot"
+
+const (
+	// MaxActiveSlotsPerUser caps concurrent hidden background workers per person.
+	MaxActiveSlotsPerUser = 2
+	// WorkerTimeout is the hard execution timeout for every background worker run.
+	WorkerTimeout = 15 * time.Minute
+	// ReminderTTL is how long a fired reminder stays before automatic cleanup.
+	ReminderTTL = 14 * 24 * time.Hour
+	// StaleDeltaAge drops old backlog events without fresh activity (0 tokens).
+	StaleDeltaAge = 14 * 24 * time.Hour
+	// TickEvery is how often the hub checks due alarms, expired reminders, and timed-out workers.
+	TickEvery = 15 * time.Second
+
+	maxBodyBytes   = 64 << 10
+	maxMessagesOut = 100
+	maxWatchItems  = 200
+	startTimeout   = 45 * time.Second
+)
+
+// Watch item kinds.
+const (
+	KindReminder = "reminder"
+	KindCase     = "case"
+)
+
+// Watch item statuses.
+const (
+	StatusActive   = "active"
+	StatusFired    = "fired"
+	StatusDone     = "done"
+	StatusArchived = "archived"
+)
+
+// Source ownership & worker safety modes.
+const (
+	SourceOwn      = "own"
+	SourceExternal = "external"
+
+	SafetyFull          = "full"
+	SafetyReadOnlyDraft = "read_only_draft"
+)
+
+// Worker run statuses & trigger kinds.
+const (
+	RunQueued  = "queued"
+	RunRunning = "running"
+	RunDone    = "done"
+	RunFailed  = "failed"
+	RunSkipped = "skipped"
+
+	TriggerWake      = "wake"
+	TriggerDelta     = "delta"
+	TriggerUserReply = "user_reply"
+)
+
+// Message roles.
+const (
+	RoleDot  = "dot"
+	RoleUser = "user"
+)
+
+// Link reference kinds.
+const (
+	RefChat  = "chat"
+	RefMR    = "mr"
+	RefBoard = "board"
+	RefIssue = "issue"
+	RefDoc   = "doc"
+	RefURL   = "url"
+)
+
+// Gate checks rollout switches (switches.Store).
+type Gate interface {
+	On(ctx context.Context, feature, person, machine string) bool
+}
+
+// Linker dispatches commands to a person's connected machine.
+type Linker interface {
+	Get(machineID string) *link.Link
+	Do(ctx context.Context, machineID, op string, params any, timeout time.Duration) (json.RawMessage, error)
+}
+
+// BellFunc delivers an urgent notice into the person's bell of the hub.
+type BellFunc func(ctx context.Context, userID, email, icon, key, title, text, link string) bool
+
+// TelegramFunc pushes a short text to the person's own Telegram (HRN-1916) and reports whether it was sent.
+type TelegramFunc func(ctx context.Context, userID, text string) bool
+
+// Deps configures the Dot service.
+type Deps struct {
+	DB       *store.DB
+	Gate     Gate
+	Links    Linker
+	Limiter  *ratelimit.Limiter
+	Require  func(func(http.ResponseWriter, *http.Request, *auth.Principal) error) httpx.Handler
+	Bell     BellFunc
+	Telegram TelegramFunc
+	Log      *slog.Logger
+	Now      func() time.Time
+	// EnvPrefix starts every variable the worker is given: the machine's runtime lets a started chat set only its own
+	// prefix's (RUNTIME_START_ENV_PREFIX), HARNESS_ by default, another where the operator set one. EnvPrefixOf reads it off
+	// the hub's automations token variable, which is set to match it.
+	EnvPrefix string
+	// TokenEnv is the variable of the run's report token; EnvPrefix + DOT_TOKEN when empty.
+	TokenEnv string
+	// PortEnv is the variable the machine agent puts its port in (HUB_AUTOMATIONS_PORT_ENV).
+	PortEnv string
+}
+
+// EnvPrefixOf is the prefix of a variable's name: its first word with the underscore, "" for a name without one.
+func EnvPrefixOf(name string) string {
+	if i := strings.Index(name, "_"); i > 0 {
+		return name[:i+1]
+	}
+	return ""
+}
+
+// Service is the hub-side Dot coordinator.
+type Service struct {
+	d Deps
+	// linkSweep is when AutoLinkChats last looked at the chats (Unix ms); 0 until the first sweep of this process.
+	linkSweep atomic.Int64
+}
+
+// New creates a Dot service.
+func New(d Deps) *Service {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	if d.EnvPrefix == "" {
+		d.EnvPrefix = "HARNESS_"
+	}
+	if d.TokenEnv == "" {
+		d.TokenEnv = d.EnvPrefix + "DOT_TOKEN"
+	}
+	if d.PortEnv == "" {
+		d.PortEnv = "AGENT_REPORT_PORT"
+	}
+	return &Service{d: d}
+}
+
+// WatchItem is a reminder (TTL 14d after firing) or 1-level case kept in Hub memory-tracker.
+type WatchItem struct {
+	ID          string     `json:"id"`
+	UserID      string     `json:"userId"`
+	Kind        string     `json:"kind"`
+	ParentID    string     `json:"parentId,omitempty"`
+	Title       string     `json:"title"`
+	Notes       string     `json:"notes,omitempty"`
+	ExternalRef string     `json:"externalRef,omitempty"`
+	SourceKind  string     `json:"sourceKind"`
+	Status      string     `json:"status"`
+	WakeAt      int64      `json:"wakeAt,omitempty"`
+	ExpiresAt   int64      `json:"expiresAt,omitempty"`
+	CreatedAt   int64      `json:"createdAt"`
+	UpdatedAt   int64      `json:"updatedAt"`
+	Links       []ItemLink `json:"links,omitempty"`
+}
+
+// ItemLink attaches a stable session/MR/board/issue reference and a 3-line summary to a WatchItem.
+type ItemLink struct {
+	ID            string `json:"id"`
+	ItemID        string `json:"itemId"`
+	UserID        string `json:"userId"`
+	RefKind       string `json:"refKind"`
+	RefID         string `json:"refId"`
+	Title         string `json:"title,omitempty"`
+	Summary3Lines string `json:"summary3Lines,omitempty"`
+	CreatedAt     int64  `json:"createdAt"`
+	UpdatedAt     int64  `json:"updatedAt"`
+}
+
+// Attachment is an optional calm preview card embedded inside a Dot message (diff, draft, table).
+type Attachment struct {
+	Kind       string            `json:"kind"`           // "diff" | "draft" | "reconcile" | "doc"
+	Tone       string            `json:"tone,omitempty"` // "term" | "draft" | "dark"
+	Icon       string            `json:"icon,omitempty"` // hx-icon name
+	Title      string            `json:"title"`
+	Subtitle   string            `json:"subtitle,omitempty"`
+	Preview    string            `json:"preview,omitempty"`
+	Lines      []string          `json:"lines,omitempty"`
+	DetailCode string            `json:"detailCode,omitempty"`
+	DetailRows []AttachmentRow   `json:"detailRows,omitempty"`
+	Meta       map[string]string `json:"meta,omitempty"`
+}
+
+// AttachmentRow is a key/value row for structured reconciliation previews in the right pane.
+type AttachmentRow struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// ActionButton is an inline action shown under a Dot message.
+type ActionButton struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Primary  bool   `json:"primary,omitempty"`
+	Kind     string `json:"kind,omitempty"` // "ack" | "merge" | "send" | "open_pane" | "edit" | "dismiss"
+	Done     bool   `json:"done,omitempty"`
+	DoneText string `json:"doneText,omitempty"`
+	Payload  string `json:"payload,omitempty"`
+}
+
+// Message is one entry in the person's Dot chat stream.
+type Message struct {
+	ID              string         `json:"id"`
+	UserID          string         `json:"userId"`
+	Role            string         `json:"role"`
+	Body            string         `json:"body"`
+	StepNote        string         `json:"stepNote,omitempty"`
+	Attachment      *Attachment    `json:"attachment,omitempty"`
+	Actions         []ActionButton `json:"actions,omitempty"`
+	SourceKind      string         `json:"sourceKind"`
+	WatchItemID     string         `json:"watchItemId,omitempty"`
+	WorkerChatID    string         `json:"workerChatId,omitempty"`
+	WorkerMachineID string         `json:"workerMachineId,omitempty"`
+	TelegramSentAt  int64          `json:"telegramSentAt,omitempty"`
+	CreatedAt       int64          `json:"createdAt"`
+}
+
+// WorkerRun tracks one hidden background worker execution.
+type WorkerRun struct {
+	ID             string `json:"id"`
+	UserID         string `json:"userId"`
+	TriggerKind    string `json:"triggerKind"`
+	SourceKind     string `json:"sourceKind"`
+	SafetyMode     string `json:"safetyMode"`
+	DedupeKey      string `json:"dedupeKey,omitempty"`
+	Status         string `json:"status"`
+	SkipReason     string `json:"skipReason,omitempty"`
+	PromptContext  string `json:"promptContext,omitempty"`
+	MachineID      string `json:"machineId,omitempty"`
+	ConversationID string `json:"conversationId,omitempty"`
+	WatchItemID    string `json:"watchItemId,omitempty"`
+	TimeoutAt      int64  `json:"timeoutAt,omitempty"`
+	Error          string `json:"error,omitempty"`
+	CreatedAt      int64  `json:"createdAt"`
+	StartedAt      int64  `json:"startedAt,omitempty"`
+	FinishedAt     int64  `json:"finishedAt,omitempty"`
+}
+
+// DeltaEvent is a fresh inbound event submitted to the Hub deterministic code filter before any LLM call.
+type DeltaEvent struct {
+	Source         string   `json:"source"`                   // "youtrack" | "gitlab" | "telegram" | "mail" | "calendar" | "github"
+	SourceKind     string   `json:"sourceKind,omitempty"`     // "own" | "external"
+	ExternalRef    string   `json:"externalRef,omitempty"`    // e.g. "PROJ-1234", "MR !1184"
+	ExternalStatus string   `json:"externalStatus,omitempty"` // e.g. "Done", "Closed", "Open"
+	DedupeKey      string   `json:"dedupeKey,omitempty"`
+	Title          string   `json:"title,omitempty"`
+	Text           string   `json:"text,omitempty"`
+	UpdatedAt      int64    `json:"updatedAt,omitempty"` // Unix ms
+	Urgent         bool     `json:"urgent,omitempty"`
+	ActiveChatRefs []string `json:"activeChatRefs,omitempty"`
+}
+
+// FilterDecision is the deterministic 0-token outcome of EvaluateDelta.
+type FilterDecision struct {
+	Allow      bool   `json:"allow"`
+	Reason     string `json:"reason,omitempty"`
+	SourceKind string `json:"sourceKind"`
+	SafetyMode string `json:"safetyMode"`
+	DedupeKey  string `json:"dedupeKey"`
+}
+
+// StateResponse is returned by GET /api/dot/state.
+type StateResponse struct {
+	Paused      bool        `json:"paused"`
+	ActiveSlots int         `json:"activeSlots"`
+	MaxSlots    int         `json:"maxSlots"`
+	Messages    []Message   `json:"messages"`
+	WatchItems  []WatchItem `json:"watchItems"`
+}
+
+// WatchUpsertSpec is a watch item (reminder or case) proposed by a Dot worker in its report.
+type WatchUpsertSpec struct {
+	Kind        string `json:"kind,omitempty"`
+	Title       string `json:"title"`
+	Notes       string `json:"notes,omitempty"`
+	ExternalRef string `json:"externalRef,omitempty"`
+	WakeAt      int64  `json:"wakeAt,omitempty"`
+	WakeRaw     string `json:"wake,omitempty"`
+}
+
+// WorkerReport is sent by a hidden Dot worker when it finishes.
+type WorkerReport struct {
+	RunID        string            `json:"runId"`
+	ResultToken  string            `json:"resultToken"`
+	Quiet        bool              `json:"quiet,omitempty"`
+	Body         string            `json:"body,omitempty"`
+	StepNote     string            `json:"stepNote,omitempty"`
+	Attachment   *Attachment       `json:"attachment,omitempty"`
+	Actions      []ActionButton    `json:"actions,omitempty"`
+	WatchUpserts []WatchUpsertSpec `json:"watchUpserts,omitempty"`
+	WatchDone    []string          `json:"watchDone,omitempty"`
+	Urgent       bool              `json:"urgent,omitempty"`
+	Error        string            `json:"error,omitempty"`
+}

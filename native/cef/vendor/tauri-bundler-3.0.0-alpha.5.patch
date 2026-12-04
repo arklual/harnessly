@@ -1,0 +1,12 @@
+--- a/src/bundle/macos/app.rs
++++ b/src/bundle/macos/app.rs
+@@ -572 +572,8 @@
+-  let helper_binary = cef_helper::build(settings)?;
++  // Applications with cef_entry_point can run their own renderer hook. Use
++  // the binary that actually links their runtime fork, before nested signing.
++  let helper_binary =
++    if matches!(std::env::var("TAURI_CEF_HELPER_USE_APP_BINARY").as_deref(), Ok("1")) {
++      settings.binary_path(settings.main_binary()?)
++    } else {
++      cef_helper::build(settings)?
++    };

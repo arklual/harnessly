@@ -3,6 +3,8 @@
 // It blocks nothing: the page stays clickable, and any answer puts it away for good.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import BuiltInRows from '@/next/features/builtin-apps/builtin-rows';
+import { markIntroSeen, type IBuiltInApp } from '@/next/features/builtin-apps/model';
 import { doLesson } from '@/next/features/learn/do-lesson';
 import { t } from '@/next/i18n';
 import { goTo, ROUTE, useRoute } from '@/next/routes/routes';
@@ -45,9 +47,12 @@ const POINTS = [
 interface ILearnWelcomeProps {
   /** The page is up and the chats are listed: none means a first launch. */
   fresh: boolean;
+  /** «Доски» and «Документы» the person has, with their switch; none: the card does not name them. */
+  apps?: readonly IBuiltInApp[];
+  onSwitchApp?: (app: IBuiltInApp, on: boolean) => Promise<void>;
 }
 
-const LearnWelcome = ({ fresh }: ILearnWelcomeProps) => {
+const LearnWelcome = ({ fresh, apps = [], onSwitchApp }: ILearnWelcomeProps) => {
   const container = usePortalContainer();
   const tour = useTour();
   // Only over the greeting: on an open design or chat it would lie over what the person is working with.
@@ -72,6 +77,8 @@ const LearnWelcome = ({ fresh }: ILearnWelcomeProps) => {
 
   const close = () => {
     markSeen();
+    // The card named the two apps: «Появились доски и документы» has nothing to add for this person.
+    if (apps.length > 0) markIntroSeen();
     setClosed(true);
   };
 
@@ -105,6 +112,7 @@ const LearnWelcome = ({ fresh }: ILearnWelcomeProps) => {
           </li>
         ))}
       </ul>
+      {apps.length > 0 && onSwitchApp && <BuiltInRows apps={apps} onSwitch={onSwitchApp} />}
       <div className="hx-learn-hello__acts">
         <Button
           variant="ghost"

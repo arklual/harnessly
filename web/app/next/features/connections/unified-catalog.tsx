@@ -101,8 +101,6 @@ const mcpCategory = (kind: TMcpKind): Exclude<CatalogCategory, 'all'> => {
   return 'tools';
 };
 
-const CATEGORIES: readonly CatalogCategory[] = ['all', 'tasks', 'comm', 'docs', 'tools'];
-
 const label = (key: string) => t(`next.connections.accounts.${key}`);
 
 const looksLikeUrl = (value: string): boolean => /^https?:\/\/\S+/i.test(value.trim());
@@ -217,6 +215,7 @@ export const UnifiedCatalog = ({
 
   const trimmed = query.trim().toLocaleLowerCase();
   const isUrl = looksLikeUrl(query);
+  const home = !trimmed && category === 'all';
   const visible = items.filter((item) => {
     if (category !== 'all' && item.category !== category) return false;
     if (!trimmed || isUrl) return true;
@@ -227,87 +226,160 @@ export const UnifiedCatalog = ({
     );
   });
 
-  return (
-    <div className="hx-ca-cat">
-      <div className="hx-ca-toolbar">
-        <label className="hx-ca-search">
-          <Icon name="search" size="sm" />
-          <input
-            type="search"
-            aria-label={label('catalogSearch')}
-            placeholder={label('catalogSearch')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        {isUrl && (
-          <div className="hx-ca-urlbar">
-            <span>{query.trim()}</span>
-            <SetButton tone="primary" onClick={() => setFocused('link')}>
-              {label('catalogByLink')}
-            </SetButton>
-          </div>
-        )}
-        <div className="hx-ca-filters" role="group" aria-label={label('catalog')}>
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              className="hx-ca-chip"
-              aria-pressed={category === cat}
-              onClick={() => setCategory(cat)}
-            >
-              {label(`catalogCat.${cat}`)}
-            </button>
-          ))}
-        </div>
-      </div>
+  const openItem = (item: CatalogItem) => {
+    if (item.source === 'native') setFocused('link');
+    else if (item.source === 'connector') setFocused('connector');
+    else onOpenMcp(item.id);
+  };
 
-      {visible.length > 0 ? (
-        <div className="hx-ca-cat-grid">
-          {visible.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className="hx-ca-cat-card"
-              onClick={() => {
-                if (item.source === 'native') setFocused('link');
-                else if (item.source === 'connector') setFocused('connector');
-                else onOpenMcp(item.id);
-              }}
-            >
-              <span className="hx-ca-cat-card__head">
-                {item.source === 'native' ? (
-                  <ProductGlyph kind={item.glyph} />
-                ) : (
-                  <McpGlyph id={item.glyph} name={item.name} />
-                )}
-                <span className="hx-ca-cat-card__title">
-                  <strong>{item.name}</strong>
-                  <small>{label(`source.${item.source}`)}</small>
-                </span>
-                {item.connected && <span className="hx-ca-badge">{label('catalogConnected')}</span>}
-              </span>
-              {item.summary && <p className="hx-ca-cat-card__desc">{item.summary}</p>}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="hx-ca-card">
-          <div className="hx-ca-empty">
-            <p>{label('noMatches')}</p>
+  const popular = items.slice(0, 9);
+  const catMeta: readonly { id: Exclude<CatalogCategory, 'all'>; icon: string }[] = [
+    { id: 'tasks', icon: 'square-kanban' },
+    { id: 'docs', icon: 'files' },
+    { id: 'comm', icon: 'messages-square' },
+    { id: 'tools', icon: 'server' },
+  ];
+
+  return (
+    <div className="hx-lk__cat-wrap">
+      <label className="hx-lk__srch">
+        <Icon name="search" size="sm" />
+        <input
+          type="search"
+          aria-label={label('catalogSearch')}
+          placeholder={label('catalogSearch')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {query && (
+          <button type="button" className="hx-lk__srch-x" aria-label="Очистить" onClick={() => setQuery('')}>
+            <Icon name="x" size="sm" />
+          </button>
+        )}
+      </label>
+
+      {isUrl && (
+        <div className="hx-lk__found">
+          <span className="hx-lk__lg">
+            <Icon name="link" size="sm" />
+          </span>
+          <div className="hx-lk__found-t">
+            <b>{query.trim()}</b>
+            <span>Подключить сервис по ссылке</span>
           </div>
+          <SetButton tone="primary" onClick={() => setFocused('link')}>
+            {label('catalogByLink')}
+          </SetButton>
         </div>
       )}
 
-      <div className="hx-ca-cat-foot">
-        <SetButton tone="ghost" icon="link" onClick={() => setFocused('link')}>
-          {label('catalogByLink')}
-        </SetButton>
-        <SetButton tone="ghost" icon="plus" onClick={() => setFocused('custom')}>
-          {label('catalogCustom')}
-        </SetButton>
-      </div>
+      {home ? (
+        <>
+          <div className="hx-lk__cat">
+            <div className="hx-set__cat-t">Популярное</div>
+            <div className="hx-lk__grid">
+              {popular.map((item) => (
+                <button key={item.key} type="button" className="hx-lk__tile" onClick={() => openItem(item)}>
+                  <span className="hx-lk__lg">
+                    {item.source === 'native' ? (
+                      <ProductGlyph kind={item.glyph} size="sm" />
+                    ) : (
+                      <McpGlyph id={item.glyph} name={item.name} size="sm" />
+                    )}
+                  </span>
+                  <span className="hx-lk__t">
+                    <span className="hx-lk__l1">
+                      <span className="hx-lk__nm">{item.name}</span>
+                      {item.connected && <i className="hx-lk__dot" data-tone="ok" />}
+                    </span>
+                    <span className="hx-lk__sub">{item.summary}</span>
+                  </span>
+                  <Icon name="arrow-right" size="sm" className="hx-lk__go" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="hx-lk__cat">
+            <div className="hx-set__cat-t">Категории</div>
+            <div className="hx-lk__catl">
+              {catMeta.map((c) => {
+                const inCat = items.filter((i) => i.category === c.id);
+                if (inCat.length === 0) return null;
+                const examples = inCat
+                  .slice(0, 4)
+                  .map((i) => i.name)
+                  .join(', ');
+                return (
+                  <button key={c.id} type="button" className="hx-lk__catr" onClick={() => setCategory(c.id)}>
+                    <span className="hx-lk__lg">
+                      <Icon name={c.icon} size="sm" />
+                    </span>
+                    <span className="hx-lk__catr-t">
+                      <b>{label(`catalogCat.${c.id}`)}</b>
+                      <span>{examples}</span>
+                    </span>
+                    <em>{inCat.length}</em>
+                    <Icon name="arrow-right" size="sm" className="hx-lk__go" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <button type="button" className="hx-lk__own" onClick={() => setFocused('custom')}>
+            <Icon name="workflow" size="sm" />
+            <span>
+              Нет нужного? <b>Свой MCP или API</b>
+            </span>
+            <Icon name="chevron-right" size="sm" />
+          </button>
+        </>
+      ) : (
+        <div className="hx-lk__cat">
+          <div className="hx-set__cat-t hx-lk__crumb">
+            {category !== 'all' && (
+              <>
+                <button type="button" className="hx-set__rs-reset" onClick={() => setCategory('all')}>
+                  Все категории
+                </button>
+                {' / '}
+              </>
+            )}
+            {category !== 'all' ? label(`catalogCat.${category}`) : `Найдено: ${visible.length}`}
+          </div>
+          {visible.length > 0 ? (
+            <div className="hx-lk__grid">
+              {visible.map((item) => (
+                <button key={item.key} type="button" className="hx-lk__tile" onClick={() => openItem(item)}>
+                  <span className="hx-lk__lg">
+                    {item.source === 'native' ? (
+                      <ProductGlyph kind={item.glyph} size="sm" />
+                    ) : (
+                      <McpGlyph id={item.glyph} name={item.name} size="sm" />
+                    )}
+                  </span>
+                  <span className="hx-lk__t">
+                    <span className="hx-lk__l1">
+                      <span className="hx-lk__nm">{item.name}</span>
+                      {item.connected && <i className="hx-lk__dot" data-tone="ok" />}
+                    </span>
+                    <span className="hx-lk__sub">{item.summary}</span>
+                  </span>
+                  <Icon name="arrow-right" size="sm" className="hx-lk__go" />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="hx-lk__empty">
+              <span>{label('noMatches')}</span>
+              <button type="button" className="hx-set__rs-reset" onClick={() => setFocused('custom')}>
+                Свой MCP или API
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

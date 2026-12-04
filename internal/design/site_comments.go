@@ -114,13 +114,48 @@ func reactorKey(p DeckPerson) string {
 func (l *Library) ReadSiteComments(id, board string, me DeckPerson) []SiteComment {
 	all, _ := l.ReadDeckComments(id)
 	out := []SiteComment{}
+	var model *ProjectModel
 	for _, c := range all {
+		if c.View == "" && c.Page != "" && c.Scene == nil {
+			if model == nil {
+				model = l.ReadModel(id)
+			}
+			c = slideCommentAsSite(model, c)
+		}
 		if c.View != DeckCommentSite || (board != "" && c.Board != board) {
 			continue
 		}
 		out = append(out, l.siteView(c, me))
 	}
 	return out
+}
+
+// slideCommentAsSite is a deck's comment of before (HRN-1917: a point of a slide in percents, one comment, no
+// thread) as a board's comment, so a deck shows and answers its comments as a site does: the slide's board, x the same
+// percent of its width, y its pixels from the top. Unchanged when its slide is gone.
+func slideCommentAsSite(m *ProjectModel, c DeckComment) DeckComment {
+	if m == nil || c.View != "" || c.Page == "" {
+		return c
+	}
+	p, ok := m.Page(c.Page)
+	if !ok {
+		return c
+	}
+	h := deckSlideDefaultH
+	if p.H != nil {
+		h = *p.H
+	}
+	c.View, c.Board, c.Y = DeckCommentSite, p.File, math.Round(c.Y*float64(h))/100
+	return c
+}
+
+// readThreadComment reads a comment a site thread may hold: a deck's comment of before becomes a board's one.
+func (l *Library) readThreadComment(id, commentID string) (DeckComment, error) {
+	c, err := l.readComment(id, commentID)
+	if err == nil && c.View == "" && c.Page != "" && c.Scene == nil {
+		c = slideCommentAsSite(l.ReadModel(id), c)
+	}
+	return c, err
 }
 
 func (l *Library) siteView(c DeckComment, me DeckPerson) SiteComment {
@@ -184,7 +219,7 @@ func (l *Library) AddSiteComment(id string, by DeckPerson, spec SiteCommentSpec)
 		c.Drawing = spec.Drawing
 	}
 	if spec.Parent != "" {
-		parent, err := l.readComment(id, spec.Parent)
+		parent, err := l.readThreadComment(id, spec.Parent)
 		if err != nil || parent.View != DeckCommentSite || parent.Parent != "" {
 			return DeckComment{}, deckErr(http404, "No such thread", "Нет такого обсуждения")
 		}
@@ -223,7 +258,7 @@ func (l *Library) AddSiteComment(id string, by DeckPerson, spec SiteCommentSpec)
 
 // ChangeSiteComment resolves or opens a thread (resolved non-nil), or turns `by`'s reaction on or off (emoji).
 func (l *Library) ChangeSiteComment(id, commentID string, by DeckPerson, resolved *bool, emoji string) (DeckComment, error) {
-	c, err := l.readComment(id, commentID)
+	c, err := l.readThreadComment(id, commentID)
 	if err != nil || c.View != DeckCommentSite {
 		return DeckComment{}, deckErr(http404, "No such comment", "Нет такого комментария")
 	}
@@ -325,9 +360,18 @@ func (a *API) SiteComments(r *http.Request) Answer {
 	switch r.Method {
 	case http.MethodGet:
 		board := QueryString(r, "board")
+		list := a.L.ReadSiteComments(id, board, me)
+		sig := commentsSig(list)
+		// A read that names what it has (since) and has it still waits for a change, so a teammate's comment shows in
+		// a moment, not at the next poll (HRN-1917).
+		if since := QueryString(r, "since"); a.CommentsWait && since != "" && since == sig && a.L.waitComments(r.Context(), id, commentsWaitMax) {
+			list = a.L.ReadSiteComments(id, board, me)
+			sig = commentsSig(list)
+		}
 		return JSON(r, http.StatusOK, struct {
 			Comments []SiteComment `json:"comments"`
-		}{a.L.ReadSiteComments(id, board, me)}, noStore())
+			Sig      string        `json:"sig"`
+		}{list, sig}, noStore())
 	case http.MethodPatch:
 		cid, _ := strField(body, "id")
 		react, _ := strField(body, "react")

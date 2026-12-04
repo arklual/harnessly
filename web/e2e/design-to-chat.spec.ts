@@ -106,7 +106,7 @@ test("«К чату» stays the chat's view after another chat and a reload", as
   await expect(page.locator('.hx-hello')).toBeVisible();
   await page.waitForTimeout(800);
   await shot(page, '3b-home');
-  // The chats' list (Sinopia Design's folded group names the design too).
+  // The chats' list (Sinopia Studio's folded group names the design too).
   await page.locator('.hx-sidebar__list').getByText('alpha landing').first().click();
   await expect(page).toHaveURL(new RegExp(`/c/${a}$`));
   await page.waitForTimeout(1500);

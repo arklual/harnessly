@@ -16,6 +16,8 @@ import (
 	"errors"
 	"io"
 	"unicode/utf8"
+
+	"github.com/ly-solutions/harnessly/internal/handoff"
 )
 
 const (
@@ -26,24 +28,27 @@ const (
 	// MaxTitle bounds the title in characters.
 	MaxTitle = 300
 	// MaxBody bounds an encrypted bundle in the request that carries it.
-	MaxBody = MaxHistory + MaxHistory/2 + 1<<16
+	MaxBody = MaxHistory + MaxHistory/2 + 2*handoff.MaxCodexMoveRollout + 2*MaxChanges + 1<<16
 )
 
 // Project is where in a repository the conversation worked: the repository by its normalised remote, the folder inside
 // it and the commit its tree was at. It is how a target finds the same files; it carries no path of the source.
 type Project struct {
-	RepoKey string `json:"repoKey"`
-	RelDir  string `json:"relDir"`
-	Commit  string `json:"commit"`
+	RepoKey    string `json:"repoKey"`
+	RelDir     string `json:"relDir"`
+	Commit     string `json:"commit"`
+	BundleBase string `json:"bundleBase,omitempty"`
 }
 
 // Bundle is everything a move carries. The field set is closed: a bundle with any other field is refused, so an
 // identity cannot ride along by accident.
 type Bundle struct {
-	V       int      `json:"v"`
-	Title   string   `json:"title"`
-	History string   `json:"history"`
-	Project *Project `json:"project"`
+	V            int              `json:"v"`
+	Title        string           `json:"title"`
+	History      string           `json:"history"`
+	Project      *Project         `json:"project"`
+	Changes      *WorktreeChanges `json:"changes,omitempty"`
+	CodexRollout []byte           `json:"codexRollout,omitempty"`
 }
 
 // ErrBundle: the bundle is not one this runtime accepts.
@@ -53,9 +58,15 @@ var ErrBundle = errors.New("chatmove: the bundle is not valid")
 func (b Bundle) Validate() error {
 	switch {
 	case b.V != BundleVersion, len(b.History) == 0, len(b.History) > MaxHistory, !utf8.ValidString(b.History),
-		utf8.RuneCountInString(b.Title) > MaxTitle:
+		utf8.RuneCountInString(b.Title) > MaxTitle, len(b.CodexRollout) > handoff.MaxCodexMoveRollout:
 		return ErrBundle
-	case b.Project != nil && (b.Project.RepoKey == "" || b.Project.Commit == "" || !validCommit(b.Project.Commit) || unsafeRel(b.Project.RelDir)):
+	case b.Project != nil && (b.Project.RepoKey == "" || b.Project.Commit == "" || !validCommit(b.Project.Commit) ||
+		unsafeRel(b.Project.RelDir) || (b.Project.BundleBase != "" && !validCommit(b.Project.BundleBase))):
+		return ErrBundle
+	case b.Changes != nil && (b.Project == nil || b.Changes.size() > MaxChanges ||
+		(b.Project.BundleBase == "") != (len(b.Changes.Bundle) == 0)):
+		return ErrBundle
+	case b.Changes == nil && b.Project != nil && b.Project.BundleBase != "":
 		return ErrBundle
 	}
 	return nil

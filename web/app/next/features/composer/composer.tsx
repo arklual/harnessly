@@ -598,6 +598,11 @@ const Composer = (props: IComposerProps) => {
       data-mode={dropping ? 'drop' : undefined}
       data-quiet={props.quiet || undefined}
       data-chat-drop={props.acceptsChats || undefined}
+      data-ultracode={
+        shownPicker.value && shownPicker.value.offersUltracode !== false && shownPicker.value.value.ultracode
+          ? 'true'
+          : undefined
+      }
     >
       {props.acceptsChats && (
         <div className="hx-drop hx-drop--chat" aria-hidden="true">
@@ -837,6 +842,29 @@ const Composer = (props: IComposerProps) => {
                 </span>
               </Tuck>
             )}
+            {shownPicker.value &&
+              shownPicker.value.offersUltracode !== false &&
+              shownPicker.value.value.ultracode &&
+              !shownPicker.value.blocked && (
+                <Tuck tucked={tucked}>
+                  <button
+                    type="button"
+                    className="hx-ubadge"
+                    title={t('next.picker.ultracodeOff')}
+                    aria-label={t('next.picker.ultracodeOff')}
+                    onClick={() =>
+                      shownPicker.value?.onChange({
+                        ...shownPicker.value.value,
+                        ultracode: false,
+                      })
+                    }
+                  >
+                    <Icon name="workflow" size="sm" />
+                    <span>{t('next.picker.ultracode')}</span>
+                    <Icon name="x" size="sm" className="hx-ubadge__x" />
+                  </button>
+                </Tuck>
+              )}
             {/* The limit is the bars by the context ring and the pill popover's card (HRN-1496); a chip of its own
                 only for a machine that pays by the API (the day's spend), or where no pill stands. */}
             {shownLimits.value && (!shownPicker.value || paysBySpend(shownLimits.value)) && (

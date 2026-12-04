@@ -49,11 +49,11 @@ import {
   type TDeckExport,
   type TDeckLayout,
   type TDeckOpens,
-  type TDeckPanelMode,
   type TDeckPatch,
   type TDeckScreen,
   type TDeckTab,
 } from '@/next/features/designly/deck/types';
+import { useDeckChatPlacement } from '@/next/features/designly/deck/panel-drag';
 import { DECK_BOARD_H, DECK_BOARD_W, deckIndexOf, deckStep } from '@/next/features/designly/deck/layout';
 import { DECK_KEY, useDeckKeys, type TDeckKey } from '@/next/features/designly/deck/use-deck-keys';
 import { useBoardErrors } from '@/next/features/designly/use-board-errors';
@@ -106,6 +106,9 @@ import {
   useDeckPick,
 } from '@/next/features/designly/deck/comment-ui';
 import { useDeckComments } from '@/next/features/designly/deck/use-deck-comments';
+import CommentsLayer from '@/next/features/designly/panel/comments-layer';
+import { useSiteCommentsContext } from '@/next/features/designly/panel/use-site-comments';
+import { frameOrigin } from '@/next/features/designly/bridge-origin';
 import { useDeckDictation } from '@/next/features/designly/deck/dictation';
 import { DICT } from '@/next/features/designly/deck/dictation-state';
 import { DECK_KEEP_MAX, DECK_KEEP_PHONE, warmOrder } from '@/next/features/designly/deck/warm';
@@ -248,14 +251,7 @@ const DeckView = (props: IDeckViewProps) => {
 
   const [screen, setScreen] = useState<TDeckScreen>(viewing ? DECK_SCREEN.link : DECK_SCREEN.edit);
 
-  const [panel, setPanel] = useState<TDeckPanelMode>(phone ? DECK_PANEL.off : DECK_PANEL.dock);
   const [tab, setTab] = useState<TDeckTab>(DECK_TAB.chat);
-  // A phone hides the panel, a wide window brings it back docked (the board's resize rule).
-  const [wasPhone, setWasPhone] = useState(phone);
-  if (wasPhone !== phone) {
-    setWasPhone(phone);
-    setPanel(phone ? DECK_PANEL.off : DECK_PANEL.dock);
-  }
   const [pop, setPop] = useState<TPop | null>(null);
   const shownPop = usePresence(pop, POP_EXIT_MS);
   const [sheet, setSheet] = useState<TDeckSheet | null>(null);
@@ -263,7 +259,12 @@ const DeckView = (props: IDeckViewProps) => {
   /** Sends to the board on screen (to its frame's origin only). */
   const post = (message: TDeckHostMessage) => postDeck(frameRef.current, src, message);
   const pick = useDeckPick(id);
-  const picking = pick.picking;
+  // The design's threads (HRN-1917): a slide is commented as a board of a site is, with the same pins, cards and list.
+  // Without them (a deck shown alone, a gallery) the deck's own comments stay.
+  const threads = useSiteCommentsContext();
+  const picking = pick.picking || (threads?.placing ?? false);
+  const [bridgedSrc, setBridgedSrc] = useState<string | null>(null);
+  const bridged = src !== null && bridgedSrc === src;
   const [kitLayouts, setKitLayouts] = useState<readonly IKitLayout[]>([]);
   useEffect(() => {
     const abort = new AbortController();
@@ -363,6 +364,7 @@ const DeckView = (props: IDeckViewProps) => {
     deck ? deckTheme(deck.settings).vars : DECK_THEMES[0].vars,
     deck?.settings.font,
   );
+  const chatPlace = useDeckChatPlacement({ hostRef: themeRef, stage, phone, embed, active: edit });
   const inPane = pane !== undefined;
   useLayoutEffect(() => {
     const root = themeRef.current;
@@ -437,7 +439,7 @@ const DeckView = (props: IDeckViewProps) => {
   const [downloadOn, setDownloadOn] = useState(false);
   const openPanel = (on: TDeckTab) => {
     setTab(on);
-    setPanel((now) => (now === DECK_PANEL.off ? DECK_PANEL.dock : now));
+    chatPlace.openPanel();
   };
   const back = () => {
     if (!edit && !viewing) {
@@ -451,7 +453,8 @@ const DeckView = (props: IDeckViewProps) => {
   const startPick = () => {
     setPop(null);
     setSel(null);
-    startDeckPick(id);
+    if (threads) threads.setPlacing(!threads.placing);
+    else startDeckPick(id);
   };
   const ask = (words: string) => stage?.ask?.(words);
   /** «Попросить…»: the chat about the block, its field in focus. */
@@ -643,6 +646,7 @@ const DeckView = (props: IDeckViewProps) => {
         setBoard({ w: message.w, h: message.h });
         setSteps(message.steps);
         setPainted((v) => v + 1);
+        setBridgedSrc(src);
         return;
       case 'hover':
         if (drag !== null || !edit || picking) return;
@@ -722,12 +726,24 @@ const DeckView = (props: IDeckViewProps) => {
       case 'press':
         feedDeckRing(id, message.phase === DECK_PRESS.ring ? percentOf(message.x, message.y) : null);
         return;
+      case 'pick-off':
+        stopDeckPick(id);
+        return;
       case 'held': {
         feedDeckRing(id, null);
         if (!commentable) return;
+        if (threads) {
+          // A held finger starts a comment; the block it is about is then tapped, as on a site's board.
+          threads.setPlacing(true);
+          return;
+        }
         const at = percentOf(message.x, message.y);
         const near = screenOf(message.x, message.y);
-        void hit(at.px, at.py).then((label) => openDeckDraft(id, { x: at.px, y: at.py, label, at: near }));
+        if (message.label) {
+          openDeckDraft(id, { x: at.px, y: at.py, label: message.label, at: near });
+        } else {
+          void hit(at.px, at.py).then((label) => openDeckDraft(id, { x: at.px, y: at.py, label, at: near }));
+        }
         return;
       }
       default:
@@ -766,6 +782,10 @@ const DeckView = (props: IDeckViewProps) => {
         go(0);
         return;
       case DECK_KEY.escape:
+        if (threads?.placing) {
+          threads.setPlacing(false);
+          return;
+        }
         if (escapeDeckComment(id)) return;
         if (lfull) {
           setLfull(false);
@@ -835,8 +855,14 @@ const DeckView = (props: IDeckViewProps) => {
     post({ type: 'tk:deck-live', on: true });
     post({ type: 'tk:images', on: imagesOn, scale: frameScale(frameRef.current) });
     if (mode !== null) post({ type: 'tk:deck', on: true, mode });
+    post({ type: 'tk:pick', on: picking });
     if (playing) post({ type: 'tk:deck-step', n: playStep });
   };
+  useEffect(() => {
+    if (bridged) post({ type: 'tk:pick', on: picking });
+    // post reads the current frame ref; only bridge readiness, pick mode and slide changes matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bridged, picking, src]);
   // The boards of the other slides are loaded ahead (HRN-994) once the slide on screen is drawn, its neighbours first,
   // and stay loaded (warm.ts); a recording takes the processor for itself, and a slide being made holds the stage, so
   // nothing new loads meanwhile. A board loaded ahead is told the mode, so that it says when it is drawn.
@@ -938,7 +964,7 @@ const DeckView = (props: IDeckViewProps) => {
     cut: t('next.deck.bar.crumbCut'),
     link: t('next.deck.bar.crumbLink', { n, total }),
   };
-  const panelMode = edit && !embed ? panel : DECK_PANEL.off;
+  const panelMode = chatPlace.panelMode;
   const look = sel && slide ? (looks[`${slide.id}:${sel.tpl}`] ?? {}) : {};
   // The sheet the slide rises above (`--esh` by data-sheet); it comes down as the sheet starts to leave.
   const sheetUp = ((): TDeckSheet | null => {
@@ -947,7 +973,7 @@ const DeckView = (props: IDeckViewProps) => {
     if (edit && sheet !== null && shownSheet.state === PRESENCE.open) return sheet;
     return null;
   })();
-  const mdock = phone && edit && panel === DECK_PANEL.off && sheet === null && !pick.draft;
+  const mdock = phone && edit && panelMode === DECK_PANEL.off && sheet === null && !pick.draft;
   // «Поделиться» is the one dialog of every kind (HRN-675); the deck's older popover only where the gateway has none.
   const onShare = access ? () => (access.manage ? togglePop(POP.share) : access.onOpen()) : undefined;
 
@@ -957,6 +983,9 @@ const DeckView = (props: IDeckViewProps) => {
       className="hx-deck"
       data-screen={screen}
       data-panel={panelMode}
+      data-dock={chatPlace.dock}
+      data-mode={chatPlace.siteMode}
+      data-min={chatPlace.min}
       data-pick={picking ? '1' : '0'}
       data-full={screen === DECK_SCREEN.link && lfull ? '1' : '0'}
       data-drag={drag !== null ? '1' : '0'}
@@ -973,9 +1002,18 @@ const DeckView = (props: IDeckViewProps) => {
         title={title}
         crumb={crumbs[screen]}
         onBack={back}
-        onPanel={() => setPanel((now) => (now === DECK_PANEL.off ? DECK_PANEL.dock : DECK_PANEL.off))}
-        panelOn={panel !== DECK_PANEL.off}
+        onPanel={chatPlace.togglePanel}
+        panelOn={chatPlace.panelOn}
         onComment={startPick}
+        pins={
+          threads && src !== null && current
+            ? {
+                count: threads.boardThreads(current.path).filter((th) => !th.root.resolved).length,
+                shown: threads.shown,
+                toggle: () => threads.setShown(!threads.shown),
+              }
+            : undefined
+        }
         onStyle={() => togglePop(POP.style)}
         styleOn={pop === POP.style}
         onShow={() => onKey(DECK_KEY.show)}
@@ -1006,7 +1044,7 @@ const DeckView = (props: IDeckViewProps) => {
         <DeckPanel
           mode={panelMode}
           tab={tab}
-          onMode={setPanel}
+          onMode={chatPlace.setMode}
           onTab={setTab}
           stage={stage?.deckChat ?? null}
           slideIndex={index}
@@ -1018,8 +1056,10 @@ const DeckView = (props: IDeckViewProps) => {
           dict={dict}
           comments={comments}
           site={stage}
+          placement={chatPlace.placement}
         />
       )}
+      {!embed && panelMode === DECK_PANEL.island && stage?.island}
 
       <DeckStrip
         boards={boards}
@@ -1086,12 +1126,16 @@ const DeckView = (props: IDeckViewProps) => {
                 }}
               />
             )}
-            {commentable && hold === null && (
+            {commentable && hold === null && threads && src !== null && (
+              <CommentsLayer frame={frameRef} origin={frameOrigin(src)} />
+            )}
+            {commentable && hold === null && !threads && (
               <DeckCommentLayer
                 artifact={id}
                 slideIndex={index}
                 comments={comments}
                 hit={hit}
+                boardPick={bridged}
                 phone={phone}
                 onAdded={() => {
                   if (edit) openPanel(DECK_TAB.comments);
@@ -1268,7 +1312,7 @@ const DeckView = (props: IDeckViewProps) => {
           }}
           onPanel={() => {
             setPop(null);
-            setPanel((now) => (now === DECK_PANEL.off ? DECK_PANEL.dock : DECK_PANEL.off));
+            chatPlace.togglePanel();
           }}
           onStyle={() => setPop(POP.style)}
           onShare={
@@ -1282,7 +1326,11 @@ const DeckView = (props: IDeckViewProps) => {
       )}
 
       {mdock && (
-        <DeckMdock onAsk={askAgent} onComments={() => openPanel(DECK_TAB.comments)} count={comments.open} />
+        <DeckMdock
+          onAsk={askAgent}
+          onComments={() => openPanel(DECK_TAB.comments)}
+          count={threads ? threads.threads.filter((th) => !th.root.resolved).length : comments.open}
+        />
       )}
 
       {phone && edit && shownSheet.value === DECK_SHEET.edit && sel && (
@@ -1331,6 +1379,10 @@ const DeckView = (props: IDeckViewProps) => {
           onClose={() => setImageOpen(null)}
         />
       )}
+
+      <div className="hx-site__ghost" aria-hidden="true">
+        <span className="hx-site__ghost-label" />
+      </div>
 
       <DeckToast />
     </div>

@@ -244,7 +244,7 @@ func (d *v2Designly) Create(ctx context.Context, c wire.DesignlyCreate) (wire.De
 	prompt := design.DialogMessage(art, brief, task, rules)
 	var model *wire.Model
 	if c.Model != nil {
-		model = &wire.Model{ID: *c.Model, Effort: c.Effort}
+		model = &wire.Model{ID: *c.Model, Effort: c.Effort, Ultracode: c.Ultracode, Fast: c.Fast, Permission: c.Permission}
 	}
 	dir := lib.ArtifactDir(project.ID)
 	d.v.starter.promptFiles.Store(dir, files)

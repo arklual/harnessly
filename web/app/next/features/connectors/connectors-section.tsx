@@ -50,10 +50,10 @@ type TDone = Promise<string | null>;
 
 const KIND_ICON: Record<TConnectorKind, string> = {
   mail: 'mail',
-  calendar: 'calendar',
+  calendar: 'clock',
   chat: 'message-square',
   files: 'folder',
-  feed: 'rss',
+  feed: 'activity',
   webhook: 'link',
 };
 

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { homeFetch, prefixAppPath } from '@/lib/app-path';
+import { appFetch, currentMachineId, homeFetch, prefixAppPath } from '@/lib/app-path';
 import { getDeviceId } from '@/lib/push-device';
 import { LOOKING_CHANGED_EVENT, getLookingAt } from '@/next/stores/looking-at';
 import { createVisibilityReporter, trackVisibility } from '@/lib/visibility-report';
@@ -20,6 +20,9 @@ import {
   syncSubscription,
   usePushStore,
 } from '@/hooks/use-web-push';
+import { openConversation as openConversationOn } from '@/lib/hl-open-conversation';
+import { nativeShell } from '@/next/lib/native/native';
+import { connectNativePush } from '@/next/lib/native/push';
 import { PUSH_ENABLE_EVENT, setPushOfferState, type IPushEnableDetail } from '@/next/stores/push-offer';
 
 /** The server holds back push for a device it saw looking at the app: it is told when that changes. */
@@ -118,6 +121,28 @@ const usePushBridge = (): void => {
         timers.forEach((timer) => clearTimeout(timer));
       });
     }
+
+    // The iOS app (HRN-1903): its APNs token is saved like a subscription, a tapped notification opens its chat.
+    let stopNative: (() => void) | undefined;
+    let left = false;
+    void nativeShell().then((native) => {
+      if (left) return;
+      stopNative = connectNativePush(native, {
+        save: async (apns) => {
+          const res = await appFetch('/api/push/subscribe', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ apns, deviceId: getDeviceId(), machine: currentMachineId() }),
+          });
+          return res.ok;
+        },
+        open: (tabId, machineId) => openConversationOn(tabId, machineId),
+      });
+    });
+    cleanups.push(() => {
+      left = true;
+      stopNative?.();
+    });
 
     // The current interface reads the push state and turns push on through these (next/stores/push-offer.ts).
     setPushOfferState(usePushStore.getState().state);

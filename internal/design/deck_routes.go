@@ -195,7 +195,11 @@ func (a *API) DeckComments(r *http.Request) Answer {
 	if page == "" || !okX || !okY || math.IsNaN(x) || math.IsNaN(y) {
 		return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("page, x, y and text are expected", "Нужны page, x, y и text")), noStore())
 	}
-	c, err := a.L.AddDeckComment(id, DeckCommentSpec{Page: page, X: x, Y: y, Label: label, Text: text})
+	spec := DeckCommentSpec{Page: page, X: x, Y: y, Label: label, Text: text}
+	if by, err := a.commenter(r); err == nil {
+		spec.By = &by
+	}
+	c, err := a.L.AddDeckComment(id, spec)
 	if err != nil {
 		return a.deckFail(r, err, "save the comment")
 	}

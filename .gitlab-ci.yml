@@ -849,6 +849,7 @@ web-lint:
     - !reference [.hl-web, before_script]
   script:
     - (cd .. && node tools/web-routes-check.mjs)
+    - (cd .. && node tools/native-bridge.mjs --base "${HL_AREA_BASE:-}" && node --test tools/native-bridge.test.mjs)
     - pnpm exec eslint .
     - pnpm exec prettier --check .
 

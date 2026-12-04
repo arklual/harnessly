@@ -381,6 +381,10 @@ type Config struct {
 	// prepared, which the person the bot belongs to approves in the hub (docs/hub/tbot-join.md); off: the machines'
 	// requests are refused and GET /api/me/tbot-joins answers 404. The rollout switch tbot-join narrows it per person.
 	TbotJoin TbotJoinConfig
+	// APNs is the developer account's key for Apple's push service (HUB_APNS_KEY or HUB_APNS_KEY_FILE, a .p8, with
+	// HUB_APNS_KEY_ID, HUB_APNS_TEAM_ID and HUB_APNS_TOPIC, the iOS app's bundle id): the machines' notifications for
+	// the person's iOS app go through it (HRN-1903). Unset: they are refused with 501.
+	APNs APNsConfig
 	// Memory (HUB_MEMORY_SYNC=on) keeps each person's agent memory for all of the person's machines
 	// (docs/hub/memory-sync.md); off: POST /agent/memory/* answer 404.
 	Memory bool
@@ -1159,6 +1163,10 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	c.TbotJoin.KubeURL = strings.TrimRight(def("HUB_TBOT_JOIN_KUBE_URL", "https://kubernetes.default.svc"), "/")
 	c.TbotJoin.TokenFile = def("HUB_TBOT_JOIN_KUBE_TOKEN_FILE", "/var/run/secrets/kubernetes.io/serviceaccount/token")
 	c.TbotJoin.CAFile = def("HUB_TBOT_JOIN_KUBE_CA_FILE", "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")
+	c.APNs = APNsConfig{Key: get("HUB_APNS_KEY"), KeyID: get("HUB_APNS_KEY_ID"), TeamID: get("HUB_APNS_TEAM_ID"), Topic: def("HUB_APNS_TOPIC", "ru.harnessly.app")}
+	if c.APNs.Key != "" && (c.APNs.KeyID == "" || c.APNs.TeamID == "") {
+		bad("HUB_APNS_KEY needs HUB_APNS_KEY_ID and HUB_APNS_TEAM_ID")
+	}
 	switch strings.ToLower(def("HUB_MEMORY_SYNC", "off")) {
 	case "on", "true", "1", "yes":
 		c.Memory = true
@@ -2105,6 +2113,14 @@ func splitLower(s string) []string {
 		}
 	}
 	return out
+}
+
+// APNsConfig is the key the hub signs requests to Apple's push service with; Key is the PEM of the .p8, empty when off.
+type APNsConfig struct {
+	Key    string
+	KeyID  string
+	TeamID string
+	Topic  string
 }
 
 // TbotJoinConfig is where the hub creates the join tokens of the machines' Teleport identities: the namespace the

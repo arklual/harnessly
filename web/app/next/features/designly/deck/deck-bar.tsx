@@ -27,6 +27,8 @@ export interface IDeckBarProps {
   onPanel: () => void;
   panelOn: boolean;
   onComment: () => void;
+  /** The pins of the slide's comments, shown or hidden (HRN-1917); absent or none open: no button. */
+  pins?: { count: number; shown: boolean; toggle: () => void };
   onStyle: () => void;
   styleOn: boolean;
   onShow: () => void;
@@ -159,6 +161,23 @@ const DeckBar = (p: IDeckBarProps) => {
       <span className="hx-deck-grow" />
       {edit && (
         <>
+          {p.pins && p.pins.count > 0 && (
+            <button
+              type="button"
+              className="hx-btn hx-deck__pins"
+              data-variant="ghost"
+              data-size="sm"
+              data-shape="icon"
+              data-k="pins"
+              aria-pressed={p.pins.shown}
+              aria-label={t(p.pins.shown ? 'next.site.commentsHide' : 'next.site.commentsShow')}
+              title={t(p.pins.shown ? 'next.site.commentsHide' : 'next.site.commentsShow')}
+              onClick={p.pins.toggle}
+            >
+              <Icon name={p.pins.shown ? 'message-square-text' : 'message-square'} />
+              <span className="hx-browser__count">{p.pins.count}</span>
+            </button>
+          )}
           <BarButton
             k="comment"
             icon="message-square-plus"
@@ -221,6 +240,23 @@ const DeckBar = (p: IDeckBarProps) => {
               {t('next.deck.bar.video')}
             </button>
           </div>
+          {p.pins && p.pins.count > 0 && (
+            <button
+              type="button"
+              className="hx-btn hx-deck__pins"
+              data-variant="ghost"
+              data-size="sm"
+              data-shape="icon"
+              data-k="pins"
+              aria-pressed={p.pins.shown}
+              aria-label={t(p.pins.shown ? 'next.site.commentsHide' : 'next.site.commentsShow')}
+              title={t(p.pins.shown ? 'next.site.commentsHide' : 'next.site.commentsShow')}
+              onClick={p.pins.toggle}
+            >
+              <Icon name={p.pins.shown ? 'message-square-text' : 'message-square'} />
+              <span className="hx-browser__count">{p.pins.count}</span>
+            </button>
+          )}
           <BarButton
             k="comment"
             icon="message-square-plus"

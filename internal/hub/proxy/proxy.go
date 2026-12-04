@@ -108,10 +108,22 @@ type HomeServer interface {
 	ServeHome(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine, ask func(ctx context.Context, w http.ResponseWriter)) bool
 }
 
+// HubDesignOnly lets a signed-in person with no admitted machine view and comment on hub-stored Sinopia projects
+// directly from the hub without ever forwarding to a machine.
+type HubDesignOnly interface {
+	HasHubDesignAccess(ctx context.Context, u store.User) bool
+	ServeHubOnly(w http.ResponseWriter, r *http.Request, u store.User) bool
+}
+
 // serveHome gives Sinopia's home to the design service when it answers it; ask sends r to the machine.
 func (s *Service) serveHome(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine, ask func(ctx context.Context, w http.ResponseWriter)) bool {
 	hs, ok := s.design.(HomeServer)
 	return ok && hs.ServeHome(w, r, u, m, ask)
+}
+
+func (s *Service) hasHubDesignOnly(ctx context.Context, u store.User) bool {
+	hd, ok := s.design.(HubDesignOnly)
+	return ok && hd.HasHubDesignAccess(ctx, u)
 }
 
 // Service is the runtime proxy.
@@ -167,6 +179,9 @@ type Service struct {
 	inflight  map[string]int
 	nextTrack uint64
 
+	// bundleRefresh throttles background refreshes of machine_cards.settings_bundle.
+	bundleRefresh map[string]time.Time
+
 	// legacy: when the machines of a person without settings of their own were last asked for the old ones.
 	legacy map[string]time.Time
 }
@@ -187,7 +202,7 @@ func New(d Deps) *Service {
 	s := &Service{
 		cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, tickets: d.Tickets, log: d.Log, now: d.Now, design: d.Design, gate: d.Features, web: d.Workspace, history: d.History, voiceTakes: d.VoiceTakes, fleetBus: d.Fleet, switches: d.Switches, slotKey: d.SlotKey, rollout: d.Rollout,
 		clientLim: ratelimit.New(), transports: map[string]*http.Transport{}, grants: map[string]grantEntry{}, calls: map[string]*grantCall{},
-		authz: map[string]time.Time{}, access: map[string]accessYes{}, trust: map[string]time.Time{}, pages: map[string]workspaceConfig{}, asks: map[string]cardAsk{}, legacy: map[string]time.Time{}, tracked: map[string]map[uint64]context.CancelFunc{},
+		authz: map[string]time.Time{}, access: map[string]accessYes{}, trust: map[string]time.Time{}, pages: map[string]workspaceConfig{}, asks: map[string]cardAsk{}, bundleRefresh: map[string]time.Time{}, legacy: map[string]time.Time{}, tracked: map[string]map[uint64]context.CancelFunc{},
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -812,6 +827,12 @@ func (s *Service) dropAssertion(h http.Header) {
 func runtimeCookie(g hubproto.SessionGrant) string { return g.CookieName + "=" + g.Token }
 
 func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) {
+	// Older runtimes can still have this WebSocket route. Refuse it before contacting the machine.
+	runtimePath := strings.TrimPrefix(r.URL.Path, "/m/"+m.ID)
+	if strings.TrimPrefix(runtimePath, workspaceBase) == "/api/agent-browser/desktop" {
+		http.Error(w, "The desktop browser tunnel has been removed", http.StatusGone)
+		return
+	}
 	raw := w
 	staleKey, staleOn := staleList(r, u.ID, m.ID)
 	staleOn = staleOn && s.staleOn(r.Context(), u, m)
@@ -913,6 +934,7 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, 
 		},
 	}
 	rp.ServeHTTP(w, r.WithContext(ctx))
+	s.noteSettingsMutation(r, u, m)
 }
 
 // frameHeaders keeps a machine's pages out of frames of other origins, whatever the machine says: a page of another

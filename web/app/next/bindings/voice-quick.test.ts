@@ -43,7 +43,7 @@ describe('quickPlan', () => {
   it('opens settings and their sections', () => {
     expect(first('открой настройки')).toEqual({ do: 'open', page: 'settings' });
     expect(first('настройки голоса')).toEqual({ do: 'open', page: 'settings', section: 'voice' });
-    expect(first('открой сейф в настройках')).toEqual({ do: 'open', page: 'settings', section: 'safe' });
+    expect(first('открой сейф в настройках')).toEqual({ do: 'open', page: 'settings', section: 'env' });
     expect(first('сделай настройки удобнее')).toBeNull();
   });
 

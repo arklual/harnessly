@@ -27,7 +27,7 @@ const STATUS_ICON: Record<HubEnvStatus, string> = {
   ok: 'check',
   error: 'circle-alert',
   pending: 'clock',
-  off: 'circle-off',
+  off: 'circle-dashed',
 };
 
 const HubEnvSection = ({

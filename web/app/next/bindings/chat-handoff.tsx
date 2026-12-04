@@ -53,6 +53,11 @@ export interface IChatHandoff {
   handoff: {
     agents: readonly IPickerAgent[];
     onPick: (target: IPickerAgent, model: AgentModel) => void;
+    onQuickHandoff?: (
+      target: IPickerAgent,
+      model: AgentModel,
+      mode: 'note' | 'history' | 'link',
+    ) => Promise<void>;
   } | null;
   sheets: ReactNode;
 }
@@ -149,12 +154,55 @@ export function useChatHandoff(
     () => pickerAgents(agents ?? []).filter((a) => a.available && agentKey(a) !== own),
     [agents, own],
   );
+  const onQuickHandoff = useCallback(
+    async (agent: IPickerAgent, model: AgentModel, mode: 'note' | 'history' | 'link') => {
+      const to = {
+        provider: agent.provider,
+        profile: agent.profile ?? undefined,
+        model: { id: model.id, effort: model.defaultEffort },
+      };
+      if (mode === 'link') {
+        await opened(handoffConversation(machine, conv, to, { mode: 'link' }), open);
+        return;
+      }
+      if (mode === 'history') {
+        const res = await loadHandoffDraft(machine, conv, { mode: 'history' });
+        if (!('ok' in res)) throw new Error(pageText(res));
+        if (res.value.mode !== 'history' || !res.value.artifact?.id)
+          throw new Error(t('next.newChat.failed'));
+        await opened(
+          handoffConversation(machine, conv, to, { mode: 'history', artifactId: res.value.artifact.id }),
+          open,
+        );
+        return;
+      }
+      const noteRes = await loadHandoffDraft(machine, conv, draftRequestOf(SHEET_MODE.note, agent, model.id));
+      if ('ok' in noteRes && noteRes.value.mode !== 'history') {
+        await opened(
+          handoffConversation(machine, conv, to, { mode: 'note', text: noteRes.value.text }),
+          open,
+        );
+        return;
+      }
+      const exRes = await loadHandoffDraft(machine, conv, { mode: 'excerpt' });
+      if (!('ok' in exRes) || exRes.value.mode === 'history') {
+        throw new Error('ok' in noteRes ? t('next.newChat.failed') : pageText(noteRes));
+      }
+      await opened(handoffConversation(machine, conv, to, { mode: 'excerpt', text: exRes.value.text }), open);
+    },
+    [machine, conv, open],
+  );
+
   const handoff = useMemo(
     () =>
       canHandoff && others.length > 0
-        ? { agents: others, onPick: (agent: IPickerAgent, model: AgentModel) => setTarget({ agent, model }) }
+        ? {
+            agents: others,
+            onPick: (agent: IPickerAgent, model: AgentModel) => setTarget({ agent, model }),
+            onQuickHandoff,
+          }
         : null,
-    [canHandoff, others],
+    [canHandoff, others, onQuickHandoff],
   );
 
   // «Продолжить в другой модели» of the menus: the list of models first, then the sheet of the handoff.
@@ -182,7 +230,7 @@ export function useChatHandoff(
           }}
           onConnect={() => {
             setChoosing(false);
-            goTo({ kind: ROUTE.settings, section: 'accounts' });
+            goTo({ kind: ROUTE.settings, section: 'models' });
           }}
         />
       )}

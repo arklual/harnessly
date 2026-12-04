@@ -27,9 +27,10 @@ import ExtProvidersSection, {
 } from '@/next/features/settings/ext-providers-section';
 import LocalModelCard, { connectedTo, type TLocalState } from '@/next/features/settings/local-model-card';
 import { isRefused } from '@/next/features/settings/platform-answer';
-import { loadSmart } from '@/next/features/settings/smart-api';
+import { loadSmart, type ISmartView } from '@/next/features/settings/smart-api';
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
+import { patchBundleExtProviders, patchBundleSmart, useSettingsBundle } from '@/next/stores/settings-bundle';
 
 type TLoad =
   | { k: 'loading' }
@@ -42,23 +43,35 @@ type TLoad =
       launch: boolean;
     };
 
+const usageOfSmart = (smart: ISmartView | null): Readonly<Record<string, readonly string[]>> | null => {
+  if (!smart) return null;
+  const usage: Record<string, string[]> = {};
+  for (const feature of smart.features)
+    if (feature.choice) (usage[feature.choice.provider] ??= []).push(feature.title);
+  return usage;
+};
+
 /** What each provider does: the titles of the features given to it. null: the machine did not say. */
 const useUsage = (machine: MachineId, stamp: number): Readonly<Record<string, readonly string[]>> | null => {
-  const [read, setRead] = useState<{ machine: MachineId; usage: Record<string, string[]> } | null>(null);
+  const bundle = useSettingsBundle(machine);
+  const [read, setRead] = useState<{
+    machine: MachineId;
+    usage: Readonly<Record<string, readonly string[]>>;
+  } | null>(null);
   useEffect(() => {
     let live = true;
     void loadSmart(machine).then((res) => {
       if (!live || !('ok' in res) || isRefused(res.value)) return;
-      const usage: Record<string, string[]> = {};
-      for (const feature of res.value.features)
-        if (feature.choice) (usage[feature.choice.provider] ??= []).push(feature.title);
-      setRead({ machine, usage });
+      patchBundleSmart(machine, res.value);
+      const usage = usageOfSmart(res.value);
+      if (usage) setRead({ machine, usage });
     });
     return () => {
       live = false;
     };
   }, [machine, stamp]);
-  return read?.machine === machine ? read.usage : null;
+  if (read?.machine === machine) return read.usage;
+  return usageOfSmart(bundle?.smart ?? null);
 };
 
 /** The card of a local model: the servers of the machine, looked for when the page opens and again on «Обновить». */
@@ -122,7 +135,16 @@ const LocalModel = ({
   return <LocalModelCard state={state} connected={connected} onScan={onScan} onConnect={onConnect} />;
 };
 
-export const ExtProvidersPage = ({ machine }: { machine: MachineId }) => {
+export const ExtProvidersPage = ({
+  machine,
+  focusId,
+  focusPreset,
+}: {
+  machine: MachineId;
+  focusId?: string;
+  focusPreset?: string;
+}) => {
+  const bundle = useSettingsBundle(machine);
   const [box, setBox] = useState<{ machine: MachineId; load: TLoad }>({ machine, load: { k: 'loading' } });
   const [attempt, setAttempt] = useState(0);
   // Moves with every change of the list, so what the providers do is read again (a removed one does nothing).
@@ -136,9 +158,10 @@ export const ExtProvidersPage = ({ machine }: { machine: MachineId }) => {
     void loadExtProviders(machine).then((res) => {
       if (!live) return;
       const refused = refusalOf(res);
-      if (refused === null && 'ok' in res && !isRefused(res.value))
+      if (refused === null && 'ok' in res && !isRefused(res.value)) {
+        patchBundleExtProviders(machine, res.value);
         setBox({ machine, load: { k: 'ready', ...res.value } });
-      else
+      } else
         setBox((now) =>
           now.machine === machine && now.load.k === 'ready'
             ? now
@@ -150,19 +173,35 @@ export const ExtProvidersPage = ({ machine }: { machine: MachineId }) => {
     };
   }, [machine, attempt]);
 
-  const load: TLoad = box.machine === machine ? box.load : { k: 'loading' };
+  const bundledLoad: TLoad | null = bundle?.extProviders ? { k: 'ready', ...bundle.extProviders } : null;
+  const load: TLoad =
+    box.machine === machine && box.load.k === 'ready'
+      ? box.load
+      : (bundledLoad ?? (box.machine === machine ? box.load : { k: 'loading' }));
 
   /** Changes the list as the machine answered. */
   const change = useCallback(
     (next: (providers: readonly IExtProvider[]) => readonly IExtProvider[]) => {
-      setBox((now) =>
-        now.machine !== machine || now.load.k !== 'ready'
-          ? now
-          : { machine, load: { ...now.load, providers: next(now.load.providers) } },
-      );
+      setBox((now) => {
+        const base =
+          now.machine === machine && now.load.k === 'ready'
+            ? now.load
+            : bundle?.extProviders
+              ? { k: 'ready' as const, ...bundle.extProviders }
+              : null;
+        if (!base) return now;
+        const providers = next(base.providers);
+        patchBundleExtProviders(machine, {
+          providers,
+          presets: base.presets,
+          accounts: base.accounts,
+          launch: base.launch,
+        });
+        return { machine, load: { ...base, providers } };
+      });
       setEdits((n) => n + 1);
     },
-    [machine],
+    [machine, bundle],
   );
   const put = (provider: IExtProvider) =>
     change((list) =>
@@ -271,19 +310,24 @@ export const ExtProvidersPage = ({ machine }: { machine: MachineId }) => {
 
   return (
     <>
-      <ExtProvidersSection
-        state={state}
-        limits={limits}
-        spend={spend}
-        usage={usage}
-        onAdd={onAdd}
-        onSave={onSave}
-        onRemove={onRemove}
-        onDefault={onDefault}
-        onCheck={onCheck}
-        onRefresh={onRefresh}
-      />
-      {load.k === 'ready' && (
+      {focusPreset !== LOCAL_PRESET && (
+        <ExtProvidersSection
+          key={`${focusId ?? ''}:${focusPreset ?? ''}`}
+          state={state}
+          focusId={focusId}
+          focusPreset={focusPreset}
+          limits={limits}
+          spend={spend}
+          usage={usage}
+          onAdd={onAdd}
+          onSave={onSave}
+          onRemove={onRemove}
+          onDefault={onDefault}
+          onCheck={onCheck}
+          onRefresh={onRefresh}
+        />
+      )}
+      {load.k === 'ready' && !focusId && (!focusPreset || focusPreset === LOCAL_PRESET) && (
         <LocalModel machine={machine} providers={load.providers} onMade={put} onCheck={onCheck} />
       )}
     </>

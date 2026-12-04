@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import ModeButton from '@/next/features/designly/mode-button';
@@ -83,5 +83,23 @@ describe('ModeButton', () => {
     expect(screen.getByRole('group').dataset.compact).toBe('true');
     expect(part('view').getAttribute('aria-label')).toBe(t('next.site.modeView'));
     expect(part('edit').getAttribute('aria-label')).toBe(t('next.site.stateEditShort'));
+  });
+
+  it('shows «Назад» in place of «Версии» while editing', () => {
+    const back = vi.fn();
+    render(
+      <ModeButton
+        mode={{
+          state: 'Макет',
+          editing: true,
+          action: { onClick: vi.fn(), ask: false },
+          versions: { open: false, onToggle: vi.fn() },
+          undo: { back, busy: false },
+        }}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: t('next.versions.title') })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t('next.undo.back') }));
+    expect(back).toHaveBeenCalledOnce();
   });
 });

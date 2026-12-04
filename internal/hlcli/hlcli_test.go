@@ -61,6 +61,16 @@ func (f *fakeRuntime) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"error":"not-found"}`))
 	case r.URL.Path == "/api/cli/notify/send":
 		_, _ = w.Write([]byte(`{"bot":"Алерты","chat":"Анна","messages":2}`))
+	case r.URL.Path == "/api/cli/devices":
+		_, _ = w.Write([]byte(`{"devices":[{"id":"dv_1","name":"MacBook","online":true,"rights":["screen","files"],` +
+			`"grants":{"screen":true,"files":["/Users/a/Documents"]}}],"grants":["screen","browser","files","apps","clipboard"]}`))
+	case r.URL.Path == "/api/cli/devices/call" && body["tool"] == "clipboard.read":
+		w.WriteHeader(403)
+		_, _ = w.Write([]byte(`{"error":"grant_missing","message":"Буфер обмена не разрешён на этом устройстве"}`))
+	case r.URL.Path == "/api/cli/devices/call" && body["tool"] == "screenshot":
+		_, _ = w.Write([]byte(`{"device":"dv_1","tool":"screenshot","result":{"mime":"image/jpeg","data":"/9j/","width":1600,"height":1000}}`))
+	case r.URL.Path == "/api/cli/devices/call":
+		_, _ = w.Write([]byte(`{"device":"dv_1","tool":"browser.open","result":{"opened":"https://example.com"}}`))
 	case r.URL.Path == "/api/cli/peers":
 		_, _ = w.Write([]byte(`{"chats":[{"ref":"dev-department/tab-rsk","title":"Модель по умолчанию","machine":"dev-department",` +
 			`"machineName":"dev-department","owner":"Иван","state":"busy"}],"errors":["no-relay"]}`))
@@ -573,5 +583,31 @@ func TestTabCreatePromptFromStdinAndEmptyRefused(t *testing.T) {
 	}
 	if len(f.calls) != before {
 		t.Errorf("an empty prompt reached the runtime")
+	}
+}
+
+func TestDesktopListScreenshotAndRefusal(t *testing.T) {
+	f := newFake(t)
+	r := f.run(t, "hs-me", "desktop")
+	if r.code != 0 || !strings.Contains(r.out, "dv_1\tMacBook\tonline\tscreen, files\n\tfolders: /Users/a/Documents") {
+		t.Fatalf("list: %+v", r)
+	}
+	out := filepath.Join(t.TempDir(), "shot.jpg")
+	r = f.run(t, "hs-me", "desktop", "screenshot", "--device", "MacBook", "--out", out)
+	if b, _ := os.ReadFile(out); r.code != 0 || !strings.HasPrefix(r.out, out+"\t1600x1000") || len(b) != 3 {
+		t.Fatalf("screenshot: %+v (%d bytes)", r, len(b))
+	}
+	if c := f.last(); c.Path != "/api/cli/devices/call" || c.Body["device"] != "MacBook" || c.Body["tool"] != "screenshot" {
+		t.Fatalf("call: %+v", c)
+	}
+	if r := f.run(t, "hs-me", "desktop", "open", "https://example.com"); r.code != 0 || !strings.Contains(r.out, "example.com") ||
+		f.last().Body["params"].(map[string]any)["url"] != "https://example.com" {
+		t.Fatalf("open: %+v", r)
+	}
+	if r := f.run(t, "hs-me", "desktop", "clipboard"); r.code != 1 || !strings.Contains(r.errs, "Буфер обмена не разрешён") {
+		t.Fatalf("a refusal: %+v", r)
+	}
+	if r := f.run(t, "hs-me", "desktop", "open"); r.code != 2 {
+		t.Fatalf("usage: %+v", r)
 	}
 }

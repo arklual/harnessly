@@ -207,7 +207,7 @@ const readProvider = (v: unknown): ProviderLimits | null => {
     balance: readBalance(p.balance),
     estimate: p.estimate === true,
     unofficial: p.unofficial === true,
-    updatedAt: updated === null ? null : updated * 1000,
+    updatedAt: updated === null ? null : updated > 1e11 ? updated : updated * 1000,
     plan: text(p.plan),
     error: text(p.error),
     rejected: p.rejected === true,
@@ -419,7 +419,10 @@ export const spanShort = (seconds: number): string => {
 
 /** «16:50», and with the weekday «сб 13:30» for the weekly window. */
 export const clockOf = (epochSec: number, withDay: boolean): string => {
-  const date = new Date(epochSec * 1000);
+  if (!Number.isFinite(epochSec)) return '';
+  const sec = epochSec > 1e14 ? epochSec / 1e6 : epochSec > 1e11 ? epochSec / 1e3 : epochSec;
+  const date = new Date(sec * 1000);
+  if (!Number.isFinite(date.getTime())) return '';
   const hm = new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   if (!withDay) return hm.format(date);
   return `${new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(date)} ${hm.format(date)}`;
@@ -428,9 +431,11 @@ export const clockOf = (epochSec: number, withDay: boolean): string => {
 /** When a window resets, as the card tells it: the time, with the weekday for a week and the date for a month. */
 export const resetClock = (kind: WindowKind, epochSec: number): string => {
   if (kind !== WINDOW.month) return clockOf(epochSec, kind === WINDOW.sevenDay);
-  return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(
-    new Date(epochSec * 1000),
-  );
+  if (!Number.isFinite(epochSec)) return '';
+  const sec = epochSec > 1e14 ? epochSec / 1e6 : epochSec > 1e11 ? epochSec / 1e3 : epochSec;
+  const date = new Date(sec * 1000);
+  if (!Number.isFinite(date.getTime())) return '';
+  return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(date);
 };
 
 /** «$49.58», «¥120.00». */

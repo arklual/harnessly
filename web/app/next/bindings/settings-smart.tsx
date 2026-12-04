@@ -13,6 +13,7 @@ import SmartSection, {
 } from '@/next/features/settings/smart-section';
 import type { MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
+import { patchBundleSmart, useSettingsBundle } from '@/next/stores/settings-bundle';
 import { toast } from '@/next/ui/toast';
 
 type TLoad = { k: 'loading' } | { k: 'failed'; text: string } | { k: 'ready'; view: ISmartView };
@@ -25,6 +26,7 @@ interface ISmartPageProps {
 }
 
 export const SmartPage = ({ machine, changes, now, agentModels }: ISmartPageProps) => {
+  const bundle = useSettingsBundle(machine);
   const [box, setBox] = useState<{ machine: MachineId; load: TLoad }>({ machine, load: { k: 'loading' } });
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -35,9 +37,10 @@ export const SmartPage = ({ machine, changes, now, agentModels }: ISmartPageProp
     void loadSmart(machine).then((res) => {
       if (!live) return;
       const refused = refusalOf(res);
-      if (refused === null && 'ok' in res && !isRefused(res.value))
+      if (refused === null && 'ok' in res && !isRefused(res.value)) {
+        patchBundleSmart(machine, res.value);
         setBox({ machine, load: { k: 'ready', view: res.value } });
-      else
+      } else
         setBox((was) =>
           was.machine === machine && was.load.k === 'ready'
             ? was
@@ -50,7 +53,11 @@ export const SmartPage = ({ machine, changes, now, agentModels }: ISmartPageProp
     };
   }, [machine, attempt, stamp]);
 
-  const load: TLoad = box.machine === machine ? box.load : { k: 'loading' };
+  const bundledLoad: TLoad | null = bundle?.smart ? { k: 'ready', view: bundle.smart } : null;
+  const load: TLoad =
+    box.machine === machine && box.load.k === 'ready'
+      ? box.load
+      : (bundledLoad ?? (box.machine === machine ? box.load : { k: 'loading' }));
 
   const onPick = async (feature: string, choice: ISmartChoice | null) => {
     setBusy((set) => new Set(set).add(feature));
@@ -85,7 +92,7 @@ export const SmartPage = ({ machine, changes, now, agentModels }: ISmartPageProp
         marks={changes.marks}
         agentModels={agentModels}
         onPick={(feature, choice) => void onPick(feature, choice)}
-        onOpenProviders={() => goTo({ kind: ROUTE.settings, section: 'accounts' })}
+        onOpenProviders={() => goTo({ kind: ROUTE.settings, section: 'models', item: 'providers' })}
       />
       <ChangesGroup journal={changes.journal} now={now} />
     </>

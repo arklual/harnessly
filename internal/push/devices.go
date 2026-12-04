@@ -61,6 +61,14 @@ func DeviceName(ua string) string {
 	return "Browser"
 }
 
+// NativeAppName names a device of the iOS app: «iPhone · harnessly», «iPad · harnessly».
+func NativeAppName(ua string) string {
+	if strings.Contains(ua, "iPad") {
+		return "iPad · harnessly"
+	}
+	return "iPhone · harnessly"
+}
+
 // Device is a subscribed device as the agent and the page see it: never its endpoint or keys.
 type Device struct {
 	ID         string `json:"id"`

@@ -95,6 +95,7 @@ func designAPI(d deps) *design.API {
 		return a
 	}
 	a := &design.API{
+		CommentsWait: true,
 		L:            design.New(designConfig(d)),
 		Session:      d.SessionOK,
 		Person:       sessionPerson(d.Claims),

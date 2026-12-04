@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harnessly Agent XPC",
+  "x-xpc": {
+    "version": 1,
+    "machService": "ru.harnessly.desktop.agent",
+    "appIdentifier": "ru.harnessly.desktop",
+    "backgroundArgument": "--agent-background",
+    "interfaces": {
+      "HLAgentControl": ["- (void)attachWithReply:(void (^)(uint32_t version))reply;", "- (void)updateWorkspace:(NSData *)request reply:(void (^)(NSData *response))reply;", "- (void)permissions:(NSData *)request reply:(void (^)(NSData *response))reply;", "- (void)requestPermission:(NSData *)request reply:(void (^)(NSData *response))reply;"],
+      "HLAppBrowser": ["- (void)invoke:(NSData *)request reply:(void (^)(NSData *response))reply;"]
+    }
+  },
+  "$defs": {
+    "RefusalCode": {
+      "enum": ["needs_permission", "ui_unavailable", "stale_document", "target_closed", "outcome_unknown", "invalid_request"]
+    },
+    "Refusal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {"$ref": "#/$defs/RefusalCode"},
+        "message": {"type": "string"}
+      }
+    },
+    "BrowserCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "workspaceId", "conversationId", "name", "arguments", "deadlineUnixMs", "idempotencyKey"],
+      "properties": {
+        "version": {"type": "integer", "const": 1},
+        "workspaceId": {"type": "string", "format": "uuid"},
+        "conversationId": {"type": "string", "minLength": 1, "maxLength": 128},
+        "name": {"type": "string", "pattern": "^chrome_[a-z][a-z0-9_]*$"},
+        "arguments": {"type": "object"},
+        "deadlineUnixMs": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "idempotencyKey": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "WorkspaceAction": {
+      "enum": ["upsert", "pair", "activate", "remove"]
+    },
+    "WorkspaceUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "workspaceId", "action"],
+      "properties": {
+        "version": {"type": "integer", "const": 1},
+        "workspaceId": {"type": "string", "format": "uuid"},
+        "action": {"$ref": "#/$defs/WorkspaceAction"},
+        "origin": {"type": "string", "format": "uri"},
+        "deviceId": {"type": "string", "pattern": "^dv_[A-Za-z0-9_-]+$"}
+      },
+      "allOf": [
+        {"if": {"properties": {"action": {"const": "upsert"}}}, "then": {"required": ["origin"], "not": {"required": ["deviceId"]}}},
+        {"if": {"properties": {"action": {"const": "pair"}}}, "then": {"required": ["origin", "deviceId"]}},
+        {"if": {"properties": {"action": {"enum": ["activate", "remove"]}}}, "then": {"not": {"anyOf": [{"required": ["origin"]}, {"required": ["deviceId"]}]}}}
+      ]
+    },
+    "PermissionsRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "workspaceId"],
+      "properties": {
+        "version": {"type": "integer", "const": 1},
+        "workspaceId": {"type": "string", "format": "uuid"}
+      }
+    },
+    "PermissionKind": {
+      "enum": ["files", "computerUse", "browser"]
+    },
+    "PermissionPrompt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "workspaceId", "kind"],
+      "properties": {
+        "version": {"type": "integer", "const": 1},
+        "workspaceId": {"type": "string", "format": "uuid"},
+        "kind": {"$ref": "#/$defs/PermissionKind"}
+      }
+    },
+    "Success": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "result"],
+      "properties": {
+        "version": {"type": "integer", "const": 1},
+        "result": {"type": "object"}
+      }
+    },
+    "Failure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "error"],
+      "properties": {
+        "version": {"type": "integer", "const": 1},
+        "error": {"$ref": "#/$defs/Refusal"}
+      }
+    },
+    "Reply": {
+      "oneOf": [{"$ref": "#/$defs/Success"}, {"$ref": "#/$defs/Failure"}]
+    }
+  }
+}

@@ -3,10 +3,13 @@
 // closes it, thresholds in ./panel-sheet.ts). The chat tab hosts the site chat's own feed and field; the other two are
 // ./deck-notes.tsx and ./deck-comments.tsx. Mounted by the shell (WP3) with IDeckPanelProps and the deck's identity.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { CommentsTab } from '@/next/features/designly/deck/deck-comments';
+import { CommentsTab, ThreadsTab } from '@/next/features/designly/deck/deck-comments';
+import { useSiteCommentsContext } from '@/next/features/designly/panel/use-site-comments';
+import { useDeck } from '@/next/stores/deck';
 import { NotesTab } from '@/next/features/designly/deck/deck-notes';
 import type { IDeckDictation } from '@/next/features/designly/deck/dictation';
 import { PANEL_DROP, panelDrop, panelFollow } from '@/next/features/designly/deck/panel-sheet';
+import { DOCK_W, type IPanelPlacement } from '@/next/features/designly/deck/panel-drag';
 import {
   DECK_PANEL,
   DECK_TAB,
@@ -15,6 +18,7 @@ import {
   type TDeckTab,
 } from '@/next/features/designly/deck/types';
 import type { IDeckComments } from '@/next/features/designly/deck/use-deck-comments';
+import { dragChatHead, dragFloatCorner, dragSplit } from '@/next/features/designly/site-drag';
 import type { ISiteStage } from '@/next/features/designly/site-view';
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
@@ -45,7 +49,9 @@ export const deckChatContext = (
 /** Puts the caret in the chat's field once it is there (the toolbar's «Попросить…», the phone dock's pill). */
 export const focusDeckChat = (): void => {
   window.setTimeout(() => {
-    document.querySelector<HTMLElement>('.hx-deck-chat textarea')?.focus({ preventScroll: true });
+    document
+      .querySelector<HTMLElement>('.hx-deck-chat textarea, .hx-deck .hx-island textarea')
+      ?.focus({ preventScroll: true });
   }, 60);
 };
 
@@ -64,6 +70,8 @@ export interface IDeckPanelFullProps extends IDeckPanelProps {
   comments: IDeckComments;
   /** The site stage's `context` takes the chat's chip while the panel shows the chat. */
   site?: Pick<ISiteStage, 'context'>;
+  /** Unified drag/dock/float/island placement shared with SiteView. */
+  placement?: IPanelPlacement;
 }
 
 /** The handle of the phone sheet. */
@@ -122,13 +130,20 @@ export const DeckPanel = ({
   dict,
   comments,
   site,
+  placement,
 }: IDeckPanelFullProps) => {
-  const shown = usePresence(mode === DECK_PANEL.off ? null : mode, phone ? SHEET_EXIT_MS : EXIT_MS);
+  const threads = useSiteCommentsContext();
+  const slides = useDeck(artifact)?.slides ?? [];
+  const panelShown = mode !== DECK_PANEL.off && mode !== DECK_PANEL.island;
+  const shown = usePresence(panelShown ? mode : null, phone ? SHEET_EXIT_MS : EXIT_MS);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const sheet = useSheetGrab(panel, () => onMode(DECK_PANEL.off));
 
-  // The chat's field wears the slide (and the block) the person is on while the chat is what the panel shows.
-  const chip = shown.value !== null && tab === DECK_TAB.chat && ctx ? deckChatContext(ctx) : null;
+  // The chat's field wears the slide (and the block) the person is on while the chat is shown (panel or bottom island).
+  const chip =
+    ((shown.value !== null && tab === DECK_TAB.chat) || mode === DECK_PANEL.island) && ctx
+      ? deckChatContext(ctx)
+      : null;
   const label = chip?.label ?? null;
   const text = chip?.text ?? null;
   const selected = chip?.selected ?? false;
@@ -144,7 +159,22 @@ export const DeckPanel = ({
   if (shown.value === null) return null;
   const closing = shown.state === PRESENCE.closing;
   const floating = shown.value === DECK_PANEL.float;
-  const open = comments.open;
+  const open = threads
+    ? threads.threads.filter((th) => !th.root.resolved).length +
+      (comments.items?.filter((item) => item.guest && !item.resolved).length ?? 0)
+    : comments.open;
+  const dock = placement?.dock ?? 'left';
+
+  const onHeadDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (phone || !placement) return;
+    dragChatHead(event, {
+      mode: floating ? 'float' : 'chat',
+      dock: placement.dock,
+      float: placement.float,
+      onFloat: placement.onFloat,
+      onZone: placement.onZone,
+    });
+  };
 
   return (
     <section
@@ -156,7 +186,8 @@ export const DeckPanel = ({
       aria-label={t('next.deck.panel.label')}
     >
       <div className="hx-deck-pgrab" aria-label={t('next.deck.panel.grab')} {...sheet.grab} />
-      <div className="hx-deck-ph">
+      <div className="hx-deck-ph" onPointerDown={onHeadDown}>
+        {!phone && <span className="hx-deck-pgrip" aria-hidden="true" />}
         <div className="hx-deck-seg" role="tablist" aria-label={t('next.deck.panel.label')}>
           {TABS.map(({ id, key }) => (
             <button
@@ -173,6 +204,21 @@ export const DeckPanel = ({
           ))}
         </div>
         <ChatTerminalButton />
+        {placement && (
+          <button
+            className="hx-btn"
+            data-variant="ghost"
+            data-size="sm"
+            data-shape="icon"
+            data-deck-float=""
+            type="button"
+            aria-label={t('next.site.zone.island')}
+            title={t('next.site.zone.island')}
+            onClick={() => placement.onZone('island', null)}
+          >
+            <Icon name="panel-bottom" size="sm" />
+          </button>
+        )}
         <button
           className="hx-btn"
           data-variant="ghost"
@@ -184,7 +230,10 @@ export const DeckPanel = ({
           title={floating ? t('next.deck.panel.dock') : t('next.deck.panel.float')}
           onClick={() => onMode(floating ? DECK_PANEL.dock : DECK_PANEL.float)}
         >
-          <Icon name={floating ? 'panel-left' : 'maximize-2'} size="sm" />
+          <Icon
+            name={floating ? (dock === 'right' ? 'panel-right' : 'panel-left') : 'picture-in-picture-2'}
+            size="sm"
+          />
         </button>
         <button
           className="hx-btn"
@@ -206,7 +255,44 @@ export const DeckPanel = ({
       {tab === DECK_TAB.notes && (
         <NotesTab machine={machine} artifact={artifact} slideIndex={slideIndex} onGo={onGo} dict={dict} />
       )}
-      {tab === DECK_TAB.comments && <CommentsTab comments={comments} onGo={onGo} />}
+      {tab === DECK_TAB.comments &&
+        (threads ? (
+          <ThreadsTab
+            threads={threads}
+            slides={slides}
+            slideIndex={slideIndex}
+            comments={comments}
+            onGo={onGo}
+          />
+        ) : (
+          <CommentsTab comments={comments} onGo={onGo} />
+        ))}
+      {!phone && !floating && placement && (
+        <div
+          className="hx-deck-psplit"
+          aria-hidden="true"
+          onPointerDown={(event) =>
+            dragSplit(event, {
+              w: placement.chatW,
+              dock: placement.dock,
+              onWidth: placement.onChatW,
+              onClose: () => onMode(DECK_PANEL.off),
+            })
+          }
+          onDoubleClick={() => placement.onChatW(DOCK_W.default)}
+        >
+          <span />
+        </div>
+      )}
+      {!phone && floating && placement && (
+        <div
+          className="hx-deck-pres"
+          aria-hidden="true"
+          onPointerDown={(event) => {
+            if (placement.float) dragFloatCorner(event, placement.float, placement.onFloat);
+          }}
+        />
+      )}
     </section>
   );
 };

@@ -329,39 +329,39 @@ func (l *Library) DiffProject(project, rev string) (ProjectDiff, error) {
 // RestoreProjectVersion puts the whole project back as it was at a version: what is there now is saved first, the version's
 // files are checked out over the folder, files the version did not have are taken away, and the result is a snapshot
 // of its own. A project some other live chat holds a board of is not touched.
-func (l *Library) RestoreProjectVersion(project, rev, who string) (string, error) {
+func (l *Library) RestoreProjectVersion(project, rev, who string) (Restored, error) {
 	if l.ReadArtifact(project) == nil {
-		return "", historyErr(locale.Pick("No such project", "Нет такого проекта"))
+		return Restored{}, historyErr(locale.Pick("No such project", "Нет такого проекта"))
 	}
 	now := l.clock()
 	for _, c := range l.LiveClaims(project, now.UnixMilli()) {
-		return "", historyErr(locale.Pick("The board \""+c.Board+"\" is being edited by "+c.Owner.User+" (chat \""+c.Owner.ChatTitle+"\"): a version can be restored when they finish",
+		return Restored{}, historyErr(locale.Pick("The board \""+c.Board+"\" is being edited by "+c.Owner.User+" (chat \""+c.Owner.ChatTitle+"\"): a version can be restored when they finish",
 			"Доску «"+c.Board+"» сейчас правит "+c.Owner.User+" (чат «"+c.Owner.ChatTitle+"»): вернуть версию можно, когда он закончит"))
 	}
 	l.hist.chain.Lock()
 	defer l.hist.chain.Unlock()
 	repo, err := l.ensureRepo()
 	if err != nil {
-		return "", err
+		return Restored{}, err
 	}
 	if !isPlainFolder(repo.root, project) {
-		return "", historyErr(locale.Pick("The project folder is not a plain folder: a version cannot be restored", "Папка проекта не обычная папка: вернуть версию нельзя"))
+		return Restored{}, historyErr(locale.Pick("The project folder is not a plain folder: a version cannot be restored", "Папка проекта не обычная папка: вернуть версию нельзя"))
 	}
 	full, err := l.resolveRevision(repo, rev, project)
 	if err != nil {
-		return "", err
+		return Restored{}, err
 	}
 	short := full[:7]
 	head, err := l.snapshotProject(who, locale.Pick("Before restoring the project to "+short, "Перед возвратом проекта к версии "+short), now)
 	if err != nil {
-		return "", err
+		return Restored{}, err
 	}
 	added, err := l.gitOK(repo, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", full, head, "--", project)
 	if err != nil {
-		return "", err
+		return Restored{}, err
 	}
 	if _, err := l.gitOK(repo, "restore", "--source="+full, "--worktree", "--", project); err != nil {
-		return "", err
+		return Restored{}, err
 	}
 	for _, rel := range strings.Split(added, "\x00") {
 		if rel == "" || !strings.HasPrefix(rel, project+"/") || strings.Contains(rel, "..") {
@@ -372,9 +372,16 @@ func (l *Library) RestoreProjectVersion(project, rev, who string) (string, error
 	l.listing.invalidatePath(project)
 	snap, err := l.snapshotProject(who, locale.Pick("Restored the project to version ", "Вернул проект к версии ")+short, now)
 	if err != nil {
-		return "", err
+		return Restored{}, err
 	}
-	return snap, nil
+	return Restored{Revision: snap, Before: head}, nil
+}
+
+// Restored is what a restore made: the revision now, and the one saved just before it, which puts the restore back
+// («Назад» of the editor steps forward again through it, HRN-1888).
+type Restored struct {
+	Revision string `json:"revision"`
+	Before   string `json:"before"`
 }
 
 // VersionLink is the address (from the runtime's root) of a project's point of history opened read only, on its first

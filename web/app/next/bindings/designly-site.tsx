@@ -2,7 +2,7 @@
 // history, and the page on screen shown in a preview slot. The slot is opened once per load; switching pages inside it
 // only moves the frame to the page's plain address, which skips the ticket round trip and its redirect. Anyone taking
 // the slot meanwhile (another preview, another window) or its cookie nearing its end opens it anew on the next switch.
-import { othersLease, useEditLease } from '@/next/features/designly/use-edit-lease';
+import { useEditLease } from '@/next/features/designly/use-edit-lease';
 import { preloadDesign } from '@/next/features/designly/offline-download';
 import OfflineDesign from '@/next/features/designly/offline-design';
 import { useOffline } from '@/next/offline/net';
@@ -41,6 +41,7 @@ import {
   type IDesignLibrary,
 } from '@/next/features/designly/api';
 import { STORE_AT, useStoreHead } from '@/next/features/designly/use-store-head';
+import { HUB_MACHINE } from '@/next/core/net/machine';
 import { openPreview, slotNonce } from '@/next/core/net/preview';
 import { SNAPSHOT_WAIT_MS, snapshotTime } from '@/next/features/designly/snapshot-read';
 import {
@@ -80,6 +81,7 @@ import { onBoardAsked, takeNoteBoard } from '@/next/features/designly/open-note'
 import DesignlyDeck from '@/next/bindings/designly-deck';
 import KitBand, { hasKitBand, useProjectKit } from '@/next/features/designly/versions/kit-band';
 import { KIT_DRAFT_VERSION, versionsVia } from '@/next/features/designly/versions/versions-api';
+import { useProjectUndo } from '@/next/features/designly/versions/use-undo';
 import { useDesignSide } from '@/next/features/designly/panel/use-design-side';
 import DesignlyVideo from '@/next/bindings/designly-video';
 import DesignlyScene3d from '@/next/bindings/designly-scene3d';
@@ -365,7 +367,10 @@ const DesignlySiteInner = ({
     void readProject(
       id,
       {
-        machine: () => projectReads.machine(() => fetchLibrary(machine, abort.signal)),
+        machine: () =>
+          machine === HUB_MACHINE
+            ? Promise.reject(new Error('no machine'))
+            : projectReads.machine(() => fetchLibrary(machine, abort.signal)),
         store: () => fetchStoreLibrary(machine, abort.signal),
       },
       (state) => {
@@ -611,10 +616,14 @@ const DesignlySiteInner = ({
   // Editing asks the store too: its last revision is the board on screen while the machine opens the slot for editing.
   const storeAt = useStoreHead(machine, id, true);
   const storeRev = viewing && storeAt.k === STORE_AT.at ? storeAt.rev : null;
-  // Who edits the project now (HRN-1794): this page holds the lease while it edits, the others name the holder.
-  const editLease = othersLease(
-    useEditLease(id, editing, gated !== null && card === undefined && storeAt.k === STORE_AT.at),
-  );
+  // Who edits the project now (HRN-1794): this page holds the lease while it edits. The banner naming another holder
+  // is hidden for now (HRN-1887): it could not be closed and named machines nobody knows.
+  useEditLease(id, editing, gated !== null && card === undefined && storeAt.k === STORE_AT.at);
+  // «Назад» and ⌘Z / ⌘⇧Z (HRN-1888): the project's history step by step, while it is edited on its machine.
+  const undo = useProjectUndo(machine, id, editing && mayEdit, slotOriginNow, () => {
+    setAttempt((n) => n + 1);
+    setReloadKey((n) => n + 1);
+  });
   const offlineTitle = project?.design.kind === 'scene3d' ? undefined : project?.design.title;
   useEffect(() => {
     if (!granted || storeRev === null || offlineTitle === undefined || snapshot !== null) return;
@@ -1057,7 +1066,14 @@ const DesignlySiteInner = ({
   const modeButton: ISiteMode | undefined = (() => {
     if (pane || !onMode) return undefined;
     const state = t(modeStateKey(modeKindOf(project?.design.kind), editing));
-    if (editing) return { state, editing, versions, action: { onClick: () => setMode(false), ask: false } };
+    if (editing)
+      return {
+        state,
+        editing,
+        versions,
+        undo: mayEdit ? { back: undo.back, busy: undo.busy } : undefined,
+        action: { onClick: () => setMode(false), ask: false },
+      };
     if (mayEdit || arriving)
       return { state, editing, versions, action: { onClick: () => setMode(true), ask: false } };
     return {
@@ -1285,14 +1301,6 @@ const DesignlySiteInner = ({
               time: snapshotTime(snapshot.at),
             },
           )}
-        </div>
-      )}
-      {snapshot === null && editLease !== null && (
-        <div className="hx-snapshot" role="status" data-lease="">
-          {t(editLease.machineName ? 'next.site.leaseOn' : 'next.site.lease', {
-            name: editLease.name,
-            machine: editLease.machineName,
-          })}
         </div>
       )}
       {gated !== null && (oneDialog !== null || onePending) && (

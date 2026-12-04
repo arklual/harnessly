@@ -10,6 +10,20 @@ import (
 // ErrFenced is what a write guarded by a fencing token answers when a newer owner holds the machine's link.
 var ErrFenced = errors.New("store: the link is held by a newer owner")
 
+// LinkDir is a directory of links: machine_links for the machines' agents, device_links for the desktop shells that
+// dial the hub as devices (HRN-1900). Both tables have the same shape; the key column differs.
+type LinkDir struct {
+	s     Store
+	table string
+	key   string
+}
+
+// Links is the machines' directory (machine_links).
+func (s Store) Links() LinkDir { return LinkDir{s: s, table: "machine_links", key: "machine_id"} }
+
+// DeviceLinks is the devices' directory (device_links).
+func (s Store) DeviceLinks() LinkDir { return LinkDir{s: s, table: "device_links", key: "device_id"} }
+
 // LinkRow is who holds a machine's link now.
 type LinkRow struct {
 	MachineID  string
@@ -22,20 +36,20 @@ type LinkRow struct {
 // AcquireLink makes owner the holder of the machine's link and returns the new fencing token, greater than every token
 // given before. The machine dialed this replica, so the dial wins over a lease another replica still holds: that one
 // learns it lost on its next renewal or guarded write.
-func (s Store) AcquireLink(ctx context.Context, machineID, owner, addr string, now time.Time, ttl time.Duration) (int64, error) {
+func (d LinkDir) AcquireLink(ctx context.Context, id, owner, addr string, now time.Time, ttl time.Duration) (int64, error) {
 	var fence int64
-	err := s.q.QueryRow(ctx, `INSERT INTO machine_links (machine_id, owner, addr, fence, lease_until, updated_at)
+	err := d.s.q.QueryRow(ctx, `INSERT INTO `+d.table+` (`+d.key+`, owner, addr, fence, lease_until, updated_at)
 VALUES (?, ?, ?, 1, ?, ?)
-ON CONFLICT (machine_id) DO UPDATE SET owner = excluded.owner, addr = excluded.addr, fence = machine_links.fence + 1,
+ON CONFLICT (`+d.key+`) DO UPDATE SET owner = excluded.owner, addr = excluded.addr, fence = `+d.table+`.fence + 1,
   lease_until = excluded.lease_until, updated_at = excluded.updated_at
-RETURNING fence`, machineID, owner, addr, Ms(now.Add(ttl)), Ms(now)).Scan(&fence)
+RETURNING fence`, id, owner, addr, Ms(now.Add(ttl)), Ms(now)).Scan(&fence)
 	return fence, err
 }
 
 // RenewLink extends the lease; false when the holder is no longer owner with this fence.
-func (s Store) RenewLink(ctx context.Context, machineID, owner string, fence int64, now time.Time, ttl time.Duration) (bool, error) {
-	res, err := s.q.Exec(ctx, `UPDATE machine_links SET lease_until = ?, updated_at = ? WHERE machine_id = ? AND owner = ? AND fence = ?`,
-		Ms(now.Add(ttl)), Ms(now), machineID, owner, fence)
+func (d LinkDir) RenewLink(ctx context.Context, id, owner string, fence int64, now time.Time, ttl time.Duration) (bool, error) {
+	res, err := d.s.q.Exec(ctx, `UPDATE `+d.table+` SET lease_until = ?, updated_at = ? WHERE `+d.key+` = ? AND owner = ? AND fence = ?`,
+		Ms(now.Add(ttl)), Ms(now), id, owner, fence)
 	if err != nil {
 		return false, err
 	}
@@ -44,18 +58,18 @@ func (s Store) RenewLink(ctx context.Context, machineID, owner string, fence int
 }
 
 // ReleaseLink gives the link up; it does nothing when a newer owner holds it. The row stays, so the fence only grows.
-func (s Store) ReleaseLink(ctx context.Context, machineID, owner string, fence int64, now time.Time) error {
-	_, err := s.q.Exec(ctx, `UPDATE machine_links SET owner = '', addr = '', lease_until = 0, updated_at = ? WHERE machine_id = ? AND owner = ? AND fence = ?`,
-		Ms(now), machineID, owner, fence)
+func (d LinkDir) ReleaseLink(ctx context.Context, id, owner string, fence int64, now time.Time) error {
+	_, err := d.s.q.Exec(ctx, `UPDATE `+d.table+` SET owner = '', addr = '', lease_until = 0, updated_at = ? WHERE `+d.key+` = ? AND owner = ? AND fence = ?`,
+		Ms(now), id, owner, fence)
 	return err
 }
 
-// LinkOf is the live holder of the machine's link: false when nobody holds it or the lease has run out.
-func (s Store) LinkOf(ctx context.Context, machineID string, now time.Time) (LinkRow, bool, error) {
+// LinkOf is the live holder of the link: false when nobody holds it or the lease has run out.
+func (d LinkDir) LinkOf(ctx context.Context, id string, now time.Time) (LinkRow, bool, error) {
 	var r LinkRow
 	var lease int64
-	err := s.q.QueryRow(ctx, `SELECT machine_id, owner, addr, fence, lease_until FROM machine_links WHERE machine_id = ? AND owner <> '' AND lease_until > ?`,
-		machineID, Ms(now)).Scan(&r.MachineID, &r.Owner, &r.Addr, &r.Fence, &lease)
+	err := d.s.q.QueryRow(ctx, `SELECT `+d.key+`, owner, addr, fence, lease_until FROM `+d.table+` WHERE `+d.key+` = ? AND owner <> '' AND lease_until > ?`,
+		id, Ms(now)).Scan(&r.MachineID, &r.Owner, &r.Addr, &r.Fence, &lease)
 	if errors.Is(err, sql.ErrNoRows) {
 		return LinkRow{}, false, nil
 	}
@@ -63,23 +77,23 @@ func (s Store) LinkOf(ctx context.Context, machineID string, now time.Time) (Lin
 	return r, err == nil, err
 }
 
-// LinkLeftSince says whether the machine's link ended after since: given up by its holder (a replica that stops asks
-// its machines to dial another one) or with its lease run out, and nobody holds it now. Such a machine is likely on its
+// LinkLeftSince says whether the link ended after since: given up by its holder (a replica that stops asks its
+// machines to dial another one) or with its lease run out, and nobody holds it now. Such a machine is likely on its
 // way to another replica within a second.
-func (s Store) LinkLeftSince(ctx context.Context, machineID string, since, now time.Time) (bool, error) {
+func (d LinkDir) LinkLeftSince(ctx context.Context, id string, since, now time.Time) (bool, error) {
 	var one int
-	err := s.q.QueryRow(ctx, `SELECT 1 FROM machine_links WHERE machine_id = ? AND (
+	err := d.s.q.QueryRow(ctx, `SELECT 1 FROM `+d.table+` WHERE `+d.key+` = ? AND (
   (owner = '' AND updated_at > ?) OR (owner <> '' AND lease_until > ? AND lease_until <= ?))`,
-		machineID, Ms(since), Ms(since), Ms(now)).Scan(&one)
+		id, Ms(since), Ms(since), Ms(now)).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	return err == nil, err
 }
 
-// LiveLinks lists the machines whose link has a live lease.
-func (s Store) LiveLinks(ctx context.Context, now time.Time) ([]LinkRow, error) {
-	rows, err := s.q.Query(ctx, `SELECT machine_id, owner, addr, fence, lease_until FROM machine_links WHERE owner <> '' AND lease_until > ? ORDER BY machine_id`, Ms(now))
+// LiveLinks lists the links with a live lease.
+func (d LinkDir) LiveLinks(ctx context.Context, now time.Time) ([]LinkRow, error) {
+	rows, err := d.s.q.Query(ctx, `SELECT `+d.key+`, owner, addr, fence, lease_until FROM `+d.table+` WHERE owner <> '' AND lease_until > ? ORDER BY `+d.key, Ms(now))
 	if err != nil {
 		return nil, err
 	}
@@ -95,6 +109,32 @@ func (s Store) LiveLinks(ctx context.Context, now time.Time) ([]LinkRow, error) 
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// The machines' directory, as the callers before HRN-1900 name it.
+
+func (s Store) AcquireLink(ctx context.Context, machineID, owner, addr string, now time.Time, ttl time.Duration) (int64, error) {
+	return s.Links().AcquireLink(ctx, machineID, owner, addr, now, ttl)
+}
+
+func (s Store) RenewLink(ctx context.Context, machineID, owner string, fence int64, now time.Time, ttl time.Duration) (bool, error) {
+	return s.Links().RenewLink(ctx, machineID, owner, fence, now, ttl)
+}
+
+func (s Store) ReleaseLink(ctx context.Context, machineID, owner string, fence int64, now time.Time) error {
+	return s.Links().ReleaseLink(ctx, machineID, owner, fence, now)
+}
+
+func (s Store) LinkOf(ctx context.Context, machineID string, now time.Time) (LinkRow, bool, error) {
+	return s.Links().LinkOf(ctx, machineID, now)
+}
+
+func (s Store) LinkLeftSince(ctx context.Context, machineID string, since, now time.Time) (bool, error) {
+	return s.Links().LinkLeftSince(ctx, machineID, since, now)
+}
+
+func (s Store) LiveLinks(ctx context.Context, now time.Time) ([]LinkRow, error) {
+	return s.Links().LiveLinks(ctx, now)
 }
 
 // heldBy is the guard of a write: the machine's link row still names this owner and fence.

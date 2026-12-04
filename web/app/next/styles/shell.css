@@ -53,6 +53,12 @@ html:has(.hx-app) body {
 .hx-agent[data-agent='grok'],
 .hx-agent[data-agent='kimi'],
 .hx-agent[data-agent='glm'],
+.hx-agent[data-agent='qwen'],
+.hx-agent[data-agent='openrouter'],
+.hx-agent[data-agent='ollama'],
+.hx-agent[data-agent='mistral'],
+.hx-agent[data-agent='deepseek'],
+.hx-agent[data-agent='groq'],
 .hx-agent[data-agent='auto'],
 .hx-agent[data-agent='own'] {
   background-color: currentColor;
@@ -67,12 +73,36 @@ html:has(.hx-app) body {
 .hx-agent[data-agent='grok'] {
   --hx-a: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M18.4 8.2A8 8 0 1 1 15.8 5%22/%3E%3Cpath d=%22M5 20 20 4%22/%3E%3C/svg%3E');
 }
-/* The vendors of the extra models: a K and a Z of the same stroke as the others. */
+/* The vendors of the extra models: masks matching Sinopia model picker & settings. */
 .hx-agent[data-agent='kimi'] {
-  --hx-a: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M7 4v16M17 4l-9 8 9 8%22/%3E%3C/svg%3E');
+  color: #5aa9ff;
+  --hx-a: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222.4%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M7 4v16M7 13l9-9M10.5 10.5L17 20%22/%3E%3C/svg%3E');
 }
 .hx-agent[data-agent='glm'] {
   --hx-a: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 5h14L5 19h14%22/%3E%3C/svg%3E');
+}
+.hx-agent[data-agent='qwen'] {
+  color: #8b7cf6;
+  --hx-a: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z%22/%3E%3Cpath d=%22M12 8l3.5 2v4L12 16l-3.5-2v-4z%22/%3E%3C/svg%3E');
+}
+.hx-agent[data-agent='openrouter'] {
+  color: #a7b0bd;
+  --hx-a: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 8h15l-3.5-3.5M21 16H6l3.5 3.5%22/%3E%3C/svg%3E');
+}
+.hx-agent[data-agent='ollama'] {
+  --hx-a: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M7.5 21v-6.5a4.5 4.5 0 0 1 9 0V21M9 10V3.5M15 10V3.5%22/%3E%3Ccircle cx=%2210.3%22 cy=%2214.5%22 r=%22.6%22/%3E%3Ccircle cx=%2213.7%22 cy=%2214.5%22 r=%22.6%22/%3E%3C/svg%3E');
+}
+.hx-agent[data-agent='mistral'] {
+  color: #ff8a3d;
+  --hx-a: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M3 4h4v4H3zM17 4h4v4h-4zM3 8h18v4H3zM3 12h4v8H3zM10 12h4v4h-4zM17 12h4v8h-4z%22/%3E%3C/svg%3E');
+}
+.hx-agent[data-agent='deepseek'] {
+  color: #4d6bfe;
+  --hx-a: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 14c2-6 7-9 13-7 2 .7 4 2.5 5 5-2.5 1-5 1.5-8 1.5-2 2.5-5 4-8 4-1.2 0-2-1.5-2-3.5z%22/%3E%3C/svg%3E');
+}
+.hx-agent[data-agent='groq'] {
+  color: #f55036;
+  --hx-a: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222.2%22 stroke-linecap=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2210%22 r=%226%22/%3E%3Cpath d=%22M18 10v6a4 4 0 0 1-4 4h-2%22/%3E%3C/svg%3E');
 }
 /* Auto: one line that forks in two, the router between the vendors. */
 .hx-agent[data-agent='auto'] {
@@ -180,6 +210,16 @@ html:has(.hx-app) body {
 }
 .hx-app[data-side='closed'] {
   grid-template-columns: var(--hx-rail-w) minmax(0, 1fr);
+}
+/* Fullscreen screens with their own navigation (Settings): hide chat sidebar column and rounded frame margins. */
+.hx-app[data-bare],
+.hx-app[data-bare][data-side='closed'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.hx-app[data-bare] .hx-main {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 .hx-app[data-side='closed']
   :is(

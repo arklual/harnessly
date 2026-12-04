@@ -10,7 +10,8 @@ import { loadDirs, loadSessions } from '@/next/commands/pages';
 import NewProjectDialog from '@/next/features/sidebar/new-project-dialog';
 import ProjectSettingsDialog, { type IProjectFolder } from '@/next/features/sidebar/project-settings-dialog';
 import { useProjects } from '@/next/stores/projects';
-import { newProfileProjectId, withProject } from '@/next/features/sidebar/profile-layout';
+import { newProfileProjectId, withProject, withProjectName } from '@/next/features/sidebar/profile-layout';
+import type { ISidebarProject } from '@/next/features/sidebar/types';
 import { editProfileSidebar } from '@/next/stores/profile-sidebar';
 import ResumeDialog, { type IResumeSession } from '@/next/features/shell/resume-dialog';
 import type { AgentSession, ConvId, MachineId } from '@/next/protocol/v2';
@@ -50,6 +51,26 @@ export const useProjectDialog = (machine: MachineId | null, person: boolean) => 
     />
   );
   return { show, dialog };
+};
+
+/** A profile project's name is saved with the sidebar, without asking any of its machines. */
+export const useProjectRenameDialog = (person: boolean, projects: readonly ISidebarProject[] | null) => {
+  const [project, setProject] = useState<ISidebarProject | null>(null);
+  return {
+    show: person ? setProject : undefined,
+    dialog: person && project !== null && (
+      <NewProjectDialog
+        key={project.id}
+        open
+        initialName={project.name}
+        onClose={() => setProject(null)}
+        onCreate={async (name) => {
+          const reservedNames = (projects ?? []).filter((p) => p.elsewhere).map((p) => p.name);
+          await editProfileSidebar((doc) => withProjectName(doc, project.id, name, reservedNames));
+        }}
+      />
+    ),
+  };
 };
 
 /** «Настройки проекта» of a machine's project; the person's projects (a profile across machines) have no folder of

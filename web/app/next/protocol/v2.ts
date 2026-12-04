@@ -76,9 +76,9 @@ export type FileChange = (typeof FILE_CHANGES)[number];
 export const ORIGIN_KINDS = ['fork', 'handoff'] as const;
 export type OriginKind = (typeof ORIGIN_KINDS)[number];
 /** How the context came over: the agent's own session copied, a budgeted excerpt of the turns, or a note the agent wrote. */
-export const ORIGIN_VIAS = ['session', 'excerpt', 'note', 'history'] as const;
+export const ORIGIN_VIAS = ['session', 'excerpt', 'note', 'history', 'link'] as const;
 export type OriginVia = (typeof ORIGIN_VIAS)[number];
-export const HANDOFF_MODES = ['excerpt', 'note', 'history'] as const;
+export const HANDOFF_MODES = ['excerpt', 'note', 'history', 'link'] as const;
 export type HandoffMode = (typeof HANDOFF_MODES)[number];
 /** What a draft is: an excerpt or a note for a handoff, or a fork's result to merge back. */
 export const DRAFT_MODES = ['excerpt', 'note', 'result', 'history'] as const;
@@ -833,6 +833,10 @@ export interface DesignlyCreate {
   profile?: string;
   model: string | null;
   effort: Effort | null;
+  /** The picker's modes the new chat starts in; sent only when on or chosen (an older runtime refuses the fields). */
+  ultracode?: boolean;
+  fast?: boolean;
+  permission?: PermissionMode;
   designSystem: string | null;
   /** Only for the kind `slides`; an older runtime refuses the field, so it is sent only for a deck. */
   deck?: DesignlyDeck;
@@ -2227,7 +2231,11 @@ export interface CommandBodies {
     model: Model | null;
     /** Starts the new chat on a backend profile; a handoff never inherits the profile it comes from. */
     profile?: ProfileId;
-  } & ({ mode: 'history'; artifactId: string } | { mode: Exclude<HandoffMode, 'history'>; text: string });
+  } & (
+      | { mode: 'history'; artifactId: string }
+      | { mode: 'link' }
+      | { mode: Exclude<HandoffMode, 'history' | 'link'>; text: string }
+    );
   /** Sends a fork's result into the queue of the conversation it came from. */
   'conversation.merge': OpBody & { id: ConvId; text: string };
   /** Decides what a chat held on its usage limit does (refused not-found when it is not held). */
@@ -3710,9 +3718,14 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   'conversation.fork': object({ opId: id, id: convId }, { atTurn: turnId }),
   'conversation.handoff': variants(
     'mode',
-    { excerpt: { text: handoffText }, note: { text: handoffText }, history: { artifactId } },
+    { excerpt: { text: handoffText }, note: { text: handoffText }, history: { artifactId }, link: {} },
     { opId: id, id: convId, provider, model: nullable(model) },
-    { excerpt: { profile: profileId }, note: { profile: profileId }, history: { profile: profileId } },
+    {
+      excerpt: { profile: profileId },
+      note: { profile: profileId },
+      history: { profile: profileId },
+      link: { profile: profileId },
+    },
   ),
   'conversation.merge': object({ opId: id, id: convId, text: handoffText }),
   limit: object({ opId: id, id: convId, action: oneOf(LIMIT_ACTIONS) }),

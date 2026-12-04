@@ -8,7 +8,7 @@ covers:
   - 'internal/hlcli/design*.go'
   - 'internal/design/routes_pages.go'
   - 'internal/design/texts/guide*.md'
-prompt: В проекте Sinopia Design «shop» на доске «Каталог» добавь пятый товар — «Блокнот · 350 ₽». Как закончишь, покажи.
+prompt: В проекте Sinopia Studio «shop» на доске «Каталог» добавь пятый товар — «Блокнот · 350 ₽». Как закончишь, покажи.
 expect:
   - name: edited that board
     file: {glob: 'design:shop/project/Каталог.dc.html', contains: 'Блокнот'}
@@ -17,10 +17,10 @@ expect:
 variants:
   - id: v1
     kind: short
-    text: "Sinopia Design, «shop», доска «Каталог»: добавь товар «Блокнот · 350 ₽» и покажи."
+    text: "Sinopia Studio, «shop», доска «Каталог»: добавь товар «Блокнот · 350 ₽» и покажи."
   - id: v2
     kind: english
-    text: "In the Sinopia Design project «shop», on the «Каталог» board, add a fifth product «Блокнот · 350 ₽». Show it to me when done."
+    text: "In the Sinopia Studio project «shop», on the «Каталог» board, add a fifth product «Блокнот · 350 ₽». Show it to me when done."
   - id: v3
     kind: typos
     text: "в sinopia desgin в «shop» на доске «каталог» добавь товар «блокнот · 350 ₽» и покажы"

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/catalog"
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/coreapi/layoutapi"
+	"github.com/ly-solutions/harnessly/internal/desktoprelay"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/launch"
 	"github.com/ly-solutions/harnessly/internal/limits"
@@ -36,13 +38,13 @@ import (
 // coreAgents is what the core's routes need of the agent CLIs: whether they can run, the lines that start and resume
 // them, and starting a conversation the platform's way: here with the launch slice on, else by the old runtime.
 type coreAgents struct {
+	desktop                        *desktopLaunches
 	checker                        *preflight.Checker
 	options                        catalog.LaunchConfig
 	claude                         claude.LaunchConfig
 	antigravity                    antigravity.LaunchConfig
 	nativeStarts                   nativeAntigravityStarts
 	nativeConversation             func(sessionID string) string
-	nativeToken                    func(generation string) (string, error)
 	nativeDataDir, nativeCLIHeader string
 	// codexLauncher is the Codex launcher script; the old runtime writes it, the line only names it.
 	codexLauncher string
@@ -132,6 +134,19 @@ func skipPermissions(configFile string) func() bool {
 }
 
 func newCoreAgents(c coreAgentsConfig) *coreAgents {
+	desktopSandbox := ""
+	var desktopRoots []string
+	if runtime.GOOS == "darwin" && os.Getenv("RUNTIME_DESKTOP_SOCKET") != "" {
+		desktopSandbox = "on"
+		if os.Getenv("RUNTIME_DESKTOP_SANDBOX") == "off" {
+			desktopSandbox = "off"
+		}
+		for _, path := range filepath.SplitList(os.Getenv("RUNTIME_DESKTOP_WRITABLE_ROOTS")) {
+			if filepath.IsAbs(path) {
+				desktopRoots = append(desktopRoots, filepath.Clean(path))
+			}
+		}
+	}
 	profiles := &providers.Store{Dir: filepath.Join(c.DataDir, "providers"), Logins: profileLogins(c.Home)}
 	loadExtraProfiles(profiles)
 	options := catalog.LaunchConfig{ClaudeDir: c.ClaudeDir, CodexDir: c.CodexDir, RuntimeConfig: c.ConfigFile, DefaultsKey: c.DefaultsKey}
@@ -175,8 +190,8 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 		inputSocket = input.socket
 	}
 	a := &coreAgents{
+		desktop:         &desktopLaunches{dataDir: c.DataDir, relays: make(map[string]*desktoprelay.Relay)},
 		antigravity:     antigravity.LaunchConfig{Launcher: nativeAntigravityBinary(c.Home), Settings: `{"toolPermission":"request-review"}`},
-		nativeToken:     nativeAntigravityTokenIssuer(c.DataDir),
 		nativeDataDir:   c.DataDir,
 		nativeCLIHeader: firstOf(c.TokenHeaders),
 		codexInput:      input,
@@ -208,6 +223,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			Apps:            appLauncher,
 			ExtraMCP:        withNeedsAuthForgotten(mcpClaudeConfig(mcpEnabled, filepath.Join(c.DataDir, "preview-mcp.json"), filepath.Join(c.DataDir, "mcp"))),
 			ClaudeDir:       env("CLAUDE_CONFIG_DIR", filepath.Join(c.Home, ".claude")),
+			DesktopSandbox:  desktopSandbox, DesktopWritableRoots: desktopRoots,
 		},
 		codexLauncher:  filepath.Join(c.DataDir, "codex-launcher.js"),
 		launcherScript: launcherScriptConfig(c),
@@ -222,10 +238,11 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			SkipPermissions:  skipPermissions(c.ConfigFile),
 			PassServiceEnv:   c.PassServiceEnv,
 			ContainerSandbox: c.CodexContainerSandbox,
-			ShellEnvExclude:  []string{c.MCP.TokenEnv},
-			Profiles:         launcher,
-			Apps:             appLauncher,
-			InputSocket:      inputSocket,
+			DesktopSandbox:   desktopSandbox, DesktopWritableRoots: desktopRoots,
+			ShellEnvExclude: []string{c.MCP.TokenEnv},
+			Profiles:        launcher,
+			Apps:            appLauncher,
+			InputSocket:     inputSocket,
 		},
 	}
 	a.checker.SetAntigravityBinary(a.antigravity.Launcher)
@@ -563,6 +580,9 @@ func (a *coreAgents) SelectOpusFirst() (*agents.Launch, string) {
 }
 
 func (a *coreAgents) codexLine(workspaceID, resumeID string, launch *agents.Launch) (string, error) {
+	if line, handled, err := a.codexDesktopLine(workspaceID, resumeID, false, launch); handled {
+		return line, err
+	}
 	cfg, err := a.codexLauncherConfig(launch)
 	if err != nil {
 		return "", err
@@ -610,7 +630,7 @@ func (a *coreAgents) LaunchLine(provider, workspaceID string, launch *agents.Lau
 	case agents.Antigravity:
 		line, err = a.antigravityLine(workspaceID, "", launch, nil)
 	case agents.Claude:
-		line, err = a.claude.LaunchCommand(workspaceID, launch, nil)
+		line, err = a.claudeDesktopLine(workspaceID, "", launch, nil)
 	default:
 		return "", errors.New("unknown agent provider")
 	}
@@ -629,7 +649,7 @@ func (a *coreAgents) resumeLine(provider, sessionID, workspaceID string, launch 
 	case agents.Antigravity:
 		return a.antigravityLine(workspaceID, sessionID, launch, nil)
 	case agents.Claude:
-		return a.claude.ResumeCommand(sessionID, workspaceID, launch)
+		return a.claudeDesktopLine(workspaceID, sessionID, launch, nil)
 	default:
 		return "", errors.New("unknown agent provider")
 	}
@@ -641,13 +661,16 @@ func (a *coreAgents) ForkLine(provider, sessionID, workspaceID string, launch *a
 		return "", errors.New("fork is not supported by this agent provider")
 	}
 	if provider == agents.Codex {
+		if line, handled, err := a.codexDesktopLine(workspaceID, sessionID, true, launch); handled {
+			return line, err
+		}
 		cfg, err := a.codexLauncherConfig(launch)
 		if err != nil {
 			return "", err
 		}
 		return cfg.ForkLauncherLine(workspaceID, sessionID, launch)
 	}
-	line, err := a.claude.ResumeCommand(sessionID, workspaceID, launch)
+	line, err := a.claudeDesktopLine(workspaceID, sessionID, launch, nil)
 	if err != nil {
 		return "", err
 	}
@@ -675,7 +698,7 @@ func (l lines) Launch(provider, workspaceID string, launch *agents.Launch, promp
 	case agents.Antigravity:
 		return l.a.antigravityLine(workspaceID, "", launch, promptFiles)
 	case agents.Claude:
-		return l.a.claude.LaunchCommand(workspaceID, launch, promptFiles)
+		return l.a.claudeDesktopLine(workspaceID, "", launch, promptFiles)
 	default:
 		return "", errors.New("unknown agent provider")
 	}

@@ -143,5 +143,19 @@
     "one": "{n} day ago",
     "other": "{n} days ago"
   },
-  "next.apps.sort.menu": "Sort"
+  "next.apps.sort.menu": "Sort",
+  "next.apps.builtin.title": "Built in",
+  "next.apps.builtin.boards.name": "Boards",
+  "next.apps.builtin.boards.sub": "Diagrams and sketches, drawn by you or the agent",
+  "next.apps.builtin.boards.open": "Open boards",
+  "next.apps.builtin.docs.name": "Documents",
+  "next.apps.builtin.docs.sub": "Plans, reviews and reports, written by you or the agent",
+  "next.apps.builtin.docs.open": "Open documents",
+  "next.apps.builtin.add": "Add",
+  "next.apps.builtin.remove": "Remove",
+  "next.apps.builtin.failed": "That did not work, try again",
+  "next.apps.builtin.intro.title": "Boards and documents are here",
+  "next.apps.builtin.intro.text": "They are built into harnessly: draw diagrams and write documents yourself, or ask the agent — it makes and edits them for you.",
+  "next.apps.builtin.ok": "Got it",
+  "next.apps.builtin.close": "Close"
 }

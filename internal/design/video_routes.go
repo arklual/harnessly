@@ -132,6 +132,9 @@ func (a *API) VideoComments(r *http.Request) Answer {
 	if msg != "" {
 		return JSON(r, http.StatusBadRequest, errorBody(msg), noStore())
 	}
+	if by, err := a.commenter(r); err == nil {
+		spec.By = &by
+	}
 	c, err := a.L.AddDeckComment(id, spec)
 	if err != nil {
 		return a.deckFail(r, err, "save the comment")

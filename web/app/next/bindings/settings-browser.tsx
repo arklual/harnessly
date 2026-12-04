@@ -14,10 +14,96 @@ import {
 import { bp, ProfileFields, profileName } from '@/next/features/browser/profile-fields';
 import '@/next/styles/browser-profiles.css';
 
-export function BrowserPage({ machine, now }: { machine: MachineId; now: number }) {
-  return <BrowserSettings key={machine} machine={machine} now={now} />;
+export function BrowserPage({
+  machine,
+  now,
+  hideSandbox = false,
+}: {
+  machine: MachineId;
+  now: number;
+  hideSandbox?: boolean;
+}) {
+  return <BrowserSettings key={machine} machine={machine} now={now} hideSandbox={hideSandbox} />;
 }
-function BrowserSettings({ machine, now }: { machine: MachineId; now: number }) {
+
+/** Standalone Chrome sandbox toggle placed in «Дополнительно» per HRN-1874. */
+export function ChromeSandboxGroup({ machine }: { machine: MachineId }) {
+  const { data } = useProfiles(machine, true);
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const apply = async (noSandbox: boolean) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await changeProfile(machine, { action: 'sandbox', noSandbox });
+      setConfirm(false);
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Group title={bp('sandbox')}>
+      <div className="hx-browser-profiles__form">
+        {failure && (
+          <p role="alert" className="hx-create__err">
+            {failure}
+          </p>
+        )}
+        <p>{bp('sandboxNote')}</p>
+        <label className="hx-browser-profiles__check">
+          <input
+            type="checkbox"
+            checked={data?.noSandbox ?? false}
+            disabled={!data || busy}
+            onChange={(e) => {
+              if (e.target.checked) setConfirm(true);
+              else void apply(false);
+            }}
+          />
+          {bp('noSandbox')}
+        </label>
+        {confirm && (
+          <div className="hx-set__add-pnl">
+            <p>{bp('confirmSandbox')}</p>
+            <div className="hx-set__rs-ctl">
+              <button type="button" className="hx-btn" disabled={busy} onClick={() => setConfirm(false)}>
+                {bp('cancel')}
+              </button>
+              <button
+                type="button"
+                className="hx-btn"
+                data-variant="danger"
+                disabled={busy}
+                onClick={() => void apply(true)}
+              >
+                {bp('disableSandbox')}
+              </button>
+            </div>
+          </div>
+        )}
+        {data?.noSandbox && (
+          <p role="status" className="hx-browser-profiles__warning">
+            {bp('sandboxWarning')}
+          </p>
+        )}
+        <p>{bp('isolationNote')}</p>
+      </div>
+    </Group>
+  );
+}
+
+function BrowserSettings({
+  machine,
+  now,
+  hideSandbox,
+}: {
+  machine: MachineId;
+  now: number;
+  hideSandbox: boolean;
+}) {
   const { data, error, retry } = useProfiles(machine, true);
   const projects = useProjects(machine);
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
@@ -133,29 +219,31 @@ function BrowserSettings({ machine, now }: { machine: MachineId; now: number }) 
           </button>
         </form>
       </Group>
-      <Group title={bp('sandbox')}>
-        <div className="hx-browser-profiles__form">
-          <p>{bp('sandboxNote')}</p>
-          <label className="hx-browser-profiles__check">
-            <input
-              type="checkbox"
-              checked={data?.noSandbox ?? false}
-              disabled={!data || busy}
-              onChange={(e) => {
-                if (e.target.checked) setConfirm('sandbox');
-                else void run({ action: 'sandbox', noSandbox: false });
-              }}
-            />
-            {bp('noSandbox')}
-          </label>
-          {data?.noSandbox && (
-            <p role="status" className="hx-browser-profiles__warning">
-              {bp('sandboxWarning')}
-            </p>
-          )}
-          <p>{bp('isolationNote')}</p>
-        </div>
-      </Group>
+      {!hideSandbox && (
+        <Group title={bp('sandbox')}>
+          <div className="hx-browser-profiles__form">
+            <p>{bp('sandboxNote')}</p>
+            <label className="hx-browser-profiles__check">
+              <input
+                type="checkbox"
+                checked={data?.noSandbox ?? false}
+                disabled={!data || busy}
+                onChange={(e) => {
+                  if (e.target.checked) setConfirm('sandbox');
+                  else void run({ action: 'sandbox', noSandbox: false });
+                }}
+              />
+              {bp('noSandbox')}
+            </label>
+            {data?.noSandbox && (
+              <p role="status" className="hx-browser-profiles__warning">
+                {bp('sandboxWarning')}
+              </p>
+            )}
+            <p>{bp('isolationNote')}</p>
+          </div>
+        </Group>
+      )}
       <Modal
         boxClass="hx-browser-profiles"
         open={confirm !== null}

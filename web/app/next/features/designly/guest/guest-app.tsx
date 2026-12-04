@@ -27,12 +27,13 @@ import {
 import {
   anchorFor,
   cleanState,
+  initialWho,
   keepWho,
   postComment,
-  readWho,
   type IGuestWho,
   type IGuestComment,
 } from '@/next/features/designly/guest/guest-comments';
+import GuestBarActions from '@/next/features/designly/guest/guest-bar-actions';
 import { useComments } from '@/next/features/designly/guest/use-guest-comments';
 import { useGuestRevision } from '@/next/features/designly/guest/use-guest-revision';
 import GuestDeck from '@/next/features/designly/guest/guest-deck';
@@ -251,7 +252,7 @@ const GuestBody = ({
   const current = tabs.find((x) => x.id === tab) ?? tabs[0];
   const path = current ? current.hist[current.hi] : null;
   const src = path === null ? null : boardUrl(config.filesBase, path);
-  const [who, setWho] = useState(readWho);
+  const [who, setWho] = useState(() => initialWho(config.me));
   const [naming, setNaming] = useState(false);
   const { stage, notes, afterName } = useCommentStage(config, path ?? '', who, () => setNaming(true));
   const commenting = config.rights === 'comment';
@@ -335,10 +336,11 @@ const GuestBody = ({
           pickLabel: t('next.guest.pick'),
           pickTip: t('next.guest.pickTip'),
           account:
-            config.rights === 'comment' && who.name !== ''
+            config.rights === 'comment' && !config.me && who.name !== ''
               ? { label: t('next.guest.account', { name: who.name }), onOpen: () => setNaming(true) }
               : null,
           full: { label: t('next.guest.full'), tip: t('next.guest.fullTip'), onOpen: enter },
+          actions: <GuestBarActions config={config} />,
         }}
       />
       {!isFull && (

@@ -541,3 +541,63 @@ func TestAStoppedChatWithoutASessionStaysStopped(t *testing.T) {
 		t.Fatalf("after the message: %s", k)
 	}
 }
+
+// HRN-1911: a terminal stopped while the agent asks a question leaves no card behind. Nobody is left to read the
+// answer, and a card still open kept the chat «Работает» with a button that did nothing.
+func TestAStoppedTerminalClosesItsOpenQuestion(t *testing.T) {
+	r := newReapRig(t)
+	r.user("ask me")
+	r.busy()
+	r.settle(wire.StateWorking)
+	r.ask("toolu_q1")
+	r.pane.screen = tui(t, "claude-ask-preview-question.txt")
+	r.tick(time.Second)
+	if q := r.snap().Questions; len(q) != 1 || q[0].State.K != wire.GateStateOpen {
+		t.Fatalf("questions before the stop: %+v", q)
+	}
+	force := true
+	if res := r.do(wire.TerminalStopCmd{OpID: "s1", ID: r.id, Force: &force}); res.R != wire.ResultAccepted {
+		t.Fatalf("stop: %+v", res)
+	}
+	q := r.snap().Questions
+	if len(q) != 1 || q[0].State.K != wire.GateStateClosed || q[0].State.Reason != wire.ClosedAgentGone {
+		t.Fatalf("questions after the stop: %+v", q)
+	}
+	if k := r.state().K; k != wire.StateStopped {
+		t.Fatalf("state after the stop: %s", k)
+	}
+}
+
+// HRN-1911: the agent exits while the runtime is down, its question open. The restart leaves the state unknown (no
+// question named in it), and the exit seen then stops the chat: the question closes too, not left on the chat for good.
+func TestAnAgentThatExitedAcrossARestartClosesItsQuestion(t *testing.T) {
+	r := newReapRig(t)
+	r.user("ask me")
+	r.busy()
+	r.settle(wire.StateWorking)
+	r.ask("toolu_q1")
+	r.pane.screen = tui(t, "claude-ask-preview-question.txt")
+	r.tick(time.Second)
+	if q := r.snap().Questions; len(q) != 1 || q[0].State.K != wire.GateStateOpen {
+		t.Fatalf("questions before: %+v", q)
+	}
+	r.rt.Stop()
+	r.rt = r.reapRuntime()
+	if err := r.rt.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if st := r.state(); st.QuestionID != "" {
+		t.Fatalf("the restart kept the question in the state: %+v", st)
+	}
+	r.machine.probes["s1"] = Probe{Session: true, Shell: true, Resumable: true}
+	for range 3 {
+		r.tick(10 * time.Second)
+	}
+	if k := r.state().K; k != wire.StateStopped {
+		t.Fatalf("state: %s", k)
+	}
+	q := r.snap().Questions
+	if len(q) != 1 || q[0].State.K != wire.GateStateClosed || q[0].State.Reason != wire.ClosedAgentGone {
+		t.Fatalf("questions after: %+v", q)
+	}
+}

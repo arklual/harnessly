@@ -13,10 +13,12 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/ly-solutions/harnessly/internal/apns"
 	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/nodejson"
 	"github.com/ly-solutions/harnessly/internal/status"
@@ -34,8 +36,10 @@ type Config struct {
 	// TagPrefix starts a notification's tag (prefix + tab id): a newer push of a conversation replaces the older.
 	TagPrefix string
 	Client    *http.Client
-	Now       func() time.Time
-	Log       func(level, msg string, kv ...any)
+	// APNs carries the notifications of a native app's subscription (endpoint apns:…) to Apple; nil drops them.
+	APNs APNs
+	Now  func() time.Time
+	Log  func(level, msg string, kv ...any)
 	// Summary writes the words of a finished turn's notification with a model the person picked for it; nil, or one
 	// that is not picked, leaves the notification as BuildMessage wrote it.
 	Summary Summarizer
@@ -119,6 +123,21 @@ func Topic(tag string) string {
 // Send delivers one message and returns the push service's HTTP status (0 when it could not be reached), so the
 // caller can drop a subscription that is gone.
 func (s *Sender) Send(sub Subscription, msg Message) (int, error) {
+	if msg.Token != "" {
+		msg.Machine = sub.Via
+	}
+	if strings.HasPrefix(sub.Endpoint, apns.Scheme) {
+		req, ok := apnsRequestOf(sub, msg)
+		if !ok {
+			return http.StatusGone, errors.New("push: bad apns endpoint")
+		}
+		if s.cfg.APNs == nil {
+			return 0, errors.New("push: no apns relay")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return s.cfg.APNs.SendAPNs(ctx, req)
+	}
 	sg, err := s.keys()
 	if err != nil {
 		return 0, err
@@ -131,9 +150,6 @@ func (s *Sender) Send(sub Subscription, msg Message) (int, error) {
 		if err1 != nil || err2 != nil {
 			return 0, errors.New("push: bad subscription keys")
 		}
-	}
-	if msg.Token != "" {
-		msg.Machine = sub.Via
 	}
 	body, err := Encrypt(nodejson.Marshal(msg), uaPublic, auth)
 	if err != nil {

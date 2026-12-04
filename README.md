@@ -206,8 +206,7 @@ Start with [the app developer guide](docs/build-apps/README.md) ([in Russian](do
 - **Web UI & mobile PWA** — responsive interface compiled right into the Go runtime binary, with mobile install
   onboarding and web push notifications when a turn finishes or needs input.
 - **Native desktop app** — lightweight Rust/[Tauri 2](native/README.md) desktop app for macOS, Windows, and Linux
-  (fast startup, system webview, multi-window, deep links `harnessly://open/...`, local or remote hub), alongside the
-  [Electron shell](desktop/README.md).
+  (fast startup, system webview, multi-window, deep links `harnessly://open/...`, local or remote hub, automatic updates).
 - **Obsidian & Raycast** — companion clients in [`clients/obsidian`](clients/obsidian) and
   [`clients/raycast`](clients/raycast).
 - **Local voice dictation & voice assistant** — built-in on-machine [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
@@ -359,7 +358,7 @@ The built-in **/help** page of every harnessly install serves the same documenta
 - **Self-hosting & Hub**: [Deploy](docs/deploy.md) · [Configuration](docs/configuration.md) · [Self-host overview](docs/self-host/README.md) · [Hub deploy](docs/hub/deploy.md) · [Connecting machines](docs/hub/machine.md) · [Routines](docs/hub/routines.md) · [Team analytics](docs/hub/analytics.md)
 - **Sinopia Studio**: [Board engine](docs/design-engine.md) · [Design pages](docs/design-pages.md) · [Render kit (PDF/PPTX/MP4)](docs/render-kit.md) · [Guest links](docs/design-sharing.md) · [Published sites](docs/hub/sites.md) · [Works with machine off](docs/hub/sinopia-machine-off.md)
 - **Apps, Security & Connections**: [Build apps & plugins](docs/build-apps/README.md) ([RU](docs/ru/build-apps/README.md)) · [Apps reference](docs/apps.md) · [The safe](docs/safe.md) · [Connections](docs/connections.md) · [Connectors & Inbox](docs/connectors.md) · [MCP servers](docs/mcp-connections.md) · [Model profiles](docs/model-profiles.md) · [Voice](docs/voice.md)
-- **Clients & Internals**: [Native desktop (Tauri 2)](native/README.md) · [Electron desktop](desktop/README.md) · [Architecture](docs/architecture.md) · [Hub architecture](docs/hub/architecture.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+- **Clients & Internals**: [Native desktop (Tauri 2)](native/README.md) · [Architecture](docs/architecture.md) · [Hub architecture](docs/hub/architecture.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 harnessly is under active `0.x` development; minor versions may change internal APIs.
 

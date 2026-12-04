@@ -158,6 +158,13 @@ export interface INewComment {
   point?: { x: number; y: number };
 }
 
+/** Initial commenter identity: signed-in hub identity takes precedence over the browser's guest name. */
+export const initialWho = (me?: { name: string; email: string } | null): IGuestWho => {
+  const base = readWho();
+  const signed = me?.name?.trim() || me?.email?.trim() || '';
+  return signed !== '' ? { ...base, name: signed } : base;
+};
+
 /** Sends a comment and waits for the gateway: the comment as it was taken. */
 export const postComment = async (url: string, input: INewComment): Promise<IGuestComment> => {
   let res: Response;

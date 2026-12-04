@@ -148,6 +148,21 @@ describe('continue on another machine', () => {
     expect((send() as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('asks before carrying a dirty worktree to a compatible machine', async () => {
+    const { onMove } = open(async () =>
+      data({
+        source: { ok: true, project: true, dirty: true, busy: false },
+        targets: [target({ changesOk: true })],
+      }),
+    );
+    const carry = await screen.findByRole('switch', { name: /carry git changes/i });
+    expect((send() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(carry);
+    fireEvent.click(send());
+    await waitFor(() => expect(onMove).toHaveBeenCalled());
+    expect(onMove.mock.calls[0]?.[0]).toMatchObject({ withChanges: true, withoutFiles: false });
+  });
+
   it('does not offer to move a chat whose agent still works', async () => {
     open(async () => data({ source: { ok: true, project: true, dirty: false, busy: true } }));
     expect(await screen.findByText(/still working/)).toBeTruthy();

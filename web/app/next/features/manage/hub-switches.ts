@@ -8,9 +8,10 @@ import { keepRead, keptRead } from '@/next/stores/kept-reads';
 export interface IHubSwitches {
   stats: boolean;
   projects: boolean;
+  dot: boolean;
 }
 
-export const NO_HUB_SWITCHES: IHubSwitches = { stats: false, projects: false };
+export const NO_HUB_SWITCHES: IHubSwitches = { stats: false, projects: false, dot: false };
 
 let pending: Promise<IHubSwitches> | null = null;
 
@@ -37,7 +38,7 @@ export const resetHubSwitches = (): void => {
 const KEPT = 'hub-switches';
 const readSwitches = (v: unknown): IHubSwitches => {
   const body = (v ?? {}) as Partial<IHubSwitches>;
-  return { stats: body.stats === true, projects: body.projects === true };
+  return { stats: body.stats === true, projects: body.projects === true, dot: body.dot === true };
 };
 
 /** The switches, or null while the hub has not answered yet and the last page kept none (HRN-1758). */

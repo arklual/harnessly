@@ -68,5 +68,9 @@
   "next.versions.kit.settings": "Настройки кита",
   "next.versions.kit.startFailed": "Не удалось открыть черновик кита",
   "next.versions.kit.inChat": "Добавлено к сообщению в чате кита",
-  "next.versions.kit.where": "Файлы темы в черновике"
+  "next.versions.kit.where": "Файлы темы в черновике",
+  "next.undo.back": "Назад",
+  "next.undo.backTip": "Назад · ⌘Z, вперёд · ⌘⇧Z",
+  "next.undo.nothing": "Назад некуда: в истории нет более ранней версии",
+  "next.undo.nothingForward": "Вперёд некуда"
 }

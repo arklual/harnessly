@@ -37,9 +37,12 @@ test('a phone picks a Kimi Code model and effort, and Claude launches with both'
   const modelButton = page.locator('.hx-model');
   await modelButton.click();
   await page.locator('.hx-picker__center').click();
-  await page.locator('.hx-seg__item', { hasText: 'Kimi Code' }).click();
+  await page.locator('[data-pane="models"] .hx-pk__row', { hasText: 'All models' }).click();
+  await page.locator('[data-pane="all"] .hx-pk__row', { hasText: 'Kimi Code' }).click();
 
-  const models = page.locator('.hx-options[data-active="true"]');
+  const models = page.locator('[data-pane="prov"]');
+  await expect(models.getByRole('option')).toHaveText([/K3\.1 Pro/, /K3\.1 Pro HS/, /K3/, /K3 · 256K/]);
+  await models.locator('.hx-pk__more').click();
   await expect(models.getByRole('option')).toHaveText([
     /K3\.1 Pro/,
     /K3\.1 Pro HS/,
@@ -89,9 +92,10 @@ test('the picker keeps long agent and model names inside, and Auto comes on with
   const shots = process.env.HX_E2E_SHOTS;
   await page.locator('.hx-model').click();
   await page.locator('.hx-picker__center').click();
-  await page.locator('.hx-seg__item', { hasText: 'bigmodel.cn' }).click();
+  await page.locator('[data-pane="models"] .hx-pk__row', { hasText: 'All models' }).click();
+  await page.locator('[data-pane="all"] .hx-pk__row', { hasText: 'bigmodel.cn' }).click();
   await page
-    .locator('.hx-options[data-active="true"]')
+    .locator('[data-pane="prov"]')
     .getByRole('option', { name: /GLM 5\.3 Flash/ })
     .click();
   await page.keyboard.press('Escape');
@@ -112,10 +116,11 @@ test('the picker keeps long agent and model names inside, and Auto comes on with
   if (shots) await page.screenshot({ path: `${shots}/picker-glm-cn.png` });
 
   await page.locator('.hx-picker__center').click();
-  const auto = page.locator('.hx-seg__item', { hasText: 'Авто' });
+  await page.locator('[data-pane="models"] .hx-pk__row', { hasText: 'All models' }).click();
+  const auto = page.locator('[data-pane="all"] .hx-pk__row', { hasText: 'Авто' });
   await auto.scrollIntoViewIfNeeded();
   await auto.click();
-  const models = page.locator('.hx-options[data-active="true"]');
+  const models = page.locator('[data-pane="prov"]');
   await expect(models.getByRole('option')).toHaveText([/^Авто/, /Авто · быстро/]);
   for (const opt of await models.getByRole('option').all()) await expect(opt).toBeInViewport();
   if (shots) await page.screenshot({ path: `${shots}/picker-auto.png` });

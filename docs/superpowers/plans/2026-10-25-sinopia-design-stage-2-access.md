@@ -1,4 +1,4 @@
-# Sinopia Design — этап 2: доступ к проектам
+# Sinopia Studio — этап 2: доступ к проектам
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -23,7 +23,7 @@
 - Один открытый запрос человека на проект; после отказа новый — не раньше 24 ч.
 - Ссылка-приглашение — только для вошедших, роль до `edit`, срок ссылки ≤ 7 дней, `max_uses` по желанию; вошедший по ней — отдельная строка в «Люди» с `via_invite`.
 - Журнал: каждая выдача, смена, отзыв, истечение (`actor = 'system'`), запрос, решение, приглашение, передача владения.
-- Имя в UI — Sinopia Design. UI: минимализм, без счётчиков/бейджей, без inline styles, без нативных `<select>`, `null` ≠ пусто, мутации pessimistic, закрытия с анимацией.
+- Имя в UI — Sinopia Studio. UI: минимализм, без счётчиков/бейджей, без inline styles, без нативных `<select>`, `null` ≠ пусто, мутации pessimistic, закрытия с анимацией.
 - Честная граница (в доке и в UI нигде не обещать больше): этап закрывает проект в интерфейсе, командах и хуке агента; файлы в общей папке на ФС закрываются в этапе 2b (ACL и пользователь синка — инфраструктура, решение Сергея).
 - Миграции llm-platform-hl: только добавляющие, номер следующий свободный (`0025`), никогда не править применённую.
 - Проверки на runner-2 — под `nice -n 19 ionice -c3`; e2e — только standalone-рантайм; тестовая Postgres — `TEST_DATABASE_URL` (как в `tests/ticksly/data/doc-threads.test.ts`), новые тесты БД — в `SHARED_DATABASE_TESTS`.
@@ -139,7 +139,7 @@ HTTP API шлюза (человек = `auth.identity.sub`), префикс `/age
 
 - [ ] **Step 1: Тесты:** `manager sees people, team, invites, requests`, `viewer sees only own role and request button`, `grant waits for the server before showing` (pessimistic), `ttl picker offers 1h 1d 7d 30d date forever`, `no access card sends a request and shows sent`, `invite accept opens the project`, `loading is a skeleton after 150 ms, not empty`.
 - [ ] **Step 2–4:** FAIL → реализовать → PASS.
-- [ ] **Step 5: Commit** `feat(web): Sinopia Design share dialog and access requests (TCK-3177)`
+- [ ] **Step 5: Commit** `feat(web): Sinopia Studio share dialog and access requests (TCK-3177)`
 
 ## Выкат
 

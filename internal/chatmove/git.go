@@ -212,7 +212,7 @@ func Locate(ctx context.Context, roots []string, p Project) Match {
 	}
 	var withCommit []*Repo
 	for _, c := range cands {
-		if hasCommit(ctx, c.Root, p.Commit) {
+		if hasCommit(ctx, c.Root, p.Commit) || (p.BundleBase != "" && validCommit(p.BundleBase) && hasCommit(ctx, c.Root, p.BundleBase)) {
 			withCommit = append(withCommit, c)
 		}
 	}
@@ -259,8 +259,15 @@ func withRel(dir, rel string) string {
 		return dir
 	}
 	p := filepath.Join(dir, filepath.FromSlash(rel))
-	if st, err := os.Stat(p); err == nil && st.IsDir() {
-		return p
+	root, rootErr := filepath.EvalSymlinks(dir)
+	resolved, pathErr := filepath.EvalSymlinks(p)
+	if rootErr == nil && pathErr == nil {
+		child, err := filepath.Rel(root, resolved)
+		if err == nil && (child == "." || !unsafeRel(filepath.ToSlash(child))) {
+			if st, err := os.Stat(resolved); err == nil && st.IsDir() {
+				return p
+			}
+		}
 	}
 	return dir
 }

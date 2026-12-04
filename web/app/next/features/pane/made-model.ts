@@ -52,7 +52,7 @@ const ICON_OF: Record<MadeItem['kind'], string> = {
   mr: 'git-pull-request',
   stand: 'rocket',
   commit: 'git-commit-horizontal',
-  file: 'file-down',
+  file: 'download',
 };
 
 export const iconOf = (item: MadeItem): string => {

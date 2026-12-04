@@ -498,10 +498,16 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	// they are closed now.
 	go agentBrowser.Sweep(context.Background())
 	browserAccess.Manager = agentBrowser
-	d.BrowserTools = &browsertools.Service{Manager: agentBrowser, Access: browserAccess}
+	d.BrowserTools = &browsertools.Service{Manager: agentBrowser, Access: browserAccess, Desktop: desktopDevice(d.DataDir)}
 	configureBrowserSecrets(d, ref.c)
 	f.Add(agentBrowserLoginRoutes(d, browserAccess)...)
+	f.Add(retiredAgentBrowserDesktopRoute())
 	ref.c.v2d = &d
+	d.RefreshMachine = func() {
+		if v := ref.c.v2.Load(); v != nil && v.machine != nil {
+			go v.machine.refresh()
+		}
+	}
 	f.Add(agentBrowserProfileRoutes(d, browserAccess, func(id string) bool {
 		v := ref.c.v2.Load()
 		if v == nil {
@@ -566,6 +572,9 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(builderRoutes(d)...)
 	f.Add(memoryRoutes(d)...)
 	f.Add(routinesRoutes(d)...)
+	f.Add(devicesRoutes(d)...)
+	f.Add(ref.c.desktopModeRoute(d))
+	f.Add(ref.c.desktopSleepMoveRoute(d))
 	checker, checkOn := newUpdateChecker(cfg.Standalone())
 	self := newSelfUpdater(cfg.DataDir)
 	f.Add(updateRoutes(d, checker, checkOn, self)...)
@@ -685,7 +694,19 @@ func run(ctx context.Context, cfg gate.Config) error {
 	if err != nil {
 		return err
 	}
+	defer ln.Close()
 	port := ln.Addr().(*net.TCPAddr).Port
+	var machineListener net.Listener
+	if path := os.Getenv("RUNTIME_DESKTOP_SOCKET"); path != "" {
+		if !cfg.Standalone() || !listensOnLoopback(cfg.Listen) {
+			return errors.New("desktop runtime requires standalone mode and a loopback listener for CLI hooks")
+		}
+		machineListener, err = desktopRuntimeListener(path)
+		if err != nil {
+			return err
+		}
+		defer machineListener.Close()
+	}
 	var alone *standalone
 	standaloneSlots = nil
 	if cfg.Standalone() {
@@ -770,8 +791,15 @@ func run(ctx context.Context, cfg gate.Config) error {
 	}()
 	agent.Log("info", "runtime gate listening", agent.F{K: "listen", V: ln.Addr().String()}, agent.F{K: "upstream", V: cfg.Upstream},
 		agent.F{K: "standalone", V: cfg.Standalone()}, agent.F{K: "version", V: cfg.Version})
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	go func() { errc <- srv.Serve(ln) }()
+	var machineServer *http.Server
+	if machineListener != nil {
+		machineServer = &http.Server{Handler: desktopRuntimeHandler(handler, port), ReadHeaderTimeout: 10 * time.Second}
+		defer machineServer.Close()
+		go func() { errc <- machineServer.Serve(machineListener) }()
+	}
+
 	select {
 	case err := <-errc:
 		if !errors.Is(err, http.ErrServerClosed) {

@@ -14,7 +14,7 @@ describe('the head of Settings', () => {
   it('is the title alone without a way out: no menu button before it, on a wide window or a phone', () => {
     for (const pageOpen of [true, false]) {
       render(
-        <SettingsShell section="general" pageOpen={pageOpen} lead="" onPick={vi.fn()} onBack={vi.fn()}>
+        <SettingsShell section="models" pageOpen={pageOpen} lead="" onPick={vi.fn()} onBack={vi.fn()}>
           <p>page</p>
         </SettingsShell>,
       );
@@ -30,7 +30,7 @@ describe('the head of Settings', () => {
     const onLeave = vi.fn();
     render(
       <SettingsShell
-        section="general"
+        section="models"
         pageOpen={false}
         lead=""
         onPick={vi.fn()}
@@ -52,7 +52,7 @@ describe('the head of Settings', () => {
     const onBack = vi.fn();
     const onLeave = vi.fn();
     render(
-      <SettingsShell section="machines" pageOpen lead="" onPick={vi.fn()} onBack={onBack} onLeave={onLeave}>
+      <SettingsShell section="hosts" pageOpen lead="" onPick={vi.fn()} onBack={onBack} onLeave={onLeave}>
         <p>page</p>
       </SettingsShell>,
     );

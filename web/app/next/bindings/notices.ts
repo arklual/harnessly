@@ -14,6 +14,7 @@ import {
   unlockSound,
 } from '@/next/features/notifications/ping';
 import { platformPath, runtimePath } from '@/next/core/net/machine';
+import { nativeShell, nativeShellNow } from '@/next/lib/native/native';
 import { useStore } from '@/next/core/store';
 import { t } from '@/next/i18n';
 import { routePath, ROUTE } from '@/next/routes/routes';
@@ -137,7 +138,7 @@ export const pingArrived = (doc: INotice): void => {
   if (!settings.kinds.access) return;
   if (document.visibilityState === 'visible') {
     if (soundOn(settings, 'wait') && firstToPing(doc.key)) playSound('wait');
-    return;
+    if (!nativeShellNow()?.has('notify.show.v2')) return;
   }
   if (!settings.system) return;
   const url = doc.link ?? '';
@@ -151,6 +152,38 @@ export const pingArrived = (doc: INotice): void => {
       if (url) window.location.assign(url);
     },
   });
+};
+
+/** What a click on the shell's notification opens: its chat, else the page it was about (a news of the hub). */
+export const openClicked = (
+  click: { chat?: string; url?: string } | null | undefined,
+  openChat: (id: string) => void,
+  assign: (url: string) => void = (url) => window.location.assign(url),
+): void => {
+  if (click?.chat) openChat(click.chat);
+  else if (click?.url) assign(click.url);
+};
+
+export const useTabNoticeCount = (count: number): void => {
+  useEffect(() => {
+    document.title = titleWithCount(document.title, count);
+    setIconDot(count > 0);
+    let stale = false;
+    void nativeShell().then((native) => {
+      if (!stale && native?.has('dock.badge'))
+        void native.call('dock.badge', { count }).catch(() => undefined);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [count]);
+  useEffect(
+    () => () => {
+      document.title = titleWithCount(document.title, 0);
+      setIconDot(false);
+    },
+    [],
+  );
 };
 
 export interface INoticesOptions {
@@ -195,8 +228,12 @@ export const useNotices = ({ person, currentId, onOpenChat }: INoticesOptions) =
   useEffect(() => {
     if (!convs) return;
     const settings = notifySnapshot();
+    const visible = pageVisible();
+    const nativeNotifies = nativeShellNow()?.has('notify.show.v2') === true;
+    const showInSystem = settings.system && (nativeNotifies || !visible);
     const now = new Map<string, string | null>();
     const fresh: INotice[] = [];
+    const systemNotices: INotice[] = [];
     let sound: TNoticeSound | null = null;
     for (const conv of convs) {
       // The list the browser kept is not what happened: only the machine's own snapshot and what follows it are.
@@ -207,11 +244,11 @@ export const useNotices = ({ person, currentId, onOpenChat }: INoticesOptions) =
       seen.current.set(conv.id, event?.key ?? null);
       if (before === undefined || !event || event.key === before) continue;
       if (!settings.kinds[event.kind]) continue;
-      if (conv.id === current.current && pageVisible()) continue;
-      // Back at an event it still shows (it only looked away for a moment): no new notice, no sound.
+      const inSight = conv.id === current.current && visible;
+      // The app checks its native window's focus even when CEF still reports the document as visible.
+      if (inSight && !showInSystem) continue;
       if (noticesSnapshot().some((n) => n.key === event.key)) continue;
-      sound = louder(sound, soundOf(event.kind, conv));
-      fresh.push({
+      const notice = {
         key: event.key,
         chatId: conv.id,
         kind: event.kind,
@@ -219,7 +256,12 @@ export const useNotices = ({ person, currentId, onOpenChat }: INoticesOptions) =
         title: conv.title || t('next.notifications.untitled'),
         text: event.text,
         at: Date.now(),
-      });
+      };
+      if (showInSystem) systemNotices.push(notice);
+      if (!inSight) {
+        sound = louder(sound, soundOf(event.kind, conv));
+        fresh.push(notice);
+      }
     }
     const settle = () => {
       const drop = settledDrops(leaving.current, noticesSnapshot(), now, Date.now());
@@ -229,19 +271,15 @@ export const useNotices = ({ person, currentId, onOpenChat }: INoticesOptions) =
     };
     settle();
     fresh.forEach(pushNotice);
-    const last = fresh[fresh.length - 1];
-    if (!last) return;
-    if (document.visibilityState === 'visible') {
-      if (soundOn(settings, sound) && firstToPing(last.key)) playSound(sound);
-      return;
-    }
-    if (!settings.system) return;
-    for (const notice of fresh)
+    const last = fresh.at(-1);
+    if (last && visible && soundOn(settings, sound) && firstToPing(last.key)) playSound(sound);
+    for (const notice of systemNotices)
       void showSystem({
         key: notice.key,
         title: notice.title,
         text: notice.text,
         url: hubChatAddress(routePath({ kind: ROUTE.chat, id: notice.chatId }), notice.chatId),
+        chat: notice.chatId,
         onClick: () => open.current(notice.chatId),
       });
   }, [convs]);
@@ -261,20 +299,6 @@ export const useNotices = ({ person, currentId, onOpenChat }: INoticesOptions) =
     };
   }, [currentId, notices]);
 
-  // The sample of Settings → Notifications is no news of a chat.
-  const count = notices.filter((n) => n.chatId !== SAMPLE_CHAT).length;
-  useEffect(() => {
-    document.title = titleWithCount(document.title, count);
-    setIconDot(count > 0);
-  }, [count]);
-  useEffect(
-    () => () => {
-      document.title = titleWithCount(document.title, 0);
-      setIconDot(false);
-    },
-    [],
-  );
-
   // A click on a push of the runtime (the service worker tells the page) opens its chat here.
   useEffect(() => {
     const onOpen = (event: Event) => {
@@ -283,6 +307,21 @@ export const useNotices = ({ person, currentId, onOpenChat }: INoticesOptions) =
     };
     window.addEventListener(OPEN_CONVERSATION_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_CONVERSATION_EVENT, onOpen);
+  }, []);
+
+  // A click on a notification the desktop shell showed: the shell brought the window forward, the page opens what it
+  // was about (HRN-1899).
+  useEffect(() => {
+    let stop = () => {};
+    let gone = false;
+    void nativeShell().then((native) => {
+      if (gone || !native?.has('notify.open')) return;
+      stop = native.on('notify.open', (click) => openClicked(click, open.current));
+    });
+    return () => {
+      gone = true;
+      stop();
+    };
   }, []);
 
   const onOpen = useCallback((notice: INotice) => {

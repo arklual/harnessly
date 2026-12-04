@@ -1,5 +1,5 @@
 // The sidebar menu as the person laid it out (Settings → «Меню», kept in the person's settings, so every device has the
-// same): the order of the items, the hidden ones, the apps raised to the top level beside Sinopia Design, and the order
+// same): the order of the items, the hidden ones, the apps raised to the top level beside Sinopia Studio, and the order
 // of the apps under «Приложения». Pure: the sidebar draws what this says, the settings page edits it.
 import type { NavSettings } from '@/next/stores/me';
 
@@ -38,7 +38,7 @@ export interface INavLayout {
 }
 
 /**
- * The layout over what there is: `items` are the menu's items this screen has (no Sinopia Design without it), `apps`
+ * The layout over what there is: `items` are the menu's items this screen has (no Sinopia Studio without it), `apps`
  * the apps the menu may list, in their own order (activity). A key of the settings that names nothing here is skipped;
  * an item the settings do not name stands where the default puts it, an app goes after the ones named.
  */

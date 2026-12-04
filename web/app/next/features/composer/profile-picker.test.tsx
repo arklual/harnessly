@@ -127,14 +127,16 @@ describe('the picker with profile groups', () => {
     return { view, onChange };
   };
 
-  it('offers a segment per group with the vendor name, and the models of the group in its list', () => {
+  it('lists every provider under All models and opens its models on click', () => {
     const { view } = open();
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
-    const segs = [...view.container.querySelectorAll('.hx-seg__item')].map((el) => el.textContent);
-    expect(segs).toEqual(['Claude', 'OpenAI', 'Kimi', 'Grok']);
-    const kimi = view.container.querySelectorAll<HTMLButtonElement>('.hx-seg__item')[2];
-    act(() => kimi.click());
-    const rows = view.container.querySelectorAll<HTMLElement>('.hx-options[data-active="true"] .hx-option');
+    act(() => view.getByText('All models').click());
+    const provs = [...view.container.querySelectorAll('[data-pane="all"] .hx-pk__nm')].map(
+      (el) => el.textContent,
+    );
+    expect(provs).toEqual(['Claude', 'OpenAI', 'Kimi', 'Grok']);
+    act(() => view.getByText('Kimi').click());
+    const rows = view.container.querySelectorAll<HTMLElement>('[data-pane="prov"] .hx-option');
     expect([...rows].map((r) => r.textContent)).toEqual(['K3.1 Pro']);
   });
 
@@ -153,9 +155,10 @@ describe('the picker with profile groups', () => {
       const onMediaPick = vi.fn();
       const { view, onChange } = open(vi.fn(), { mediaMachine: 'machine-a', onMediaPick });
       act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
-      act(() => view.container.querySelectorAll<HTMLButtonElement>('.hx-seg__item')[2].click());
+      act(() => view.getByText('All models').click());
+      act(() => view.getByText('Kimi').click());
       const rows = () => [
-        ...view.container.querySelectorAll<HTMLButtonElement>('.hx-options[data-active="true"] .hx-option'),
+        ...view.container.querySelectorAll<HTMLButtonElement>('[data-pane="prov"] .hx-option'),
       ];
       await waitFor(() =>
         expect(rows().map((button) => button.textContent)).toEqual([expect.stringContaining('speech-model')]),
@@ -172,10 +175,9 @@ describe('the picker with profile groups', () => {
   it('chooses a model of a group with its profile', () => {
     const { view, onChange } = open();
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
-    act(() => view.container.querySelectorAll<HTMLButtonElement>('.hx-seg__item')[2].click());
-    act(() =>
-      view.container.querySelector<HTMLButtonElement>('.hx-options[data-active="true"] .hx-option')?.click(),
-    );
+    act(() => view.getByText('All models').click());
+    act(() => view.getByText('Kimi').click());
+    act(() => view.container.querySelector<HTMLButtonElement>('[data-pane="prov"] .hx-option')?.click());
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ provider: 'claude', profile: 'kimi', model: 'kimi-k3.1-pro' }),
     );

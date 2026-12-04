@@ -10,11 +10,12 @@ import { createSeenTracker, sendSeen } from '@/next/features/designly/deck/guest
 import { chaptersOf } from '@/next/features/designly/deck/video-chapters';
 import { boardUrl, type IGuestConfig } from '@/next/features/designly/guest/guest-config';
 import {
+  initialWho,
   keepWho,
   postComment,
-  readWho,
   type IGuestAnchor,
 } from '@/next/features/designly/guest/guest-comments';
+import GuestBarActions from '@/next/features/designly/guest/guest-bar-actions';
 import GuestNameDialog from '@/next/features/designly/guest/guest-name-dialog';
 import { useComments } from '@/next/features/designly/guest/use-guest-comments';
 import { useGuestPdf } from '@/next/features/designly/guest/use-guest-pdf';
@@ -39,7 +40,7 @@ const anchorOf = (label: string, x: number, y: number, w: number, h: number): IG
       };
 
 const GuestDeck = ({ config }: { config: IGuestConfig }) => {
-  const [who, setWho] = useState(readWho);
+  const [who, setWho] = useState(() => initialWho(config.me));
   const [naming, setNaming] = useState(false);
   const asked = useRef<((named: boolean) => void) | null>(null);
   const [list, setList] = useComments(config);
@@ -57,9 +58,9 @@ const GuestDeck = ({ config }: { config: IGuestConfig }) => {
     [config.boards, config.filesBase],
   );
 
-  // The recording and the PDF are there when the runtime published them and the owner handed them out in the link's view.
+  // The recording and the PDF are there when the runtime published them unless explicitly disabled in the link's view.
   const published = config.deck;
-  const hasVideo = published?.video != null && config.view?.video === true;
+  const hasVideo = published?.video != null && config.view?.video !== false;
   const video = hasVideo
     ? {
         src: `${config.mediaBase}video.mp4`,
@@ -142,6 +143,7 @@ const GuestDeck = ({ config }: { config: IGuestConfig }) => {
         start={startOpens(config.view, video !== null)}
         startSlide={startSlideOf(config.view, slides.length)}
         comments={comments}
+        actions={<GuestBarActions config={config} />}
         onShown={(path) => {
           current.current = path;
           tracker.show(document.visibilityState === 'visible' ? path : null);

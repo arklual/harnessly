@@ -38,7 +38,9 @@ export type TDeckHostMessage =
   | { type: 'tk:tweaks-host'; on: true; open: false }
   /** The board is on screen (it follows its files live) or kept loaded out of sight (no stream, no polling: a browser
    *  has six connections to a host over HTTP/1.1, and a stream per kept slide would take them all). */
-  | { type: 'tk:deck-live'; on: boolean };
+  | { type: 'tk:deck-live'; on: boolean }
+  /** Arms live component picking & highlighting inside the slide iframe while commenting. */
+  | { type: 'tk:pick'; on: boolean };
 
 export const DECK_PRESS = { ring: 'ring', cancel: 'cancel' } as const;
 export type TDeckPress = (typeof DECK_PRESS)[keyof typeof DECK_PRESS];
@@ -115,7 +117,9 @@ export type TDeckBoardMessage =
   /** A touch held on the slide (board px): the ring shows at 250 ms; a move or a lift cancels it. */
   | { k: 'press'; x: number; y: number; phase: TDeckPress }
   /** A pick with its `point` (`tk:picked`, board px): a held finger or a click while picking; a comment opens there. */
-  | { k: 'held'; x: number; y: number };
+  | { k: 'held'; x: number; y: number; label?: string }
+  /** The slide ended pick mode (e.g. Esc pressed inside the iframe while picking). */
+  | { k: 'pick-off' };
 
 const HTML_MAX = 20_000;
 const LABEL_MAX = 120;
@@ -182,7 +186,11 @@ const readGuides = (v: unknown): IDeckGuide[] =>
 export const readDeckMessage = (data: unknown): TDeckBoardMessage | null => {
   if (!data || typeof data !== 'object') return null;
   const m = data as Record<string, unknown>;
-  if (typeof m.type !== 'string' || !(m.type.startsWith('tk:deck') || m.type === 'tk:picked')) return null;
+  if (
+    typeof m.type !== 'string' ||
+    !(m.type.startsWith('tk:deck') || m.type === 'tk:picked' || m.type === 'tk:pick')
+  )
+    return null;
   const tpl = tplOf(m.tpl);
   switch (m.type) {
     case 'tk:deck-ready': {
@@ -266,10 +274,26 @@ export const readDeckMessage = (data: unknown): TDeckBoardMessage | null => {
       const phase = m.phase === DECK_PRESS.ring || m.phase === DECK_PRESS.cancel ? m.phase : null;
       return x === null || y === null || phase === null ? null : { k: 'press', x, y, phase };
     }
+    case 'tk:pick':
+      return m.on === false ? { k: 'pick-off' } : null;
     case 'tk:picked': {
-      // Every pick carries its point now (a click while picking and a held finger alike); an older board sends none.
-      const point = readPickedPoint(m);
-      return point === null ? null : { k: 'held', x: point[0], y: point[1] };
+      // Every pick carries its point now (a click while picking and a held finger alike); fall back to rect center.
+      let point = readPickedPoint(m);
+      if (point === null && m.rect && typeof m.rect === 'object') {
+        const r = m.rect as Record<string, unknown>;
+        const rx = coord(r.x);
+        const ry = coord(r.y);
+        const rw = coord(r.width);
+        const rh = coord(r.height);
+        if (rx !== null && ry !== null && rw !== null && rh !== null) {
+          point = [rx + rw / 2, ry + rh / 2];
+        }
+      }
+      if (point === null) return null;
+      const label = clip(m.component, LABEL_MAX) || clip(m.text, LABEL_MAX);
+      return label !== ''
+        ? { k: 'held', x: point[0], y: point[1], label }
+        : { k: 'held', x: point[0], y: point[1] };
     }
   }
   return null;

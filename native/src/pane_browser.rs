@@ -1,31 +1,15 @@
 //! The pane's browser on the computer itself: a site the page would show in its browser tab opens in a webview of this
-//! window (WKWebView, WebView2, WebKitGTK), laid over the box the page keeps for it. The page sends the box, the
-//! address and the agent's actions; the webview's moves (address, title, loading, history) go back to the page as a
-//! `harnessly:pane-browser` DOM event. The agent's actions run inside the site by the page's own act script (the same
-//! code as the preview bridge), handed over with the first open and injected before any script of the site.
+//! window (WKWebView, WebView2, WebKitGTK), laid over the box the page keeps for it. The page sends the box
+//! and address; changes of address, title, loading and history come back in a `harnessly:pane-browser` event.
 
 use std::collections::HashMap;
-use std::sync::mpsc;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, Window};
 use url::Url;
-
-use crate::url_policy;
-
-/// The act script is the page's whole act code bundled; a bigger one is not what the page sends.
-const MAX_SCRIPT: usize = 4 << 20;
-/// The longest an action may take: a wait for a video's event is 25 s, and the page gives up before this.
-const MAX_ACT: Duration = Duration::from_secs(45);
-const POLL_EVERY: Duration = Duration::from_millis(80);
-const EVAL_ANSWER: Duration = Duration::from_millis(1500);
-
-/// The page reads it, and the act script checks that it lives in the app's pane before it installs.
-const PANE_MARK: &str = "Object.defineProperty(window,'__HL_NATIVE_PANE__',{value:true});";
 
 /// What the page last heard of each pane, by the pane's webview label.
 #[derive(Default)]
@@ -84,17 +68,11 @@ pub fn read_eval(out: &str) -> Option<Value> {
     }
 }
 
-/// An action as the page sent it: an object with a short id; the act script checks the rest.
-pub fn act_id(message: &Value) -> Option<String> {
-    let id = message.get("id")?.as_str()?;
-    (!id.is_empty() && id.len() <= 64).then(|| id.to_string())
-}
-
 /// The window of the page that asked: only a window's own page webview drives its panes, never a pane's site.
 fn page_window(webview: &Webview) -> Result<Window, String> {
     let window = webview.window();
-    if webview.label() != window.label() {
-        return Err("only the app's page drives the pane".into());
+    if !crate::is_trusted_webview(window.app_handle(), webview) {
+        return Err("only the connected app page drives the pane".into());
     }
     Ok(window)
 }
@@ -239,6 +217,9 @@ fn adopt(window: &Window, view: &Webview) {
 fn tell(app: &AppHandle, label: &str) {
     let Some(state) = app.state::<Panes>().0.lock().unwrap().get(label).cloned() else { return };
     let Some(owner) = app.get_webview(&state.owner) else { return };
+    if !crate::is_trusted_webview(app, &owner) {
+        return;
+    }
     let Ok(detail) = serde_json::to_string(&state) else { return };
     let _ = owner.eval(format!(
         "window.dispatchEvent(new CustomEvent('harnessly:pane-browser',{{detail:{detail}}}))"
@@ -279,18 +260,15 @@ const USER_AGENT: Option<&str> = Some(
 #[cfg(not(target_os = "macos"))]
 const USER_AGENT: Option<&str> = None;
 
-fn build(app: &AppHandle, window: &Window, label: &str, url: Url, script: &str) -> tauri::Result<Webview> {
+fn build(app: &AppHandle, window: &Window, label: &str, url: Url) -> tauri::Result<Webview> {
     let (nav_app, popup_app, load_app, title_app) = (app.clone(), app.clone(), app.clone(), app.clone());
     let popup_label = label.to_string();
     let mut builder = WebviewBuilder::new(label, WebviewUrl::External(url))
-        .initialization_script(format!("{PANE_MARK}{script}"))
         .on_navigation(move |target| {
             if pane_url(target.as_str()).is_some() || target.scheme() == "about" || target.scheme() == "blob" {
                 return true;
             }
-            if url_policy::is_safe_external_url(target.as_str()) {
-                crate::open_safe_external(&nav_app, target.as_str());
-            }
+            crate::open_safe_external(&nav_app, target.as_str());
             false
         })
         // A link that opens a new window opens in the pane itself: the pane is one tab.
@@ -337,7 +315,6 @@ pub fn pane_browser_open(
     webview: Webview,
     tab: String,
     url: String,
-    script: String,
     bounds: Bounds,
 ) -> Result<(), String> {
     let window = page_window(&webview)?;
@@ -350,9 +327,6 @@ pub fn pane_browser_open(
         return Ok(());
     }
     let url = pane_url(&url).ok_or("give an http(s) address")?;
-    if script.len() > MAX_SCRIPT {
-        return Err("act script too big".into());
-    }
     app.state::<Panes>().0.lock().unwrap().insert(
         label.clone(),
         PaneState {
@@ -365,7 +339,7 @@ pub fn pane_browser_open(
             can_forward: false,
         },
     );
-    let view = build(&app, &window, &label, url, &script).map_err(|e| e.to_string())?;
+    let view = build(&app, &window, &label, url).map_err(|e| e.to_string())?;
     place(&view, bounds).map_err(|e| e.to_string())?;
     set_shown(&view, true).map_err(|e| e.to_string())
 }
@@ -410,41 +384,6 @@ pub fn pane_browser_close(app: AppHandle, webview: Webview, tab: String) -> Resu
     view.close().map_err(|e| e.to_string())
 }
 
-/// One action of the agent, run by the act script inside the site; None when it did not answer in time (the page
-/// went elsewhere, or it is still loading).
-#[tauri::command]
-pub async fn pane_browser_act(
-    webview: Webview,
-    tab: String,
-    message: Value,
-    timeout_ms: u64,
-) -> Result<Option<Value>, String> {
-    let view = find(&webview, &tab)?;
-    let id = act_id(&message).ok_or("bad action")?;
-    let start = serde_json::to_string(&message).map_err(|e| e.to_string())?;
-    let id_js = serde_json::to_string(&id).map_err(|e| e.to_string())?;
-    view.eval(format!("window.__hlNativeAct&&window.__hlNativeAct.start({start})")).map_err(|e| e.to_string())?;
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms).min(MAX_ACT);
-    let take = format!("window.__hlNativeAct?window.__hlNativeAct.take({id_js}):null");
-    let answer = tauri::async_runtime::spawn_blocking(move || loop {
-        let (tx, rx) = mpsc::channel();
-        if view.eval_with_callback(take.clone(), move |out| { let _ = tx.send(out); }).is_ok() {
-            if let Ok(out) = rx.recv_timeout(EVAL_ANSWER) {
-                if let Some(v) = read_eval(&out) {
-                    return Some(v);
-                }
-            }
-        }
-        if Instant::now() >= deadline {
-            return None;
-        }
-        std::thread::sleep(POLL_EVERY);
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    Ok(answer)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -473,14 +412,6 @@ mod tests {
         assert_eq!(read_eval(r#""{\"ok\":true}""#), Some(serde_json::json!({"ok": true})));
         assert_eq!(read_eval(r#"{"ok":false}"#), Some(serde_json::json!({"ok": false})));
         assert_eq!(read_eval("garbage"), None);
-    }
-
-    #[test]
-    fn actions_need_a_short_id() {
-        assert_eq!(act_id(&serde_json::json!({"id": "a1", "op": "snapshot"})).as_deref(), Some("a1"));
-        assert_eq!(act_id(&serde_json::json!({"op": "snapshot"})), None);
-        assert_eq!(act_id(&serde_json::json!({"id": ""})), None);
-        assert_eq!(act_id(&serde_json::json!({"id": "x".repeat(65)})), None);
     }
 
     #[test]

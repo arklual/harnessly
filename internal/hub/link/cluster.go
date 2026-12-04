@@ -69,6 +69,9 @@ type Cluster struct {
 	Now    func() time.Time
 	Log    *slog.Logger
 	HTTP   *http.Client
+	// Kind is "" for the machines' links, DeviceKind for the desktop shells' (HRN-1900): each has its own directory
+	// table and its own path on the internal hop.
+	Kind string
 
 	mu   sync.Mutex
 	seen map[string]seenLink
@@ -85,6 +88,28 @@ func NewID() string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
 	return "r-" + hex.EncodeToString(b)
+}
+
+// hopVerified marks a hop request whose signature was already checked under its own path (Kind).
+type hopVerified struct{}
+
+// DeviceKind is the Kind of the devices' cluster.
+const DeviceKind = "device"
+
+// dir is the directory of this kind of link.
+func (c *Cluster) dir() store.LinkDir {
+	if c.Kind == DeviceKind {
+		return c.DB.S().DeviceLinks()
+	}
+	return c.DB.S().Links()
+}
+
+// prefix is the internal hop's path for this kind of link.
+func (c *Cluster) prefix() string {
+	if c.Kind == "" {
+		return replicaPrefix
+	}
+	return replicaPrefix + c.Kind + "/"
 }
 
 func (c *Cluster) now() time.Time {
@@ -142,7 +167,7 @@ func (c *Cluster) acquire(r *Registry, l *Link) {
 	var err error
 	for attempt := 1; attempt <= acquireAttempts; attempt++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		fence, err = c.DB.S().AcquireLink(ctx, l.MachineID, c.ID, c.Addr, c.now(), c.ttl())
+		fence, err = c.dir().AcquireLink(ctx, l.MachineID, c.ID, c.Addr, c.now(), c.ttl())
 		cancel()
 		if err == nil || l.Closed() {
 			break
@@ -173,7 +198,7 @@ func (c *Cluster) renew(l *Link) {
 		case <-tick.C:
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), c.ttl()/3)
-		held, err := c.DB.S().RenewLink(ctx, l.MachineID, c.ID, l.fence, c.now(), c.ttl())
+		held, err := c.dir().RenewLink(ctx, l.MachineID, c.ID, l.fence, c.now(), c.ttl())
 		cancel()
 		switch {
 		case err == nil && held:
@@ -196,7 +221,7 @@ func (c *Cluster) release(l *Link) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := c.DB.S().ReleaseLink(ctx, l.MachineID, c.ID, l.fence, c.now()); err != nil {
+	if err := c.dir().ReleaseLink(ctx, l.MachineID, c.ID, l.fence, c.now()); err != nil {
 		c.log().Warn("link not released", "machine", l.MachineID, "error", err)
 	}
 }
@@ -211,7 +236,7 @@ func (c *Cluster) lookup(id string) *Link {
 	c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	row, ok, err := c.DB.S().LinkOf(ctx, id, c.now())
+	row, ok, err := c.dir().LinkOf(ctx, id, c.now())
 	var l *Link
 	if err == nil && ok && row.Owner != c.ID {
 		l = &Link{MachineID: id, owner: row.Owner, fence: row.Fence, done: make(chan struct{}), remote: &remote{c: c, addr: row.Addr}}
@@ -227,7 +252,7 @@ func (c *Cluster) handingOver(id string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	now := c.now()
-	left, err := c.DB.S().LinkLeftSince(ctx, id, now.Add(-handoverRecent), now)
+	left, err := c.dir().LinkLeftSince(ctx, id, now.Add(-handoverRecent), now)
 	return err == nil && left
 }
 
@@ -241,7 +266,7 @@ func (c *Cluster) forget(id string) {
 func (c *Cluster) remoteOnline() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	rows, err := c.DB.S().LiveLinks(ctx, c.now())
+	rows, err := c.dir().LiveLinks(ctx, c.now())
 	if err != nil {
 		return nil
 	}
@@ -270,7 +295,7 @@ func (rm *remote) request(ctx context.Context, method, path string, body any) (*
 		}
 		sent, rd = b, strings.NewReader(string(b))
 	}
-	req, err := http.NewRequestWithContext(ctx, method, rm.addr+replicaPrefix+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, rm.addr+rm.c.prefix()+path, rd)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +366,7 @@ func (l *Link) OpenConn(ctx context.Context) (net.Conn, error) {
 	} else {
 		u.Scheme = "ws"
 	}
-	u.Path = strings.TrimRight(u.Path, "/") + replicaPrefix + "tunnel"
+	u.Path = strings.TrimRight(u.Path, "/") + l.remote.c.prefix() + "tunnel"
 	u.RawQuery = url.Values{"machine": {l.MachineID}, "fence": {strconv.FormatInt(l.fence, 10)}}.Encode()
 	head := http.Header{}
 	l.remote.c.sign(head, http.MethodGet, u.RequestURI(), nil)
@@ -367,7 +392,7 @@ func (c *Cluster) Handler() http.Handler {
 	mux := http.NewServeMux()
 	guard := func(h http.HandlerFunc) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !c.verified(r) {
+			if r.Context().Value(hopVerified{}) == nil && !c.verified(r) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
@@ -377,6 +402,23 @@ func (c *Cluster) Handler() http.Handler {
 	mux.Handle("POST "+replicaPrefix+"call", guard(c.serveCall))
 	mux.Handle("GET "+replicaPrefix+"tunnel", guard(c.serveTunnel))
 	mux.Handle("POST "+replicaPrefix+"close", guard(c.serveClose))
+	if c.Kind != "" {
+		// Another kind's hop comes under its own path (prefix) and is served by the same routes.
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if rest, ok := strings.CutPrefix(r.URL.Path, c.prefix()); ok {
+				// The signature covers the path the sender asked for: checked here, before the path is rewritten.
+				if !c.verified(r) {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
+				r2 := r.Clone(context.WithValue(r.Context(), hopVerified{}, true))
+				r2.URL.Path, r2.URL.RawPath = replicaPrefix+rest, ""
+				mux.ServeHTTP(w, r2)
+				return
+			}
+			http.NotFound(w, r)
+		})
+	}
 	return mux
 }
 

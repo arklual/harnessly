@@ -609,3 +609,66 @@ func TestStatusStepSaysWhereASealedChatWent(t *testing.T) {
 		t.Fatalf("after: %s", got)
 	}
 }
+
+func TestMoveWithChangesCarriesLocalCommitIndexAndWorktree(t *testing.T) {
+	ctx := t.Context()
+	base := t.TempDir()
+	srcDir := filepath.Join(base, "src", "proj")
+	common := repo(t, srcDir, "https://host.example/team/proj.git")
+	dstDir := filepath.Join(base, "dst", "proj")
+	run(t, base, "clone", "-q", srcDir, dstDir)
+	run(t, dstDir, "remote", "set-url", "origin", "https://host.example/team/proj.git")
+	tmpWrite := func(dir, file string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, file), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tmpWrite(srcDir, "a.txt", []byte("base locally\n"))
+	run(t, srcDir, "commit", "-qam", "unpublished")
+	local := run(t, srcDir, "rev-parse", "HEAD")
+	tmpWrite(srcDir, "a.txt", []byte("staged\n"))
+	run(t, srcDir, "add", "a.txt")
+	tmpWrite(srcDir, "a.txt", []byte("unstaged\n"))
+	tmpWrite(srcDir, "b.bin", []byte{0, 1, 2, 255})
+	src := service(t, newFake(srcDir), secretA, filepath.Join(base, "src"))
+	dstConv := newFake("")
+	dst := service(t, dstConv, secretB, filepath.Join(base, "dst"))
+	describe, ref := src.Describe(ctx, "tab-src")
+	if ref != nil || describe.Project == nil || describe.Project.BundleBase != common {
+		t.Fatalf("describe: %+v %+v", describe, ref)
+	}
+	p := dst.Preflight(ctx, PreflightRequest{Project: describe.Project, WithChanges: true})
+	if !p.FilesOK || !p.NeedsBundle {
+		t.Fatalf("preflight with bundle: %+v", p)
+	}
+	out, ref := src.export(ctx, "op-changes", "tab-src", false, true, false, nil)
+	if ref != nil {
+		t.Fatalf("export: %+v", ref)
+	}
+	req := ImportRequest{OpID: "op-changes", BundleEnc: reseal(t, "op-changes", out.BundleEnc),
+		Provider: "claude", Model: ModelRef{ID: "opus"}}
+	if _, ref := dst.Import(ctx, req); ref != nil {
+		t.Fatalf("import: %+v", ref)
+	}
+	cwd := dstConv.opens[0].Cwd
+	if head := run(t, cwd, "rev-parse", "HEAD"); head != local {
+		t.Fatalf("wrong local head: %s", head)
+	}
+	if staged := run(t, cwd, "show", ":a.txt"); staged != "staged" {
+		t.Fatalf("wrong staged file: %q", staged)
+	}
+	if data, err := os.ReadFile(filepath.Join(cwd, "b.bin")); err != nil || !bytes.Equal(data, []byte{0, 1, 2, 255}) {
+		t.Fatalf("wrong binary: %v %v", data, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(cwd, "a.txt")); err != nil || string(data) != "unstaged\n" {
+		t.Fatalf("wrong worktree: %q %v", data, err)
+	}
+	if head := run(t, dstDir, "rev-parse", "HEAD"); head != common {
+		t.Fatalf("target's original branch changed: %s", head)
+	}
+	tmpWrite(srcDir, "a.txt", []byte("modified after export\n"))
+	if ref := src.hold(ctx, "op-changes", "tab-src", out.Fence); ref == nil || ref.Code != CodeChanged {
+		t.Fatalf("source changed after export: %+v", ref)
+	}
+}

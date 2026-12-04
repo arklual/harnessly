@@ -57,8 +57,10 @@
   "next.moveVm.network": "No connection",
   "next.moveVm.sourceBusy": "The agent is still working. Wait for the answer or stop it.",
   "next.moveVm.noHistory": "This chat has no history yet.",
-  "next.moveVm.sourceDirty": "The chat's folder has uncommitted changes, which a move does not carry yet.",
+  "next.moveVm.sourceDirty": "The chat’s worktree has uncommitted changes.",
   "next.moveVm.filesHint": "The repository or commit is not on this machine. The chat starts with its history in an empty folder.",
+  "next.moveVm.withChanges": "Carry Git changes",
+  "next.moveVm.changesHint": "Uncommitted edits and local commits will be applied to a separate worktree.",
   "next.moveVm.withoutFiles": "Continue without local files",
   "next.moveVm.reason.project": "No such repository",
   "next.moveVm.reason.commit": "The commit is missing",
@@ -73,5 +75,13 @@
   "next.moveVm.here.off": "“{machine}” is off — the history is read-only. You can continue here once it is back.",
   "next.moveVm.here.moving": "Moving the chat here…",
   "next.moveVm.here.go": "Continue here",
-  "next.moveVm.here.notTarget": "This machine is not among your connected ones — the chat cannot move here."
+  "next.moveVm.here.notTarget": "This machine is not among your connected ones — the chat cannot move here.",
+  "next.desktopMode.label": "Chat tools",
+  "next.desktopMode.vm": "VM",
+  "next.desktopMode.failed": "Could not change where this chat runs tools",
+  "next.moveVm.sleepTitle": "Move when the Mac sleeps",
+  "next.moveVm.sleepHint": "When the Mac starts sleeping, the hub will try to move this chat and its Git changes to the selected VM.",
+  "next.moveVm.sleepEnable": "Enable sleep move",
+  "next.moveVm.sleepDisable": "Disable sleep move",
+  "next.moveVm.sleepFailed": "Could not save the sleep move choice"
 }

@@ -1,0 +1,100 @@
+# The iOS app (native/, the same Tauri crate as the desktop one, HRN-1903).
+#
+# simulator: builds the app for the iOS simulator without signing, so a change of the shell or its Swift plugins that
+#            breaks the iOS build shows up on every change of native/.
+# testflight: when the repository has the App Store Connect key (secrets below), builds a signed release and uploads
+#            it to TestFlight. Run it by hand (workflow_dispatch) or from main.
+#
+# Secrets of the TestFlight job: APPLE_DEVELOPMENT_TEAM (the team id), APPLE_API_ISSUER, APPLE_API_KEY (the key id) and
+# APPLE_API_KEY_P8 (the .p8 file's text) of an App Store Connect API key with the App Manager role. Tauri signs with
+# them automatically (App ID ru.harnessly.app with Push Notifications).
+name: ios
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["native/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["native/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust targets
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Xcode project
+        working-directory: native
+        run: |
+          cargo tauri ios init --ci
+          python3 ios/prepare.py
+      - name: Build for the simulator
+        working-directory: native
+        run: cargo tauri ios build --ci --debug --target aarch64-sim
+
+  testflight:
+    needs: simulator
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    env:
+      HAS_KEY: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+    steps:
+      - name: Without the App Store Connect key
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::no APPLE_API_KEY_P8 secret, TestFlight upload skipped"
+      - uses: actions/checkout@v7
+        if: env.HAS_KEY == 'true'
+      - name: Rust target
+        if: env.HAS_KEY == 'true'
+        run: rustup target add aarch64-apple-ios
+      - name: Tauri CLI
+        if: env.HAS_KEY == 'true'
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Key file
+        if: env.HAS_KEY == 'true'
+        env:
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/keys/AuthKey.p8" >> "$GITHUB_ENV"
+      - name: Build and sign
+        if: env.HAS_KEY == 'true'
+        working-directory: native
+        env:
+          APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          cargo tauri ios init --ci
+          python3 ios/prepare.py
+          # The build number must grow with every upload.
+          cargo tauri ios build --ci --export-method app-store-connect --build-number "${GITHUB_RUN_NUMBER}"
+      - name: Upload to TestFlight
+        if: env.HAS_KEY == 'true'
+        working-directory: native
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          cp "$APPLE_API_KEY_PATH" ~/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY}.p8
+          ipa=$(ls gen/apple/build/arm64/*.ipa | head -1)
+          xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+      - uses: actions/upload-artifact@v7
+        if: env.HAS_KEY == 'true'
+        with:
+          name: harnessly-ios
+          path: native/gen/apple/build/arm64/*.ipa
+          if-no-files-found: error

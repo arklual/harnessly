@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import QuestionCard from '@/next/features/questions/question-card';
+import QuestionCard, { type TCardSend } from '@/next/features/questions/question-card';
 import type { Question } from '@/next/features/questions/types';
 
 beforeEach(() => vi.useFakeTimers());
@@ -87,7 +87,7 @@ describe('Enter in the field', () => {
 
   it('sends the own answer of the last step', () => {
     const onAnswer = vi.fn(() => Promise.resolve());
-    let send: (() => boolean) | null = null;
+    let send: (() => TCardSend) | null = null;
     render(
       <QuestionCard
         question={one}
@@ -99,17 +99,17 @@ describe('Enter in the field', () => {
         }}
       />,
     );
-    let sent = false;
+    let sent: TCardSend = 'none';
     act(() => {
-      sent = send?.() ?? false;
+      sent = send?.() ?? 'none';
     });
-    expect(sent).toBe(true);
+    expect(sent).toBe('answered');
     expect(onAnswer).toHaveBeenCalledWith('q1', [{ i: 0, choices: [], text: 'My own words' }]);
   });
 
   it('sends nothing without an answer', () => {
     const onAnswer = vi.fn(() => Promise.resolve());
-    let send: (() => boolean) | null = null;
+    let send: (() => TCardSend) | null = null;
     render(
       <QuestionCard
         question={one}
@@ -121,11 +121,55 @@ describe('Enter in the field', () => {
         }}
       />,
     );
-    let sent = true;
+    let sent: TCardSend = 'answered';
     act(() => {
-      sent = send?.() ?? false;
+      sent = send?.() ?? 'none';
     });
-    expect(sent).toBe(false);
+    expect(sent).toBe('none');
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+});
+
+// HRN-1911: own words on a card of several questions used to move from step to step with «Дальше» and the last press
+// did nothing, for good. Words that cannot finish the card go to the chat as a message.
+describe('own words on a card of several questions', () => {
+  it('leaves them to the chat from Enter, without answering the card', () => {
+    const onAnswer = vi.fn(() => Promise.resolve());
+    let send: (() => TCardSend) | null = null;
+    render(
+      <QuestionCard
+        question={question}
+        device="d1"
+        ownAnswer="Too hard, let us talk"
+        onAnswer={onAnswer}
+        onSendReady={(next) => {
+          send = next;
+        }}
+      />,
+    );
+    let sent: TCardSend = 'none';
+    act(() => {
+      sent = send?.() ?? 'none';
+    });
+    expect(sent).toBe('chat');
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(activePane()).toBe('How to show the steps?');
+  });
+
+  it('sends them to the chat from the card button', () => {
+    const onAnswer = vi.fn(() => Promise.resolve());
+    const onWrite = vi.fn();
+    render(
+      <QuestionCard
+        question={question}
+        device="d1"
+        ownAnswer="Too hard, let us talk"
+        onAnswer={onAnswer}
+        onWrite={onWrite}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Send to chat' }));
+    expect(onWrite).toHaveBeenCalledTimes(1);
     expect(onAnswer).not.toHaveBeenCalled();
   });
 });

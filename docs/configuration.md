@@ -183,8 +183,8 @@ text request is eligible or that hooks/MCP are installed. Verify a real native r
 Harnessly does not patch binaries, install an unlocker, alter proxies, or bypass regional checks during setup/launch.
 An explicitly configured alternate executable is the deployment's responsibility, not an automatic fallback.
 
-Managed launches receive a unique generation and private, launch-scoped CLI credential file (never a token in argv,
-plugin JSON, or logs). Authenticated hooks bind only the same tab, process generation, workspace and native UUID;
+Managed launches receive a unique generation and read the runtime's private `cli-token` file via `HARNESSLY_DATA_DIR`
+(never a token in argv, plugin JSON, or logs). Authenticated hooks bind only the same tab, process generation, workspace and native UUID;
 nested sessions and stale launches cannot replace that binding. Transcript paths accept exactly `transcript.jsonl`
 or `transcript_full.jsonl` under that UUID's native brain folder. A native `PreInvocation` is a model step, **not** a
 new-user-prompt acknowledgement; actual `USER_INPUT` records confirm delivery. `Stop` closes the turn only with

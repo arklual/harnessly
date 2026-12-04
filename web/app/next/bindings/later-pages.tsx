@@ -1,5 +1,5 @@
 // The pages the shell opens by address, each in its own chunk (HRN-1471). Imported directly they all came with the
-// first frame: Sinopia Design, the review with CodeMirror, the settings and the apps' pages were 2.2 of the 3.7 MB of
+// first frame: Sinopia Studio, the review with CodeMirror, the settings and the apps' pages were 2.2 of the 3.7 MB of
 // the shell's chunk an iPhone parses before it draws the chat. Now a page comes the first time it is opened, with a
 // skeleton while it does, and a chunk that does not come says so with a retry (LazyView).
 import type { ComponentType, JSX } from 'react';
@@ -63,7 +63,7 @@ export const InviteAccept: Later<typeof InviteAcceptModule> = later(
   () => import('@/next/features/designly/access/invite-accept'),
 );
 
-/** The pages fetched ahead of their first opening (bindings/shell.tsx): Settings and Sinopia Design, the two the sidebar
+/** The pages fetched ahead of their first opening (bindings/shell.tsx): Settings and Sinopia Studio, the two the sidebar
  *  opens most. */
 const WARM = {
   settings: () => preloadView(loadSettings),

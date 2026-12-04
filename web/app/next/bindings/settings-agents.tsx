@@ -34,9 +34,24 @@ import AccountsSection, {
   type ICodexLoginCard,
   type VendorCards,
 } from '@/next/features/settings/accounts-section';
+import GptSwitch from '@/next/features/providers/gpt-switch';
+import SpeechKeyCards from '@/next/features/providers/speech-cards';
+import ChatGptSettings from '@/next/features/chatgpt/settings-card';
+import { ExtProvidersPage } from '@/next/bindings/settings-ext-providers';
+import { loadExtProviders, type IExtProvider } from '@/next/features/settings/ext-providers-api';
+import ModelsHubSection, {
+  agentSummary,
+  type IConnectedModelRow,
+  type IModelCatalogTile,
+  type IQuickBgFeature,
+} from '@/next/features/settings/models-hub-section';
+import Icon from '@/next/ui/icon';
+import type { LimitResetSettings } from '@/next/stores/me';
 import AgentSection from '@/next/features/settings/agent-section';
 import { AgentAccount, AgentFileNote } from '@/next/features/settings/agent-account';
 import { AntigravityAccount } from '@/next/features/settings/antigravity-account';
+import ProviderCard, { PROVIDER_CARD_STATE } from '@/next/features/limits/provider-card';
+import { useMachineInstall } from '@/next/bindings/use-machine-install';
 import { OWN_ACCOUNT, spendKey } from '@/next/features/limits/card-model';
 import { EnvGroup, RulesGroup } from '@/next/features/settings/rules-groups';
 import {
@@ -47,7 +62,7 @@ import {
   withoutRule,
   type RuleKind,
 } from '@/next/features/settings/rules';
-import { Note } from '@/next/features/settings/rows';
+import { FormError, Group, Note, SetButton } from '@/next/features/settings/rows';
 import SkillsSection, {
   type ExtFilter,
   type ExtList,
@@ -66,6 +81,7 @@ import type {
 } from '@/next/protocol/v2';
 import { Button } from '@/next/ui/button';
 import { adoptClaudeProxy } from '@/next/features/settings/ext-providers-api';
+import { patchBundleExtProviders, useSettingsBundle } from '@/next/stores/settings-bundle';
 import usePendingList from '@/next/ui/use-pending-list';
 import { Skeleton } from '@/next/ui/skeleton';
 import Swap from '@/next/ui/swap';
@@ -107,17 +123,63 @@ interface IAgentPageProps {
   handle: IAgentSettingsHandle;
   models: readonly AgentModel[];
   pending: Pending;
+  agent?: MachineAgent;
   antigravity?: MachineAgent;
+  onBack?: () => void;
 }
 
 export const AgentPage = (props: IAgentPageProps) => {
   const { state } = props.handle;
   const isAntigravity = props.provider === 'antigravity';
   const limits = useMachineLimits(isAntigravity ? props.machine : null);
+  const installer = useMachineInstall(props.machine);
+  const installId = `install:${props.provider}`;
+  const installing = installer.installing.has(installId);
+  const installError = installer.errors[installId] ?? null;
+  const onInstall = () =>
+    void installer.install(installId, {
+      onDone: () => props.handle.retry(),
+    });
+  const missingNonAntigravity = !isAntigravity && props.agent?.status === 'missing';
+  const displayName = props.provider === 'claude' ? 'Claude Code' : 'Codex';
   return (
     <>
-      {isAntigravity && <AntigravityAccount agent={props.antigravity} limits={limits?.antigravity} />}
+      {props.onBack && (
+        <button type="button" className="hx-set__subback" onClick={props.onBack}>
+          <Icon name="chevron-left" size="sm" />
+          <span>{t('next.settings.section.models')}</span>
+        </button>
+      )}
+      {isAntigravity && (
+        <AntigravityAccount
+          agent={props.antigravity}
+          limits={limits?.antigravity}
+          installing={installing}
+          installError={installError}
+          onInstall={onInstall}
+        />
+      )}
+      {missingNonAntigravity && (
+        <>
+          <Group title={t('next.settings.agentPage.account')} card="hx-pcards hx-apage__account">
+            <ProviderCard
+              logo={<i className="hx-agent" data-agent={props.provider} aria-hidden="true" />}
+              name={displayName}
+              sub={t('next.settings.agent.missing')}
+              state={PROVIDER_CARD_STATE.off}
+              side={
+                <SetButton tone="primary" icon="download" busy={installing} onClick={onInstall}>
+                  {installing ? t('next.settings.installing') : t('next.settings.install')}
+                </SetButton>
+              }
+              accounts={[]}
+            />
+          </Group>
+          {installError && <FormError>{installError}</FormError>}
+        </>
+      )}
       {(!isAntigravity || props.antigravity?.status === 'ready') &&
+        !missingNonAntigravity &&
         (state.k === 'failed' ? (
           <Failed text={state.text} onRetry={props.handle.retry} />
         ) : (
@@ -166,56 +228,26 @@ const AgentLoaded = ({
   const rulesBusy = waiting.has(key('rules'));
   const envBusy = waiting.has(key('env'));
 
-  const extra =
-    provider === 'claude' && settings.rules ? (
-      <>
-        <RulesGroup
-          rules={settings.rules}
-          servers={settings.mcp.map((server) => server.name)}
-          busy={rulesBusy}
-          onAdd={(kind: RuleKind, rule) =>
-            rulesBusy
-              ? Promise.resolve(false)
-              : run(key('rules'), t('next.settings.failed'), () =>
-                  handle.patch((base) => ({ rules: withRule(base.rules ?? EMPTY_RULES, kind, rule) })),
-                )
-          }
-          onRemove={(kind: RuleKind, rule) =>
-            rulesBusy
-              ? Promise.resolve(false)
-              : run(key('rules'), t('next.settings.failed'), () =>
-                  handle.patch((base) => ({ rules: withoutRule(base.rules ?? EMPTY_RULES, kind, rule) })),
-                )
-          }
-        />
-        <EnvGroup
-          env={settings.env}
-          busy={envBusy}
-          onAdd={(name, value) =>
-            run(key('env'), t('next.settings.failed'), () => handle.patch({ envSet: [{ key: name, value }] }))
-          }
-          onRemove={(name) =>
-            run(key('env'), t('next.settings.failed'), () => handle.patch({ envUnset: [name] }))
-          }
-        />
-      </>
-    ) : undefined;
+  const gpt = provider === 'codex' && vendors.k === 'ready' ? gptOf(vendors) : null;
+  const primaryExtra = gpt ? (
+    <div className="hx-apage__row">
+      <GptSwitch
+        quiet
+        icon="arrow-left-right"
+        preset={gpt.preset}
+        ready={settings.account.signedIn && settings.account.method === 'subscription'}
+        onSwitch={gpt.onSwitch}
+      />
+    </div>
+  ) : undefined;
 
-  return (
+  const extra = (
     <>
-      {provider !== 'antigravity' && (
-        <AgentAccount
-          settings={settings}
-          credentials={credentials}
-          limits={limits?.[provider] ?? null}
-          spend={spend?.get(spendKey(provider, OWN_ACCOUNT)) ?? null}
-        />
-      )}
       {provider !== 'antigravity' && (
         <AgentConnection
           settings={settings}
           busy={waiting.has(key('baseUrl'))}
-          gpt={provider === 'codex' && vendors.k === 'ready' ? gptOf(vendors) : null}
+          gpt={null}
           onBaseUrl={(_, url) =>
             run(key('baseUrl'), t('next.settings.failed'), () =>
               handle.patch({ options: [{ key: 'baseUrl', value: url }] }),
@@ -229,15 +261,64 @@ const AgentLoaded = ({
           }}
         />
       )}
+      {provider === 'claude' && settings.rules && (
+        <>
+          <RulesGroup
+            rules={settings.rules}
+            servers={settings.mcp.map((server) => server.name)}
+            busy={rulesBusy}
+            onAdd={(kind: RuleKind, rule) =>
+              rulesBusy
+                ? Promise.resolve(false)
+                : run(key('rules'), t('next.settings.failed'), () =>
+                    handle.patch((base) => ({ rules: withRule(base.rules ?? EMPTY_RULES, kind, rule) })),
+                  )
+            }
+            onRemove={(kind: RuleKind, rule) =>
+              rulesBusy
+                ? Promise.resolve(false)
+                : run(key('rules'), t('next.settings.failed'), () =>
+                    handle.patch((base) => ({ rules: withoutRule(base.rules ?? EMPTY_RULES, kind, rule) })),
+                  )
+            }
+          />
+          <EnvGroup
+            env={settings.env}
+            busy={envBusy}
+            onAdd={(name, value) =>
+              run(key('env'), t('next.settings.failed'), () =>
+                handle.patch({ envSet: [{ key: name, value }] }),
+              )
+            }
+            onRemove={(name) =>
+              run(key('env'), t('next.settings.failed'), () => handle.patch({ envUnset: [name] }))
+            }
+          />
+        </>
+      )}
+      {provider === 'claude' && <VendorKeys vendors={vendors} />}
+    </>
+  );
+
+  return (
+    <>
+      {provider !== 'antigravity' && (
+        <AgentAccount
+          settings={settings}
+          credentials={credentials}
+          limits={limits?.[provider] ?? null}
+          spend={spend?.get(spendKey(provider, OWN_ACCOUNT)) ?? null}
+        />
+      )}
       {provider === 'codex' && <CodexLogins machine={machine} />}
       <AgentSection
         settings={settings}
         models={models}
         busy={busyOf(waiting, provider)}
         onOption={onOption}
+        primaryExtra={primaryExtra}
         extra={extra}
       />
-      {provider === 'claude' && <VendorKeys vendors={vendors} />}
       <AgentFileNote path={settings.path} machine={machineName} />
     </>
   );
@@ -292,6 +373,337 @@ export const AccountsPage = ({ machine, pages, antigravity, onOpen }: IAccountsP
       codexLogins={codexLogins}
       speech={speech}
       onOpen={onOpen}
+    />
+  );
+};
+
+/** External API providers currently connected on this machine (used in the Models overview and sidebar). */
+export const useConnectedExtProviders = (machine: MachineId, enabled = true): readonly IExtProvider[] => {
+  const bundle = useSettingsBundle(machine);
+  const [read, setRead] = useState<{ machine: MachineId; providers: readonly IExtProvider[] } | null>(null);
+  const hasBundled = bundle?.extProviders != null;
+  useEffect(() => {
+    if (!enabled || hasBundled) return;
+    let live = true;
+    void loadExtProviders(machine).then((res) => {
+      if (live && 'ok' in res && !isRefused(res.value)) {
+        patchBundleExtProviders(machine, res.value);
+        setRead({ machine, providers: res.value.providers });
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [machine, enabled, hasBundled]);
+  if (bundle?.extProviders) return bundle.extProviders.providers;
+  return read?.machine === machine ? read.providers : [];
+};
+
+/** Maps an external provider preset or display name to a known `.hx-agent[data-agent=...]` mark from shell.css. */
+export const agentMarkOfExtProvider = (preset?: string, name?: string): string | undefined => {
+  const raw = `${preset ?? ''} ${name ?? ''}`.toLowerCase();
+  if (raw.includes('claude') || raw.includes('anthropic')) return 'claude';
+  if (raw.includes('codex') || raw.includes('openai')) return 'codex';
+  if (raw.includes('gemini')) return 'gemini';
+  if (raw.includes('kimi') || raw.includes('moonshot')) return 'kimi';
+  if (raw.includes('qwen') || raw.includes('dashscope')) return 'qwen';
+  if (raw.includes('glm') || raw.includes('zhipu') || raw.includes('z.ai') || raw.includes('bigmodel'))
+    return 'glm';
+  if (raw.includes('grok') || raw.includes('xai')) return 'grok';
+  if (raw.includes('deepseek')) return 'deepseek';
+  if (raw.includes('openrouter')) return 'openrouter';
+  if (raw.includes('mistral')) return 'mistral';
+  if (raw.includes('groq')) return 'groq';
+  if (raw.includes('ollama') || raw.includes('local') || raw.includes('lm studio')) return 'ollama';
+  if (preset === 'custom') return 'own';
+  return undefined;
+};
+
+export interface IModelsPageProps {
+  machine: MachineId;
+  agents: readonly MachineAgent[];
+  extProviders: readonly IExtProvider[];
+  item?: string;
+  dayStartHour: number;
+  dayStartBusy?: boolean;
+  limitReset: LimitResetSettings;
+  limitResetBusy?: boolean;
+  onDayStartHour: (hour: number) => void;
+  onLimitReset: (next: LimitResetSettings) => void;
+  onOpenAgent: (provider: Provider) => void;
+  onOpenSmart: () => void;
+  onOpenItem: (item?: string) => void;
+}
+
+export const ModelsPage = ({
+  machine,
+  agents,
+  extProviders,
+  item,
+  dayStartHour,
+  dayStartBusy = false,
+  limitReset,
+  limitResetBusy = false,
+  onDayStartHour,
+  onLimitReset,
+  onOpenAgent,
+  onOpenSmart,
+  onOpenItem,
+}: IModelsPageProps) => {
+  const speech = speechOf(useSpeechKeys(machine));
+  const bundle = useSettingsBundle(machine);
+  const installer = useMachineInstall(machine);
+
+  useEffect(() => {
+    if (item === 'add') {
+      document
+        .getElementById('hx-settings-add-model')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [item]);
+
+  if (item?.startsWith('ext-')) {
+    const focusId = item.slice(4);
+    return (
+      <>
+        <button type="button" className="hx-set__subback" onClick={() => onOpenItem(undefined)}>
+          <Icon name="chevron-left" size="sm" />
+          <span>{t('next.settings.section.models')}</span>
+        </button>
+        <ExtProvidersPage key={focusId} machine={machine} focusId={focusId} />
+      </>
+    );
+  }
+
+  if (item?.startsWith('add-')) {
+    const focusPreset = item.slice(4);
+    return (
+      <>
+        <button type="button" className="hx-set__subback" onClick={() => onOpenItem(undefined)}>
+          <Icon name="chevron-left" size="sm" />
+          <span>{t('next.settings.section.models')}</span>
+        </button>
+        <ExtProvidersPage key={focusPreset} machine={machine} focusPreset={focusPreset} />
+      </>
+    );
+  }
+
+  if (item === 'providers' || item === 'own') {
+    return (
+      <>
+        <button type="button" className="hx-set__subback" onClick={() => onOpenItem(undefined)}>
+          <Icon name="chevron-left" size="sm" />
+          <span>{t('next.settings.section.models')}</span>
+        </button>
+        <ExtProvidersPage machine={machine} />
+      </>
+    );
+  }
+
+  if (item === 'media') {
+    return (
+      <>
+        <button type="button" className="hx-set__subback" onClick={() => onOpenItem(undefined)}>
+          <Icon name="chevron-left" size="sm" />
+          <span>{t('next.settings.section.models')}</span>
+        </button>
+        <SpeechKeyCards cards={speech} />
+        <ChatGptSettings machine={machine} />
+      </>
+    );
+  }
+
+  if (item === 'chatgpt') {
+    return (
+      <>
+        <button type="button" className="hx-set__subback" onClick={() => onOpenItem(undefined)}>
+          <Icon name="chevron-left" size="sm" />
+          <span>{t('next.settings.section.models')}</span>
+        </button>
+        <ChatGptSettings machine={machine} />
+      </>
+    );
+  }
+
+  const byProv = (p: Provider) => agents.find((a) => a.provider === p);
+  const connectedRowOf = (p: Provider, found: MachineAgent | undefined): IConnectedModelRow => {
+    const sum = agentSummary(found, p);
+    const missing = !found || found.status === 'missing';
+    const installId = `install:${p}`;
+    return {
+      id: p,
+      agent: p,
+      ...sum,
+      installing: installer.installing.has(installId),
+      onInstall: missing ? () => void installer.install(installId) : undefined,
+      onOpen: () => onOpenAgent(p),
+    };
+  };
+  const connected: IConnectedModelRow[] = (['claude', 'codex'] as const).map((p) =>
+    connectedRowOf(p, byProv(p)),
+  );
+  const ag = byProv('antigravity');
+  if (ag) {
+    connected.push(connectedRowOf('antigravity', ag));
+  }
+  for (const ext of extProviders) {
+    connected.push({
+      id: `ext-${ext.id}`,
+      label: ext.name,
+      summary: ext.models.length > 0 ? `${ext.models.length} моделей` : ext.baseUrl,
+      tone: 'ok',
+      status: 'API',
+      agent: agentMarkOfExtProvider(ext.preset, ext.name),
+      icon: 'cpu',
+      onOpen: () => onOpenItem(`ext-${ext.id}`),
+    });
+  }
+
+  const hasPreset = (id: string) => extProviders.some((p) => p.preset === id);
+  const hasMark = (mark: string) =>
+    extProviders.some((p) => agentMarkOfExtProvider(p.preset, `${p.name} ${p.baseUrl}`) === mark);
+  const tiles: IModelCatalogTile[] = [
+    {
+      id: 'anthropic',
+      label: 'Claude Code',
+      category: 'providers',
+      agent: 'claude',
+      connected: byProv('claude')?.status === 'ready',
+      onOpen: () => onOpenAgent('claude'),
+    },
+    {
+      id: 'openai',
+      label: 'Codex',
+      category: 'providers',
+      agent: 'codex',
+      connected: byProv('codex')?.status === 'ready',
+      onOpen: () => onOpenAgent('codex'),
+    },
+    {
+      id: 'chatgpt',
+      label: 'ChatGPT',
+      category: 'providers',
+      agent: 'codex',
+      onOpen: () => onOpenItem('chatgpt'),
+    },
+    {
+      id: 'google',
+      label: ag ? 'Antigravity' : 'Google Gemini',
+      category: 'providers',
+      agent: ag ? 'antigravity' : 'gemini',
+      connected: ag?.status === 'ready' || hasMark('gemini'),
+      onOpen: () => (ag ? onOpenAgent('antigravity') : onOpenItem('add-gemini')),
+    },
+    {
+      id: 'kimi',
+      label: 'Kimi',
+      category: 'providers',
+      agent: 'kimi',
+      connected: hasPreset('kimi') || hasPreset('kimi-code') || hasMark('kimi'),
+      onOpen: () => onOpenItem('add-kimi-code'),
+    },
+    {
+      id: 'glm',
+      label: 'Z.AI GLM',
+      category: 'providers',
+      agent: 'glm',
+      connected: hasPreset('glm') || hasPreset('glm-cn') || hasMark('glm'),
+      onOpen: () => onOpenItem('add-glm'),
+    },
+    {
+      id: 'grok',
+      label: 'Grok',
+      category: 'providers',
+      agent: 'grok',
+      connected: hasPreset('xai') || hasMark('grok'),
+      onOpen: () => onOpenItem('add-xai'),
+    },
+    {
+      id: 'deepseek',
+      label: 'DeepSeek',
+      category: 'providers',
+      agent: 'deepseek',
+      connected: hasPreset('deepseek') || hasMark('deepseek'),
+      onOpen: () => onOpenItem('add-deepseek'),
+    },
+    {
+      id: 'qwen',
+      label: 'Qwen Cloud',
+      category: 'providers',
+      agent: 'qwen',
+      connected: hasPreset('qwen') || hasPreset('qwen-cloud') || hasMark('qwen'),
+      onOpen: () => onOpenItem('add-qwen'),
+    },
+    {
+      id: 'openrouter',
+      label: 'OpenRouter',
+      category: 'providers',
+      agent: 'openrouter',
+      connected: hasPreset('openrouter') || hasMark('openrouter'),
+      onOpen: () => onOpenItem('add-openrouter'),
+    },
+    {
+      id: 'mistral',
+      label: 'Mistral',
+      category: 'providers',
+      agent: 'mistral',
+      connected: hasPreset('mistral') || hasMark('mistral'),
+      onOpen: () => onOpenItem('add-mistral'),
+    },
+    {
+      id: 'speech',
+      label: t('next.settings.speech.title'),
+      category: 'media',
+      icon: 'mic',
+      connected:
+        speech.k === 'ready' &&
+        Object.values(speech.keys).some((k) => typeof k === 'object' && k !== null && k.configured),
+      onOpen: () => onOpenItem('media'),
+    },
+    {
+      id: 'local',
+      label: t('next.settings.models.ownLocal'),
+      category: 'own',
+      agent: 'ollama',
+      connected: hasPreset('local') || hasMark('ollama'),
+      onOpen: () => onOpenItem('add-local'),
+    },
+    {
+      id: 'custom',
+      label: t('next.settings.models.ownCustom'),
+      category: 'own',
+      icon: 'server',
+      connected: hasPreset('custom'),
+      onOpen: () => onOpenItem('add-custom'),
+    },
+  ];
+
+  const bgFeatures: IQuickBgFeature[] = (bundle?.smart?.features ?? []).map((f) => {
+    let assigned = t('next.settings.smart.asNow');
+    if (f.choice) {
+      if (f.choice.provider === 'off') assigned = t('next.settings.smart.off');
+      else {
+        const prov = bundle?.smart?.providers.find((p) => p.id === f.choice?.provider);
+        assigned = f.choice.model
+          ? `${prov?.name ?? f.choice.provider} · ${f.choice.model}`
+          : (prov?.name ?? f.choice.provider);
+      }
+    }
+    return { id: f.id, title: f.title, description: f.description, assigned };
+  });
+
+  return (
+    <ModelsHubSection
+      connected={connected}
+      tiles={tiles}
+      dayStartHour={dayStartHour}
+      dayStartBusy={dayStartBusy}
+      limitReset={limitReset}
+      limitResetBusy={limitResetBusy}
+      bgFeatures={bgFeatures}
+      onDayStartHour={onDayStartHour}
+      onLimitReset={onLimitReset}
+      onOpenSmart={onOpenSmart}
     />
   );
 };

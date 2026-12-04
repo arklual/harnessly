@@ -3353,6 +3353,135 @@
         "team_id"
       ]
     },
+    "device_links": {
+      "columns": [
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "owner",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "addr",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "fence",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "lease_until",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "device_id"
+      ],
+      "indexes": [
+        {
+          "name": "device_links_lease",
+          "columns": [
+            "lease_until"
+          ]
+        }
+      ]
+    },
+    "devices": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "os",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "arch",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "public_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "shell_version",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "grants",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "revoked_grants",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "last_seen_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "revoked_at",
+          "type": "BIGINT"
+        },
+        {
+          "name": "mcp_tools",
+          "type": "TEXT"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "devices_user",
+          "columns": [
+            "user_id"
+          ]
+        },
+        {
+          "unique": true,
+          "columns": [
+            "public_key"
+          ]
+        }
+      ]
+    },
     "doc_comment_mentions": {
       "columns": [
         {
@@ -3661,6 +3790,393 @@
           "columns": [
             "slug",
             "created_at"
+          ]
+        }
+      ]
+    },
+    "dot_item_links": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "item_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "ref_kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "ref_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "summary_3lines",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "dot_item_links_item",
+          "columns": [
+            "item_id"
+          ]
+        },
+        {
+          "name": "dot_item_links_user_ref",
+          "columns": [
+            "user_id",
+            "ref_kind",
+            "ref_id"
+          ]
+        }
+      ]
+    },
+    "dot_messages": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "role",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "body",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "step_note",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "attachment_json",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "actions_json",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "source_kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "watch_item_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "worker_chat_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "worker_machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "telegram_sent_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "dot_messages_user_created",
+          "columns": [
+            "user_id",
+            "created_at"
+          ]
+        }
+      ]
+    },
+    "dot_settings": {
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "paused",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "user_id"
+      ]
+    },
+    "dot_watch_items": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "notes",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "external_ref",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "source_kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "wake_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "expires_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "dot_watch_items_expires",
+          "columns": [
+            "expires_at"
+          ]
+        },
+        {
+          "name": "dot_watch_items_user_status",
+          "columns": [
+            "user_id",
+            "status",
+            "wake_at"
+          ]
+        },
+        {
+          "name": "dot_watch_items_wake",
+          "columns": [
+            "status",
+            "wake_at"
+          ]
+        }
+      ]
+    },
+    "dot_worker_runs": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "trigger_kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "source_kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "safety_mode",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "dedupe_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "skip_reason",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "prompt_context",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "result_token_hash",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "conversation_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "watch_item_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "timeout_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "error",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "started_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "finished_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "dot_worker_runs_dedupe",
+          "columns": [
+            "user_id",
+            "dedupe_key",
+            "status"
+          ]
+        },
+        {
+          "name": "dot_worker_runs_timeout",
+          "columns": [
+            "status",
+            "timeout_at"
+          ]
+        },
+        {
+          "name": "dot_worker_runs_user_status",
+          "columns": [
+            "user_id",
+            "status"
           ]
         }
       ]
@@ -6044,6 +6560,14 @@
         },
         {
           "name": "settings_at",
+          "type": "BIGINT"
+        },
+        {
+          "name": "settings_bundle",
+          "type": "TEXT"
+        },
+        {
+          "name": "settings_bundle_at",
           "type": "BIGINT"
         }
       ],
@@ -9336,16 +9860,16 @@
       ],
       "indexes": [
         {
+          "name": "teams_parent",
+          "columns": [
+            "parent_team_id"
+          ]
+        },
+        {
           "unique": true,
           "columns": [
             "space_id",
             "slug"
-          ]
-        },
-        {
-          "name": "teams_parent",
-          "columns": [
-            "parent_team_id"
           ]
         }
       ]

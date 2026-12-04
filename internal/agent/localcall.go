@@ -19,7 +19,12 @@ var ErrNoAgent = errors.New("no machine agent on this machine")
 // CallLocal posts a JSON body to a loopback route of the machine agent whose agent.json lies in dataDir, and returns
 // the status and body of its answer. It is how the runtime reaches the cluster for documents (TCK-3202).
 func CallLocal(client *http.Client, dataDir, tokenHeader, route string, body any, timeout time.Duration) (int, []byte, error) {
-	status, _, data, err := CallLocalMax(client, dataDir, tokenHeader, route, body, timeout, 16<<20)
+	return CallLocalContext(context.Background(), client, dataDir, tokenHeader, route, body, timeout)
+}
+
+// CallLocalContext is CallLocal with the request's cancellation and deadline.
+func CallLocalContext(ctx context.Context, client *http.Client, dataDir, tokenHeader, route string, body any, timeout time.Duration) (int, []byte, error) {
+	status, _, data, err := callLocalMax(ctx, client, dataDir, tokenHeader, route, body, timeout, 16<<20)
 	return status, data, err
 }
 

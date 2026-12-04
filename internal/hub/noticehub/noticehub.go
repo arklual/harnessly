@@ -52,6 +52,14 @@ func (s *Service) Ring(ctx context.Context, machineID, email, key, title, text, 
 	return s.put(ctx, id, "key-round", key, title, text, link)
 }
 
+// Reads is whether the person's window on the machine reads the hub's notices (the switch is on for that pair).
+func (s *Service) Reads(ctx context.Context, email, machineID string) bool {
+	if s == nil || s.Notices == nil || s.OnFor == nil {
+		return false
+	}
+	return s.OnFor(ctx, strings.ToLower(strings.TrimSpace(email)), machineID)
+}
+
 // RingMention is Ring for a person the hub already found, called by @ in a comment on a board (HRN-1469), with an `@`
 // icon. No machine of theirs is named, so it asks the switch for any machine (a row for every machine, `*`).
 func (s *Service) RingMention(ctx context.Context, userID, email, key, title, text, link string) bool {

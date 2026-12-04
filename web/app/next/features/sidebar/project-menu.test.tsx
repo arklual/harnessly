@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { PortalContext } from '@/next/ui/portal';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import Sidebar from '@/next/features/sidebar/sidebar';
+import NewProjectDialog from '@/next/features/sidebar/new-project-dialog';
 import {
   chatProjectOf,
   EMPTY_PROFILE,
   profileProjectOf,
   withoutProject,
+  withProjectName,
 } from '@/next/features/sidebar/profile-layout';
 import { CHAT_STATUS, SIDEBAR_VIEW, type ISidebarChat } from '@/next/features/sidebar/types';
 import { pinLocale, t } from '@/next/i18n';
@@ -39,12 +42,17 @@ const Harness = ({
   write,
   onMove,
   onDelete,
+  allowRename = false,
 }: {
   write?: (id: string) => Promise<void>;
   onMove?: () => Promise<void>;
   onDelete?: () => Promise<void>;
+  allowRename?: boolean;
 }) => {
   const [layout, setLayout] = useState(doc);
+  const portal = useRef<HTMLDivElement>(null);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const target = layout.projects.find((p) => p.id === renameId);
   const chat: ISidebarChat = {
     id: 'tab-a',
     title: 'Saved chat',
@@ -58,44 +66,61 @@ const Harness = ({
     canStopTerminal: false,
   };
   return (
-    <Sidebar
-      brand="harnessly"
-      chats={[chat]}
-      projects={[...layout.projects, { id: 'remote-project', name: 'Remote', elsewhere: true }]}
-      loadError={null}
-      currentId={null}
-      view={SIDEBAR_VIEW.chat}
-      now={10_000}
-      person={null}
-      machine={null}
-      otherMachines={[]}
-      unread={false}
-      notificationsOpen={false}
-      searchOpen={false}
-      more={[]}
-      profile={[]}
-      actions={{
-        onMove,
-        onDelete,
-        onDeleteProject: write
-          ? async (id) => {
-              await write(id.id);
-              setLayout((current) => withoutProject(current, id.id));
-            }
-          : undefined,
-      }}
-      onOpen={noop}
-      onNewChat={noop}
-      onSearch={noop}
-      onNotifications={noop}
-      onToggleRail={noop}
-      onCloseDrawer={noop}
-    />
+    <>
+      <Sidebar
+        brand="harnessly"
+        chats={[chat]}
+        projects={[...layout.projects, { id: 'remote-project', name: 'Remote', elsewhere: true }]}
+        loadError={null}
+        currentId={null}
+        view={SIDEBAR_VIEW.chat}
+        now={10_000}
+        person={null}
+        machine={null}
+        otherMachines={[]}
+        unread={false}
+        notificationsOpen={false}
+        searchOpen={false}
+        more={[]}
+        profile={[]}
+        actions={{
+          onMove,
+          onRenameProject: allowRename ? (project) => setRenameId(project.id) : undefined,
+          onDelete,
+          onDeleteProject: write
+            ? async (id) => {
+                await write(id.id);
+                setLayout((current) => withoutProject(current, id.id));
+              }
+            : undefined,
+        }}
+        onOpen={noop}
+        onNewChat={noop}
+        onSearch={noop}
+        onNotifications={noop}
+        onToggleRail={noop}
+        onCloseDrawer={noop}
+      />
+      <PortalContext value={portal}>
+        <div ref={portal} />
+        {target && (
+          <NewProjectDialog
+            open
+            initialName={target.name}
+            onClose={() => setRenameId(null)}
+            onCreate={async (name) => {
+              const next = withProjectName(layout, target.id, name);
+              if (next) setLayout(next);
+            }}
+          />
+        )}
+      </PortalContext>
+    </>
   );
 };
 
-const openProject = () => {
-  const project = screen.getByRole('button', { name: 'Work' }).closest('.hx-project')! as HTMLElement;
+const openProject = (name = 'Work') => {
+  const project = screen.getByRole('button', { name }).closest('.hx-project')! as HTMLElement;
   fireEvent.click(within(project).getByRole('button', { name: t('next.rowMenu.label') }));
 };
 const askDelete = async () => {
@@ -170,4 +195,27 @@ it('does not offer deletion when the sidebar has no delete action', async () => 
   openProject();
   expect(await screen.findByRole('menu')).toBeTruthy();
   expect(screen.queryByRole('menuitem', { name: 'Delete project…' })).toBeNull();
+});
+
+it('renames a profile project without losing its chat and leaves registry-only rows alone', async () => {
+  pinLocale('en');
+  render(<Harness allowRename />);
+  openProject('Remote');
+  expect(await screen.findByRole('menu')).toBeTruthy();
+  expect(screen.queryByRole('menuitem', { name: 'Rename project…' })).toBeNull();
+  cleanup();
+  render(<Harness allowRename />);
+  openProject();
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename project…' }));
+  const field = (await screen.findByRole('textbox')) as HTMLInputElement;
+  expect(field.value).toBe('Work');
+  fireEvent.change(field, { target: { value: 'Stay' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  fireEvent.change(field, { target: { value: 'Renamed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('button', { name: 'Renamed' });
+  expect(
+    document.querySelector('[data-drop-id="pp-work"]')?.parentElement?.querySelector('[data-chat="tab-a"]'),
+  ).toBeTruthy();
 });

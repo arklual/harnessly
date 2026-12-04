@@ -53,11 +53,30 @@ export interface PersonSettings {
   voice: VoiceSettings;
   /** The Moscow hour the person's day starts at (0–23): «today» of the agent's spend counts from it. */
   dayStartHour: number;
+  /** When the person's weekly and monthly limit windows reset (Settings → Models → Limit reset). */
+  limitReset: LimitResetSettings;
+  /** Selected provider account per provider/profile key ("auto" or "<machineId>[:<account>]"). */
+  providerAccounts: Record<string, string>;
   /** The sidebar menu's layout (features/sidebar/nav-layout): empty lists are the default one. */
   nav: NavSettings;
   /** The choices a page keeps in its browser too, for every device (stores/synced-prefs.ts). */
   prefs: PrefsSettings;
 }
+
+/** Weekly and monthly limit reset schedule kept in the Hub (`person_settings`). */
+export interface LimitResetSettings {
+  weekDay: number; // 0..6 (Mon..Sun)
+  weekTime: string; // HH:MM
+  monthDay: number; // 1..31
+  monthTime: string; // HH:MM
+}
+
+export const DEFAULT_LIMIT_RESET: LimitResetSettings = {
+  weekDay: 0,
+  weekTime: '03:00',
+  monthDay: 1,
+  monthTime: '03:00',
+};
 
 /** The browser-kept choices: the browser's own value of each by its key; `synced` once a page moved its ones in. */
 export interface PrefsSettings {
@@ -105,6 +124,8 @@ export const DEFAULT_SETTINGS: PersonSettings = {
   keys: {},
   voice: { engine: 'local', words: [] },
   dayStartHour: 3,
+  limitReset: DEFAULT_LIMIT_RESET,
+  providerAccounts: {},
   nav: { order: [], hidden: [], apps: [] },
   prefs: { synced: false, values: {} },
 };

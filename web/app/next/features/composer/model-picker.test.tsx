@@ -140,10 +140,10 @@ describe('ultracode in the picker', () => {
     expect(pill.dataset.ultracode).toBeUndefined();
   });
 
-  it('marks the pill apart from «model · depth», which reads as before', () => {
+  it("keeps «model · depth» on the pill; Ultracode is the composer's own chip, not a mark on the pill", () => {
     const { pill } = open(choice({ ultracode: true }));
     expect(pill.dataset.ultracode).toBe('true');
-    expect(pill.querySelector('.hx-model__ultra')?.getAttribute('aria-label')).toBe('Ultracode');
+    expect(pill.querySelector('.hx-model__ultra')).toBeNull();
     expect(pill.querySelector('.hx-model__name')?.textContent).toBe('Opus 5.5');
     expect(pill.querySelector('.hx-model__effort')?.textContent).toBe('Medium');
     cleanup();
@@ -172,11 +172,11 @@ describe('ultracode in the picker', () => {
   it('leaves the depth a slider of the model’s stops, whatever the mode', () => {
     const { view, onChange } = open(choice({ ultracode: true }));
     const slider = view.getByRole('slider');
-    const stops = slider.querySelectorAll<HTMLElement>('.hx-effort__stop');
+    const stops = slider.querySelectorAll<HTMLElement>('.hx-esl__cell');
     expect(stops).toHaveLength(levels.length);
-    expect(stops[0].style.getPropertyValue('--k')).toBe('0');
-    expect(stops[2].style.getPropertyValue('--k')).toBe('0.5');
-    expect(stops[4].style.getPropertyValue('--k')).toBe('1');
+    expect(stops[0].dataset.k).toBe('0');
+    expect(stops[2].dataset.k).toBe('2');
+    expect(stops[4].dataset.k).toBe('4');
     expect(slider.style.getPropertyValue('--p')).toBe('0.25');
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(onChange).toHaveBeenCalledWith(choice({ effort: 'high', ultracode: true }));
@@ -284,10 +284,9 @@ describe('a handoff from the picker', () => {
     );
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
-    const segments = [...view.container.querySelectorAll<HTMLButtonElement>('.hx-seg__item')];
-    expect(segments.map((s) => s.textContent)).toEqual(['Claude', 'OpenAI']);
+    // Quick access shows both Claude and Codex models; another agent's model is marked for handoff.
     const handoff = view.container.querySelector<HTMLButtonElement>('.hx-option[data-handoff]');
-    expect(handoff?.textContent).toContain('Continue in Codex');
+    expect(handoff?.textContent).toContain('GPT-5.5');
     act(() => handoff?.click());
     expect(onPick).toHaveBeenCalledWith(codex, gpt);
     expect(onChange).not.toHaveBeenCalled();
@@ -297,7 +296,7 @@ describe('a handoff from the picker', () => {
     const view = render(<ModelPicker value={choice()} agents={[agent]} locked onChange={vi.fn()} />);
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
-    expect(view.container.querySelector('.hx-seg')).toBeNull();
+    expect(view.queryByText('All models')).toBeNull();
     expect(view.container.querySelector('.hx-option[data-handoff]')).toBeNull();
   });
 });
@@ -312,7 +311,7 @@ describe('ChatGPT beside the agents', () => {
     return view;
   };
 
-  it('is a tab of its own with the plan models, a line on what it is, and a pick hands the model over', () => {
+  it('opens OpenAI Chat models from the row, and a pick hands the model over', () => {
     const onPick = vi.fn();
     const view = show({
       label: 'ChatGPT',
@@ -321,13 +320,7 @@ describe('ChatGPT beside the agents', () => {
       signIn: null,
       onPick,
     });
-    // ChatGPT is OpenAI's «Чат»: the only way of OpenAI here, so its tab opens it with no row of ways.
-    const tab = [...view.container.querySelectorAll<HTMLButtonElement>('.hx-seg__item')].at(-1);
-    expect(tab?.textContent).toBe('OpenAI');
-    act(() => tab?.click());
-    expect(tab?.getAttribute('aria-pressed')).toBe('true');
-    expect(view.container.querySelector('.hx-picker__modes')).toBeNull();
-    expect(view.container.querySelector('.hx-picker__about')).toBeNull();
+    expect(view.getByText('OpenAI')).toBeTruthy();
     act(() => view.getByText('GPT-6.1 Sol').click());
     expect(onPick).toHaveBeenCalledWith('gpt-6.1-sol');
   });
@@ -364,21 +357,57 @@ describe('the limit on the pill (HRN-1496)', () => {
     spend: null,
   } as const;
 
-  it('shows the window that is nearest to its end, the week one only when it presses too', () => {
+  it('shows the inline dual-ring limit chip with remaining percentage beside the model name', () => {
     const view = render(
       <ModelPicker value={choice()} agents={[agent]} locked onChange={vi.fn()} limits={limits} />,
     );
     const pill = view.container.querySelector<HTMLButtonElement>('.hx-model');
     act(() => pill?.click());
-    const wins = view.container.querySelectorAll('.hx-picker__limits .hx-limb__win');
-    expect(wins).toHaveLength(1);
-    expect(view.container.querySelector('.hx-picker__limits')?.textContent).toMatch(/5 h.*18%/);
+    const chip = view.container.querySelector('.hx-picker__center .hx-pk__lim');
+    expect(chip).not.toBeNull();
+    expect(chip?.textContent).toMatch(/18%/);
   });
 
-  it('has no limits card without limits', () => {
+  it('has no limits chip without limits', () => {
     const view = render(<ModelPicker value={choice()} agents={[agent]} locked onChange={vi.fn()} />);
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
-    expect(view.container.querySelector('.hx-picker__limits')).toBeNull();
+    expect(view.container.querySelector('.hx-pk__lim')).toBeNull();
+  });
+
+  it('opens the Models list cleanly with per-provider allLimits even when updatedAt is in ms or double-scaled', () => {
+    const codexAgent: IPickerAgent = {
+      ...agent,
+      provider: 'codex',
+      name: 'Codex',
+      short: 'Codex',
+      models: [
+        { id: 'gpt-6.2', label: 'GPT-6.2', hint: '', efforts: ['medium', 'high'], defaultEffort: 'high' },
+      ],
+    };
+    const allLimits = {
+      claude: { ...limits.limits, updatedAt: Date.now() },
+      codex: {
+        ...limits.limits,
+        updatedAt: Date.now() * 1000,
+        fiveHour: { usedPct: 30, resetsAt: now + 3600, forecast: null },
+      },
+      profiles: {},
+      claudeSpend: null,
+    };
+    const view = render(
+      <ModelPicker
+        value={choice()}
+        agents={[agent, codexAgent]}
+        locked={false}
+        onChange={vi.fn()}
+        limits={{ ...limits, limits: { ...limits.limits, updatedAt: Date.now() * 1000 } }}
+        allLimits={allLimits}
+      />,
+    );
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
+    const rings = view.container.querySelectorAll('[data-pane="models"] .hx-pk__lim');
+    expect(rings.length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -396,8 +425,8 @@ describe('scope of the permission mode and the catalog of the models (GitHub #12
       <ModelPicker value={choice({ provider: 'codex' })} agents={[codex]} locked onChange={vi.fn()} />,
     );
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
-    expect(view.getByText(/Machine default: Auto/)).toBeTruthy();
-    expect(view.queryByText(/This session:/)).toBeNull();
+    expect(view.getByLabelText(/Machine default: Auto/)).toBeTruthy();
+    expect(view.queryByLabelText(/This session:/)).toBeNull();
     cleanup();
     const fresh = render(
       <ModelPicker
@@ -408,7 +437,7 @@ describe('scope of the permission mode and the catalog of the models (GitHub #12
       />,
     );
     act(() => fresh.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
-    expect(fresh.getByText(/Machine default: Auto/)).toBeTruthy();
+    expect(fresh.getByLabelText(/Machine default: Auto/)).toBeTruthy();
   });
   it('shows the mode the session was started in, not the default changed since', () => {
     const view = render(
@@ -421,7 +450,7 @@ describe('scope of the permission mode and the catalog of the models (GitHub #12
       />,
     );
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
-    expect(view.getByText(/This session: Ask/)).toBeTruthy();
+    expect(view.getByLabelText(/This session: Ask/)).toBeTruthy();
   });
   it('keeps the current mode in the session label while a different mode awaits confirmation', () => {
     const view = render(
@@ -434,7 +463,7 @@ describe('scope of the permission mode and the catalog of the models (GitHub #12
       />,
     );
     act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
-    expect(view.getByText(/This session: Ask/)).toBeTruthy();
+    expect(view.getByLabelText(/This session: Ask/)).toBeTruthy();
     expect(view.getByText(/Changes once the agent confirms/)).toBeTruthy();
     expect(view.getByRole('radio', { name: 'Auto' }).getAttribute('aria-checked')).toBe('true');
   });
@@ -471,5 +500,126 @@ describe('scope of the permission mode and the catalog of the models (GitHub #12
       }),
     ).toContain('cache');
     expect(catalogNote(agent)).toBeNull();
+  });
+
+  it('opens the inline New chat pane on cross-provider pick and sends the chosen mode (including link)', async () => {
+    const onQuickHandoff = vi.fn().mockResolvedValue(undefined);
+    const view = render(
+      <ModelPicker
+        value={choice()}
+        agents={[agent]}
+        locked
+        onChange={vi.fn()}
+        handoff={{ agents: [codex], onPick: vi.fn(), onQuickHandoff }}
+      />,
+    );
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
+    const codexOpt = view.container.querySelector<HTMLButtonElement>('[role="option"][data-handoff="true"]');
+    expect(codexOpt).not.toBeNull();
+    act(() => codexOpt?.click());
+    // Inline switch pane is active with Summary / Full context / Link only cards
+    expect(view.getByText('New chat')).toBeTruthy();
+    const linkCard = view.getByRole('radio', { name: /Link only/ });
+    act(() => linkCard.click());
+    expect(linkCard.getAttribute('aria-checked')).toBe('true');
+    const confirmBtn = view.getByRole('button', { name: /Open new chat/ });
+    await act(async () => {
+      confirmBtn.click();
+      await Promise.resolve();
+    });
+    expect(onQuickHandoff).toHaveBeenCalledWith(codex, codex.models[0], 'link');
+  });
+
+  it('disables Summary card in inline New chat pane when source provider limit is exhausted', () => {
+    const future = Math.floor(Date.now() / 1000) + 3600;
+    const view = render(
+      <ModelPicker
+        value={choice()}
+        agents={[agent]}
+        locked
+        onChange={vi.fn()}
+        limits={{
+          state: 'ready',
+          provider: 'claude',
+          limits: {
+            fiveHour: null,
+            sevenDay: { usedPct: 100, resetsAt: future, forecast: null },
+            month: null,
+            balance: null,
+            estimate: false,
+            unofficial: false,
+            updatedAt: null,
+            plan: null,
+            error: null,
+            rejected: false,
+          },
+          spend: null,
+        }}
+        handoff={{ agents: [codex], onPick: vi.fn(), onQuickHandoff: vi.fn().mockResolvedValue(undefined) }}
+      />,
+    );
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
+    const codexOpt = view.container.querySelector<HTMLButtonElement>('[role="option"][data-handoff="true"]');
+    expect(codexOpt).not.toBeNull();
+    act(() => codexOpt?.click());
+    const summaryCard = view.getByRole('radio', { name: /Summary/ }) as HTMLButtonElement;
+    const fullCard = view.getByRole('radio', { name: /Full context/ }) as HTMLButtonElement;
+    expect(summaryCard.disabled).toBe(true);
+    expect(fullCard.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('renders the grouped provider accounts screen and persists chosen account', () => {
+    const onPick = vi.fn();
+    const future = Math.floor(Date.now() / 1000) + 3600;
+    const list = [
+      {
+        id: 'm1:personal',
+        provider: 'claude',
+        machineId: 'm1',
+        machineName: 'box-alpha',
+        online: true,
+        name: 'Personal',
+        plan: 'Max',
+        leftPct: 16,
+        resetsAt: future,
+      },
+      {
+        id: 'm2:team',
+        provider: 'claude',
+        machineId: 'm2',
+        machineName: 'box-beta',
+        online: true,
+        name: 'Team',
+        plan: 'Team',
+        leftPct: 72,
+        resetsAt: future,
+      },
+    ];
+    const view = render(
+      <ModelPicker
+        value={choice()}
+        agents={[agent]}
+        locked={false}
+        onChange={vi.fn()}
+        accounts={{
+          list,
+          selectedId: 'm1:personal',
+          active: list[0],
+          isAuto: false,
+          onPick,
+          labelByKey: { claude: 'Personal' },
+        }}
+      />,
+    );
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
+    const acctBtn = view.getByRole('button', { name: /Personal · Max/ });
+    act(() => acctBtn.click());
+    expect(view.getByText('Claude account')).toBeTruthy();
+    expect(view.getByText('box-alpha')).toBeTruthy();
+    expect(view.getByText('box-beta')).toBeTruthy();
+    act(() => view.getByRole('option', { name: /Auto/ }).click());
+    expect(onPick).toHaveBeenCalledWith('auto');
   });
 });

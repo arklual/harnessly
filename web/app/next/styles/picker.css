@@ -1,13 +1,26 @@
-/* The agent, model and thinking-depth picker over the field, from the design's components.css («Пилюля» … «Строки
-   выбора»). Entrance and exit are one pair of curves; the height follows the active screen. */
+/* The ends of a sliding thumb (segments, the effort pill): animatable lengths, see thumbTransition in model-picker.tsx. */
+@property --hx-th-l {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --hx-th-r {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* Redesigned model selector popover from Sinopia board #141 («Выбор модели — проще»):
+   single-column 340px popover, quick access models + drag-to-reorder, All models -> Provider drill-down,
+   sliding segment controls, inline switches with info hints, and the existing effort slider kept per owner feedback. */
 
 .hx-picker-anchor {
   position: relative;
   min-width: 0;
 }
 .hx-model .hx-agent {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 .hx-model[aria-expanded='true'] {
   background: var(--hx-bg-hover);
@@ -16,249 +29,880 @@
   opacity: 0.6;
   transition: opacity var(--hx-dur-md) var(--hx-ease-out);
 }
-/* Unknown depth: the stops show, the fill and the thumb do not */
-.hx-effort:not([data-p]) .hx-effort__fill,
-.hx-effort:not([data-p]) .hx-effort__thumb {
-  opacity: 0;
-}
 .hx-model .hx-model__chev {
-  transition: transform 420ms var(--hx-ease-out);
+  transition: transform 250ms var(--hx-ease-spring, var(--hx-ease-out));
 }
 .hx-model[aria-expanded='true'] .hx-model__chev {
   transform: rotate(180deg);
 }
+.hx-model__warn {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hx-warning);
+  flex: none;
+}
+.hx-model .hx-model__fast {
+  color: var(--hx-accent);
+}
+.hx-model__more {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
 
+/* Composer Ultracode highlight & removable badge from board #141 */
+.hx-composer[data-ultracode='true'] {
+  border-color: color-mix(in srgb, var(--hx-warning) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hx-warning) 12%, transparent);
+}
+.hx-ubadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hx-warning-soft);
+  color: var(--hx-warning);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  animation: hx-ub-in 320ms var(--hx-ease-spring, var(--hx-ease-out)) both;
+}
+.hx-ubadge__x {
+  opacity: 0.6;
+  transition: opacity 150ms ease;
+}
+.hx-ubadge:hover .hx-ubadge__x {
+  opacity: 1;
+}
+@keyframes hx-ub-in {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+}
+
+/* Popover frame */
 .hx-picker {
   position: absolute;
-  left: -4px;
+  left: var(--hx-picker-left, -4px);
   bottom: calc(100% + 10px);
   z-index: 10;
-  width: 252px;
-  max-width: calc(100vw - 2 * var(--hx-picker-edge, 8px));
-  box-sizing: content-box;
-  border-radius: 18px;
+  width: 340px;
+  max-width: min(calc(100vw - 2 * var(--hx-picker-edge, 8px)), var(--hx-picker-max-w, 100vw));
+  box-sizing: border-box;
+  border-radius: 16px;
   border: 1px solid var(--hx-border-strong);
-  background: var(--hx-bg-raised);
+  background: var(--hx-bg-pane, var(--hx-bg-raised));
   overflow: hidden;
-  box-shadow:
-    0 12px 32px rgba(12, 14, 34, 0.1),
-    0 2px 6px rgba(12, 14, 34, 0.04);
-  transform-origin: 24px 100%;
-  transition: height 420ms var(--hx-ease-out);
-  animation: hx-picker-in 380ms var(--hx-ease-out) backwards;
+  box-shadow: var(--hx-shadow-overlay, 0 12px 32px rgba(12, 14, 34, 0.18));
+  transform-origin: var(--hx-picker-origin-x, 16px) 100%;
+  transition: height 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  contain: layout;
+  animation: hx-picker-in 260ms var(--hx-ease-spring, var(--hx-ease-out)) both;
 }
-/* Under the pill when the window has more room there (a field in the middle of the start screen). */
 .hx-picker[data-side='below'] {
   top: calc(100% + 10px);
   bottom: auto;
-  transform-origin: 24px 0;
+  transform-origin: var(--hx-picker-origin-x, 16px) 0;
 }
 .hx-picker[data-state='closing'] {
-  animation: hx-picker-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: hx-picker-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
   pointer-events: none;
 }
 @keyframes hx-picker-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.97);
-    filter: blur(4px);
+    transform: translateY(10px) scale(0.96);
   }
 }
 @keyframes hx-picker-out {
   to {
     opacity: 0;
     transform: translateY(4px) scale(0.98);
-    filter: blur(2px);
   }
 }
 
 .hx-picker__panes {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  position: relative;
 }
 .hx-picker__pane {
-  grid-area: 1 / 1;
-  align-self: start;
-  min-width: 0;
+  padding: 6px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px;
-  transition:
-    opacity 280ms var(--hx-ease-out),
-    transform 420ms var(--hx-ease-out),
-    visibility 0s;
-}
-/* Taller than the window holds: the screen scrolls inside, the limits stay at its foot. */
-.hx-picker__pane[data-active='true'] {
+  min-width: 0;
   max-height: var(--hx-picker-max, none);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-}
-/* Scrolled, not squeezed: the rows keep their height. */
-.hx-picker__pane > * {
-  flex-shrink: 0;
+  scrollbar-color: var(--hx-scrollbar) transparent;
 }
 .hx-picker__pane[data-active='false'] {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity 200ms var(--hx-ease-out),
-    transform 420ms var(--hx-ease-out),
-    visibility 0s 420ms;
+  display: none;
 }
-.hx-picker__pane[data-pane='effort'][data-active='false'] {
-  transform: translateX(-28px);
+.hx-picker__pane[data-dir='fwd'] {
+  animation: hx-pk-in-r 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
-.hx-picker__pane[data-pane='models'][data-active='false'] {
-  transform: translateX(28px);
+.hx-picker__pane[data-dir='back'] {
+  animation: hx-pk-in-l 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
-.hx-picker__pane[data-pane='models'] {
-  gap: 6px;
+@keyframes hx-pk-in-r {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
 }
-.hx-picker__pane[data-pane='machines'][data-active='false'] {
-  transform: translateX(28px);
+@keyframes hx-pk-in-l {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
 }
-.hx-picker__pane[data-pane='machines'] {
-  gap: 6px;
+@keyframes hx-pk-row-in {
+  from {
+    opacity: 0;
+  }
 }
 
-.hx-picker__top {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
+/* Rows */
+.hx-pk__logo {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
 }
-.hx-picker__center {
-  flex: 1;
-  min-width: 0;
+.hx-pk__logo .hx-agent {
+  width: 16px;
+  height: 16px;
+}
+
+.hx-pk__row {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  padding: 6px 10px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--hx-radius-sm);
-  background: var(--hx-bg-hover);
-  color: inherit;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--hx-fg-1);
   font: inherit;
+  font-size: var(--hx-text-sm);
   text-align: left;
   cursor: pointer;
-  transition: background var(--hx-dur-md) var(--hx-ease-out);
+  transition:
+    background 150ms ease,
+    transform 120ms ease;
 }
-.hx-picker__center:hover {
+.hx-pk__row:hover:not(.is-dis):not(:disabled) {
+  background: var(--hx-bg-hover);
+}
+.hx-pk__row:active:not(.is-dis):not(:disabled) {
+  transform: scale(0.99);
+}
+.hx-pk__row.is-cur,
+.hx-pk__row[aria-selected='true'] {
   background: var(--hx-bg-active);
 }
-.hx-picker__effort {
-  font-size: var(--hx-text-sm);
-  font-weight: var(--hx-weight-semibold);
-  color: var(--hx-accent);
+.hx-pk__row.is-st {
+  animation: hx-pk-row-in 220ms ease both;
 }
-.hx-picker__model {
+.hx-pk__row.is-big {
+  min-height: 48px;
+  font-size: var(--hx-text-md);
+  font-weight: 600;
+}
+.hx-pk__row.is-big .hx-pk__logo .hx-agent {
+  width: 18px;
+  height: 18px;
+}
+.hx-pk__row:hover .hx-agent[data-agent='claude'] {
+  animation: hx-pk-spin 1.6s linear infinite;
+}
+@keyframes hx-pk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hx-pk__nm {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hx-pk__nm--fit {
+  flex: 0 1 auto;
+}
+.hx-pk__nm--fit + .hx-pk__limw {
+  margin-right: auto;
+}
+.hx-pk__limw {
+  display: inline-flex;
+  flex: none;
+}
+.hx-pk__lim {
+  display: inline-flex;
+  flex: none;
+}
+.hx-pk__lim-in {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  /* a long agent and model («GLM · Z.ai · GLM 5.3 Flash») wraps inside the popover, never cut in the middle */
-  max-width: 100%;
-  min-width: 0;
-  font-size: var(--hx-text-xs);
-  color: var(--hx-fg-2);
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border-radius: 999px;
+  background: var(--hx-bg-app);
+  color: var(--hx-fg-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+  transition: color 200ms ease;
 }
-.hx-picker__model .hx-agent,
-.hx-picker__model .hx-icon {
+.hx-pk__lim-in:hover {
+  color: var(--hx-fg-1);
+}
+.hx-pk__lim svg {
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+}
+.hx-pk__lim-t {
+  fill: none;
+  stroke: var(--hx-border-strong);
+  stroke-width: 2.2;
+  opacity: 0.7;
+}
+.hx-pk__lim-v {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  transition: stroke-dasharray 800ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.hx-pk__lim-v--ok {
+  stroke: var(--hx-fg-2);
+}
+.hx-pk__lim-v--warn {
+  stroke: var(--hx-warning);
+}
+.hx-pk__lim-v--out {
+  stroke: var(--hx-danger, #e5484d);
+}
+.hx-pk__lim--warn .hx-pk__lim-in {
+  color: var(--hx-warning);
+}
+.hx-pk__lim--out .hx-pk__lim-in {
+  color: var(--hx-danger, #e5484d);
+}
+.hx-pk__lim--mini .hx-pk__lim-in {
+  background: none;
+  padding: 0 2px;
+}
+.hx-pk__lim--flat .hx-pk__lim-in {
+  background: none;
+  padding: 0;
+}
+/* In the lists the percent shows on hover left of the ring, over the free room: it takes no width, nothing moves. */
+.hx-pk__lim--mini .hx-pk__lim-in {
+  position: relative;
+}
+.hx-pk__lim--mini .hx-pk__lim-n {
+  position: absolute;
+  right: calc(100% + 3px);
+  opacity: 0;
+  transform: translateX(4px);
+  transition:
+    opacity 400ms ease,
+    transform 500ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.hx-pk__row:hover .hx-pk__lim--mini .hx-pk__lim-n {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 450ms ease 80ms,
+    transform 500ms cubic-bezier(0.32, 0.72, 0, 1) 40ms;
+}
+.hx-pk__row.is-out .hx-pk__nm {
+  opacity: 0.5;
+}
+.hx-pk__acc {
+  margin-left: 7px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--hx-fg-3);
+}
+.hx-pk__grp {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--hx-fg-3);
+  padding: 10px 10px 4px;
+}
+.hx-pk__grp .hx-pk__dotst {
+  width: 6px;
+  height: 6px;
+}
+.hx-pk__ckw {
+  width: 16px;
+  display: inline-flex;
+  justify-content: center;
   flex: none;
 }
-.hx-picker__model-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
+
+/* Calm dark tooltip card (limits breakdown & new-chat hint per Sinopia board #141) */
+.hx-tip--rich {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #18181b;
+  color: #ededf0;
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+  white-space: normal;
+  font-weight: 400;
+  max-width: 280px;
 }
-.hx-picker__model .hx-agent {
+.hx-ltip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 224px;
+}
+.hx-ltip--compact {
+  min-width: 0;
+  gap: 6px;
+}
+.hx-ltip__h {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.hx-ltip__ttl {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ededf0;
+}
+.hx-ltip__ttl2 {
+  font-size: 13px;
+  opacity: 0.65;
+}
+.hx-ltip__big {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.hx-ltip__big--warn {
+  color: var(--hx-warning);
+}
+.hx-ltip__big--out {
+  color: var(--hx-danger, #e5484d);
+}
+.hx-ltip__sub {
+  font-size: 11.5px;
+  opacity: 0.55;
+  margin-top: -6px;
+}
+.hx-ltip__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 12.5px;
+  opacity: 0.88;
+}
+.hx-ltip__p {
+  font-variant-numeric: tabular-nums;
+}
+.hx-ltip__p--warn {
+  color: var(--hx-warning);
+}
+.hx-ltip__p--out {
+  color: var(--hx-danger, #e5484d);
+}
+.hx-ltip__bar {
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.09);
+  margin-top: 6px;
+  overflow: hidden;
+}
+.hx-ltip__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hx-accent);
+}
+.hx-ltip__bar i.hx-ltip__f--warn {
+  background: var(--hx-warning);
+}
+.hx-ltip__bar i.hx-ltip__f--out {
+  background: var(--hx-danger, #e5484d);
+}
+.hx-ltip__rs {
+  font-size: 11.5px;
+  opacity: 0.52;
+  margin-top: 5px;
+  line-height: 1.35;
+}
+.hx-ltip__ft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  opacity: 0.52;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 8px;
+}
+.hx-ltip__ft .hx-icon {
+  width: 13px;
+  height: 13px;
+}
+.hx-ltip__nc {
+  font-size: 12px;
+  color: rgba(237, 237, 240, 0.65);
+  line-height: 1.45;
+  max-width: 256px;
+}
+
+/* Inline "New chat" cross-provider handoff pane (Sinopia board #141) */
+.hx-pk__swft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 6px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hx-bg-raised);
+  font-size: var(--hx-text-sm);
+  font-weight: 600;
+  color: var(--hx-fg-1);
+}
+.hx-pk__swm {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hx-pk__swarr {
+  color: var(--hx-fg-3);
+  flex: none;
+}
+.hx-pk__swwhy {
+  font-size: 11px;
+  color: var(--hx-fg-3);
+  line-height: 1.45;
+  margin: 8px 10px 0;
+}
+.hx-pk__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 4px;
+}
+.hx-pk__card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 180ms ease;
+  animation: hx-pk-row-in 220ms ease both;
+}
+.hx-pk__card:hover:not(:disabled) {
+  background: var(--hx-bg-hover);
+}
+.hx-pk__card.is-on {
+  background: var(--hx-bg-active);
+}
+.hx-pk__card:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+.hx-pk__radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hx-border-strong);
+  position: relative;
+  transition: border-color 200ms ease;
+}
+.hx-pk__radio::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--hx-accent);
+  transform: scale(0);
+  transition: transform 240ms var(--hx-ease-spring, var(--hx-ease-out));
+}
+.hx-pk__card.is-on .hx-pk__radio {
+  border-color: var(--hx-accent);
+}
+.hx-pk__card.is-on .hx-pk__radio::after {
+  transform: scale(1);
+}
+.hx-pk__card-m {
+  flex: 1;
+  min-width: 0;
+}
+.hx-pk__card-t {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--hx-text-sm);
+  font-weight: 500;
+}
+.hx-pk__card-meta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--hx-fg-3);
+  font-weight: 400;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hx-pk__card-d {
+  font-size: 11px;
+  color: var(--hx-fg-3);
+  margin-top: 2px;
+  line-height: 1.45;
+}
+.hx-pk__card-why {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: 11px;
+  color: var(--hx-warning);
+  margin-top: 6px;
+  line-height: 1.45;
+}
+.hx-pk__card-why .hx-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  margin-top: 2px;
+}
+.hx-pk__swerr {
+  margin: 6px 10px 0;
+  font-size: 11px;
+  color: var(--hx-danger, #e5484d);
+  line-height: 1.4;
+}
+.hx-pk__acts {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 12px 6px 4px;
+}
+.hx-pk__btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--hx-border);
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    transform 100ms ease,
+    filter 150ms ease;
+}
+.hx-pk__btn:hover:not(:disabled) {
+  background: var(--hx-bg-hover);
+}
+.hx-pk__btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.hx-pk__btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.hx-pk__btn--pri {
+  border: 0;
+  background: var(--hx-primary);
+  color: var(--hx-primary-fg);
+}
+.hx-pk__btn--pri:hover:not(:disabled) {
+  background: var(--hx-primary);
+  filter: brightness(1.08);
+}
+.hx-pk__nm2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.hx-pk__side {
+  font-size: 12px;
+  color: var(--hx-fg-3);
+  white-space: nowrap;
+  flex: none;
+}
+.hx-pk__side.is-warn {
+  color: var(--hx-warning);
+}
+.hx-pk__ic {
+  color: var(--hx-fg-3);
+  flex: none;
+  transition: color 150ms ease;
+}
+.hx-pk__row:hover .hx-pk__ic {
+  color: var(--hx-fg-2);
+}
+.hx-pk__chev {
+  color: var(--hx-fg-3);
+  flex: none;
+  transition: transform 200ms var(--hx-ease-out);
+}
+.hx-pk__row:hover .hx-pk__chev {
+  transform: translateX(2px);
+}
+.hx-pk__nc {
+  color: var(--hx-fg-3);
+  opacity: 0.7;
+  flex: none;
+}
+.hx-pk__ck {
+  color: var(--hx-accent);
+  flex: none;
+  animation: hx-pk-ck 300ms var(--hx-ease-spring, var(--hx-ease-out)) both;
+}
+@keyframes hx-pk-ck {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+/* Header & back button */
+.hx-pk__hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 4px;
+  font-size: var(--hx-text-sm);
+  font-weight: 600;
+  color: var(--hx-fg-1);
+}
+.hx-pk__back {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--hx-fg-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+.hx-pk__back:hover {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+.hx-pk__hd-end {
+  margin-left: auto;
+}
+
+.hx-pk__sep {
+  height: 1px;
+  background: var(--hx-border);
+  margin: 6px 4px;
+  flex: none;
+}
+
+/* Section fields & labels with ? InfoHint */
+.hx-pk__fld {
+  padding: 6px 4px 4px;
+  display: flex;
+  flex-direction: column;
+}
+.hx-pk__lbl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--hx-fg-3);
+  margin: 0 6px 6px;
+}
+.hx-pk__lbl .hx-icon {
   width: 12px;
   height: 12px;
 }
-.hx-picker__hint {
-  text-align: center;
+.hx-pk__qh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: var(--hx-fg-3);
+  opacity: 0.72;
+  cursor: help;
+  transition:
+    opacity 150ms ease,
+    color 150ms ease;
+}
+.hx-pk__qh:hover {
+  opacity: 1;
+  color: var(--hx-fg-1);
+}
+.hx-pk__qh .hx-icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* Sliding segment (Format & Permission mode) — stretchy directional thumb per board #141 */
+.hx-pk__seg {
+  position: relative;
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hx-bg-app);
+}
+.hx-pk__seg-th {
+  position: absolute;
+  inset: 3px;
+  background: var(--hx-bg-raised);
+  clip-path: inset(0 var(--hx-th-r) 0 var(--hx-th-l) round 8px);
+  transform-origin: calc((var(--hx-th-l) + 100% - var(--hx-th-r)) / 2) 50%;
+  transition-property: --hx-th-l, --hx-th-r, transform;
+  pointer-events: none;
+}
+.hx-pk__seg:active .hx-pk__seg-th {
+  transform: scale(0.97);
+}
+.hx-pk__seg-btn {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--hx-fg-3);
+  font: inherit;
+  font-size: 12px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 200ms ease;
+}
+.hx-pk__seg-btn:hover:not(:disabled) {
+  color: var(--hx-fg-2);
+}
+.hx-pk__seg-btn[aria-checked='true'],
+.hx-pk__seg-btn[aria-pressed='true'] {
+  color: var(--hx-fg-1);
+}
+.hx-pk__seg-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.hx-pk__seg-btn .hx-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.hx-perm[data-frozen='true'] .hx-pk__seg {
+  opacity: 0.6;
+}
+.hx-perm__hint {
+  margin-top: 4px;
+  padding: 0 6px;
   font-size: 11px;
   line-height: 14px;
   color: var(--hx-fg-3);
 }
-.hx-picker__head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  font-size: var(--hx-text-sm);
-  font-weight: var(--hx-weight-medium);
+.hx-perm__hint[data-pending='true'] {
+  color: var(--hx-accent);
 }
-.hx-picker__back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px 0 4px;
-  border: 0;
-  border-radius: var(--hx-radius-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  transition: background var(--hx-dur-md) var(--hx-ease-out);
-}
-.hx-picker__back:hover {
-  background: var(--hx-bg-hover);
+.hx-pk__scope {
+  margin: 0 6px 4px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--hx-fg-3);
 }
 
-/* The depth slider: five stops, the thumb slides smoothly, without a bounce */
-.hx-effort {
-  --t: 28px;
+/* Effort pill slider (Sinopia board #141): stretchy purple pill with cross-fading text, soft accent-soft fill, stop dots */
+.hx-esl {
   position: relative;
-  height: var(--t);
-  border-radius: var(--hx-radius-full);
-  background: var(--hx-bg-active);
+  transition-property: --hx-th-l, --hx-th-r;
+  display: flex;
+  height: 36px;
+  padding: 3px;
+  margin: 0 2px;
+  border-radius: 999px;
+  background: var(--hx-bg-app);
   cursor: pointer;
   touch-action: none;
   user-select: none;
 }
-.hx-effort__fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: calc(var(--t) + var(--p) * (100% - var(--t)));
-  border-radius: inherit;
-  background: var(--hx-accent);
-  transition: width 460ms var(--hx-ease-out);
+.hx-esl:not([data-p]) .hx-esl__fill,
+.hx-esl:not([data-p]) .hx-esl__pill,
+.hx-esl:not([data-p]) .hx-esl__labels {
+  opacity: 0;
 }
-.hx-effort__thumb {
+.hx-esl[data-frozen] {
+  cursor: default;
+  opacity: 0.55;
+}
+.hx-esl__fill,
+.hx-esl__pill,
+.hx-esl__labels {
   position: absolute;
-  top: 3px;
-  left: calc(3px + var(--p) * (100% - var(--t)));
-  width: calc(var(--t) - 6px);
-  height: calc(var(--t) - 6px);
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(12, 14, 34, 0.25);
+  inset: 3px;
   pointer-events: none;
-  transition:
-    left 460ms var(--hx-ease-out),
-    transform 300ms var(--hx-ease-out);
 }
-.hx-effort:active .hx-effort__thumb {
-  transform: scale(0.9);
+.hx-esl__fill {
+  background: var(--hx-accent-soft);
+  clip-path: inset(0 var(--hx-th-r) 0 0 round 999px);
 }
-.hx-effort__stop {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: var(--t);
-  left: calc(var(--k) * (100% - var(--t)));
-  padding: 0;
+.hx-esl__cell {
+  position: relative;
+  flex: 1;
   border: 0;
-  background: transparent;
+  background: none;
+  padding: 0;
   cursor: pointer;
 }
-.hx-effort__stop::after {
+.hx-esl__cell::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -268,488 +912,290 @@
   margin: -2px 0 0 -2px;
   border-radius: 50%;
   background: var(--hx-fg-3);
-  transition:
-    background 300ms var(--hx-ease-out),
-    transform 300ms var(--hx-ease-out);
-}
-.hx-effort__stop[data-on='true']::after {
-  background: rgba(255, 255, 255, 0.7);
-}
-.hx-effort__stop:hover::after {
-  transform: scale(1.5);
-}
-/* The place of the thumb (--p) and of each stop (--k), 0…1 along the track: set by the picker for any number of stops. */
-.hx-effort[data-frozen] {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.hx-effort__labels {
-  display: grid;
-  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
-  margin-top: -4px;
-  color: var(--hx-fg-3);
-  font-size: 9px;
-  line-height: 12px;
-  text-align: center;
-}
-.hx-effort__label {
-  min-width: 0;
-  white-space: nowrap;
-  opacity: 0;
-  transition: opacity var(--hx-dur-md) var(--hx-ease-out);
-}
-/* Only the chosen depth is named; a stop under the pointer names itself instead (HRN-1496). */
-.hx-effort__label[data-chosen='true'] {
-  opacity: 1;
-}
-.hx-effort:has(.hx-effort__stop:hover) + .hx-effort__labels .hx-effort__label {
-  opacity: 0;
-}
-.hx-effort:has(.hx-effort__stop[data-k='0']:hover) + .hx-effort__labels .hx-effort__label:nth-child(1),
-.hx-effort:has(.hx-effort__stop[data-k='1']:hover) + .hx-effort__labels .hx-effort__label:nth-child(2),
-.hx-effort:has(.hx-effort__stop[data-k='2']:hover) + .hx-effort__labels .hx-effort__label:nth-child(3),
-.hx-effort:has(.hx-effort__stop[data-k='3']:hover) + .hx-effort__labels .hx-effort__label:nth-child(4),
-.hx-effort:has(.hx-effort__stop[data-k='4']:hover) + .hx-effort__labels .hx-effort__label:nth-child(5),
-.hx-effort:has(.hx-effort__stop[data-k='5']:hover) + .hx-effort__labels .hx-effort__label:nth-child(6) {
-  opacity: 1;
-}
-.hx-effort__label:first-child {
-  text-align: left;
-}
-.hx-effort__label:last-child {
-  text-align: right;
-}
-.hx-effort__label[data-chosen='true'] {
-  color: var(--hx-accent);
-  font-weight: var(--hx-weight-semibold);
-}
-
-/* Agent segments: any number of agents in one strip that scrolls sideways; the backing slides under the chosen one */
-.hx-seg {
-  position: relative;
-  display: flex;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  scroll-behavior: smooth;
-  padding: 2px;
-  border-radius: var(--hx-radius-sm);
-  background: var(--hx-bg-active);
-}
-.hx-seg::-webkit-scrollbar {
-  display: none;
-}
-.hx-seg__glider {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: var(--gx, 2px);
-  width: var(--gw, 0);
-  border-radius: 6px;
-  background: var(--hx-bg-raised);
-  box-shadow: var(--hx-shadow-sm);
-  transition:
-    left 420ms var(--hx-ease-out),
-    width 420ms var(--hx-ease-out);
-}
-.hx-seg__item {
-  position: relative;
-  flex: 1 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 11px;
-  white-space: nowrap;
-  color: var(--hx-fg-2);
-  cursor: pointer;
-  transition: color var(--hx-dur-md) var(--hx-ease-out);
-}
-.hx-seg__item[aria-pressed='true'] {
-  color: var(--hx-fg-1);
-}
-.hx-seg__item .hx-agent {
-  flex: 0 0 auto;
-  width: 12px;
-  height: 12px;
-  opacity: 0.55;
-  filter: grayscale(1);
-  transition:
-    opacity 420ms var(--hx-ease-out),
-    filter 420ms var(--hx-ease-out);
-}
-.hx-seg__item[aria-pressed='true'] .hx-agent,
-.hx-seg__item:hover .hx-agent {
-  opacity: 1;
-  filter: none;
-}
-
-/* The lists of models: switching the agent slides them sideways, rows do not reappear */
-.hx-carousel {
-  min-width: 0;
-  overflow: hidden;
-  margin: 0 -10px;
-}
-.hx-carousel__track {
-  display: flex;
-  align-items: flex-start;
-  /* --a is the index of the agent on show, set by the picker for any number of agents */
-  transform: translateX(calc(var(--a, 0) * -100%));
-  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.hx-options {
-  flex: 0 0 100%;
-  /* a long description must not widen its list past the carousel */
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0 10px;
-  box-sizing: border-box;
-  transition: opacity 560ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.hx-options__note {
-  padding: 10px var(--hx-space-2) 12px;
-  color: var(--hx-fg-3);
-  font-size: var(--hx-text-sm);
-  white-space: normal;
-}
-.hx-options[data-active='false'] {
-  opacity: 0.25;
-}
-/* Rows of the choice */
-.hx-option {
-  display: flex;
-  align-items: center;
-  gap: var(--hx-space-2);
-  width: 100%;
-  padding: 6px var(--hx-space-2);
-  border: 0;
-  border-radius: var(--hx-radius-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--hx-dur-md) var(--hx-ease-out);
-}
-.hx-option:hover {
-  background: var(--hx-bg-hover);
-}
-.hx-option[aria-selected='true'] {
-  background: var(--hx-bg-active);
-}
-.hx-option__text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.hx-option__name {
-  overflow: hidden;
-  font-size: var(--hx-text-sm);
-  font-weight: var(--hx-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hx-option__desc {
-  font-size: 11px;
-  color: var(--hx-fg-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.hx-option__check {
-  color: var(--hx-accent);
-  opacity: 0;
-  transform: scale(0.85);
-  transition:
-    opacity 320ms var(--hx-ease-out),
-    transform 320ms var(--hx-ease-out);
-}
-.hx-option[aria-selected='true'] .hx-option__check {
-  opacity: 1;
-  transform: none;
-}
-/* A model of another agent: a handoff to a new chat, not a switch; the arrow shows on hover and focus. */
-.hx-option__go {
-  color: var(--hx-fg-3);
-  opacity: 0.55;
-  transition:
-    opacity 200ms var(--hx-ease-out),
-    color 200ms var(--hx-ease-out);
-}
-.hx-option[data-handoff]:hover .hx-option__go,
-.hx-option[data-handoff]:focus-visible .hx-option__go {
-  color: var(--hx-accent);
-  opacity: 1;
-}
-
-@media (max-width: 900px) {
-  /* Blur on a phone is raster work every frame: the same motion without it */
-  @keyframes hx-picker-in {
-    from {
-      opacity: 0;
-      transform: translateY(6px) scale(0.97);
-    }
-  }
-  .hx-picker__model {
-    min-height: 44px;
-  }
-}
-
-/* Ultracode: a mode beside the depth, not a stop of it. On the pill an accent ring with a slow glow and a mark of its
-   own before the name, so «model · depth» still reads as it did; in the picker a switch under the slider. */
-.hx-model[data-ultracode='true'] {
-  border-color: color-mix(in srgb, var(--hx-accent) 55%, var(--hx-border-strong));
-  box-shadow: 0 0 0 3px var(--hx-accent-soft);
-  animation: hx-ultra-glow 2.8s var(--hx-ease-out) infinite alternate;
-}
-.hx-model .hx-model__ultra {
-  color: var(--hx-accent);
-}
-@keyframes hx-ultra-glow {
-  from {
-    box-shadow: 0 0 0 2px var(--hx-accent-soft);
-  }
-  to {
-    box-shadow:
-      0 0 0 3px var(--hx-accent-soft),
-      0 0 14px var(--hx-accent-soft);
-  }
-}
-/* TCK-3194: the machine a new chat starts on, a quiet row under the depth that opens the machines' screen. */
-.hx-picker__vm {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--hx-fg-2);
-  font: inherit;
-  font-size: var(--hx-text-sm);
-  line-height: 20px;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--hx-dur-md) var(--hx-ease-out);
-}
-.hx-picker__vm:hover {
-  background: var(--hx-bg-hover);
-}
-.hx-picker__vm-ic,
-.hx-picker__vm-chev {
-  flex: none;
-  color: var(--hx-fg-3);
-}
-.hx-picker__vm-name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-/* HRN-945: the fast mode on the pill, a mark before the name like ultracode's, without the glow. */
-.hx-model .hx-model__fast {
-  color: var(--hx-accent);
-}
-/* The permission mode: three equal segments under the depth; the backing slides under the chosen one. */
-.hx-perm {
-  display: grid;
-  gap: 4px;
-  margin-top: 8px;
-}
-.hx-perm__seg {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 2px;
-  border-radius: var(--hx-radius-sm);
-  background: var(--hx-bg-active);
-}
-.hx-perm__glider {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  width: calc((100% - 4px) / 3);
-  border-radius: 6px;
-  background: var(--hx-bg-raised);
-  box-shadow: var(--hx-shadow-sm);
-  transform: translateX(calc(var(--i, 0) * 100%));
-  transition: transform 420ms var(--hx-ease-out);
-}
-.hx-perm__item {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 4px;
-  font-size: 12px;
-  white-space: nowrap;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 11px;
-  white-space: nowrap;
-  color: var(--hx-fg-2);
-  cursor: pointer;
-  transition: color var(--hx-dur-md) var(--hx-ease-out);
-}
-.hx-perm__item .hx-icon {
-  flex: none;
-  color: var(--hx-fg-3);
-  transition: color var(--hx-dur-md) var(--hx-ease-out);
-}
-.hx-perm__item[aria-checked='true'] {
-  color: var(--hx-fg-1);
-}
-.hx-perm__item[aria-checked='true'] .hx-icon {
-  color: var(--hx-accent);
-}
-.hx-perm__item:disabled {
-  cursor: default;
-}
-.hx-perm[data-frozen='true'] .hx-perm__seg {
   opacity: 0.6;
+  transition:
+    background 300ms ease,
+    opacity 300ms ease,
+    transform 300ms var(--hx-ease-spring, var(--hx-ease-out));
 }
-.hx-perm__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.hx-esl__cell.is-in::after {
+  background: var(--hx-accent);
+  opacity: 0.8;
 }
-.hx-perm__hint {
-  text-align: center;
+.hx-esl__cell:hover::after {
+  transform: scale(1.8);
+}
+.hx-esl__pill {
+  background: var(--hx-accent);
+  clip-path: inset(0 var(--hx-th-r) 0 var(--hx-th-l) round 999px);
+  transform-origin: calc(var(--hx-th-l) + 35px) 50%;
+  transition: transform 250ms ease;
+}
+.hx-esl.is-down .hx-esl__pill {
+  transform: scale(0.95);
+}
+/* The labels ride with the pill's centre; the old one fades out on the way, the new one fades in as it lands. */
+.hx-esl__labels {
+  transform: translateX(calc((var(--hx-th-l) - var(--hx-th-r)) / 2));
+}
+.hx-esl__labels > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.hx-esl__labels > span.is-on {
+  opacity: 1;
+  transition: opacity 320ms ease 160ms;
+}
+
+.hx-picker__hint {
+  padding: 4px 8px 2px;
   font-size: 11px;
   line-height: 14px;
   color: var(--hx-fg-3);
 }
-/* A mode the agent has not confirmed yet: said in the accent, as ultracode's. */
-.hx-perm__hint[data-pending='true'] {
-  color: var(--hx-accent);
+
+/* Inline switch rows (Fast, Ultracode) — capsule stretch on press per board #141 */
+.hx-pk__sw {
+  margin-left: auto;
+  width: 32px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--hx-border-strong);
+  position: relative;
+  flex: none;
+  transition: background 350ms var(--hx-ease-out);
 }
-/* HRN-945: the fast mode and ultracode, one row of chips under the permission mode. A chip is a switch: neutral off,
-   the accent's backing on; an ask the agent has not confirmed yet keeps an accent outline. What it does is its hint. */
-.hx-picker__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.hx-picker__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: var(--hx-radius-full);
-  background: var(--hx-bg-active);
-  color: var(--hx-fg-2);
-  font: inherit;
-  font-size: var(--hx-text-xs);
-  font-weight: var(--hx-weight-medium);
-  white-space: nowrap;
-  cursor: pointer;
+.hx-pk__sw::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   transition:
-    background var(--hx-dur-md) var(--hx-ease-out),
-    color var(--hx-dur-md) var(--hx-ease-out),
-    border-color var(--hx-dur-md) var(--hx-ease-out),
-    transform 160ms var(--hx-ease-out);
+    transform 420ms cubic-bezier(0.32, 1.3, 0.5, 1),
+    width 300ms cubic-bezier(0.32, 1.3, 0.5, 1);
 }
-.hx-picker__chip:hover {
-  background: var(--hx-bg-hover);
-  color: var(--hx-fg-1);
+.hx-pk__row:active:not(.is-dis):not(:disabled) .hx-pk__sw::after {
+  width: 22px;
 }
-.hx-picker__chip:active:not(:disabled) {
-  transform: scale(0.96);
+.hx-pk__row[aria-checked='true'] .hx-pk__sw,
+.hx-pk__row[data-on='true'] .hx-pk__sw {
+  background: var(--hx-accent);
 }
-.hx-picker__chip:focus-visible {
-  outline: 2px solid var(--hx-focus);
+.hx-pk__row[aria-checked='true'] .hx-pk__sw::after {
+  transform: translateX(12px);
+}
+.hx-pk__row[aria-checked='true']:active:not(.is-dis):not(:disabled) .hx-pk__sw::after {
+  transform: translateX(6px);
+}
+.hx-pk__row[data-pending='true'] .hx-pk__sw {
+  outline: 1.5px solid var(--hx-accent);
   outline-offset: 2px;
 }
-.hx-picker__chip:disabled {
+.hx-pk__row.is-uc {
+  background: var(--hx-warning-soft);
+}
+.hx-pk__row.is-uc .hx-pk__ic,
+.hx-pk__row.is-uc .hx-pk__nm2 {
+  color: var(--hx-warning);
+}
+.hx-pk__row.is-uc .hx-pk__sw {
+  background: var(--hx-warning);
+}
+.hx-pk__row.is-dis,
+.hx-pk__row:disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.62;
 }
-.hx-picker__chip-ic {
-  flex: none;
+.hx-pk__row.is-dis .hx-pk__nm2,
+.hx-pk__row.is-dis .hx-pk__ic {
   color: var(--hx-fg-3);
-  transition: color var(--hx-dur-md) var(--hx-ease-out);
 }
-.hx-picker__chip[data-on='true'] {
-  background: var(--hx-accent-soft);
+.hx-pk__row.is-dis .hx-pk__sw {
+  opacity: 0.35;
+}
+.hx-pk__row.is-dis:hover {
+  background: none;
+}
+
+/* Quick-access edit screen & drag-and-drop */
+.hx-pk__sub {
+  font-size: 11px;
+  color: var(--hx-fg-3);
+  padding: 0 10px 6px 42px;
+  margin-top: -4px;
+}
+.hx-pk__scrl {
+  max-height: 220px;
+  overflow-y: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hx-scrollbar) transparent;
+}
+.hx-pk__row.is-er {
+  gap: 10px;
+  padding: 0 8px;
+}
+.hx-pk__row.is-er[data-k] {
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  transition:
+    transform 220ms cubic-bezier(0.32, 0.72, 0, 1),
+    background 150ms ease,
+    box-shadow 200ms ease;
+}
+.hx-pk__row.is-er.is-drag {
+  position: relative;
+  z-index: 3;
+  cursor: grabbing;
+  transition:
+    box-shadow 200ms ease,
+    background 150ms ease;
+  background: var(--hx-bg-raised);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.hx-pk__row.is-er.is-landed {
+  animation: hx-pk-land 500ms ease;
+}
+@keyframes hx-pk-land {
+  from {
+    background: var(--hx-accent-soft);
+  }
+}
+.hx-pk__grip {
+  color: var(--hx-fg-3);
+  opacity: 0.5;
+  flex: none;
+  transition: opacity 150ms ease;
+}
+.hx-pk__row.is-er:hover .hx-pk__grip,
+.hx-pk__row.is-er.is-drag .hx-pk__grip {
+  opacity: 1;
   color: var(--hx-fg-1);
 }
-.hx-picker__chip[data-on='true'] .hx-picker__chip-ic,
-.hx-picker__chip[aria-checked='true'] .hx-picker__chip-ic {
-  color: var(--hx-accent);
+.hx-pk__rb {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 150ms ease;
 }
-.hx-picker__chip[data-pending='true'] {
-  border-color: var(--hx-accent);
+.hx-pk__rb .hx-icon {
+  width: 12px;
+  height: 12px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .hx-model[data-ultracode='true'] {
-    animation: none;
-  }
-  .hx-perm__glider {
-    transition: none;
-  }
-  .hx-picker__chip {
-    transition: none;
-  }
+.hx-pk__rb--rm {
+  background: color-mix(in srgb, var(--hx-danger) 85%, transparent);
+  color: #fff;
 }
-
-/* On the phone the picker stays the popover over the pill (the design's mobile.css keeps it one): its rows a finger
-   tall, the depth's stops easy to hit. */
-@media (max-width: 900px) {
-  .hx-picker .hx-option {
-    min-height: 44px;
-  }
-  .hx-picker__center {
-    min-height: 44px;
-  }
-  .hx-picker__chip {
-    height: 36px;
-    padding: 0 14px;
-  }
-  .hx-perm__item {
-    height: 40px;
-  }
-  .hx-picker__vm {
-    min-height: 44px;
-  }
-  .hx-perm__hint {
-    font-size: 13px;
-    line-height: 17px;
-    white-space: normal;
-  }
+.hx-pk__rb--add {
+  background: color-mix(in srgb, var(--hx-success) 85%, transparent);
+  color: #fff;
+}
+.hx-pk__rb:hover,
+.hx-pk__row.is-er:hover .hx-pk__rb--add {
+  transform: scale(1.12);
 }
 
-/* Several models for one prompt (a beta function): a box before each model; Shift or the box adds it to the set. */
+/* VM status dots */
+.hx-pk__dotst {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--hx-fg-3);
+}
+.hx-pk__dotst.is-ok {
+  background: var(--hx-success);
+}
+.hx-pk__dotst.is-busy {
+  background: var(--hx-warning);
+}
+
+/* Footer & older versions toggle */
+.hx-pk__foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--hx-fg-3);
+  padding: 6px 10px 4px;
+}
+.hx-pk__foot .hx-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.hx-pk__foot.is-warn {
+  color: var(--hx-warning);
+}
+.hx-pk__more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--hx-fg-3);
+  font: inherit;
+  font-size: 12px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  width: 100%;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+.hx-pk__more:hover {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-2);
+}
+.hx-pk__more .hx-icon {
+  width: 12px;
+  height: 12px;
+  transition: transform 240ms var(--hx-ease-out);
+}
+.hx-pk__more.is-open .hx-icon {
+  transform: rotate(180deg);
+}
+
+/* Multi-model checkboxes & options */
 .hx-option-row {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
-.hx-option-row > .hx-option {
+.hx-option-row > .hx-pk__row {
   flex: 1 1 auto;
   min-width: 0;
 }
 .hx-option__box {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   flex: none;
   display: grid;
   place-items: center;
+  margin-left: 6px;
   padding: 0;
   border: 1px solid var(--hx-border-strong);
   border-radius: 6px;
@@ -757,9 +1203,9 @@
   color: transparent;
   cursor: pointer;
   transition:
-    background 160ms var(--hx-ease-out),
-    border-color 160ms var(--hx-ease-out),
-    color 160ms var(--hx-ease-out);
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
 }
 .hx-option__box[aria-checked='true'] {
   border-color: var(--hx-accent);
@@ -770,75 +1216,54 @@
   opacity: 0.45;
   cursor: default;
 }
-.hx-option-row[data-multi] .hx-option__check {
+.hx-option-row[data-multi] .hx-pk__ck {
   display: none;
 }
-.hx-model__more {
+
+.hx-options__note {
+  padding: 8px 10px;
   color: var(--hx-fg-3);
   font-size: var(--hx-text-xs);
-}
-@media (pointer: coarse) {
-  .hx-option__box {
-    width: 32px;
-    height: 32px;
-  }
-}
-/* OpenAI's ways of working under its tab (picker-groups.ts): one quiet row, the chosen one raised. */
-.hx-picker__modes {
-  display: flex;
-  justify-content: center;
-  gap: var(--hx-space-1);
-  margin-top: var(--hx-space-2);
-  padding: 0 var(--hx-space-3);
-}
-.hx-picker__mode {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: var(--hx-radius-full, 999px);
-  background: transparent;
-  color: var(--hx-fg-2);
-  font: inherit;
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background var(--hx-dur-sm, 120ms) var(--hx-ease-out),
-    color var(--hx-dur-sm, 120ms) var(--hx-ease-out);
-}
-.hx-picker__mode:hover {
-  color: var(--hx-fg-1);
-}
-.hx-picker__mode[aria-pressed='true'] {
-  background: var(--hx-bg-raised);
-  color: var(--hx-fg-1);
-  box-shadow: inset 0 0 0 1px var(--hx-border);
+  line-height: 1.45;
 }
 
-/* The limits' card under the depth (HRN-1496). */
+/* Limits footer inside main pane */
 .hx-picker__limits {
-  position: sticky;
-  bottom: -10px;
-  z-index: 1;
-  background: var(--hx-bg-raised);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 -10px -10px;
-  padding: 10px 12px 10px;
-  border-top: 1px solid var(--hx-border);
-  /* In a short window the pinned card must not swallow the screen above it: it takes at most a third of the popup and
-     scrolls inside, and the rows over it stay readable instead of hiding under it. */
-  max-height: calc(var(--hx-picker-max, 100vh) / 3);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+  padding: 6px 8px 4px;
 }
 .hx-picker__limits .hx-gauge {
-  padding: 6px 0;
+  padding: 4px 0;
 }
 .hx-picker__limits .hx-lim__others li {
   gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .hx-pk__row {
+    min-height: 44px;
+  }
+  .hx-pk__seg-btn {
+    height: 36px;
+  }
+  .hx-option__box {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx-picker,
+  .hx-picker__pane,
+  .hx-pk__row,
+  .hx-pk__seg-th,
+  .hx-pk__sw::after,
+  .hx-ubadge {
+    animation: none;
+    transition: none;
+  }
+  .hx-esl,
+  .hx-pk__seg-th,
+  .hx-esl__labels > span {
+    transition: none !important;
+  }
 }

@@ -87,7 +87,7 @@ var platform = []string{
 	"favicon", "gateway-ping", "images", "installed-apps", "launch-options", "link-meta", "link-meta/avatar",
 	"link-meta/projects", "machines", "notices", "notices/stream", "pane-intents", "release-notice", "search",
 	"sources", "stats", "subagents", "subagents/*", "work",
-	// Sinopia Design: the boards are results; who else sees them the hub's design access decides.
+	// Sinopia Studio: the boards are results; who else sees them the hub's design access decides.
 	"access/**", "design/access/**", "design/deck/**", "design/engine", "design/home", "design/kit/canvas",
 	"design/kit/canvases", "design/kit/file/**", "design/kit/fonts", "design/kit/layouts", "design/kit/link",
 	"design/kit/project", "design/kit/usage", "design/kits/**", "design/library", "design/library/boards",

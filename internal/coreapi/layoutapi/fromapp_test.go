@@ -39,14 +39,22 @@ func TestWithFromApp(t *testing.T) {
 
 // A hub run's chat keeps its mode and takes the hub's mark (HRN-1284); without a mark it is an automation chat as before.
 func TestAutomationMeta(t *testing.T) {
-	plain := automationMeta(nil)
+	plain := automationMeta(nil, false)
 	if plain.String("mode") != "automation" || plain.Object("from") != nil {
 		t.Fatalf("without a mark: %v", plain)
 	}
-	m := automationMeta((&wire.ChatFrom{App: "routines", Label: "Регулярные", Title: " Разбор алертов "}).Clean())
+	m := automationMeta((&wire.ChatFrom{App: "routines", Label: "Регулярные", Title: " Разбор алертов "}).Clean(), false)
 	f := m.Object("from")
 	if m.String("mode") != "automation" || f == nil || f.String("app") != "routines" || f.String("label") != "Регулярные" ||
 		f.String("title") != "Разбор алертов" {
 		t.Fatalf("with the hub's mark: %v", m)
+	}
+	if _, ok := f.Get("hidden"); ok {
+		t.Fatalf("a routine's chat is not hidden: %v", m)
+	}
+	// The hub's Dot worker asks to stay off the sidebar (HRN-1914).
+	h := automationMeta((&wire.ChatFrom{App: "dot", Label: "Дот"}).Clean(), true)
+	if v, _ := h.Object("from").Get("hidden"); v != true {
+		t.Fatalf("hidden run: %v", h)
 	}
 }

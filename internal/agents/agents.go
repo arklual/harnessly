@@ -184,6 +184,10 @@ type Event struct {
 	// PromptHash of a prompt-submit names the prompt the agent took (screen.MessageHash), "" when the hook did not say
 	// (Codex, a Claude started before its hook carried it).
 	PromptHash string `json:"-"`
+	// StopError and StopDetail of a stop-failure are what Claude's StopFailure hook says went wrong (its error and
+	// error_details), "" when it did not say (an older hook script).
+	StopError  string `json:"-"`
+	StopDetail string `json:"-"`
 }
 
 // NotificationNeedsInput: only a notification asking for permission (or one without a type) needs the person; the

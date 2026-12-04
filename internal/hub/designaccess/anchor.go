@@ -1,9 +1,13 @@
 package designaccess
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -14,7 +18,7 @@ var workspaceInvite = regexp.MustCompile(`^/api/[A-Za-z0-9_-]+/design/access/inv
 
 // hubRoute is the path (after /agents) of what the hub answers itself: Sinopia's access, store and people routes. They
 // name a space and a project, not a machine (HRN-1464).
-var hubRoute = regexp.MustCompile(`^/api/[A-Za-z0-9_-]+(?:/design/(?:access|store)/([a-z0-9][a-z0-9-]{0,62})(?:/.*)?|/design/store-library(?:/changes)?|/design/store-(?:cover|records-check|work-machine)|/docs/people|/access/(?:design(?:/.*)?|kit(?:/.*)?|me|directory))$`)
+var hubRoute = regexp.MustCompile(`^/api/[A-Za-z0-9_-]+(?:/design/(?:access|store)/([a-z0-9][a-z0-9-]{0,62})(?:/.*)?|/design/store-library(?:/changes)?|/design/store-(?:cover|records-check|work-machine)|/docs/people|/access/design/([a-z0-9][a-z0-9-]{0,62})(?:/.*)?|/access/(?:kit(?:/.*)?|me|directory))$`)
 
 // HubRoute says whether rest is a route the hub answers itself, and the project it names ("" when it names none).
 func HubRoute(rest string) (project string, ok bool) {
@@ -22,7 +26,10 @@ func HubRoute(rest string) (project string, ok bool) {
 	if m == nil {
 		return "", false
 	}
-	return m[1], true
+	if m[1] != "" {
+		return m[1], true
+	}
+	return m[2], true
 }
 
 // AnchorMachines are, for a hub route rest, the machines whose rows hold the project among the machines of the spaces,
@@ -126,4 +133,134 @@ func (s *Service) scopedHolder(ctx context.Context, anchor store.Machine, user s
 		}
 	}
 	return db.MachineByID(ctx, id)
+}
+
+// HasHubDesignAccess says whether u may open hub-served Sinopia pages without any admitted machine: the hub has a
+// design store and u either belongs to a space or holds a personal grant in another space.
+func (s *Service) HasHubDesignAccess(ctx context.Context, u store.User) bool {
+	if s.view == nil || u.DisabledAt != nil {
+		return false
+	}
+	if sps, err := s.db.S().SpacesByUser(ctx, u.ID); err == nil && len(sps) > 0 {
+		return true
+	}
+	if cands, err := s.foreignCandidates(ctx, u); err == nil && len(cands) > 0 {
+		return true
+	}
+	return false
+}
+
+// ServeHubOnly answers hub-owned Sinopia routes (store, access, store-library, deck/video/site reads & comments) for a
+// signed-in person who has no admitted machine. It resolves an anchor strictly as a space/DB key and never expects the
+// caller to forward to a runtime machine.
+func (s *Service) ServeHubOnly(w http.ResponseWriter, r *http.Request, u store.User) bool {
+	if s.view == nil || u.DisabledAt != nil {
+		return false
+	}
+	project, isHub := HubRoute(r.URL.Path)
+	isEdit := false
+	if !isHub {
+		if m := editPath.FindStringSubmatch(r.URL.EscapedPath()); m != nil && EditRoutes[m[1]] {
+			if _, ok := editNeed(m[1], r.Method); ok {
+				isEdit = true
+				project = r.URL.Query().Get("artifact")
+				if project == "" && r.Method != http.MethodGet && r.Method != http.MethodHead {
+					raw, err := io.ReadAll(io.LimitReader(r.Body, editBodyMax+1))
+					r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(raw), r.Body))
+					if err == nil && len(raw) <= editBodyMax {
+						var b struct {
+							Artifact string `json:"artifact"`
+						}
+						_ = json.Unmarshal(raw, &b)
+						project = b.Artifact
+					}
+				}
+			}
+		}
+	}
+	if !isHub && !isEdit {
+		return false
+	}
+	anchor, ok := s.hubOnlyAnchor(r.Context(), u, r.URL.Path, project, r.URL.Query().Get("card"))
+	if !ok {
+		return false
+	}
+	asked := r.Clone(r.Context())
+	if isEdit {
+		q := asked.URL.Query()
+		if q.Get("from") == "" {
+			q.Set("from", "store")
+			u2 := *asked.URL
+			u2.RawQuery = q.Encode()
+			asked.URL = &u2
+		}
+	}
+	return s.ServeMachine(w, asked, u, anchor)
+}
+
+func (s *Service) hubOnlyAnchor(ctx context.Context, u store.User, rest, project, card string) (store.Machine, bool) {
+	st := s.db.S()
+	sps, err := st.SpacesByUser(ctx, u.ID)
+	var spaceIDs []string
+	if err == nil && len(sps) > 0 {
+		spaceIDs = make([]string, 0, len(sps))
+		for _, sp := range sps {
+			spaceIDs = append(spaceIDs, sp.ID)
+		}
+		if project != "" {
+			if ids := s.AnchorMachines(ctx, spaceIDs, rest); len(ids) > 0 {
+				if m, err := st.MachineByID(ctx, ids[0]); err == nil {
+					return m, true
+				}
+			}
+			marks := strings.TrimSuffix(strings.Repeat("?,", len(spaceIDs)), ",")
+			args := make([]any, 0, len(spaceIDs)+1)
+			args = append(args, project)
+			for _, id := range spaceIDs {
+				args = append(args, id)
+			}
+			var holderID string
+			if err := st.Q().QueryRow(ctx, `SELECT p.machine_id FROM design_projects p JOIN machines m ON m.id=p.machine_id
+				WHERE p.project_id=? AND m.space_id IN (`+marks+`) ORDER BY `+liveFirst+`, p.updated_at DESC, p.machine_id LIMIT 1`, args...).Scan(&holderID); err == nil && holderID != "" {
+				if m, err := st.MachineByID(ctx, holderID); err == nil {
+					return m, true
+				}
+			}
+		}
+	}
+	// If a specific project wasn't found in the user's own spaces (or user has no spaces), check personal grants in other spaces.
+	cands, cerr := s.foreignCandidates(ctx, u)
+	if cerr == nil && len(cands) > 0 {
+		if project != "" {
+			for _, c := range cands {
+				if c[0] != project {
+					continue
+				}
+				if card != "" && cardKey(c[1], c[0]) != card {
+					continue
+				}
+				if m, err := st.MachineByID(ctx, c[1]); err == nil {
+					return m, true
+				}
+			}
+		} else if len(spaceIDs) == 0 {
+			if m, err := st.MachineByID(ctx, cands[0][1]); err == nil {
+				return m, true
+			}
+		}
+	}
+	if len(spaceIDs) == 0 {
+		return store.Machine{}, false
+	}
+	for _, sid := range spaceIDs {
+		if ms, err := st.MachinesBySpace(ctx, sid); err == nil {
+			for _, m := range ms {
+				if m.RevokedAt == nil && m.DisabledAt == nil {
+					return m, true
+				}
+			}
+		}
+	}
+	// Space exists without any machines yet: a synthetic hub anchor still serves store routes for that space.
+	return store.Machine{ID: "__hub__", SpaceID: spaceIDs[0]}, true
 }

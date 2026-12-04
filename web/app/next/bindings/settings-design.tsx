@@ -2,23 +2,27 @@
 // built-in engine with any account; the vendor's engine is the person's choice, added with one command in a terminal.
 // The page reads the machine again when the person comes back to it, so running the command needs no reload.
 import { useEffect, useState } from 'react';
+import { useMachineInstall } from '@/next/bindings/use-machine-install';
 import { fetchEngine, type IDesignEngine } from '@/next/features/designly/api';
 import CopyCommand from '@/next/features/settings/copy-command';
-import { Group, Note, Row } from '@/next/features/settings/rows';
+import { Group, Note, Row, SetButton } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
-import { Skeleton } from '@/next/ui/skeleton';
-import Swap from '@/next/ui/swap';
+import { patchBundleDesign, useSettingsBundle } from '@/next/stores/settings-bundle';
 
 type TEngineRead = { machine: MachineId; value: IDesignEngine | 'failed' };
 
 const useEngine = (machine: MachineId): IDesignEngine | 'failed' | null => {
+  const bundle = useSettingsBundle(machine);
   const [read, setRead] = useState<TEngineRead | null>(null);
   useEffect(() => {
     const abort = new AbortController();
     const load = () => {
       fetchEngine(machine, abort.signal).then(
-        (value) => setRead({ machine, value }),
+        (value) => {
+          patchBundleDesign(machine, value);
+          setRead({ machine, value });
+        },
         () => {
           if (!abort.signal.aborted) setRead({ machine, value: 'failed' });
         },
@@ -36,6 +40,8 @@ const useEngine = (machine: MachineId): IDesignEngine | 'failed' | null => {
       document.removeEventListener('visibilitychange', onFocus);
     };
   }, [machine]);
+  if (read?.machine === machine && read.value !== 'failed') return read.value;
+  if (bundle?.designEngine) return bundle.designEngine;
   return read?.machine === machine ? read.value : null;
 };
 
@@ -56,52 +62,76 @@ const toolState = (on: boolean) => t(on ? 'next.settings.design.installed' : 'ne
 
 export const DesignPage = ({ machine }: { machine: MachineId }) => {
   const engine = useEngine(machine);
+  const installer = useMachineInstall(machine);
   if (engine === 'failed') return <Note>{t('next.settings.design.unsupported')}</Note>;
+  if (!engine) return null;
+  const installTool = (id: 'chrome' | 'ffmpeg') =>
+    void installer.install(`install:${id}`, {
+      onDone: () => {
+        void fetchEngine(machine)
+          .then((value) => patchBundleDesign(machine, value))
+          .catch(() => undefined);
+      },
+    });
   return (
-    <Swap ready={engine !== null} skeleton={<Skeleton className="hx-set__sk" />}>
-      {engine && (
-        <>
-          <Group title={t('next.settings.design.engine')}>
-            <Row type="link" label={t(ENGINE_LABEL[engine.source])} hint={engineHint(engine)}>
+    <>
+      <Group title={t('next.settings.design.engine')}>
+        <Row type="link" label={t(ENGINE_LABEL[engine.source])} hint={engineHint(engine)}>
+          {null}
+        </Row>
+        {engine.source !== 'file' && engine.fetch && (
+          <>
+            <Row
+              type="link"
+              label={t(
+                engine.source === 'vendor'
+                  ? 'next.settings.design.upstreamUpdate'
+                  : 'next.settings.design.upstream',
+              )}
+              hint={t('next.settings.design.upstreamHint')}
+            >
               {null}
             </Row>
-            {engine.source !== 'file' && engine.fetch && (
-              <>
-                <Row
-                  type="link"
-                  label={t(
-                    engine.source === 'vendor'
-                      ? 'next.settings.design.upstreamUpdate'
-                      : 'next.settings.design.upstream',
-                  )}
-                  hint={t('next.settings.design.upstreamHint')}
-                >
-                  {null}
-                </Row>
-                <div className="hx-set__row">
-                  <CopyCommand command={engine.fetch} />
-                </div>
-              </>
-            )}
-          </Group>
-          <Group title={t('next.settings.design.tools')}>
-            <Row
-              type="link"
-              label={t('next.settings.design.chrome')}
-              hint={t('next.settings.design.chromeHint')}
+            <div className="hx-set__row">
+              <CopyCommand command={engine.fetch} />
+            </div>
+          </>
+        )}
+      </Group>
+      <Group title={t('next.settings.design.tools')}>
+        <Row type="link" label={t('next.settings.design.chrome')} hint={t('next.settings.design.chromeHint')}>
+          {engine.chrome ? (
+            <span className="hx-set__row-hint">{toolState(true)}</span>
+          ) : (
+            <SetButton
+              tone="primary"
+              icon="download"
+              busy={installer.installing.has('install:chrome')}
+              onClick={() => installTool('chrome')}
             >
-              <span className="hx-set__row-hint">{toolState(engine.chrome)}</span>
-            </Row>
-            <Row
-              type="link"
-              label={t('next.settings.design.ffmpeg')}
-              hint={t('next.settings.design.ffmpegHint')}
+              {installer.installing.has('install:chrome')
+                ? t('next.settings.installing')
+                : t('next.settings.install')}
+            </SetButton>
+          )}
+        </Row>
+        <Row type="link" label={t('next.settings.design.ffmpeg')} hint={t('next.settings.design.ffmpegHint')}>
+          {engine.ffmpeg ? (
+            <span className="hx-set__row-hint">{toolState(true)}</span>
+          ) : (
+            <SetButton
+              tone="primary"
+              icon="download"
+              busy={installer.installing.has('install:ffmpeg')}
+              onClick={() => installTool('ffmpeg')}
             >
-              <span className="hx-set__row-hint">{toolState(engine.ffmpeg)}</span>
-            </Row>
-          </Group>
-        </>
-      )}
-    </Swap>
+              {installer.installing.has('install:ffmpeg')
+                ? t('next.settings.installing')
+                : t('next.settings.install')}
+            </SetButton>
+          )}
+        </Row>
+      </Group>
+    </>
   );
 };

@@ -1,6 +1,7 @@
-// «Skills and MCP»: what the agent can reach on the machine, one list for the skills the CLI finds and one for the MCP
-// servers it has set up, each with a switch where the CLI's file can turn it off. There are no counts of use or of
-// tokens here: nothing on the machine measures them per skill.
+// «Skills and MCP» inside «Окружение» (Sinopia board #139, SEC.env, HRN-1874):
+// Compact by default (first 5 rows + «Show all N» + instant search) so Secrets and Browser stay
+// visible right below on the same screen without endless scrolling.
+import { useState } from 'react';
 import { Spin } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
 import type { Provider } from '@/next/protocol/v2';
@@ -15,6 +16,8 @@ export type ExtTab = (typeof EXT_TABS)[number];
 export const EXT_FILTERS = ['all', 'on', 'off'] as const;
 export type ExtFilter = (typeof EXT_FILTERS)[number];
 export const EXT_PROVIDERS = ['claude', 'codex'] as const;
+
+const COLLAPSED_COUNT = 5;
 
 /** One skill or server of the list. */
 export interface IExtension {
@@ -46,8 +49,18 @@ export interface ISkillsSectionProps {
   onRetry: () => void;
 }
 
-const visible = (items: readonly IExtension[], filter: ExtFilter) =>
-  items.filter((item) => filter === 'all' || (filter === 'on') === item.on);
+const visible = (items: readonly IExtension[], filter: ExtFilter, query: string) => {
+  const q = query.trim().toLowerCase();
+  return items.filter((item) => {
+    if (filter !== 'all' && (filter === 'on') !== item.on) return false;
+    if (!q) return true;
+    return (
+      item.name.toLowerCase().includes(q) ||
+      item.description.toLowerCase().includes(q) ||
+      (item.source ?? '').toLowerCase().includes(q)
+    );
+  });
+};
 
 const SkillsSection = ({
   provider,
@@ -61,56 +74,94 @@ const SkillsSection = ({
   onToggle,
   onRetry,
 }: ISkillsSectionProps) => {
-  const items = list.k === 'ready' ? visible(list.items, filter) : [];
+  const [query, setQuery] = useState('');
+  const [expanded, setExpanded] = useState(false);
+
+  const items = list.k === 'ready' ? visible(list.items, filter, query) : [];
+  const totalCount = list.k === 'ready' ? list.items.length : 0;
+  const isFiltered = query.trim() !== '' || filter !== 'all';
+  const shown = expanded || isFiltered ? items : items.slice(0, COLLAPSED_COUNT);
+  const hiddenCount = Math.max(0, items.length - shown.length);
   const empty = list.k === 'ready' && items.length === 0;
   const emptyKey = list.k === 'ready' && list.items.length > 0 ? 'filtered' : `${tab}.${provider}`;
+
   return (
-    <>
-      <div className="hx-set__tools">
-        <div className="hx-set__seg" role="radiogroup" aria-label={t('next.settings.skills.agent')}>
-          {EXT_PROVIDERS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              className="hx-set__seg-item"
-              role="radio"
-              aria-checked={item === provider}
-              onClick={() => onProvider(item)}
-            >
-              {t(`next.settings.accounts.name.${item}`)}
-            </button>
-          ))}
+    <div className="hx-set__group">
+      <div className="hx-env-head">
+        <div className="hx-set__group-title" style={{ margin: 0 }}>
+          {`${t(`next.settings.skills.tab.${tab}`)}${totalCount > 0 ? ` · ${totalCount}` : ''}`}
         </div>
-        <div className="hx-set__seg" role="tablist">
-          {EXT_TABS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              className="hx-set__seg-item"
-              role="tab"
-              aria-selected={item === tab}
-              aria-checked={item === tab}
-              onClick={() => onTab(item)}
-            >
-              {t(`next.settings.skills.tab.${item}`)}
-            </button>
-          ))}
-        </div>
-        <div className="hx-set__seg" role="radiogroup" aria-label={t('next.settings.skills.show')}>
-          {EXT_FILTERS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              className="hx-set__seg-item"
-              role="radio"
-              aria-checked={item === filter}
-              onClick={() => onFilter(item)}
-            >
-              {t(`next.settings.skills.filter.${item}`)}
-            </button>
-          ))}
+        <div className="hx-env-head__ctls">
+          <div className="hx-set__seg" role="radiogroup" aria-label={t('next.settings.skills.agent')}>
+            {EXT_PROVIDERS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className="hx-set__seg-item"
+                role="radio"
+                aria-checked={item === provider}
+                onClick={() => onProvider(item)}
+              >
+                {t(`next.settings.accounts.name.${item}`)}
+              </button>
+            ))}
+          </div>
+          <div className="hx-set__seg" role="tablist">
+            {EXT_TABS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className="hx-set__seg-item"
+                role="tab"
+                aria-selected={item === tab}
+                aria-checked={item === tab}
+                onClick={() => onTab(item)}
+              >
+                {t(`next.settings.skills.tab.${item}`)}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
+
+      {totalCount > COLLAPSED_COUNT && (
+        <div className="hx-env-bar">
+          <label className="hx-lk__srch hx-env-bar__q">
+            <Icon name="search" size="sm" />
+            <input
+              type="search"
+              placeholder={tab === 'mcp' ? 'Найти MCP-сервер' : 'Найти скилл'}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                className="hx-lk__srch-x"
+                aria-label="Очистить"
+                onClick={() => setQuery('')}
+              >
+                <Icon name="x" size="sm" />
+              </button>
+            )}
+          </label>
+          <div className="hx-set__seg" role="radiogroup" aria-label={t('next.settings.skills.show')}>
+            {EXT_FILTERS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className="hx-set__seg-item"
+                role="radio"
+                aria-checked={item === filter}
+                onClick={() => onFilter(item)}
+              >
+                {t(`next.settings.skills.filter.${item}`)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="hx-set__card">
         {list.k === 'failed' && (
           <div className="hx-set__empty">
@@ -122,7 +173,7 @@ const SkillsSection = ({
         )}
         {list.k !== 'failed' && (
           <Swap ready={list.k === 'ready'} skeleton={<Skeleton className="hx-set__sk" />}>
-            {items.map((item) => (
+            {shown.map((item) => (
               <div
                 className="hx-ext"
                 key={item.id}
@@ -146,11 +197,21 @@ const SkillsSection = ({
               </div>
             ))}
             {empty && <div className="hx-set__empty">{t(`next.settings.skills.empty.${emptyKey}`)}</div>}
+            {!isFiltered && items.length > COLLAPSED_COUNT && (
+              <button
+                type="button"
+                className="hx-set__row hx-env-more"
+                onClick={() => setExpanded((v) => !v)}
+              >
+                <span>{expanded ? 'Свернуть' : `Показать ещё ${hiddenCount} (всего ${items.length})`}</span>
+                <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size="sm" />
+              </button>
+            )}
           </Swap>
         )}
       </div>
       <div className="hx-set__foot">{t(`next.settings.skills.foot.${tab}.${provider}`)}</div>
-    </>
+    </div>
   );
 };
 

@@ -7,7 +7,7 @@ import type { IDictationEvents } from '@/next/features/composer/voice-socket';
 
 // The dock with its runtime boots slowly on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
-vi.mock('@/next/bindings/use-limits', () => ({ useAgentLimits: () => null }));
+vi.mock('@/next/bindings/use-limits', () => ({ useAgentLimits: () => null, useMachineLimits: () => null }));
 vi.mock('@/next/bindings/use-context-window', () => ({ useContextWindow: () => null }));
 const dictations: IDictationEvents[] = [];
 const aborted: number[] = [];

@@ -181,6 +181,9 @@ export const useDesignSide = (o: IDesignSideOptions) => {
   const commentMode: IDesignComments = {
     on: comments.placing,
     toggle: () => comments.setPlacing(!comments.placing),
+    count: o.board ? comments.boardThreads(o.board).filter((th) => !th.root.resolved).length : 0,
+    shown: comments.shown,
+    toggleShown: () => comments.setShown(!comments.shown),
   };
   const history = useHistory(o.machine, o.id, entry?.slot != null, o.versions);
   const guests = useGuestLinks(o.access?.canManage ? o.id : null);
