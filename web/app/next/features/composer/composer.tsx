@@ -286,7 +286,9 @@ const Composer = (props: IComposerProps) => {
   const mirrorRef = useRef<HTMLDivElement | null>(null);
   /** What was sent from the field a moment ago: the text and where it stood, until the field shows it is empty. */
   const sentRef = useRef<{ text: string; at: number } | null>(null);
-  const touch = useMedia('(pointer: coarse)');
+  // A phone or a tablet: Enter is a new line there. A Windows laptop with a touch screen may name the finger its primary
+  // pointer too, but it also has a mouse or a touchpad, and its Enter sends.
+  const touch = useMedia('(pointer: coarse) and (not (any-pointer: fine))');
   const calm = useMedia('(prefers-reduced-motion: reduce)');
   const stop = usePending<'stop'>();
   // The recording bar leaves with an animation and keeps what it showed meanwhile.
