@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -24,25 +25,37 @@ const (
 	chatGPTHoldMax = 30 * 60 * 16000 * 2
 	// chatGPTWait is how long the answer may take.
 	chatGPTWait = 60 * time.Second
+	// chatGPTLiveEvery is how much new audio makes the next partial of a live recognition: 1.5 s.
+	chatGPTLiveEvery = 3 * 16000
+	// chatGPTLiveMin is the least audio a partial is asked for: 1 s.
+	chatGPTLiveMin = 16000 * 2
 )
 
 // ChatGPT sends the whole recording, once it ends, to the transcription behind the ChatGPT plan, on the Codex CLI's
 // sign-in (opts.Key is its token, opts.Folder its account). It has no stream, so no partial text comes while the person
-// speaks, and it takes no prompt, so opts.Hints go unused.
+// speaks, unless the page wants it live (opts.Live): then the recording so far is sent every chatGPTLiveEvery of new
+// audio, and its text is the partial. It takes no prompt, so opts.Hints go unused.
 func ChatGPT(ctx context.Context, opts Options, pcm <-chan []byte, ev Events) {
 	if opts.Key == "" {
 		ev.Fail("Нет входа в Codex по подписке ChatGPT: войдите командой codex login.")
 		return
 	}
 	ev.Ready()
+	var live *chatGPTLive
+	if opts.Live && ev.Partial != nil {
+		live = &chatGPTLive{ctx: ctx, opts: opts, partial: ev.Partial}
+	}
 	var audio []byte
 	for b := range pcm {
 		if len(audio)+len(b) > chatGPTHoldMax {
+			live.end()
 			ev.Fail("Запись длиннее 30 минут: распознавание по подписке её не примет.")
 			return
 		}
 		audio = append(audio, b...)
+		live.offer(audio)
 	}
+	live.end()
 	if ctx.Err() != nil {
 		return
 	}
@@ -58,6 +71,59 @@ func ChatGPT(ctx context.Context, opts Options, pcm <-chan []byte, ev Events) {
 	default:
 		ev.Final(text)
 	}
+}
+
+// chatGPTLive asks for the text so far while the person speaks: one request at a time, each for the whole recording so
+// far (its words keep their context), once chatGPTLiveEvery of new audio came. A partial that fails is dropped and no
+// more are asked for (a limit must not be spent on them): the final still comes. No partial is told after end.
+type chatGPTLive struct {
+	ctx     context.Context
+	opts    Options
+	partial func(text string)
+
+	mu    sync.Mutex
+	busy  bool
+	ended bool
+	off   bool
+	asked int // bytes of audio the last partial was asked for
+}
+
+// offer gives the recording so far; a partial is asked for when its time came and none is on its way.
+func (l *chatGPTLive) offer(audio []byte) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ended || l.off || l.busy || len(audio) < chatGPTLiveMin || len(audio)-l.asked < chatGPTLiveEvery {
+		return
+	}
+	l.busy = true
+	l.asked = len(audio)
+	snap := bytes.Clone(audio)
+	go func() {
+		text, failure := chatGPTTranscribe(l.ctx, l.opts, snap)
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.busy = false
+		if failure != "" {
+			l.off = true
+			return
+		}
+		if !l.ended && l.ctx.Err() == nil && text != "" {
+			l.partial(text)
+		}
+	}()
+}
+
+// end says the audio is over: the final is asked for now, and no partial is told after it.
+func (l *chatGPTLive) end() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.ended = true
+	l.mu.Unlock()
 }
 
 // chatGPTTranscribe posts the recording and gives its text, or the failure in the person's words.

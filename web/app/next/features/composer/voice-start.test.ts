@@ -13,4 +13,11 @@ describe('the start of a dictation', () => {
       dict: [{ word: 'Sinopia', heard: ['синопия'] }],
     });
   });
+
+  it('asks for the text while the person speaks only when the page follows it live', () => {
+    const plain = JSON.parse(startMessage('en', { engine: 'chatgpt', words: [] })) as Record<string, unknown>;
+    expect(plain).not.toHaveProperty('live');
+    const live = JSON.parse(startMessage('en', { engine: 'chatgpt', words: [] }, true)) as Record<string, unknown>;
+    expect(live).toMatchObject({ type: 'start', engine: 'chatgpt', live: true });
+  });
 });
