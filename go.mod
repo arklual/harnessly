@@ -36,6 +36,7 @@ require (
 
 require (
 	filippo.io/age v1.4.0
+	fyne.io/systray v1.11.0
 	github.com/emersion/go-ical v0.0.0-20240127095438-fc1c9d8fb2b6
 	github.com/gotd/td v0.176.0
 	github.com/hanwen/go-fuse/v2 v2.8.0
@@ -63,6 +64,7 @@ require (
 	github.com/go-faster/jx v1.2.0 // indirect
 	github.com/go-faster/xor v1.0.0 // indirect
 	github.com/go-faster/yaml v0.4.6 // indirect
+	github.com/godbus/dbus/v5 v5.1.0 // indirect
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/gotd/ige v0.3.0 // indirect
