@@ -5,8 +5,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // chatGPTRun recognizes pcm against the handler and gives what the events said.
@@ -135,5 +138,108 @@ func TestChatGPTTooLong(t *testing.T) {
 		func(http.ResponseWriter, *http.Request) { t.Error("a request") })
 	if final != nil || !strings.Contains(failure, "30 минут") {
 		t.Fatalf("final %v, failure %q", final, failure)
+	}
+}
+
+// A live recognition (a deck's prompter) tells the text so far while the audio comes, each partial for the whole
+// recording so far, and nothing after its final.
+func TestChatGPTLivePartials(t *testing.T) {
+	var mu sync.Mutex
+	var sizes []int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f, _, err := r.FormFile("file")
+		if err != nil {
+			t.Errorf("no file: %v", err)
+			return
+		}
+		b, _ := io.ReadAll(f)
+		mu.Lock()
+		sizes = append(sizes, len(b)-44)
+		n := len(sizes)
+		mu.Unlock()
+		_, _ = io.WriteString(w, `{"text":"words `+strconv.Itoa(n)+`"}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	second := make([]byte, 16000*2)
+	pcm := make(chan []byte)
+	go func() {
+		defer close(pcm)
+		for range 6 {
+			pcm <- second
+			time.Sleep(150 * time.Millisecond)
+		}
+	}()
+	var events []string
+	var evMu sync.Mutex
+	say := func(s string) {
+		evMu.Lock()
+		events = append(events, s)
+		evMu.Unlock()
+	}
+	ChatGPT(context.Background(), Options{Key: "k", Endpoint: srv.URL, Live: true}, pcm, Events{
+		Ready:   func() {},
+		Partial: func(s string) { say("partial " + s) },
+		Final:   func(s string) { say("final " + s) },
+		Fail:    func(m string) { t.Errorf("failed: %s", m) },
+	})
+	time.Sleep(200 * time.Millisecond) // a partial still on its way would be told now, after the final
+	evMu.Lock()
+	defer evMu.Unlock()
+	if len(events) < 2 || !strings.HasPrefix(events[len(events)-1], "final ") {
+		t.Fatalf("events = %v, want partials and the final last", events)
+	}
+	for _, e := range events[:len(events)-1] {
+		if !strings.HasPrefix(e, "partial ") {
+			t.Fatalf("events = %v: something but partials before the final", events)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if sizes[0] < chatGPTLiveMin || sizes[len(sizes)-1] != 6*len(second) {
+		t.Fatalf("sent %v bytes: the first partial too short or the final not the whole recording", sizes)
+	}
+	for i := 1; i < len(sizes); i++ {
+		if sizes[i] < sizes[i-1] {
+			t.Fatalf("sent %v bytes: a partial is not the recording so far", sizes)
+		}
+	}
+}
+
+// A partial the plan refuses turns the partials off; the final still comes.
+func TestChatGPTLiveStopsAskingAfterARefusal(t *testing.T) {
+	var mu sync.Mutex
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		n := calls
+		mu.Unlock()
+		if n == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = io.WriteString(w, `{"text":"the end"}`)
+	}))
+	t.Cleanup(srv.Close)
+	pcm := make(chan []byte)
+	go func() {
+		defer close(pcm)
+		for range 6 {
+			pcm <- make([]byte, 16000*2)
+			time.Sleep(100 * time.Millisecond)
+		}
+	}()
+	var final string
+	ChatGPT(context.Background(), Options{Key: "k", Endpoint: srv.URL, Live: true}, pcm, Events{
+		Ready:   func() {},
+		Partial: func(s string) { t.Errorf("a partial after a refusal: %q", s) },
+		Final:   func(s string) { final = s },
+		Fail:    func(m string) { t.Errorf("failed: %s", m) },
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if final != "the end" || calls != 2 {
+		t.Fatalf("final %q after %d calls, want the final after one refused partial", final, calls)
 	}
 }
