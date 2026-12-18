@@ -73,6 +73,7 @@ import { goTo, ROUTE, routePath, useRoute, type TAccessFocus } from '@/next/rout
 import KitChip from '@/next/features/designly/kit/kit-chip';
 import { kitToView, useKitLink } from '@/next/features/designly/kit/use-kit-link';
 import { useLinkRestored } from '@/next/stores/connection';
+import { useMachine } from '@/next/stores/machines';
 import { useConversationList } from '@/next/stores/conversations';
 import { changeDeck, useDeck } from '@/next/stores/deck';
 import { putDeckPdfAuto } from '@/next/features/designly/deck/api';
@@ -1456,10 +1457,15 @@ const DesignlySiteBody = (props: IBodyProps) => {
 const DesignlySiteLive = (props: IBodyProps) => {
   const card = useCardOf(props.id);
   const gate = useProjectAccess(props.id, card);
-  const ownerSource =
+  const owner =
     !props.chat && !props.pane && gate.state.k === ACCESS.ready && gate.state.access.role === ROLE.owner
       ? gate.state.access.ownerWorkMachine
       : undefined;
+  // The hub names the work machine by its fleet id. A page one runtime serves under the hub (/m/<id>/) knows that
+  // machine only as its own («local»): there the design stays on the page's machine, whose welcome the page has (a
+  // deck's recording asks it for the microphone's recognition), and requests still reach the same runtime.
+  const ownerKnown = useMachine(owner ?? null) !== undefined;
+  const ownerSource = owner && ownerKnown ? owner : undefined;
   const machine = ownerSource || props.machine;
   return (
     <ReplyMachine.Provider value={machine}>

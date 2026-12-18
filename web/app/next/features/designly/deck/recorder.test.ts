@@ -4,10 +4,16 @@ import {
   ChunkUploader,
   CursorSampler,
   EventBatcher,
+  LEVEL_EVERY_MS,
+  PAUSE_PIECE_MAX_MS,
+  PAUSE_PIECE_MIN_MS,
+  PAUSE_QUIET_MS,
+  PauseCutter,
   RecSession,
   VoiceFeed,
   pickMime,
   pickVoiceMime,
+  rmsOf,
   type IRecApi,
   type IRecorderLike,
   type IVoiceEvents,
@@ -480,5 +486,86 @@ describe('VoiceFeed', () => {
     sockets[1]!.events.onLost();
     expect(failures).toEqual([false]);
     expect(sockets).toHaveLength(2);
+  });
+});
+
+describe('PauseCutter', () => {
+  const ROOM = 0.002;
+  const SPEECH = 0.08;
+  // feeds a level for a while, a reading every LEVEL_EVERY_MS; the time of each cut
+  const feed = (cutter: PauseCutter, from: number, ms: number, rms: number, cuts: number[]) => {
+    let t = from;
+    for (; t < from + ms; t += LEVEL_EVERY_MS) {
+      if (cutter.level(rms, t + LEVEL_EVERY_MS)) {
+        cuts.push(t + LEVEL_EVERY_MS);
+        cutter.reset(t + LEVEL_EVERY_MS);
+      }
+    }
+    return t;
+  };
+
+  it('cuts at the first pause after a few seconds of speech', () => {
+    const cutter = new PauseCutter(0);
+    const cuts: number[] = [];
+    let t = feed(cutter, 0, 500, ROOM, cuts);
+    t = feed(cutter, t, PAUSE_PIECE_MIN_MS + 500, SPEECH, cuts);
+    expect(cuts).toEqual([]);
+    const silent = t;
+    feed(cutter, t, PAUSE_QUIET_MS + 300, ROOM, cuts);
+    expect(cuts).toHaveLength(1);
+    expect(cuts[0]).toBeGreaterThanOrEqual(silent + PAUSE_QUIET_MS);
+    expect(cuts[0]).toBeLessThanOrEqual(silent + PAUSE_QUIET_MS + 2 * LEVEL_EVERY_MS);
+  });
+
+  it('does not cut at a short breath, nor a stretch too young', () => {
+    const cutter = new PauseCutter(0);
+    const cuts: number[] = [];
+    let t = feed(cutter, 0, 300, ROOM, cuts);
+    t = feed(cutter, t, 1500, SPEECH, cuts);
+    t = feed(cutter, t, PAUSE_QUIET_MS + 200, ROOM, cuts); // a pause, but too little said yet
+    t = feed(cutter, t, PAUSE_PIECE_MIN_MS, SPEECH, cuts);
+    t = feed(cutter, t, PAUSE_QUIET_MS - 200, ROOM, cuts); // the breath at a comma
+    feed(cutter, t, 800, SPEECH, cuts);
+    expect(cuts).toEqual([]);
+  });
+
+  it('never cuts silence, and cuts speech without pauses at the longest piece', () => {
+    const quiet = new PauseCutter(0);
+    const none: number[] = [];
+    feed(quiet, 0, 60_000, ROOM, none);
+    expect(none).toEqual([]);
+
+    const talk = new PauseCutter(0);
+    const cuts: number[] = [];
+    const t = feed(talk, 0, 1000, ROOM, cuts);
+    feed(talk, t, PAUSE_PIECE_MAX_MS + 1000, SPEECH, cuts);
+    expect(cuts).toEqual([1000 + PAUSE_PIECE_MAX_MS]);
+  });
+
+  it('follows a noisy room, so the noise does not pass for speech', () => {
+    const cutter = new PauseCutter(0);
+    const cuts: number[] = [];
+    // a fan as loud as soft speech, all along: never speech, never cut
+    feed(cutter, 0, 20_000, 0.02, cuts);
+    expect(cuts).toEqual([]);
+    // speech over the fan, then the fan alone again: one cut at the pause
+    const t = feed(cutter, 20_000, PAUSE_PIECE_MIN_MS + 500, 0.15, cuts);
+    feed(cutter, t, PAUSE_QUIET_MS + 300, 0.02, cuts);
+    expect(cuts).toHaveLength(1);
+  });
+
+  it('starts counting again on reset', () => {
+    const cutter = new PauseCutter(0);
+    const cuts: number[] = [];
+    let t = feed(cutter, 0, 300, ROOM, cuts);
+    t = feed(cutter, t, PAUSE_PIECE_MIN_MS + 500, SPEECH, cuts);
+    cutter.reset(t); // the slide changed
+    feed(cutter, t, PAUSE_QUIET_MS + 300, ROOM, cuts);
+    expect(cuts).toEqual([]);
+  });
+
+  it('measures a level as the root mean square', () => {
+    expect(rmsOf(new Float32Array([0.5, -0.5, 0.5, -0.5]))).toBeCloseTo(0.5);
+    expect(rmsOf(new Float32Array([]))).toBe(0);
   });
 });
