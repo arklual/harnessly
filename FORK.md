@@ -7,10 +7,12 @@
 Ветка `klodik`: релизный тег апстрима и сверху наши коммиты. Старые базы лежат ветками `klodik-<версия>`, а то, что
 реально стояло на машине, отмечено тегами `klodik-v<версия>-fish.<n>`.
 
-База: тег GitLab `v0.16.550` (2026-12-04), версия `0.16.550+fish.<n>`. На GitHub апстрим 534→550 лежит одним
-коммитом `klodik-base-v0.16.550` (дерево равно тегу): в истории GitLab есть бинарник на 163 МБ (`5f591f761`, удалён в
-`452218201`), и GitHub такой push не принимает. Наши патчи при следующем переезде — `klodik-base-v0.16.550..klodik`. Без дефиса после `X.Y.Z`: `X.Y.Z-что-то`
-по semver предрелиз, меньше `X.Y.Z`, и страница предлагает «обновиться» до той же базы. Прошлые базы: v0.16.534 — ветка `klodik-0.16.534`, теги `klodik-v0.16.534-fish.1` (с `feat(people)`) и `-fish.2`; v0.16.516 — ветка `klodik-0.16.516`, тег `klodik-v0.16.516-fish.1`; v0.16.399 (с GitHub) — ветка `klodik-fish7`, тег `klodik-v0.16.399-fish.7`; v0.16.397 —
+База: тег GitLab `v0.16.687` (2026-12-18), версия `0.16.687+fish.<n>`. На GitHub апстрим лежит сжатыми коммитами
+`klodik-base-v<версия>` (дерево равно тегу, родитель — прошлая база): в истории GitLab есть бинарник на 163 МБ
+(`5f591f761`, удалён в `452218201`), и GitHub такой push не принимает. Наши патчи при следующем переезде —
+`klodik-base-v0.16.687..klodik`. Без дефиса после `X.Y.Z`: `X.Y.Z-что-то`
+по semver предрелиз, меньше `X.Y.Z`, и страница предлагает «обновиться» до той же базы. Прошлые базы: v0.16.550 — ветка
+`klodik-0.16.550` (бывший `klodik`), теги `klodik-v0.16.550-fish.1`…`-fish.3`; Прошлые базы: v0.16.534 — ветка `klodik-0.16.534`, теги `klodik-v0.16.534-fish.1` (с `feat(people)`) и `-fish.2`; v0.16.516 — ветка `klodik-0.16.516`, тег `klodik-v0.16.516-fish.1`; v0.16.399 (с GitHub) — ветка `klodik-fish7`, тег `klodik-v0.16.399-fish.7`; v0.16.397 —
 ветки `klodik-0.16.397`, `klodik-antigravity` (стоял как `0.16.397+fish.5`); v0.16.355 —
 теги `klodik-v0.16.355-fish.1`, `klodik-v0.16.355-fish.2` (с `feat(people)`); v0.16.283 — `klodik-v0.16.283-fish.1`;
 `upstream/main` f8bd105e — `klodik-v0.16.200-fish.3`; v0.16.200 — `klodik-v0.16.200-fish.1` и ветка
@@ -42,6 +44,12 @@ v0.16.154 (откачен из-за багов) — `klodik-0.16.154`; v0.16.86 
 - `fix(composer)`: Enter отправляет на ноутбуке с сенсорным экраном. Переносом строки он остаётся, только когда у
   устройства нет ни мыши, ни тачпада, и никогда на Windows: Chrome там говорит `any-pointer: fine` = нет и на ноутбуке с
   тачпадом (`enterIsNewline` в `composer/keys.ts`).
+- `feat(connect)` (приложение): сторона рантайма у Harnessly Connect с v0.16.687 в апстриме (наш MR «Где работает…»,
+  620c0c0da, и их правки HRN-2201/2209), а само приложение для ноутбука апстрим выпускает в
+  `ly-solutions/harnessly-connect`. Наши ноутбуки ставят и обновляют его из релизов `connect-v*` этого репозитория, поэтому
+  у нас остаются `cmd/connect`, `cmd/connect-sign`, `.github/workflows/connect-release.yml` и
+  `DefaultReleases = "arklual/harnessly"` в `internal/connect/install.go`.
+
 Убрано, потому что это теперь делает хаб:
 - `feat(people)` (личное и рабочее на одной машине, был с v0.16.355 по `klodik-v0.16.534-fish.1`): с 2026-12-04
   разделение держат пространства хаба `hub.klodik.tech` («arklual — личное», «Маша — личное», «Общее» — эта машина).
@@ -69,6 +77,7 @@ v0.16.154 (откачен из-за багов) — `klodik-0.16.154`; v0.16.86 
 - ACP-мост Antigravity (`harnessly antigravity-acp`, `internal/agents/antigravity/acpbridge`,
   `cmd/runtime/v2_agyinput.go`), с ним уровень модели из списка, продолжение хода после временной ошибки бэкенда и
   bypass в выборе режима рядом с мостом (вошёл в GitLab как HRN-1863, v0.16.516);
+- Harnessly Connect: протокол, FUSE, `connect-bash`, `connect-chat`, «Где работает…» (v0.16.687);
 - модель диктовки «Подписка ChatGPT» (`internal/voice/cloud/chatgpt.go`, наш PR #20, вошёл в main 2026-11-06).
 
 ## Обновление
@@ -100,12 +109,7 @@ v0.16.154 (откачен из-за багов) — `klodik-0.16.154`; v0.16.86 
 Без Actions можно вынуть страницу из релизного бинаря (`extract_embed.py <релиз>/runtime dist web/dist`) и прогнать
 `python3 -I scripts/klodik-dist.py web/dist`: скрипт ставит наше название и значок прямо в собранные файлы.
 
-## Harnessly Connect (branch `klodik-connect`)
+## Harnessly Connect
 
-An app on the person's laptop that gives the agents of this standalone runtime the laptop's files and shell while
-Claude Code stays on the server: see docs/connect.md. Files: `internal/connect` (protocol, device, server, wrapper,
-FUSE mount, folder registry), `cmd/connect` (the app: tray, window, journal, autostart, self-update), `cmd/connect-bash`,
-`cmd/connect-chat` (also the Claude launcher `claude-connect`), `cmd/connect-sign`, `cmd/runtime/connect_routes.go`,
-`internal/hlcli/connect.go`, `.github/workflows/connect-release.yml`. Touches upstream code in four places, all through
-`internal/connect/remote` (a device folder is left as it is): `tmux.ResolveExistingDir` and `CreateSession`,
-`launch.ResolveCwd`, and v2 projects (`convo.dirHere`). An upstream sync must keep those.
+Сторона рантайма — апстрим (docs/connect.md). У нас только приложение (`cmd/connect`, `cmd/connect-sign`) и его релизы
+`connect-v*` в arklual/harnessly; см. патч `feat(connect)` выше.
