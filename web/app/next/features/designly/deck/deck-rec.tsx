@@ -8,7 +8,14 @@ import {
   sendDeckEvents,
   startDeckRec,
 } from '@/next/features/designly/deck/api';
-import { canCapture, makeRecorder, openCapture, stopStream } from '@/next/features/designly/deck/capture';
+import {
+  canCapture,
+  makeRecorder,
+  openCapture,
+  stopStream,
+  watchPauses,
+  type IPauseWatch,
+} from '@/next/features/designly/deck/capture';
 import { formatClock } from '@/next/features/designly/deck/clock';
 import { useDeckPlay, type IDeckPlayHost } from '@/next/features/designly/deck/deck-play';
 import {
@@ -84,6 +91,10 @@ const DeckRec = ({ host, machine, artifact, onFinished, onExit, onPaused }: IDec
 
   const session = useRef<RecSession | null>(null);
   const feed = useRef<VoiceFeed | null>(null);
+  // a recognition without partials (ChatGPT's) is cut at the pauses, so its text comes every few seconds
+  const pauses = useRef<IPauseWatch | null>(null);
+  // when the script on screen began (the slide, a retake): a stretch older than that does not move the prompter
+  const scriptAt = useRef(0);
   const stream = useRef<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const live = useRef(false);
@@ -107,6 +118,8 @@ const DeckRec = ({ host, machine, artifact, onFinished, onExit, onPaused }: IDec
     if (!s || phase !== REC_PHASE.live) return;
     setPhase(REC_PHASE.finishing);
     feed.current?.stop();
+    pauses.current?.stop();
+    pauses.current = null;
     try {
       const rec = await s.finish();
       live.current = false;
@@ -190,18 +203,25 @@ const DeckRec = ({ host, machine, artifact, onFinished, onExit, onPaused }: IDec
       setCamera(capture.camera);
       const audioMime = pickVoiceMime((m) => MediaRecorder.isTypeSupported(m));
       if (hasFeature(machine, 'voice') && capture.stream.getAudioTracks().length > 0) {
+        const voiceAudio = new MediaStream(capture.stream.getAudioTracks());
         const voice = new VoiceFeed({
-          audio: new MediaStream(capture.stream.getAudioTracks()),
+          audio: voiceAudio,
           mime: audioMime,
           makeRecorder,
-          open: (events) => openDictation(machine, dictationLangOf(locale()), voiceSettings(), events),
+          open: (events) => openDictation(machine, dictationLangOf(locale()), voiceSettings(), events, true),
           now: () => created.ms(),
           onPartial: (text) => setPrompter((p) => advance(p, text)),
-          onFinal: (text, t0) => created.event({ k: 'asr', t0, text }),
+          onFinal: (text, t0) => {
+            created.event({ k: 'asr', t0, text });
+            // a final moves the prompter too (the only text of a recognition without partials), unless its stretch
+            // began before the script on screen: the words of a slide left or of a take started over
+            if (t0 >= scriptAt.current) setPrompter((p) => advance(p, text));
+          },
           onFailure: () => setByVoice(false),
         });
         feed.current = voice;
         voice.start();
+        if (voiceSettings().engine === 'chatgpt') pauses.current = watchPauses(voiceAudio, () => voice.rotate());
         setByVoice(true);
       }
       setHint(true);
@@ -212,6 +232,8 @@ const DeckRec = ({ host, machine, artifact, onFinished, onExit, onPaused }: IDec
       cancelled = true;
       feed.current?.stop();
       feed.current = null;
+      pauses.current?.stop();
+      pauses.current = null;
       // leaving without «Готово» (the scene was closed from outside): nothing keeps the devices on
       if (live.current) stopStream(stream.current);
     };
@@ -242,7 +264,11 @@ const DeckRec = ({ host, machine, artifact, onFinished, onExit, onPaused }: IDec
     if (phase !== REC_PHASE.live || !slide) return;
     session.current?.event({ k: 'slide', page: slide.id, i: index });
     // a new slide is a new stretch of speech for the recognition, but the first one is already open
-    if (prevIndex.current !== null && prevIndex.current !== index) feed.current?.rotate();
+    if (prevIndex.current !== null && prevIndex.current !== index) {
+      scriptAt.current = session.current?.ms() ?? 0;
+      pauses.current?.reset();
+      feed.current?.rotate();
+    }
     prevIndex.current = index;
     // only a move to another slide is an event
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -289,6 +315,7 @@ const DeckRec = ({ host, machine, artifact, onFinished, onExit, onPaused }: IDec
     if (!s || phase !== REC_PHASE.live) return;
     if (paused) {
       s.resume();
+      pauses.current?.reset();
       feed.current?.resume();
     } else {
       s.pause();
@@ -301,6 +328,8 @@ const DeckRec = ({ host, machine, artifact, onFinished, onExit, onPaused }: IDec
   const retake = () => {
     if (!slide || phase !== REC_PHASE.live) return;
     session.current?.event({ k: 'retake', page: slide.id });
+    scriptAt.current = session.current?.ms() ?? 0;
+    pauses.current?.reset();
     feed.current?.rotate();
     setTake((n) => n + 1);
     toast(t('next.deck.rec.retakeToast', { n: index + 1 }));

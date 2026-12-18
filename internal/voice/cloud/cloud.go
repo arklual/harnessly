@@ -17,6 +17,9 @@ type Options struct {
 	Hints []string
 	// Endpoint overrides the provider's address; for tests only (the runtime never takes it from a person).
 	Endpoint string
+	// Live says the page wants the text while the person speaks (a deck's prompter follows it): an engine without a
+	// stream (ChatGPT's) then recognizes what it has so far every few seconds and reports it as a partial.
+	Live bool
 }
 
 // Events are what a recognition reports. Ready is called once, when the provider accepted the session and audio may
