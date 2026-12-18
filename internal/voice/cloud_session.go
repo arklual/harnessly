@@ -54,7 +54,7 @@ func parseDict(v any) []dict.Entry {
 }
 
 // cloudDial prepares the connection of a cloud engine: the saved key is read now, so a missing one is told at the start.
-func (s *Server) cloudDial(engine string, words []dict.Entry, lang string) (dialFunc, *failure) {
+func (s *Server) cloudDial(engine string, words []dict.Entry, lang string, live bool) (dialFunc, *failure) {
 	fn := s.cfg.Cloud[engine]
 	if fn == nil && engine == engineOpenAI {
 		fn = cloud.OpenAI
@@ -79,7 +79,7 @@ func (s *Server) cloudDial(engine string, words []dict.Entry, lang string) (dial
 	if err != nil || key == "" {
 		return nil, &failure{noKey.String(), "failed"}
 	}
-	opts := cloud.Options{Lang: lang, Key: key, Folder: folder, Hints: dict.Hints(words)}
+	opts := cloud.Options{Lang: lang, Key: key, Folder: folder, Hints: dict.Hints(words), Live: live}
 	return func(ctx context.Context) (net.Conn, error) {
 		client, server := net.Pipe()
 		go serveCloud(ctx, server, fn, opts)
