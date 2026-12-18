@@ -433,6 +433,81 @@ export class VoiceFeed {
   }
 }
 
+// ---- cutting the stretches at the speaker's pauses
+
+/** A recognition that answers a stretch only once it ends (the ChatGPT plan's: no partials) is cut at the speaker's
+ *  pauses, so its text comes every few seconds and moves the prompter. A stretch is cut once its speech has run this
+ *  long… */
+export const PAUSE_PIECE_MIN_MS = 4000;
+/** …and holds this much speech… */
+export const PAUSE_VOICED_MIN_MS = 500;
+/** …at a pause at least this long: the end of a sentence, not the breath at a comma. A piece of a phrase loses the
+ *  words around it, and the recognition hears it much worse (measured: 2–3 s pieces came out garbled, whole sentences
+ *  of 4–9 s nearly word for word). */
+export const PAUSE_QUIET_MS = 500;
+/** Speech that runs on without a pause is cut after this long all the same. */
+export const PAUSE_PIECE_MAX_MS = 15_000;
+/** How often the microphone's level is read. */
+export const LEVEL_EVERY_MS = 100;
+/** How fast the room's level follows a louder room, per reading: about a minute to settle. */
+const FLOOR_RISE = 0.002;
+
+/**
+ * Says when to cut a recognition stretch, from the microphone's level (the RMS of its samples, 0…1) read every
+ * LEVEL_EVERY_MS. The room's level is followed (the quietest reading, rising slowly when the room gets louder), so a fan
+ * does not pass for speech. A stretch without speech is never cut: it would only send silence. Pure: the caller reads
+ * the level and the clock, cuts, and calls `reset`.
+ */
+export class PauseCutter {
+  private start: number;
+  private last: number;
+  private voicedMs = 0;
+  private quietMs = 0;
+  /** When the stretch's speech began; null while it has none. */
+  private spoke: number | null = null;
+  private floor: number | null = null;
+
+  constructor(now: number) {
+    this.start = now;
+    this.last = now;
+  }
+
+  /** A new stretch began: this cutter's cut, a turn of the slide, a retake, a resume. */
+  reset(now: number): void {
+    this.start = now;
+    this.last = now;
+    this.voicedMs = 0;
+    this.quietMs = 0;
+    this.spoke = null;
+  }
+
+  /** Takes a reading; true when the stretch should be cut now. */
+  level(rms: number, now: number): boolean {
+    const step = Math.max(0, Math.min(now - this.last, 1000));
+    this.last = now;
+    this.floor =
+      this.floor === null || rms < this.floor ? rms : this.floor + (rms - this.floor) * FLOOR_RISE;
+    const voiced = rms > Math.max(0.01, this.floor * 3);
+    const quiet = rms < Math.max(0.006, this.floor * 2);
+    if (voiced) {
+      this.voicedMs += step;
+      this.spoke ??= Math.max(this.start, now - step);
+    }
+    this.quietMs = quiet ? this.quietMs + step : 0;
+    if (this.voicedMs < PAUSE_VOICED_MIN_MS || this.spoke === null) return false;
+    // the piece is measured from its first words: the silence before them makes no piece longer
+    const spoken = now - this.spoke;
+    return (spoken >= PAUSE_PIECE_MIN_MS && this.quietMs >= PAUSE_QUIET_MS) || spoken >= PAUSE_PIECE_MAX_MS;
+  }
+}
+
+/** The level of a run of samples: their root mean square. */
+export const rmsOf = (samples: Float32Array): number => {
+  let sum = 0;
+  for (const v of samples) sum += v * v;
+  return samples.length > 0 ? Math.sqrt(sum / samples.length) : 0;
+};
+
 // ---- the session
 
 export interface IRecApi {

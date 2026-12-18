@@ -240,7 +240,8 @@ func (ss *session) onClient(raw []byte) {
 		lang, _ := msg.Get("lang")
 		eng, _ := msg.Get("engine")
 		words, _ := msg.Get("dict")
-		ss.start(lang, eng, words)
+		live, _ := msg.Get("live")
+		ss.start(lang, eng, words, live == true)
 	case "stop":
 		if !ss.started || ss.ended || ss.stopping {
 			return
@@ -286,7 +287,7 @@ func (ss *session) finish(f *failure) {
 	}
 }
 
-func (ss *session) start(lang, eng, words any) {
+func (ss *session) start(lang, eng, words any, live bool) {
 	if ss.started || ss.ended {
 		return
 	}
@@ -305,7 +306,7 @@ func (ss *session) start(lang, eng, words any) {
 	var dial dialFunc
 	if engine != "" && engine != "local" {
 		var f *failure
-		if dial, f = ss.s.cloudDial(engine, ss.dict, resolved); f != nil {
+		if dial, f = ss.s.cloudDial(engine, ss.dict, resolved, live); f != nil {
 			ss.finish(f)
 			return
 		}
