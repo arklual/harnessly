@@ -22,7 +22,7 @@ import (
 // app in the person's own folder, pairs it with the code, turns autostart on and starts it.
 
 // DefaultReleases is the GitHub repository whose connect-v* releases the install script downloads.
-const DefaultReleases = "arklual/harnessly"
+const DefaultReleases = "ly-solutions/harnessly-connect"
 
 var (
 	codeRe    = regexp.MustCompile(`^hx_[a-z2-7]{24}$`)
