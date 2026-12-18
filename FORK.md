@@ -90,18 +90,15 @@ v0.16.154 (откачен из-за багов) — `klodik-0.16.154`; v0.16.86 
       env GIT_ASKPASS=$HOME/.tbot-gitlab/askpass.sh GIT_TERMINAL_PROMPT=0 git fetch gitlab
     git worktree add .worktrees/kXYZ -b klodik-X.Y.Z vX.Y.Z   # основная папка обычно грязная: переезд в worktree
     git cherry-pick -x <наши коммиты>   # список: git log --oneline <прошлый тег>..<прошлая ветка>, без docs(fork)/style
-    git push origin klodik-new                       # Actions собирает страницу
-    gh run watch -R arklual/harnessly <id>
-    rm -rf web/dist && gh run download <id> -R arklual/harnessly -n web-dist -D web/dist
-    systemd-run --user --scope -p MemoryMax=1800M -- \
-      env CGO_ENABLED=0 go build -p 2 -trimpath -tags webui \
-      -ldflags "-s -w -X github.com/ly-solutions/harnessly/internal/agent.BuildVersion=X.Y.Z+fish.1" \
-      -o bin/runtime ./cmd/runtime
-    # без тега версия X.Y.Z-main.<sha>+fish.1: она меньше X.Y.Z, и выход релиза проверка обновлений покажет
-    install -m755 bin/runtime ~/.local/bin/harnessly-runtime
-    go build -trimpath -ldflags "-s -w -X github.com/ly-solutions/harnessly/internal/hlcli.Version=X.Y.Z+fish.1" \
-      -o bin/harnessly ./cmd/harnessly                               # браузеру нужна команда `harnessly browser`
-    install -m755 bin/harnessly ~/.local/bin/harnessly
+    git push origin klodik-new                       # klodik web: lint, typecheck, тесты страницы
+    # Бинарники собирает Actions (klodik bin): ни этой машине, ни arklual-dev не хватает памяти на go build рантайма
+    # (один пакет хочет больше 3.5 ГБ; на arklual-dev сборка выбила OOM-ом прод — YouTrack и hindsight, 2026-12-18).
+    git tag bin/fork/X.Y.Z+fish.1 && git push origin bin/fork/X.Y.Z+fish.1   # и bin/hub/X.Y.Z, bin/arklual/X.Y.Z
+    gh run download <id> -R arklual/harnessly -n bin-fork -D ~/.cache/klodik-release/X.Y.Z/fork   # SHA256SUMS внутри
+    # хаб: ветки klodik-hub-X.Y.Z и klodik-arklual-X.Y.Z на klodik-base-vX.Y.Z; выкат — скрипты в
+    # ~/.cache/klodik-release/0.16.687/ (hub-install.sh от root, fork-install.sh) с бэкапом и откатом
+    install -m755 fork/runtime ~/.local/bin/harnessly-runtime
+    install -m755 fork/harnessly ~/.local/bin/harnessly              # браузеру нужна команда `harnessly browser`
     printf '{"version": "X.Y.Z+fish.1", "commit": "<sha>"}\n' > ~/.local/share/harnessly/release.json
     # RUNTIME_RELEASE_FILE: /api/health отвечает версией из него, а не из ldflags
     systemctl --user restart harnessly-runtime                      # KillMode=process: вкладки живут
