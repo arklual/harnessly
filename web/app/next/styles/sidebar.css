@@ -2054,3 +2054,24 @@ html[data-theme='dark'] .hx-metis-mark {
     transition: none;
   }
 }
+
+/* The inbox layout of the chat list (features/sidebar/group.ts, inboxOf): one list across the projects. */
+.hx-group__count {
+  font-variant-numeric: tabular-nums;
+  color: var(--hx-fg-4, var(--hx-fg-3));
+}
+.hx-group[data-inbox='attention'] > .hx-group__label {
+  color: var(--hx-fg-2);
+}
+/* A row of the inbox names its project after the title, quietly, and gives way to the title when the row is narrow. */
+.hx-item__tag {
+  margin-left: var(--hx-space-2);
+  flex: 0 1 auto;
+  max-width: 40%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--hx-text-xs);
+  color: var(--hx-fg-3);
+}

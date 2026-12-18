@@ -149,6 +149,8 @@ export interface IChatRowProps {
   enter?: IRowEnter;
   /** Set on a chat that delegated chats: whether they show under it. */
   kidsOpen?: boolean;
+  /** The inbox names where the chat lives (its project or app) after the title; absent elsewhere. */
+  tag?: string;
 }
 
 export interface IRowEnter {
@@ -174,6 +176,7 @@ const ChatRow = ({
   handlers,
   enter,
   kidsOpen,
+  tag,
 }: IChatRowProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuMount, setMenuMount] = useState<TMenuMount>(MENU_MOUNT.none);
@@ -249,6 +252,7 @@ const ChatRow = ({
             </span>
           )}
           <span className="hx-item__title">{chat.launch ? chat.launch.model : chat.title}</span>
+          {tag && <span className="hx-item__tag">{tag}</span>}
         </button>
       ) : (
         <RenameField
