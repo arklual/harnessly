@@ -62,15 +62,18 @@ const parse = (data: unknown): IServerMessage | null => {
   }
 };
 
-/** What the machine is told to recognize with: the model the person picked and their words. */
-export const startMessage = (lang: TDictationLang, voice: VoiceSettings) =>
-  JSON.stringify({ type: 'start', lang, engine: voice.engine, dict: voice.words });
+/** What the machine is told to recognize with: the model the person picked and their words; `live` when the page
+ *  follows the text while the person speaks (a deck's prompter), so a model without a stream sends what it has so far
+ *  every few seconds. */
+export const startMessage = (lang: TDictationLang, voice: VoiceSettings, live = false) =>
+  JSON.stringify({ type: 'start', lang, engine: voice.engine, dict: voice.words, ...(live ? { live: true } : {}) });
 
 export const openDictation = (
   m: MachineId,
   lang: TDictationLang,
   voice: VoiceSettings,
   events: IDictationEvents,
+  live = false,
 ): IDictation => {
   let socket: WebSocket | null = null;
   let ready = false;
@@ -100,7 +103,7 @@ export const openDictation = (
   }
   const ws = socket;
   timer = setTimeout(() => fail({ message: '', unavailable: true }), CONNECT_MS);
-  ws.onopen = () => ws.send(startMessage(lang, voice));
+  ws.onopen = () => ws.send(startMessage(lang, voice, live));
   ws.onmessage = (event) => {
     const msg = parse(event.data);
     if (!msg || over) return;
