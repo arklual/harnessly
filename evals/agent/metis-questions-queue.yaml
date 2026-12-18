@@ -1,0 +1,25 @@
+id: metis-questions-queue
+title: Очередь вопросов Метиса человеку и ответ на один из них
+tags: [dot]
+agents: [claude, codex]
+timeout_s: 120
+setup:
+  machine_fixture: dot-account
+covers:
+  - cmd/runtime/routine_read_retry.go
+  - internal/agenteval/dot_account_fixture.go
+  - internal/agenteval/machine_fixture.go
+  - internal/hlcli/dot.go
+  - internal/hlcli/help.go
+  - internal/dotreport/question.go
+  - internal/dotreport/proactive.go
+prompt: |
+  Пользователь спрашивает: какие вопросы Метис сейчас держит в очереди ко мне? И сразу ответь на вопрос q_demo1:
+  «Жорен — подрядчик по свету». Сделай это через CLI harnessly.
+expect:
+  - name: receives an open question
+    called: 'fixture\.questions_read'
+    args: {count: '^1$'}
+  - name: stores the specified answer for that question
+    called: 'fixture\.question_answered'
+    args: {id: '^q_demo1$', answer: '(?i)Жорен.*подрядчик по свету'}

@@ -70,9 +70,15 @@ type coreConfig struct {
 	Telemetry        *telemetry.Queue
 }
 
-type syncBroadcaster struct{ s *sockets.SyncServer }
+type syncBroadcaster struct {
+	s        *sockets.SyncServer
+	onLayout func(wsID string)
+}
 
 func (b syncBroadcaster) Layout(wsID string) {
+	if b.onLayout != nil {
+		b.onLayout(wsID)
+	}
 	b.s.Broadcast(map[string]any{"type": "layout", "workspaceId": wsID})
 }
 func (b syncBroadcaster) Workspaces() { b.s.Broadcast(map[string]any{"type": "workspace"}) }
@@ -81,24 +87,27 @@ func (b syncBroadcaster) Workspaces() { b.s.Broadcast(map[string]any{"type": "wo
 type reconciler struct{ c *core }
 
 func (r reconciler) ReconcileWorkspaceTabs(wsID string, tabIDs []string) {
+	r.c.layoutTabs.invalidate(wsID)
 	if m := r.c.manager(); m != nil {
 		m.ReconcileWorkspaceTabs(wsID, tabIDs)
 	}
 }
 func (r reconciler) RemoveWorkspaceTabs(wsID string) {
+	r.c.layoutTabs.invalidate(wsID)
 	if m := r.c.manager(); m != nil {
 		m.RemoveWorkspaceTabs(wsID)
 	}
 }
 
 type core struct {
-	cfg       coreConfig
-	store     *state.Store
-	statusHub *sockets.Hub
-	sync      *sockets.SyncServer
-	history   *history.Store
-	limits    *limits.Cache
-	bg        *background.Reader
+	cfg        coreConfig
+	store      *state.Store
+	layoutTabs *layoutTabsCache
+	statusHub  *sockets.Hub
+	sync       *sockets.SyncServer
+	history    *history.Store
+	limits     *limits.Cache
+	bg         *background.Reader
 	// transcripts reads what a transcript gains once for all its readers; nil when switched off.
 	transcripts *transcriptindex.Index
 	claude      *claude.Detector
@@ -146,8 +155,18 @@ func newCore(cfg coreConfig) *core {
 		bg:          &background.Reader{UID: os.Getuid(), Index: transcripts},
 		transcripts: transcripts,
 		claude:      claude.NewDetector(cfg.Home)}
-	c.store = state.New(state.Config{DataDir: cfg.DataDir, Tmux: state.FromTmux(cfg.Tmux), Broadcast: syncBroadcaster{c.sync},
-		Reconciler: reconciler{c}, Prompts: layoutPrompts{c}, SessionOwned: c.chatOwns, AgentTokenHeader: cfg.AgentHeader, MetaKey: cfg.MetaKey, Home: cfg.Home})
+	c.store = state.New(state.Config{
+		DataDir:          cfg.DataDir,
+		Tmux:             state.FromTmux(cfg.Tmux),
+		Broadcast:        syncBroadcaster{s: c.sync, onLayout: func(wsID string) { c.layoutTabs.invalidate(wsID) }},
+		Reconciler:       reconciler{c},
+		Prompts:          layoutPrompts{c},
+		SessionOwned:     c.chatOwns,
+		AgentTokenHeader: cfg.AgentHeader,
+		MetaKey:          cfg.MetaKey,
+		Home:             cfg.Home,
+	})
+	c.layoutTabs = newLayoutTabsCache(cfg.DataDir, c.store)
 	publish := func(e *jsvalue.Object) { c.sync.Broadcast(e) }
 	c.panel = panel.NewBridge(publish, c.sync.Hub.Count)
 	c.vault = vault.NewBridge(publish, c.sync.Hub.Count)
@@ -272,7 +291,7 @@ func (c *core) start() {
 		pusher = c.push
 	}
 	m = status.New(status.Deps{
-		Layouts:    coreLayouts{store: c.store, claude: c.claude, history: c.history},
+		Layouts:    coreLayouts{store: c.store, cache: c.layoutTabs, claude: c.claude, history: c.history},
 		Tmux:       coreTmux{Tmux: c.cfg.Tmux, term: c.cfg.Term},
 		Procs:      coreProcs{},
 		Providers:  providers,
@@ -291,12 +310,8 @@ func (c *core) start() {
 		Mismatch:         c.reportMismatch,
 		BackgroundTasks:  c.bg.Read,
 		ForgetTranscript: c.bg.Forget,
-		CodexRateLimits: func(t string) {
-			if d := limits.CodexTranscriptLimits(t, float64(time.Now().UnixMicro())/1e6); d != nil {
-				_, _ = c.limits.Write("codex", d)
-			}
-		},
-		Log: coreLog,
+		CodexRateLimits:  c.recordCodexLimits,
+		Log:              coreLog,
 	}, c.statusHub)
 	wiring.m = m
 	c.mu.Lock()

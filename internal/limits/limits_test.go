@@ -241,3 +241,41 @@ func TestCodexTranscriptTail(t *testing.T) {
 		t.Fatal("a missing transcript has no limits")
 	}
 }
+
+func TestExhaustedResetFreshIgnoresOldSample(t *testing.T) {
+	now := float64(20_000)
+	data := Data{"ts": now - 60, "five_hour": Data{"used_percentage": float64(100), "resets_at": now + 800, "at": now - 600},
+		"seven_day": Data{"used_percentage": float64(100), "resets_at": now + 900}}
+	if got := ExhaustedResetFresh(data, now, 300); got != now+900 {
+		t.Fatalf("got %v, want the fresh weekly reset", got)
+	}
+	delete(data, "seven_day")
+	if got := ExhaustedResetFresh(data, now, 300); got != 0 {
+		t.Fatalf("old sample still blocked launch: %v", got)
+	}
+}
+
+func TestRefused(t *testing.T) {
+	now := float64(20_000)
+	cases := []struct {
+		name string
+		data Data
+		want bool
+	}{
+		{"nil is unknown, not refused", nil, false},
+		{"healthy 75%", Data{"ts": now, "seven_day": Data{"used_percentage": 75.0, "resets_at": now + 900}}, false},
+		{"exhausted 100% before reset", Data{"ts": now, "seven_day": Data{"used_percentage": 100.0, "resets_at": now + 900}}, true},
+		{"exhausted 100% after reset", Data{"ts": now, "seven_day": Data{"used_percentage": 100.0, "resets_at": now - 10}}, false},
+		{"profile error rejected", Data{"ts": now - 10, "error": Data{"message": "refused", "at": now, "rejected": true}}, true},
+		{"stale profile error rejected", Data{"ts": now, "error": Data{"message": "refused", "at": now - 10, "rejected": true}}, false},
+		{"transient network error is not refused", Data{"ts": now - 10, "error": Data{"message": "timeout", "at": now}}, false},
+		{"codexbarError rejected", Data{"ts": now, "codexbarError": Data{"message": "Codex: HTTP 403", "at": now, "rejected": true}}, true},
+		{"codexbarError expired sign-in", Data{"ts": now, "codexbarError": Data{"message": "Codex: вход Codex истёк, откройте Codex на машине", "at": now}}, true},
+		{"codexbarError timeout is not refused", Data{"ts": now, "codexbarError": Data{"message": "Codex: fetch failed", "at": now}}, false},
+	}
+	for _, tc := range cases {
+		if got := Refused(tc.data, now); got != tc.want {
+			t.Errorf("%s: Refused = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

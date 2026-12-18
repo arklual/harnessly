@@ -1,5 +1,6 @@
 // What each agent can be asked to run, as the machine reports it (machine.agents[].models): the picker over the field
 // shows these models and, per model, the depths of thinking it takes. A model's id is what the CLI takes in --model.
+import { connectionModel, connectionEffort } from '@/next/features/settings/connection-defaults';
 import {
   PROVIDERS,
   type AgentInstallStatus,
@@ -38,6 +39,42 @@ export interface IPickerAgent {
   status: AgentInstallStatus;
 }
 
+export const AGY_MAIN_MODES = ['boost', 'workflow', 'goal'] as const;
+export const AGY_ADVANCED_MODES = ['swarm', 'teamwork', 'grill'] as const;
+export const AGY_MODES = [...AGY_MAIN_MODES, ...AGY_ADVANCED_MODES] as const;
+export type AgyMode = (typeof AGY_MODES)[number];
+
+export const isAgyMode = (value: unknown): value is AgyMode =>
+  typeof value === 'string' && (AGY_MODES as readonly string[]).includes(value);
+
+export const AGY_MODE_SLASH: Record<AgyMode, string> = {
+  boost: '/boost',
+  workflow: '/run-workflow',
+  goal: '/goal',
+  swarm: '/swarm',
+  teamwork: '/teamwork',
+  grill: '/grill-me',
+};
+
+export const AGY_MODE_ICON: Record<AgyMode, string> = {
+  boost: 'zap',
+  workflow: 'workflow',
+  goal: 'sparkles',
+  swarm: 'layers',
+  teamwork: 'users',
+  grill: 'message-circle',
+};
+
+export const applyAgyMode = (
+  text: string,
+  choice?: { provider?: Provider | null; agyMode?: AgyMode | null } | null,
+): string => {
+  if (!choice || choice.provider !== 'antigravity' || !choice.agyMode) return text;
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.startsWith('/')) return text;
+  return `${AGY_MODE_SLASH[choice.agyMode]} ${trimmed}`;
+};
+
 export interface IModelChoice {
   provider: Provider;
   /** The profile of the group the model is from; null or absent on Claude and Codex themselves. */
@@ -49,6 +86,8 @@ export interface IModelChoice {
   ultracode: boolean;
   /** The CLI's fast mode, on a model that runs it; absent is off. */
   fast?: boolean;
+  /** Antigravity's slash-command execution mode (Boost, Dynamic Workflows, Goal, Swarm, Teamwork, Grill-me). */
+  agyMode?: AgyMode | null;
   /** How the agent asks before it acts; null or absent: the machine's default, for a chat that never chose. */
   permission?: PermissionMode | null;
 }
@@ -237,14 +276,18 @@ export const modelName = (agent: IPickerAgent, model: string | null): string => 
   return spokenId(model) || model;
 };
 
-/** A new chat starts on the agent's first model at its default depth. */
-export const firstChoice = (agent: IPickerAgent): IModelChoice => ({
-  provider: agent.provider,
-  ...profileOf(agent),
-  model: agent.models[0].id,
-  effort: agent.models[0].defaultEffort,
-  ultracode: false,
-});
+// A vendor profile behind a CLI has its own model order and effort defaults.
+export const firstChoice = (agent: IPickerAgent): IModelChoice => {
+  const native = !agent.profile || (agent.provider === 'codex' && agent.profile.startsWith('cx-'));
+  const model = native ? connectionModel(agent.provider, agent.models) : agent.models[0];
+  return {
+    provider: agent.provider,
+    ...profileOf(agent),
+    model: model.id,
+    effort: native ? connectionEffort(model) : model.defaultEffort,
+    ultracode: false,
+  };
+};
 
 /** A model change keeps the depth when the new model takes it, else takes the new model's default; ultracode stays
  *  on only on a model that runs it. */

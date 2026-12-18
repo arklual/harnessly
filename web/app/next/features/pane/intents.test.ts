@@ -159,6 +159,20 @@ describe('planIntents', () => {
     expect(next?.apply.map((x) => x.id)).toEqual(['d9']);
   });
 
+  it('keeps the hub and settles generated HTML pages without opening them', () => {
+    const pages = Array.from({ length: 10 }, (_, n) =>
+      intent(String(n), open('browser', 'localhost:3000/page' + n + '.html?v=2', { auto: true })),
+    );
+    const list = [
+      intent('hub', open('browser', 'localhost:3000/docs/')),
+      ...pages,
+      intent('file', open('files', '/work/other.html', { auto: true })),
+    ];
+    const plan = planIntents(list, [], NOW, { auto: true });
+    expect(plan?.apply.map((item) => item.id)).toEqual(['hub']);
+    expect(plan?.settled).toHaveLength(list.length);
+  });
+
   it('reloads do not take the place of opens in a burst', () => {
     const list = [
       intent('o1', open('task', 'PROJ-1'), NOW + 1),
@@ -246,5 +260,23 @@ describe('requestsOf', () => {
     });
     expect(placed.next.active).toBe('mine');
     expect(placed.next.unread).toEqual(['shot']);
+  });
+});
+
+it('applies an external browser intent only on a native desktop and keeps its URL', () => {
+  const intent: IPaneIntent = {
+    id: 'outside',
+    command: { kind: 'open', tab: 'native-browser', target: 'https://example.com/a' },
+    createdAt: 100,
+    appliedAt: null,
+    appliedOn: null,
+  };
+  expect(planIntents([intent], null, 100, { auto: true })).toBeNull();
+  const native = planIntents([intent], null, 100, { auto: true, nativeBrowser: true });
+  expect(native).toEqual({ apply: [intent], settled: ['outside'] });
+  expect(requestOf(intent.command)).toEqual({
+    k: 'agent-browser',
+    nativeUrl: 'https://example.com/a',
+    reload: false,
   });
 });

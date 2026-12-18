@@ -54,6 +54,7 @@ export interface IChatHeaderProps {
   onOpenDrawer: () => void;
   onNewChat?: () => void;
   pane: { open: boolean; onToggle: () => void } | null;
+  paneLayout?: 'open' | 'wide';
   /** The agent's terminal: shown while the chat's agent runs on a machine that serves it. */
   terminal: IHeaderToggle | null;
   background: IHeaderBackground | null;
@@ -82,6 +83,7 @@ const ChatHeader = ({
   onOpenDrawer,
   onNewChat,
   pane,
+  paneLayout,
   terminal,
   background,
   goal = null,
@@ -222,6 +224,7 @@ const ChatHeader = ({
       onMerge={actions.onMerge && chat.canMerge ? () => actions.onMerge?.(chat.id) : undefined}
       onContinue={actions.onContinue && chat.canContinue ? () => actions.onContinue?.(chat.id) : undefined}
       onMoveVm={actions.onMoveVm && chat.canMoveVm ? () => actions.onMoveVm?.(chat.id) : undefined}
+      onConnect={actions.onConnect && chat.canConnect ? () => actions.onConnect?.(chat.id) : undefined}
       onGoal={goal ? () => setGoalOpen(true) : undefined}
       onShare={share ? () => setShareOpen(true) : undefined}
       extras={extras.length > 0 ? extras : undefined}
@@ -239,7 +242,7 @@ const ChatHeader = ({
   );
 
   return (
-    <header className="hx-header" data-busy={busy !== undefined || undefined}>
+    <header className="hx-header" data-chat-pane={paneLayout} data-busy={busy !== undefined || undefined}>
       <button
         type="button"
         className="hx-head-btn hx-header__menu"

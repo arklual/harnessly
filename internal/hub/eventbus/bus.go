@@ -31,6 +31,10 @@ type Bus struct {
 	emitted  Emitted // told of events sent by API (emit.go)
 	emitDef  EmitLimit
 	emitMax  EmitLimit
+
+	contentKey []byte // the hub's master key for the sealed content of events (content.go)
+	// ContentRetention is how long a content lives; 0 keeps it DefaultContentRetention.
+	ContentRetention time.Duration
 }
 
 // DefaultRetention is how long an event stays in the journal by default.
@@ -234,6 +238,9 @@ func (b *Bus) appendIn(ctx context.Context, q store.Q, res []Outcome, valid int,
 		if _, err := q.Exec(ctx, `INSERT INTO bus_events (`+eventCols+`) VALUES `+strings.TrimSuffix(strings.Repeat(row+", ", len(chunk)), ", "), args...); err != nil {
 			return err
 		}
+		if err := b.keepContent(ctx, q, res, chunk, now); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -300,6 +307,8 @@ func (b *Bus) Get(ctx context.Context, owner string, seq int64) (Event, error) {
 
 // Query selects a page of the journal.
 type Query struct {
+	// ExactThreads narrows an already authorized page before its limit.
+	ExactThreads []string
 	// Owner is whose events; All reads every owner's (the hub's own subscriptions, an admin).
 	Owner string
 	All   bool
@@ -350,6 +359,12 @@ func (b *Bus) List(ctx context.Context, q Query) ([]Event, error) {
 		sqlq += ` AND source = ?`
 		args = append(args, q.Sources[0])
 	}
+	if len(q.ExactThreads) > 0 {
+		sqlq += " AND thread IN (" + strings.TrimSuffix(strings.Repeat("?,", len(q.ExactThreads)), ",") + ")"
+		for _, t := range q.ExactThreads {
+			args = append(args, t)
+		}
+	}
 	// The rest of the filter is applied here: a page may then hold fewer than Limit events, and the caller pages on.
 	order := ` ORDER BY seq LIMIT ?`
 	if back {
@@ -391,6 +406,9 @@ func (b *Bus) Sweep(ctx context.Context) (int64, error) {
 		keep = DefaultRetention
 	}
 	before := store.Ms(b.now().Add(-keep))
+	if _, err := b.db.Exec(ctx, `DELETE FROM bus_event_content WHERE expires_at < ?`, store.Ms(b.now())); err != nil {
+		return 0, err
+	}
 	total, err := b.sweepSignals(ctx)
 	if err != nil {
 		return total, err
@@ -438,4 +456,34 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// OwnerWindow reads the owner's journal by occurrence time. Like List, it
+// returns envelopes and does not resolve references to today's source data.
+func (b *Bus) OwnerWindow(ctx context.Context, owner string, from, to time.Time, sources []string, limit int) ([]Event, error) {
+	if owner == "" || limit < 1 || limit > 2001 {
+		return nil, errors.New("invalid event window")
+	}
+	query := `SELECT ` + eventSelect + ` FROM bus_events WHERE owner_id = ? AND at >= ? AND at < ?`
+	args := []any{owner, from.UnixMilli(), to.UnixMilli()}
+	if len(sources) > 0 {
+		query += " AND source IN (" + strings.TrimSuffix(strings.Repeat("?,", len(sources)), ",") + ")"
+		for _, source := range sources {
+			args = append(args, source)
+		}
+	}
+	rows, err := b.db.Query(ctx, query+" ORDER BY at, seq LIMIT ?", append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Event
+	for rows.Next() {
+		event, err := scanEvent(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, event)
+	}
+	return out, rows.Err()
 }

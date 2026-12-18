@@ -40,16 +40,21 @@ func limitOf(args map[string]string, def int) int {
 
 func (accountConn) Read(ctx context.Context, in connectors.Instance, tool string, args map[string]string) (connectors.Result, error) {
 	switch tool {
-	case "chats", "messages", "message", "search", "me":
+	case "chats", "messages", "message", "messages-by-id", "search", "me":
 	default:
-		return connectors.Result{}, connectors.ErrUnknownTool
+		if !extraReads[tool] {
+			return connectors.Result{}, connectors.ErrUnknownTool
+		}
+	}
+	if out, ok, err := evalStand(in, tool, args); ok {
+		return out, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	b := bookOf(in)
 	var out connectors.Result
 	err := withAPI(ctx, in, func(ctx context.Context, api *tg.Client) error {
-		return afterFlood(ctx, func() error { return readOne(ctx, api, b, tool, args, &out) })
+		return afterFlood(ctx, func() error { return readOne(ctx, in, api, b, tool, args, &out) })
 	})
 	return out, err
 }
@@ -71,7 +76,10 @@ func afterFlood(ctx context.Context, f func() error) error {
 	return f()
 }
 
-func readOne(ctx context.Context, api *tg.Client, b *book, tool string, args map[string]string, out *connectors.Result) error {
+func readOne(ctx context.Context, in connectors.Instance, api *tg.Client, b *book, tool string, args map[string]string, out *connectors.Result) error {
+	if extraReads[tool] {
+		return readExtra(ctx, in, api, b, tool, args, out)
+	}
 	var err error
 	switch tool {
 	case "chats":
@@ -82,6 +90,8 @@ func readOne(ctx context.Context, api *tg.Client, b *book, tool string, args map
 		*out, err = readChats(ctx, api, b, n, args["unread"] == "true")
 	case "messages":
 		*out, err = readMessages(ctx, api, b, args)
+	case "messages-by-id":
+		*out, err = readMessageSet(ctx, api, b, args)
 	case "message":
 		*out, err = readMessage(ctx, api, b, args)
 	case "search":
@@ -189,6 +199,7 @@ func folderDialogs(ctx context.Context, api dialogsAPI, b *book, folder, max int
 			}
 			archived := folder == folderArchive || d.FolderID == folderArchive
 			b.setArchived(id, archived)
+			b.setKept(id, muted, d.UnreadCount)
 			dl := dialog{ID: id, Unread: d.UnreadCount, Mentions: d.UnreadMentionsCount, Pinned: d.Pinned,
 				Muted: muted, Archived: archived}
 			if at := dates[key{id, d.TopMessage}]; at > 0 {
@@ -226,6 +237,7 @@ func readChats(ctx context.Context, api *tg.Client, b *book, limit int, unread b
 	}
 	var sb strings.Builder
 	n := 0
+	var peers []map[string]any
 	for _, d := range ds {
 		if unread && d.Unread == 0 {
 			continue
@@ -244,7 +256,9 @@ func readChats(ctx context.Context, api *tg.Client, b *book, limit int, unread b
 		case p.Bot:
 			kind = "bot"
 		}
-		fmt.Fprintf(&sb, "%d %s [%s] unread %d", d.ID, b.name(d.ID), kind, d.Unread)
+		name := b.name(d.ID)
+		peers = append(peers, map[string]any{"id": strconv.FormatInt(d.ID, 10), "name": p.Title, "kind": kind, "username": p.Username})
+		fmt.Fprintf(&sb, "%d %s [%s] unread %d", d.ID, name, kind, d.Unread)
 		if d.Mentions > 0 {
 			fmt.Fprintf(&sb, ", mentions %d", d.Mentions)
 		}
@@ -266,7 +280,7 @@ func readChats(ctx context.Context, api *tg.Client, b *book, limit int, unread b
 		return connectors.Result{Text: "No chats."}, nil
 	}
 	return connectors.Result{Text: fmt.Sprintf("%d chats (id, title, kind, counts), the archived ones too, the latest first; secret chats are not read", n),
-		Data: sb.String(), From: "telegram: chat titles"}, nil
+		Data: sb.String(), From: "telegram: chat titles", Structured: map[string]any{"chats": peers}}, nil
 }
 
 // history reads a peer's messages older than before (0: the latest).
@@ -314,7 +328,10 @@ func readMessages(ctx context.Context, api *tg.Client, b *book, args map[string]
 	if err != nil {
 		return connectors.Result{}, err
 	}
-	before, _ := strconv.Atoi(strings.TrimSpace(args["before"]))
+	before, err := searchOffset(args)
+	if err != nil {
+		return connectors.Result{}, err
+	}
 	ms, err := historyOf(ctx, api, b, peer, id, before, limitOf(args, 20))
 	if err != nil {
 		return connectors.Result{}, err
@@ -323,10 +340,23 @@ func readMessages(ctx context.Context, api *tg.Client, b *book, args map[string]
 		return connectors.Result{Text: "No messages."}, nil
 	}
 	slices.Reverse(ms)
+	b.ensure(ctx, api, ms)
 	self := selfOf(ctx, api)
 	where := chatName(b, id)
 	return connectors.Result{Text: fmt.Sprintf("%d messages of %s, the oldest first (they stay unread)", len(ms), where),
 		Data: lines(b, self, ms, false), From: "telegram: " + where}, nil
+}
+
+// An inbox watermark is evidence about this account, not the recipient's outbox receipt.
+// A missing, manually unread, or topic-specific dialog is deliberately unknown.
+func inboxCovered(m *tg.Message, dialog *tg.Dialog) bool {
+	if m == nil || dialog == nil || m.Out || m.ID <= 0 || dialog.UnreadMark || m.PeerID == nil || dialog.Peer == nil || markedPeer(m.PeerID) != markedPeer(dialog.Peer) {
+		return false
+	}
+	if h, ok := m.ReplyTo.(*tg.MessageReplyHeader); ok && h.ForumTopic {
+		return false
+	}
+	return dialog.ReadInboxMaxID >= m.ID
 }
 
 func readMessage(ctx context.Context, api *tg.Client, b *book, args map[string]string) (connectors.Result, error) {
@@ -345,9 +375,59 @@ func readMessage(ctx context.Context, api *tg.Client, b *book, args map[string]s
 	if len(ms) == 0 || ms[0].GetID() != msgID {
 		return connectors.Result{}, connectors.ErrNotFound
 	}
+	b.ensure(ctx, api, ms)
 	where := chatName(b, id)
-	return connectors.Result{Text: "1 message of " + where, Data: lines(b, selfOf(ctx, api), ms, false),
-		From: "telegram: " + where}, nil
+	result := connectors.Result{Text: "1 message of " + where, Data: lines(b, selfOf(ctx, api), ms, false),
+		From: "telegram: " + where}
+	if m, ok := ms[0].(*tg.Message); ok {
+		result.Structured = map[string]any{"text": m.Message, "hasMedia": attachment(m) != ""}
+		if !m.Out {
+			probe, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+			dialogs, probeErr := api.MessagesGetPeerDialogs(probe, []tg.InputDialogPeerClass{&tg.InputDialogPeer{Peer: peer}})
+			cancel()
+			if probeErr == nil && dialogs != nil {
+				for _, item := range dialogs.Dialogs {
+					if d, ok := item.(*tg.Dialog); ok && inboxCovered(m, d) {
+						result.Text += "; the account's inbox read cursor covers this message (not proof the request was answered)"
+						result.Structured["inboxRead"] = true
+						break
+					}
+				}
+			}
+		}
+	}
+	return result, nil
+}
+
+// Do not silently repeat page one when the worker mixes the two Telegram cursors.
+func searchOffset(args map[string]string) (int, error) {
+	chat := strings.TrimSpace(args["chat"]) != ""
+	if chat && strings.TrimSpace(args["next"]) != "" {
+		return 0, connectors.Sayf("next: global search only; for one chat use before=<message id>")
+	}
+	raw := strings.TrimSpace(args["before"])
+	if raw == "" {
+		return 0, nil
+	}
+	if !chat {
+		return 0, connectors.Sayf("before: requires chat; for global search use next from the previous page")
+	}
+	id, err := strconv.ParseInt(raw, 10, 32)
+	if err != nil || id <= 0 {
+		return 0, connectors.Sayf("before: expected a positive message id")
+	}
+	return int(id), nil
+}
+
+// Keep the peer and message IDs separate from untrusted message text.
+func searchRows(ms []tg.NotEmptyMessage) map[string]any {
+	rows := make([]map[string]any, 0, len(ms))
+	for _, nm := range ms {
+		if m, ok := nm.(*tg.Message); ok {
+			rows = append(rows, map[string]any{"chat": strconv.FormatInt(markedPeer(m.PeerID), 10), "id": m.ID, "at": int64(m.Date) * 1000, "text": clip(m.Message, 800), "out": m.Out})
+		}
+	}
+	return map[string]any{"messages": rows}
 }
 
 func readSearch(ctx context.Context, api *tg.Client, b *book, args map[string]string) (connectors.Result, error) {
@@ -356,9 +436,11 @@ func readSearch(ctx context.Context, api *tg.Client, b *book, args map[string]st
 		return connectors.Result{}, connectors.Sayf("q: required")
 	}
 	limit := limitOf(args, 20)
-	before, _ := strconv.Atoi(strings.TrimSpace(args["before"]))
+	before, err := searchOffset(args)
+	if err != nil {
+		return connectors.Result{}, err
+	}
 	var res tg.MessagesMessagesClass
-	var err error
 	where := "all chats"
 	if strings.TrimSpace(args["chat"]) != "" {
 		var peer tg.InputPeerClass
@@ -368,8 +450,14 @@ func readSearch(ctx context.Context, api *tg.Client, b *book, args map[string]st
 			return connectors.Result{}, err
 		}
 		where = chatName(b, id)
-		res, err = api.MessagesSearch(ctx, &tg.MessagesSearchRequest{Peer: peer, Q: q,
-			Filter: &tg.InputMessagesFilterEmpty{}, OffsetID: before, Limit: limit})
+		req := &tg.MessagesSearchRequest{Peer: peer, Q: q, Filter: &tg.InputMessagesFilterEmpty{}, OffsetID: before, Limit: limit}
+		res, err = api.MessagesSearch(ctx, req)
+		if id != 0 && stalePeer(err) {
+			if again, ok := refresh(ctx, api, b, id); ok {
+				req.Peer = again
+				res, err = api.MessagesSearch(ctx, req)
+			}
+		}
 	} else {
 		req := &tg.MessagesSearchGlobalRequest{Q: q, Filter: &tg.InputMessagesFilterEmpty{}, OffsetPeer: &tg.InputPeerEmpty{}, Limit: limit}
 		if next := strings.TrimSpace(args["next"]); next != "" {
@@ -384,8 +472,9 @@ func readSearch(ctx context.Context, api *tg.Client, b *book, args map[string]st
 	}
 	ms := messagesOf(b, res)
 	if len(ms) == 0 {
-		return connectors.Result{Text: "Nothing found in " + where + "."}, nil
+		return connectors.Result{Text: "Nothing found in " + where + ".", Structured: searchRows(nil)}, nil
 	}
+	b.ensure(ctx, api, ms)
 	text := fmt.Sprintf("%d messages found in %s, the latest first", len(ms), where)
 	if len(ms) >= limit {
 		last := ms[len(ms)-1]
@@ -400,7 +489,7 @@ func readSearch(ctx context.Context, api *tg.Client, b *book, args map[string]st
 		}
 	}
 	return connectors.Result{Text: text, Data: lines(b, selfOf(ctx, api), ms, where == "all chats"),
-		From: "telegram: search in " + where}, nil
+		Structured: searchRows(ms), From: "telegram: search in " + where}, nil
 }
 
 // offsetOf puts the next page of a global search ("rate_chat_message", as the last page said) into the request.
@@ -502,10 +591,19 @@ func lines(b *book, self int64, ms []tg.NotEmptyMessage, withChat bool) string {
 			sb.WriteString(" [" + k + "]")
 		}
 		// The whole text, every line of it; a caption of a photo or a file is the message's text too.
-		sb.WriteString(": " + strings.ReplaceAll(m.Message, "\n", "\n    "))
+		text := m.Message
+		if md, ok := m.Media.(*tg.MessageMediaPoll); ok {
+			if text != "" {
+				text += "\n"
+			}
+			text += pollText(md)
+		}
+		sb.WriteString(": " + strings.ReplaceAll(text, "\n", "\n    "))
 		if links := linksOf(m); len(links) > 0 {
 			sb.WriteString("\n    links: " + strings.Join(links, " "))
 		}
+		// What the attachment and the link say (HRN-2035): read on the machine, kept in the owner's cache.
+		sb.WriteString(b.contentLines(chat, m.ID, m))
 		sb.WriteString("\n")
 	}
 	return sb.String()
@@ -515,17 +613,20 @@ func lines(b *book, self int64, ms []tg.NotEmptyMessage, withChat bool) string {
 func (b *book) fromName(m tg.NotEmptyMessage, self int64) string {
 	switch m := m.(type) {
 	case *tg.Message:
-		return b.senderName(m, self)
+		if name := b.senderName(m, self); name != "me" {
+			return name
+		}
+		return b.ownLabel()
 	case *tg.MessageService:
 		if m.Out {
-			return "me"
+			return b.ownLabel()
 		}
 		from, ok := m.GetFromID()
 		if !ok {
 			from = m.PeerID
 		}
 		if id := markedPeer(from); id == self {
-			return "me"
+			return b.ownLabel()
 		} else {
 			return clip(b.name(id), 80)
 		}
@@ -703,18 +804,39 @@ func mediaKind(m *tg.Message) string {
 // ---- actions -----------------------------------------------------------------------------------------------------
 
 func (accountConn) Act(ctx context.Context, in connectors.Instance, action string, args map[string]string) (connectors.Result, error) {
-	if action != "send" && action != "note" {
+	switch action {
+	case "send", "note":
+	case "poll":
+		return actPoll(ctx, in, args)
+	case "delete":
+		return actDelete(ctx, in, args)
+	default:
+		if f, ok := actions[action]; ok {
+			return f(ctx, in, args)
+		}
 		return connectors.Result{}, connectors.ErrUnknownTool
 	}
-	text := strings.TrimSpace(args["text"])
-	if text == "" {
-		return connectors.Result{}, connectors.Sayf("text: required")
-	}
-	text, entities, err := styled(text, args["format"])
+	file, err := mediaOf(args["file"], args["as"])
 	if err != nil {
 		return connectors.Result{}, err
 	}
-	if utf8.RuneCountInString(text) > textMax {
+	if file == nil && strings.TrimSpace(args["as"]) != "" {
+		return connectors.Result{}, connectors.Sayf("as: only with file")
+	}
+	text := strings.TrimSpace(args["text"])
+	if text == "" && file == nil {
+		return connectors.Result{}, connectors.Sayf("text: required (or a file to send)")
+	}
+	var entities []tg.MessageEntityClass
+	if text != "" {
+		if text, entities, err = styled(text, args["format"]); err != nil {
+			return connectors.Result{}, err
+		}
+	}
+	switch n := utf8.RuneCountInString(text); {
+	case file != nil && n > captionMax:
+		return connectors.Result{}, connectors.Sayf("text: at most %d characters in the caption of a file; send the rest as a message of its own", captionMax)
+	case n > textMax:
 		return connectors.Result{}, connectors.Sayf("text: at most %d characters in one message", textMax)
 	}
 	if action == "note" {
@@ -730,7 +852,18 @@ func (accountConn) Act(ctx context.Context, in connectors.Instance, action strin
 		}
 		reply = n
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	at, err := parseAt(args["at"], time.Now())
+	if err != nil {
+		return connectors.Result{}, err
+	}
+	if at > 0 && action == "note" {
+		return connectors.Result{}, connectors.Sayf("at: only send is scheduled")
+	}
+	timeout := time.Minute
+	if file != nil {
+		timeout = mediaTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	b := bookOf(in)
 	var out connectors.Result
@@ -743,21 +876,43 @@ func (accountConn) Act(ctx context.Context, in connectors.Instance, action strin
 				return err
 			}
 		}
-		req := &tg.MessagesSendMessageRequest{Peer: peer, Message: text, RandomID: randomID(), NoWebpage: false}
-		if len(entities) > 0 {
-			req.SetEntities(entities)
+		var res tg.UpdatesClass
+		var err error
+		if file != nil {
+			res, err = sendMedia(ctx, api, peer, file, text, entities, reply, at)
+		} else {
+			req := &tg.MessagesSendMessageRequest{Peer: peer, Message: text, RandomID: randomID(), NoWebpage: false}
+			if len(entities) > 0 {
+				req.SetEntities(entities)
+			}
+			if reply > 0 {
+				req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: reply})
+			}
+			if at > 0 {
+				req.SetScheduleDate(at)
+			}
+			res, err = api.MessagesSendMessage(ctx, req)
 		}
-		if reply > 0 {
-			req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: reply})
-		}
-		res, err := api.MessagesSendMessage(ctx, req)
 		if err != nil {
 			return err
 		}
 		where := chatName(b, id)
-		out = connectors.Result{Text: "Sent to " + where}
+		what := "Sent"
+		if at > 0 {
+			what = "Scheduled for " + timeOf(at)
+		}
+		if file != nil {
+			what = "Sent the file " + file.name
+			if file.photo {
+				what = "Sent the photo " + file.name
+			} else if file.video {
+				what = "Sent the video " + file.name
+			}
+		}
+		out = connectors.Result{Text: what + " to " + where}
 		if n := sentID(res); n != 0 {
-			out.Text = fmt.Sprintf("Sent to %s, message %d", where, n)
+			b.markSent(id, n)
+			out.Text = fmt.Sprintf("%s to %s, message %d", what, where, n)
 		}
 		return nil
 	})
@@ -799,10 +954,14 @@ func countNote(in connectors.Instance) error {
 	return keep(in, m)
 }
 
+// randomID is the id of one send of this connector. Every send of it is the agent's, made in the person's name after
+// their yes, so the id is noted: the message it makes comes back as an update marked sent by Metis (events.go).
 func randomID() int64 {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
-	return int64(binary.LittleEndian.Uint64(b[:]) &^ (1 << 63))
+	id := int64(binary.LittleEndian.Uint64(b[:]) &^ (1 << 63))
+	noteRandom(id)
+	return id
 }
 
 // sentID finds the id of the message a send made.
@@ -819,3 +978,6 @@ func sentID(res tg.UpdatesClass) int {
 	}
 	return 0
 }
+
+// timeOf writes a Unix time for a reader.
+func timeOf(unix int) string { return time.Unix(int64(unix), 0).UTC().Format(time.RFC3339) }

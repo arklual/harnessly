@@ -1,12 +1,19 @@
 mod bridge;
 mod cdp;
 mod desktop;
+mod diagnostics;
 mod hotkey;
+#[cfg(target_os = "macos")]
+mod microphone;
 mod pane;
 mod signin;
 mod spaces;
+#[cfg(target_os = "macos")]
+mod startup_window;
 mod updates;
 mod xpc;
+
+const SHELL_PROTOCOL: u32 = 2;
 
 #[cfg(target_os = "macos")]
 #[path = "../../src/keychain.rs"]
@@ -18,8 +25,13 @@ mod takeover;
 #[cfg(feature = "smoke")]
 mod smoke;
 
+#[cfg(all(feature = "smoke", target_os = "macos"))]
+mod editor_smoke;
+
 #[cfg(feature = "smoke")]
 mod onboarding_smoke;
+#[cfg(feature = "smoke")]
+mod performance_smoke;
 
 use std::{error::Error, path::PathBuf};
 use tauri::{
@@ -76,11 +88,26 @@ fn hub_view(
         .data_store_identifier(*profile.as_bytes())
         .position(LogicalPosition::new(0.0, 0.0))
         .size(LogicalSize::new(width, height));
-    builder
+    let attrs = builder
         .runtime_specific_attributes_mut()
         .as_cef_webview_attributes_mut()
-        .ok_or("Expected CEF attributes")?
-        .ipc_origin = Some(origin);
+        .ok_or("Expected CEF attributes")?;
+    #[cfg(target_os = "macos")]
+    {
+        attrs.microphone = Some((origin.clone(), microphone::authorize));
+    }
+    attrs.ipc_origin = Some(origin);
+    attrs.initialize_in_renderer = true;
+    if label.starts_with("ui-") {
+        let window = window.clone();
+        attrs.desktop_protocol = Some((
+            SHELL_PROTOCOL,
+            std::sync::Arc::new(move |required| {
+                let target = window.clone();
+                let _ = window.run_on_main_thread(move || updates::window(&target, required));
+            }),
+        ));
+    }
     Ok(window.add_child(builder)?)
 }
 
@@ -149,7 +176,23 @@ fn open_shell(app: &tauri::AppHandle, hub: Url, profile: Uuid) -> Result<(Webvie
     Ok((ui, panel))
 }
 
+#[cfg(feature = "smoke")]
+pub(crate) fn startup_mark(phase: &str) {
+    use std::{sync::OnceLock, time::Instant};
+
+    static START: OnceLock<Instant> = OnceLock::new();
+    if std::env::var_os("HARNESSLY_CEF_STARTUP_PROOF").is_some() {
+        let start = START.get_or_init(Instant::now);
+        eprintln!(
+            "desktop-startup {phase} {:.2}",
+            start.elapsed().as_secs_f64() * 1000.0
+        );
+    }
+}
+
 fn entry() -> Result<()> {
+    #[cfg(feature = "smoke")]
+    startup_mark("entry");
     #[cfg(feature = "smoke")]
     let legacy_smoke = std::env::var_os("HARNESSLY_CEF_SMOKE");
     #[cfg(not(feature = "smoke"))]
@@ -194,11 +237,60 @@ fn entry() -> Result<()> {
     } else {
         (None, None)
     };
+    #[cfg(feature = "smoke")]
+    startup_mark("registry_loaded");
     let runtime = Cef::default()
         .sandbox(SandboxPolicy::Required)
         .root_cache_path(cache)
         .deep_link_schemes(["harnessly"])
-        .command_line_arg("site-per-process", None::<String>);
+        // Cast discovery requests macOS Local Network access as soon as the picker opens.
+        .disable_features(["MediaRouter", "DialMediaRouteProvider", "CastMediaRouteProvider"])
+        // Let macOS resolve hostnames instead of opening DNS sockets to a local resolver from Chromium.
+        .disable_features(["AsyncDns", "DnsOverHttpsUpgrade"])
+        // Keep Chromium's own service requests out of the webview startup path.
+        .disable_features([
+            "AimEnabled",
+            "NetworkTimeServiceQuerying",
+            "OptimizationHints",
+            "PreconnectToSearch",
+            "SearchEnginePreconnect2",
+        ])
+        .enable_features([
+            "EnableIPv6ReachabilityOverride",
+            "SkipListAccountsWithoutGaiaCookies",
+        ])
+        .command_line_args([
+            ("--site-per-process", None::<String>),
+            ("--disable-background-networking", None),
+            ("--disable-component-update", None),
+            ("--disable-field-trial-config", None),
+            ("--disable-sync", None),
+        ]);
+    #[cfg(all(feature = "smoke", target_os = "macos"))]
+    let runtime = if let Some(recording) = microphone::fake_recording() {
+        // The loopback peers in Apple's CI VM cannot resolve each other's mDNS
+        // candidates. Keep this override with the fake device, out of release.
+        let runtime = runtime.disable_features(["WebRtcHideLocalIpsWithMdns"]);
+        let runtime = if std::env::var("HARNESSLY_CEF_TEST_AUDIO_SERVICE").as_deref()
+            == Ok("out-of-process")
+        {
+            runtime.enable_features(["AudioServiceOutOfProcess"])
+        } else {
+            runtime.disable_features(["AudioServiceOutOfProcess"])
+        };
+        runtime
+            .command_line_arg("--use-fake-device-for-media-stream", None::<String>)
+            .command_line_arg("--disable-audio-input", None::<String>)
+            .command_line_arg("--use-file-for-fake-audio-capture", Some(recording))
+    } else {
+        runtime
+    };
+    #[cfg(target_os = "macos")]
+    let runtime = if let Some(registry) = registry.as_ref().filter(|_| !background) {
+        startup_window::prepare(runtime, registry, pending_url.is_some())?
+    } else {
+        runtime
+    };
     let app = tauri::Builder::default()
         .runtime(runtime)
         .invoke_handler(tauri::generate_handler![
@@ -207,14 +299,19 @@ fn entry() -> Result<()> {
             desktop::desktop_bootstrap,
             desktop::desktop_add_workspace,
             desktop::desktop_sign_in,
+            desktop::desktop_sign_in_action,
             desktop::desktop_open_workspace,
             desktop::desktop_remove_workspace,
-            desktop::desktop_request_permission
+            desktop::desktop_access,
+            desktop::desktop_install_app
         ])
         .on_menu_event(|app, event| desktop::menu(app, event.id().as_ref()))
         .setup(move |app| {
             #[cfg(feature = "smoke")]
+            startup_mark("cef_initialized");
+            #[cfg(feature = "smoke")]
             if let Some(proof) = legacy_smoke {
+                desktop::install_menu(app.handle(), false)?;
                 let hub = pending_url.ok_or("CEF smoke requires a test hub URL")?;
                 let (ui, panel) = open_shell(app.handle(), hub.clone(), Uuid::new_v4())?;
                 let owner = cdp::InputOwner::default();
@@ -236,6 +333,10 @@ fn entry() -> Result<()> {
             #[cfg(feature = "smoke")]
             if let Some(proof) = std::env::var_os("HARNESSLY_CEF_ONBOARDING_SMOKE") {
                 onboarding_smoke::start(app.handle(), proof.into())?;
+            }
+            #[cfg(feature = "smoke")]
+            if let Some(proof) = std::env::var_os("HARNESSLY_CEF_STARTUP_PROOF") {
+                onboarding_smoke::start_relaunch(app.handle(), proof.into())?;
             }
             Ok(())
         })

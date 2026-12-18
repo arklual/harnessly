@@ -7,10 +7,16 @@ import { limit as offlineLimit } from '@/next/offline/storage';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { t } from '@/next/i18n';
 import { platformPath, runtimePath } from '@/next/core/net/machine';
+import { Menu } from '@base-ui/react/menu';
 import { BuilderPicker } from '@/next/features/builders/builder-picker';
 import Icon from '@/next/ui/icon';
-import ModeButton from '@/next/features/designly/mode-button';
-import type { ISiteAccess, ISiteMode } from '@/next/features/designly/site-view';
+import MenuPanel, { MenuRoot, useMenuActions } from '@/next/ui/menu-panel';
+import Tooltip from '@/next/ui/tooltip';
+import { SIDE } from '@/next/ui/hover-intent';
+import StudioBar from '@/next/features/designly/studio-bar';
+import type { ISiteAccess, ISiteMode, ISiteStage } from '@/next/features/designly/site-view';
+import '@/next/styles/site.css';
+import '@/next/styles/site-bar.css';
 import type { MachineId } from '@/next/protocol/v2';
 import {
   fetchScene3d,
@@ -60,6 +66,12 @@ export interface IScene3dViewProps {
   stateError: string | null;
   /** Pins may be placed: the project is edited (or commented on), not only looked at. */
   canPin: boolean;
+  /** Read model and frames from the hub's store when the machine is off or lacks the project folder. */
+  fromStore?: boolean;
+  /** The design's chat column (SiteStage): slides away smoothly in viewing mode (HRN-2076). */
+  stage?: ISiteStage;
+  /** The design is looked at while its chat stays mounted and slides away (HRN-1764, HRN-2076). */
+  away?: boolean;
   mode?: ISiteMode;
   access?: ISiteAccess;
   pane?: { onBack: () => void };
@@ -144,6 +156,25 @@ interface IDraft {
 
 const Scene3dView = (props: IScene3dViewProps) => {
   const { machine, id, state } = props;
+  const camMenuActions = useMenuActions();
+  const fromStore = props.fromStore === true;
+  const sectionRef = useRef<HTMLElement>(null);
+  const given = props.stage;
+  const away = props.away === true;
+  const activeStage = away ? undefined : given;
+  const chatW = activeStage?.chatW ?? given?.chatW;
+  useLayoutEffect(() => {
+    if (chatW !== undefined) sectionRef.current?.style.setProperty('--site-chat', `${chatW}px`);
+  }, [chatW]);
+  const float = activeStage?.float ?? null;
+  useLayoutEffect(() => {
+    const el = sectionRef.current;
+    if (!el || !float) return;
+    el.style.setProperty('--fx', `${float.x}px`);
+    el.style.setProperty('--fy', `${float.y}px`);
+    el.style.setProperty('--fw', `${float.w}px`);
+    el.style.setProperty('--fh', `${float.h}px`);
+  }, [float]);
   const model = state?.model;
   // The model on screen: the current one when ready, else the last ready one while the new one builds or after it failed.
   const onScreen =
@@ -221,7 +252,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
       viewer.current = v;
       try {
         const write = copyWriter();
-        await v.load(modelUrl(machine, id, hash), abort.signal, (bytes) => {
+        await v.load(modelUrl(machine, id, hash, fromStore), abort.signal, (bytes) => {
           if (write && bytes.byteLength <= offlineLimit)
             void write(
               ['scene', machine, id],
@@ -249,7 +280,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
       viewer.current = null;
       setLoaded(false);
     };
-  }, [machine, id, hash, stableMeta, props.title]);
+  }, [machine, id, hash, stableMeta, props.title, fromStore]);
 
   useEffect(() => {
     viewer.current?.setPins(pins, activePin);
@@ -469,7 +500,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
   const retryBuild = async () => {
     try {
       await rebuildScene3d(machine, id);
-      setScene3d(id, await fetchScene3d(machine, id));
+      setScene3d(id, (await fetchScene3d(machine, id, undefined, fromStore)).state);
     } catch (e) {
       lastError(e);
     }
@@ -566,7 +597,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
   };
 
   const frameOfPin = (pin: IScene3dPin) =>
-    pin.scene.render ? frameUrl(machine, id, pin.scene.render) : null;
+    pin.scene.render ? frameUrl(machine, id, pin.scene.render, fromStore) : null;
 
   const objectTab = meta && (
     <div className="hx-scene3d__scroll">
@@ -599,7 +630,11 @@ const Scene3dView = (props: IScene3dViewProps) => {
               <div className="hx-scene3d__pinextra">
                 <div className="hx-scene3d__pics">
                   {pin.scene.shot && (
-                    <img src={shotUrl(machine, id, pin.id)} alt={t('next.scene3d.shotAlt')} loading="lazy" />
+                    <img
+                      src={shotUrl(machine, id, pin.id, fromStore)}
+                      alt={t('next.scene3d.shotAlt')}
+                      loading="lazy"
+                    />
                   )}
                   {pin.scene.fix?.before && (
                     <figure>
@@ -677,7 +712,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
               onClick={() => f.status === FRAME_STATUS.ready && setShown(f)}
             >
               {f.status === FRAME_STATUS.ready ? (
-                <img src={frameUrl(machine, id, f.key)} alt="" loading="lazy" />
+                <img src={frameUrl(machine, id, f.key, fromStore)} alt="" loading="lazy" />
               ) : (
                 <span className="hx-scene3d__frameStatus">
                   {f.status === FRAME_STATUS.failed
@@ -763,7 +798,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
   const anchor = draftPoint ? placed?.at : undefined;
   const pop = draftPoint ? placed : null;
 
-  return (
+  const sceneView = (
     <div
       ref={root}
       className="hx-scene3d"
@@ -771,62 +806,84 @@ const Scene3dView = (props: IScene3dViewProps) => {
       data-pins={props.canPin ? '1' : '0'}
       data-side={sideOpen ? 'open' : 'closed'}
     >
-      <header className="hx-scene3d__bar">
-        {props.pane && (
-          <button
-            type="button"
-            className="hx-head-btn"
-            aria-label={t('next.scene3d.back')}
-            onClick={props.pane.onBack}
-          >
-            <Icon name="arrow-left" />
-          </button>
-        )}
-        <h1 className="hx-scene3d__title" title={props.title}>
-          {props.title}
-        </h1>
-        {state && (
-          <span className="hx-scene3d__engine" title={t('next.scene3d.engineHint')}>
-            {t('next.scene3d.engine', { engine: state.engine })}
-          </span>
-        )}
-        <span className="hx-scene3d__grow" />
-        {props.mode && <ModeButton mode={props.mode} />}
-        {props.access && (
-          <button
-            type="button"
-            className="hx-btn"
-            data-variant="ghost"
-            data-size="sm"
-            onClick={props.access.onOpen}
-          >
-            <Icon name="share" size="sm" />
-            <span className="hx-scene3d__wide">{props.access.label}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          className="hx-head-btn"
-          aria-label={sideOpen ? t('next.scene3d.panelHide') : t('next.scene3d.panelShow')}
-          title={sideOpen ? t('next.scene3d.panelHide') : t('next.scene3d.panelShow')}
-          aria-pressed={sideOpen}
-          aria-controls="hx-scene3d-side"
-          onClick={() => setSide(!sideOpen)}
-        >
-          <Icon name="panel-right" />
-        </button>
-        {props.onToggleMax && (
-          <button
-            type="button"
-            className="hx-head-btn"
-            aria-label={t('next.scene3d.maximize')}
-            aria-pressed={props.maxed}
-            onClick={props.onToggleMax}
-          >
-            <Icon name={props.maxed ? 'minimize-2' : 'maximize-2'} />
-          </button>
-        )}
-      </header>
+      <StudioBar
+        className="hx-scene3d__bar"
+        mode={props.mode}
+        beforeMode={
+          <>
+            {!props.pane && activeStage && (
+              <button
+                type="button"
+                className="hx-tochat hx-site__back"
+                aria-label={t('next.site.toChat')}
+                onClick={() => activeStage.onSview(false)}
+              >
+                <Icon name="message-square" size="sm" />
+                <span>{t('next.pane.chat')}</span>
+              </button>
+            )}
+            {props.pane && (
+              <button
+                type="button"
+                className="hx-head-btn"
+                aria-label={t('next.scene3d.back')}
+                onClick={props.pane.onBack}
+              >
+                <Icon name="arrow-left" />
+              </button>
+            )}
+          </>
+        }
+        address={{
+          title: props.title,
+          subtitle: state ? t('next.scene3d.engine', { engine: state.engine }) : undefined,
+          hint: state ? `${props.title} · ${t('next.scene3d.engineHint')}` : props.title,
+        }}
+        right={
+          <>
+            {props.access && (
+              <Tooltip label={props.access.label} side={SIDE.bottom}>
+                <button
+                  type="button"
+                  className="hx-head-btn hx-browser__share"
+                  aria-label={props.access.label}
+                  onClick={props.access.onOpen}
+                >
+                  <Icon name="share" />
+                </button>
+              </Tooltip>
+            )}
+            <Tooltip
+              label={sideOpen ? t('next.scene3d.panelHide') : t('next.scene3d.panelShow')}
+              side={SIDE.bottom}
+            >
+              <button
+                type="button"
+                className="hx-head-btn"
+                aria-label={sideOpen ? t('next.scene3d.panelHide') : t('next.scene3d.panelShow')}
+                aria-pressed={sideOpen}
+                aria-controls="hx-scene3d-side"
+                onClick={() => setSide(!sideOpen)}
+              >
+                <Icon name="panel-right" />
+              </button>
+            </Tooltip>
+            {props.onToggleMax && (
+              <Tooltip label={t('next.scene3d.maximize')} side={SIDE.bottom}>
+                <button
+                  type="button"
+                  className="hx-head-btn"
+                  aria-label={t('next.scene3d.maximize')}
+                  aria-pressed={props.maxed}
+                  onClick={props.onToggleMax}
+                >
+                  <Icon name={props.maxed ? 'minimize-2' : 'maximize-2'} />
+                </button>
+              </Tooltip>
+            )}
+          </>
+        }
+      />
 
       <div className="hx-scene3d__body">
         <div className="hx-scene3d__work">
@@ -835,55 +892,86 @@ const Scene3dView = (props: IScene3dViewProps) => {
 
             {loaded && meta && (
               <div className="hx-scene3d__tools" role="toolbar" aria-label={t('next.scene3d.tools')}>
-                <label className="hx-scene3d__select" title={t('next.scene3d.camera')}>
-                  <Icon name="camera" size="sm" />
-                  <select
-                    value={camera}
-                    onChange={(e) => pickCamera(e.target.value)}
+                <MenuRoot actionsRef={camMenuActions}>
+                  <Menu.Trigger
+                    type="button"
+                    className="hx-scene3d__pick"
                     aria-label={t('next.scene3d.camera')}
                   >
-                    <option value={FREE}>{t('next.scene3d.camFree')}</option>
-                    {meta.cameras.map((c) => (
-                      <option key={c.n} value={c.n}>
-                        {c.n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="hx-scene3d__icon"
-                  aria-label={t('next.scene3d.reset')}
-                  title={t('next.scene3d.reset')}
-                  onClick={() => (
-                    viewer.current?.follow(''),
-                    setFollowing(''),
-                    viewer.current?.resetView(),
-                    pickCamera(FREE)
-                  )}
-                >
-                  <Icon name="locate" size="sm" />
-                </button>
-                <button
-                  type="button"
-                  className="hx-scene3d__icon hx-scene3d__follow"
-                  aria-label={
-                    following === ''
-                      ? t('next.scene3d.follow')
-                      : t('next.scene3d.followOn', { object: following })
-                  }
-                  aria-pressed={following !== ''}
-                  disabled={camera !== FREE || (following === '' && selected === '')}
-                  title={t('next.scene3d.followHint')}
-                  onClick={() => {
-                    const next = following === '' ? selected : '';
-                    viewer.current?.follow(next);
-                    setFollowing(next);
-                  }}
-                >
-                  <Icon name="eye" size="sm" />
-                  {following !== '' && <span className="hx-scene3d__wide">{following}</span>}
-                </button>
+                    <Icon name="camera" size="sm" />
+                    <span className="hx-scene3d__pick-label">
+                      {camera === FREE ? t('next.scene3d.camFree') : camera}
+                    </span>
+                    <Icon name="chevron-down" size="sm" className="hx-scene3d__pick-chev" />
+                  </Menu.Trigger>
+                  <MenuPanel
+                    actions={camMenuActions}
+                    label={t('next.scene3d.camera')}
+                    side="bottom"
+                    align="start"
+                    sideOffset={6}
+                    className="hx-scene3d__menu"
+                  >
+                    <Menu.Item
+                      className="hx-option"
+                      aria-checked={camera === FREE}
+                      onClick={() => pickCamera(FREE)}
+                    >
+                      <span className="hx-option__name">{t('next.scene3d.camFree')}</span>
+                      {camera === FREE && <Icon name="check" size="sm" className="hx-option__check" />}
+                    </Menu.Item>
+                    {meta.cameras.map((c) => {
+                      const selectedCam = camera === c.n;
+                      return (
+                        <Menu.Item
+                          key={c.n}
+                          className="hx-option"
+                          aria-checked={selectedCam}
+                          onClick={() => pickCamera(c.n)}
+                        >
+                          <span className="hx-option__name">{c.n}</span>
+                          {selectedCam && <Icon name="check" size="sm" className="hx-option__check" />}
+                        </Menu.Item>
+                      );
+                    })}
+                  </MenuPanel>
+                </MenuRoot>
+                <Tooltip label={t('next.scene3d.reset')} side={SIDE.bottom}>
+                  <button
+                    type="button"
+                    className="hx-scene3d__icon"
+                    aria-label={t('next.scene3d.reset')}
+                    onClick={() => (
+                      viewer.current?.follow(''),
+                      setFollowing(''),
+                      viewer.current?.resetView(),
+                      pickCamera(FREE)
+                    )}
+                  >
+                    <Icon name="locate" size="sm" />
+                  </button>
+                </Tooltip>
+                <Tooltip label={t('next.scene3d.followHint')} side={SIDE.bottom}>
+                  <button
+                    type="button"
+                    className="hx-scene3d__icon hx-scene3d__follow"
+                    aria-label={
+                      following === ''
+                        ? t('next.scene3d.follow')
+                        : t('next.scene3d.followOn', { object: following })
+                    }
+                    aria-pressed={following !== ''}
+                    disabled={camera !== FREE || (following === '' && selected === '')}
+                    onClick={() => {
+                      const next = following === '' ? selected : '';
+                      viewer.current?.follow(next);
+                      setFollowing(next);
+                    }}
+                  >
+                    <Icon name="eye" size="sm" />
+                    {following !== '' && <span className="hx-scene3d__wide">{following}</span>}
+                  </button>
+                </Tooltip>
                 <span className="hx-scene3d__sep" aria-hidden="true" />
                 <span className="hx-scene3d__seg" role="group" aria-label={t('next.scene3d.look')}>
                   {([VIEW_MODE.material, VIEW_MODE.clay, VIEW_MODE.wire] as const).map((m) => (
@@ -893,7 +981,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
                   ))}
                 </span>
                 <span className="hx-scene3d__sep" aria-hidden="true" />
-                <span className="hx-scene3d__select hx-scene3d__where" title={t('next.scene3d.where')}>
+                <span className="hx-scene3d__where">
                   <BuilderPicker
                     value={builder}
                     onChange={setBuilder}
@@ -902,20 +990,24 @@ const Scene3dView = (props: IScene3dViewProps) => {
                     disabled={drafting}
                   />
                 </span>
-                <button
-                  type="button"
-                  className="hx-btn hx-scene3d__draftBtn"
-                  data-variant="primary"
-                  data-size="sm"
-                  disabled={drafting}
-                  onClick={draftHere}
-                  title={t('next.scene3d.draftHint', { engine: state?.engine ?? '' })}
+                <Tooltip
+                  label={t('next.scene3d.draftHint', { engine: state?.engine ?? '' })}
+                  side={SIDE.bottom}
                 >
-                  <Icon name={drafting ? 'loader-circle' : 'image'} size="sm" />
-                  <span className="hx-scene3d__wide">
-                    {drafting ? t('next.scene3d.drafting') : t('next.scene3d.draft')}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    className="hx-btn hx-scene3d__draftBtn"
+                    data-variant="primary"
+                    data-size="sm"
+                    disabled={drafting}
+                    onClick={draftHere}
+                  >
+                    <Icon name={drafting ? 'loader-circle' : 'image'} size="sm" />
+                    <span className="hx-scene3d__wide">
+                      {drafting ? t('next.scene3d.drafting') : t('next.scene3d.draft')}
+                    </span>
+                  </button>
+                </Tooltip>
               </div>
             )}
 
@@ -930,7 +1022,7 @@ const Scene3dView = (props: IScene3dViewProps) => {
 
             {shown && (
               <figure className="hx-scene3d__draft">
-                <img src={frameUrl(machine, id, shown.key)} alt={t('next.scene3d.renderAlt')} />
+                <img src={frameUrl(machine, id, shown.key, fromStore)} alt={t('next.scene3d.renderAlt')} />
                 <figcaption>
                   <span>
                     {t('next.scene3d.draftCaption', {
@@ -1069,6 +1161,34 @@ const Scene3dView = (props: IScene3dViewProps) => {
         </aside>
       </div>
     </div>
+  );
+
+  const paneOwnChat = Boolean(props.pane && given && (given.mode === 'float' || given.mode === 'island'));
+  const ownMode = given ? given.mode : 'view';
+  const paneMode = props.pane && !paneOwnChat ? 'pane' : ownMode;
+  return (
+    <section
+      ref={sectionRef}
+      className="hx-site"
+      data-mode={paneMode}
+      data-variant={props.pane ? 'pane' : 'site'}
+      data-dock={given?.dock ?? 'left'}
+      data-min={activeStage?.min ?? false}
+      data-folded={given?.folded ?? false}
+      data-away={away}
+      data-phone={false}
+      data-run={activeStage?.run ?? 'idle'}
+      data-pick={false}
+      data-full={false}
+      data-dev={false}
+      data-sview={activeStage ? activeStage.sview && activeStage.mode === 'chat' : false}
+    >
+      {given?.chat}
+      <div className="hx-site__view">
+        <div className="hx-browser">{sceneView}</div>
+      </div>
+      {activeStage?.island}
+    </section>
   );
 };
 

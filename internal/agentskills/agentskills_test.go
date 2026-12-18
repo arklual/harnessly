@@ -48,11 +48,20 @@ func TestBothServicesInstallEverythingForBothAgents(t *testing.T) {
 	if !res.Changed() {
 		t.Fatal("nothing written")
 	}
-	for _, name := range []string{"harnessly", "apps", "boards", "artifacts"} {
+	for _, name := range []string{"harnessly", "metis", "apps", "boards", "artifacts"} {
 		for _, p := range []string{
 			filepath.Join(d.codex, "skills", "harnessly", name, "SKILL.md"),
 			filepath.Join(ClaudePluginDir(d.data), "skills", name, "SKILL.md"),
 		} {
+			if name == "harnessly" || name == "metis" {
+				text := read(t, p)
+				if strings.Count(text, "capabilities.workflowVersion") != 1 || !strings.Contains(text, "routine_list") || strings.Contains(text, "Do not check the connections first") {
+					t.Errorf("%s missing current workflow guidance", p)
+				}
+			}
+			if name == "harnessly" && !strings.Contains(read(t, p), "Open the target before the first edit.") {
+				t.Errorf("%s missing board opening rules", p)
+			}
 			if got := read(t, p); !strings.HasPrefix(got, "---\nname: "+name+"\n") {
 				t.Errorf("%s does not start with its front matter: %.60q", p, got)
 			}
@@ -200,6 +209,8 @@ func fakeSource(version string, extra bool) fstest.MapFS {
 		"MANIFEST.sha256": {Data: []byte("manifest " + version)},
 		"upstream/agent-skills/plugins/harnessly/skills/harnessly/SKILL.md": {Data: []byte("---\nname: harnessly\n---\nv" + version)},
 		"upstream/agent-skills/plugins/harnessly/skills/apps/SKILL.md":      {Data: []byte("---\nname: harnessly\n---\nv" + version)},
+		"upstream/agent-skills/plugins/harnessly/skills/widgets/SKILL.md":   {Data: []byte("---\nname: widgets\n---\nv" + version)},
+		"upstream/agent-skills/plugins/harnessly/skills/metis/SKILL.md":     {Data: []byte("---\nname: metis\n---\nv" + version)},
 		"upstream/agent-skills/plugins/boards/skills/boards/SKILL.md":       {Data: []byte("---\nname: boards\n---\nv" + version)},
 		"upstream/agent-skills/plugins/boards/skills/boards/scripts/boards": {Data: []byte("#!/bin/sh\necho v" + version)},
 		"upstream/artifacts/skills/artifacts/SKILL.md":                      {Data: []byte("---\nname: artifacts\n---\nv" + version)},
@@ -484,5 +495,44 @@ func TestNoHeavyLaunchersWhenOff(t *testing.T) {
 	}
 	if exists(filepath.Join(d.bin, "tsc")) {
 		t.Error("launchers written while Heavy is off")
+	}
+}
+
+func TestProvisionAntigravitySkills(t *testing.T) {
+	d := newDirs(t)
+	agyCfg := filepath.Join(t.TempDir(), ".gemini", "config")
+	// User's own skill must remain untouched.
+	custom := filepath.Join(agyCfg, "skills", "my-custom", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(custom), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(custom, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o := d.opts(true, true)
+	o.AntigravityConfigDir = agyCfg
+	o.Source = fakeSource("1", false)
+	if _, err := Provision(o); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"harnessly", "apps", "widgets", "metis", "boards", "artifacts"} {
+		p := filepath.Join(agyCfg, "skills", name, "SKILL.md")
+		if !exists(p) {
+			t.Errorf("missing antigravity skill %s", p)
+		}
+	}
+	if read(t, custom) != "mine" {
+		t.Fatal("user skill was modified")
+	}
+	// Turning boards off removes boards skill for antigravity too, leaving custom skill intact.
+	o.Boards = false
+	if _, err := Provision(o); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(agyCfg, "skills", "boards", "SKILL.md")) {
+		t.Error("boards skill left behind for antigravity")
+	}
+	if read(t, custom) != "mine" {
+		t.Fatal("user skill removed")
 	}
 }

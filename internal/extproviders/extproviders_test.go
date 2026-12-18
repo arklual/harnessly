@@ -347,3 +347,121 @@ func TestProviderListsEffortCapabilities(t *testing.T) {
 		t.Fatalf("unavailable/unknown: %+v", got[1:])
 	}
 }
+
+// OpenRouter lists the levels in "reasoning" (HRN-2054): gpt-like models get their levels and default, a model whose
+// reasoning is only on or off (Nemotron) has none to pick, and a model with no metadata stays unknown.
+func TestOpenRouterReasoningEfforts(t *testing.T) {
+	got, ok := parseModels([]byte(`{"data":[
+		{"id":"a/gpt","reasoning":{"mandatory":false,"default_enabled":true,"supported_efforts":["xhigh","high","medium","low","none"],"default_effort":"medium"}},
+		{"id":"b/claude","reasoning":{"mandatory":true,"supported_efforts":["max","xhigh","high","medium","low"],"default_effort":"high"}},
+		{"id":"c/nemotron","reasoning":{"mandatory":false,"default_enabled":true,"supports_max_tokens":true}},
+		{"id":"d/plain","reasoning":null},
+		{"id":"e/odd","reasoning":{"supported_efforts":["minimal"],"default_effort":"minimal"}} ]}`))
+	if !ok || len(got) != 5 {
+		t.Fatalf("models: %+v", got)
+	}
+	if strings.Join(got[0].Efforts, ",") != "low,medium,high,xhigh" || got[0].DefaultEffort != "medium" || !got[0].EffortKnown {
+		t.Fatalf("gpt: %+v", got[0])
+	}
+	if strings.Join(got[1].Efforts, ",") != "low,medium,high,xhigh,max" || got[1].DefaultEffort != "high" {
+		t.Fatalf("claude: %+v", got[1])
+	}
+	if !got[2].EffortKnown || len(got[2].Efforts) != 0 || got[2].DefaultEffort != "" {
+		t.Fatalf("toggle only: %+v", got[2])
+	}
+	if got[3].EffortKnown || !got[4].EffortKnown || len(got[4].Efforts) != 0 || got[4].DefaultEffort != "" {
+		t.Fatalf("plain/odd: %+v %+v", got[3], got[4])
+	}
+	if _, err := cleanModels(got); err != nil {
+		t.Fatalf("clean: %v", err)
+	}
+}
+
+func TestBackgroundCatalogsOnlyListModels(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || !strings.HasSuffix(r.URL.Path, "/models") {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		if strings.HasPrefix(r.URL.Path, "/missing/") {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"fresh"}]}`))
+	}))
+	defer srv.Close()
+	svc, _ := newService(t)
+	old, err := svc.Create(Input{Name: "Missing", BaseURL: srv.URL + "/missing", API: APIAnthropic, Models: []Model{{ID: "old"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, err := svc.Create(Input{Name: "Local", BaseURL: srv.URL + "/v1", API: APIOpenAI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes := 0
+	svc.OnChange = func(_ string, _, after *Provider) {
+		if after.ID != good.ID {
+			t.Error("wrong account")
+		}
+		changes++
+	}
+	svc.RefreshCatalogs(t.Context())
+	svc.RefreshCatalogs(t.Context())
+	a, _ := svc.Get(old.ID)
+	b, _ := svc.Get(good.ID)
+	if changes != 1 || a.ModelsAt != 0 || len(a.Models) != 1 || a.Models[0].ID != "old" || b.ModelsAt == 0 || len(b.Models) != 1 || b.Models[0].ID != "fresh" {
+		t.Fatalf("changes %d, old %v new %v", changes, a.Models, b.Models)
+	}
+}
+
+func TestPortableAccountsKeepKeysBoundAndOwnedBySource(t *testing.T) {
+	src, sec := newService(t)
+	v, err := src.Create(Input{Name: "Demo", BaseURL: "https://example.org/v1", API: APIOpenAI, Key: testKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := src.PortableAccounts()
+	if err != nil || len(list) != 1 {
+		t.Fatalf("accounts: %d %v", len(list), err)
+	}
+	b, _ := json.Marshal(list)
+	if strings.Contains(string(b), testKey) {
+		t.Fatal("key in account list")
+	}
+	dst, _ := newService(t)
+	dst.Secrets = sec
+	if err := dst.ImportMissing(list); ReasonOf(err) != ReasonSecretUnbound {
+		t.Fatalf("unbound: %v", err)
+	}
+	dst.Bound = func(name, origin string) bool {
+		return name == "provider-"+v.ID+"-key" && origin == "https://example.org"
+	}
+	for range 2 {
+		if err := dst.ImportMissing(list); err != nil {
+			t.Fatal(err)
+		}
+	}
+	have, _ := dst.Store.List()
+	if len(have) != 1 || have[0].ID == v.ID {
+		t.Fatal("duplicate or shared owner")
+	}
+	if err := dst.Remove(have[0].ID); err != nil || !sec.Has(list[0].Key) {
+		t.Fatal("source lost key")
+	}
+}
+
+func TestProviderCustomClientDoesNotFollowRedirects(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			t.Error("unexpected second request")
+			return
+		}
+		http.Redirect(w, r, "/other", http.StatusFound)
+	}))
+	defer srv.Close()
+	p := Prober{Client: srv.Client()}
+	status, _, err := p.do(context.Background(), "GET", srv.URL, srv.URL, http.Header{}, nil)
+	if err != nil || status != http.StatusFound || p.Client.CheckRedirect != nil {
+		t.Fatalf("status %d err %v", status, err)
+	}
+}

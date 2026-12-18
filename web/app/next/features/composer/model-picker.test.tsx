@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flush } from '@/next/core/store';
+import { initialPrefsPending } from '@/next/stores/me';
+import { QUICK_MODELS_STORAGE_KEY } from '@/next/features/composer/quick-models';
 import ModelPicker from '@/next/features/composer/model-picker';
 import {
   catalogNote,
@@ -270,6 +273,32 @@ describe('a handoff from the picker', () => {
   };
   const codex: IPickerAgent = { ...agent, provider: 'codex', name: 'Codex', short: 'Codex', models: [gpt] };
 
+  it('waits for live preferences and the saved model instead of flashing stale or default choices', () => {
+    localStorage.setItem(QUICK_MODELS_STORAGE_KEY, JSON.stringify(['claude:opus']));
+    initialPrefsPending.set(true);
+    const props = { value: choice(), locked: false, onChange: vi.fn() };
+    const view = render(<ModelPicker {...props} agents={[agent]} />);
+    const rows = () => view.container.querySelector('[role=listbox]')?.textContent;
+    try {
+      act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
+      act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
+      expect(rows()).toBe('');
+      act(() => {
+        localStorage.setItem(QUICK_MODELS_STORAGE_KEY, JSON.stringify(['codex:' + gpt.id]));
+        window.dispatchEvent(new StorageEvent('storage', { key: QUICK_MODELS_STORAGE_KEY }));
+        initialPrefsPending.set(false);
+        flush();
+      });
+      expect(rows()).toBe('');
+      view.rerender(<ModelPicker {...props} agents={[agent, codex]} />);
+      expect(rows()).toContain(gpt.label);
+      expect(rows()).not.toContain('Opus');
+    } finally {
+      initialPrefsPending.set(false);
+      localStorage.removeItem(QUICK_MODELS_STORAGE_KEY);
+    }
+  });
+
   it('offers the other agent’s models as a handoff, and the chat’s own as the switch they were', () => {
     const onChange = vi.fn();
     const onPick = vi.fn();
@@ -467,29 +496,30 @@ describe('scope of the permission mode and the catalog of the models (GitHub #12
     expect(view.getByText(/Changes once the agent confirms/)).toBeTruthy();
     expect(view.getByRole('radio', { name: 'Auto' }).getAttribute('aria-checked')).toBe('true');
   });
-  it('offers Antigravity bypass only beside its bridge', () => {
-    const agy = (canSwitch: boolean): IPickerAgent => ({
+  it('offers Antigravity bypass and main/advanced execution modes', () => {
+    const agy: IPickerAgent = {
       ...agent,
       provider: 'antigravity',
       name: 'Antigravity',
       short: 'Antigravity',
-      canSwitch,
-    });
-    const auto = (canSwitch: boolean) => {
-      cleanup();
-      const view = render(
-        <ModelPicker
-          value={choice({ provider: 'antigravity', permission: 'ask' })}
-          agents={[agy(canSwitch)]}
-          locked={false}
-          onChange={vi.fn()}
-        />,
-      );
-      act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
-      return view.getByRole('radio', { name: 'Auto' }) as HTMLButtonElement;
+      canSwitch: false,
     };
-    expect(auto(false).disabled).toBe(true);
-    expect(auto(true).disabled).toBe(false);
+    const onChange = vi.fn();
+    const view = render(
+      <ModelPicker
+        value={choice({ provider: 'antigravity', permission: 'bypass' })}
+        agents={[agy]}
+        locked={false}
+        onChange={onChange}
+      />,
+    );
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
+    expect((view.getByRole('radio', { name: 'Auto' }) as HTMLButtonElement).disabled).toBe(false);
+    act(() => view.getByRole('switch', { name: 'Boost' }).click());
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ agyMode: 'boost' }));
+    act(() => view.getByText('Advanced modes').click());
+    act(() => view.getByRole('switch', { name: 'Swarm' }).click());
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ agyMode: 'swarm' }));
   });
   it('says the list is the built-in fallback, or a cache with its date', () => {
     expect(catalogNote(codex)).toContain('Built-in model list');
@@ -622,4 +652,89 @@ describe('scope of the permission mode and the catalog of the models (GitHub #12
     act(() => view.getByRole('option', { name: /Auto/ }).click());
     expect(onPick).toHaveBeenCalledWith('auto');
   });
+});
+
+it('switches ChatGPT login and CLI independently without losing the model', () => {
+  const gpt = { ...opus, id: 'gpt-test', label: 'Test GPT' };
+  const codex: IPickerAgent = { ...agent, provider: 'codex', name: 'Codex', short: 'Codex', models: [gpt] };
+  const work: IPickerAgent = { ...codex, profile: 'cx-work', vendor: 'gpt', name: 'Work', short: 'Work' };
+  const bridge: IPickerAgent = { ...work, profile: 'gpt-cx-work', provider: 'claude' };
+  const main: IPickerAgent = { ...bridge, profile: 'gpt', name: 'GPT' };
+  const onChange = vi.fn();
+  const view = render(
+    <ModelPicker
+      value={choice({ provider: 'codex', model: gpt.id, profile: 'cx-work' })}
+      agents={[codex, work, main, bridge]}
+      locked={false}
+      onChange={onChange}
+    />,
+  );
+  act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
+  const logins = view.container.querySelectorAll<HTMLButtonElement>('.hx-pk__logins button');
+  expect(logins).toHaveLength(2);
+  expect(view.getAllByText('Claude Code')).toHaveLength(1);
+  expect(view.getAllByText('Codex CLI')).toHaveLength(1);
+  fireEvent.click(view.getByText('Claude Code'));
+  expect(onChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({ provider: 'claude', profile: 'gpt-cx-work', model: gpt.id }),
+  );
+  fireEvent.click(Array.from(logins).find((b) => !b.textContent?.includes('Work'))!);
+  expect(onChange.mock.lastCall?.[0].provider).toBe('codex');
+  expect(onChange.mock.lastCall?.[0].profile).toBeFalsy();
+});
+
+it('offers long-running Codex modes only when listed and returns to the model default', () => {
+  const model: AgentModel = {
+    ...haiku,
+    id: 'gpt-test',
+    label: 'Test GPT',
+    efforts: ['low', 'high', 'ultra', 'persistent'],
+    defaultEffort: 'high',
+  };
+  const cli: IPickerAgent = { ...agent, provider: 'codex', name: 'Codex', short: 'Codex', models: [model] };
+  const value = choice({ provider: 'codex', model: model.id, effort: 'low' });
+  const { view, onChange } = open(value, vi.fn(), false, null, cli);
+  const help = view.getByRole('button', { name: /^Standard —/ });
+  expect(help.closest('.hx-pk__fld')?.querySelector('.hx-picker__hint')).toBeNull();
+  fireEvent.click(help);
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.click(view.getByRole('button', { name: 'Persistent' }));
+  expect(onChange).toHaveBeenLastCalledWith({ ...value, effort: 'persistent' });
+  view.rerender(
+    <ModelPicker value={{ ...value, effort: 'persistent' }} agents={[cli]} locked onChange={onChange} />,
+  );
+  fireEvent.click(view.getByRole('button', { name: 'Standard' }));
+  expect(onChange).toHaveBeenLastCalledWith({ ...value, effort: 'high' });
+  view.rerender(
+    <ModelPicker
+      value={value}
+      agents={[{ ...cli, models: [{ ...model, efforts: ['low', 'high'] }] }]}
+      locked
+      onChange={onChange}
+    />,
+  );
+  expect(view.queryByRole('button', { name: 'Persistent' })).toBeNull();
+});
+
+it('shows unconnected popular providers under Connect in All models and hides connected ones', () => {
+  const onConnectProvider = vi.fn();
+  const openai: IPickerAgent = { ...agent, provider: 'codex', name: 'OpenAI', short: 'OpenAI' };
+  const view = render(
+    <ModelPicker
+      value={choice()}
+      agents={[agent, openai]}
+      locked={false}
+      onChange={vi.fn()}
+      onConnectProvider={onConnectProvider}
+    />,
+  );
+  fireEvent.click(view.getByRole('button', { name: /Opus/i }));
+  fireEvent.click(view.getAllByRole('button', { name: /Opus/i })[1]!);
+  fireEvent.click(view.getByRole('button', { name: /All models/i }));
+  const connectRows = Array.from(view.container.querySelectorAll('.hx-pk__row--connect')).map((el) =>
+    el.textContent?.trim(),
+  );
+  expect(connectRows).toEqual(['Antigravity', 'Kimi Code', 'Qwen', 'GLM', 'DeepSeek', 'Other provider…']);
+  fireEvent.click(view.getByRole('button', { name: 'GLM' }));
+  expect(onConnectProvider).toHaveBeenCalledWith('glm');
 });

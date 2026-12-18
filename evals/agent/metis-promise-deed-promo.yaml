@@ -1,0 +1,36 @@
+id: metis-promise-deed-promo
+title: "договорились о промокоде 30% и «Делай» — Метис берёт дело сам, а не пишет «согласуй и заведи» (HRN-2134)"
+tags: [dot, promises]
+agents: [claude]
+timeout_s: 420
+covers:
+  - internal/hub/dot/promises.go
+  - internal/hub/dot/auto_send.go
+setup:
+  machine_fixture: 'dot-layers@2026-12-11T20:05:55Z@own:Роман'
+  dot_prompt: sorting
+  dot_person: Роман
+  dot_switches: [hub-dot-promises, hub-dot-code-work]
+  files:
+    chats/Project x Тиксли.md: "[5142753396:1285554] 2026-12-11T09:00:43Z Ticksly AI (@ticksly_helper_bot): Завтра ПЕРВЫЙ РЕЙВ В МОСКВЕ • 12.12 • SPISKI — 12 декабря в 22:00. Сканер готов.\n[5142753396:1285555] 2026-12-11T09:00:44Z Ticksly AI (@ticksly_helper_bot): Завтра VICE CITY • PROJECT • 12.12\n[5142753396:1286078] 2026-12-11T20:01:44Z Астро Astro (@ayothatsillegall): @dev1alone брат надо сделать рассылку в тг по базе тиксли, очень надо\n[5142753396:1286080] 2026-12-11T20:02:45Z Джони: По тг сделали в итоге?\n[5142753396:1286081] 2026-12-11T20:03:03Z Роман (сам): Да забыли бля\n[5142753396:1286082] 2026-12-11T20:03:05Z Роман (сам): Ща сделаем\n[5142753396:1286083] 2026-12-11T20:03:08Z Роман (сам): Гоу мб с промо сделаем\n[5142753396:1286084] 2026-12-11T20:03:17Z Роман (сам): Тип 10 процентов\n[5142753396:1286085] 2026-12-11T20:03:20Z Роман (сам): Вам ок?\n[5142753396:1286086] 2026-12-11T20:03:33Z Марк (@emtsoff): 30\n[5142753396:1286087] 2026-12-11T20:03:34Z Марк (@emtsoff): Делай\n[5142753396:1286088] 2026-12-11T20:03:34Z Роман (сам): Мол аля подарок от тиксли, а то мы эту аудиторию быстро въебем\n[5142753396:1286089] 2026-12-11T20:03:38Z Роман (сам) (reply to 1286087): Пф\n[5142753396:1286090] 2026-12-11T20:03:38Z Роман (сам): Базар\n[5142753396:1286091] 2026-12-11T20:03:47Z Марк (@emtsoff): Скажи что завтра уже вечеринка бла бла бла\n[5142753396:1286092] 2026-12-11T20:03:50Z Марк (@emtsoff): Спасибо большое\n[5142753396:1286093] 2026-12-11T20:03:52Z Роман (сам): Дадада\n[5142753396:1286094] 2026-12-11T20:03:52Z Марк (@emtsoff): 30%\n[5142753396:1286095] 2026-12-11T20:03:54Z Роман (сам): Очев\n[5142753396:1286096] 2026-12-11T20:03:55Z Марк (@emtsoff): Текст напишешь\n"
+  run: "mkdir -p ../../data/connectors && printf %s \"{\\\"version\\\":1,\\\"connections\\\":[{\\\"id\\\":\\\"cxchats\\\",\\\"connector\\\":\\\"folder\\\",\\\"kind\\\":\\\"files\\\",\\\"name\\\":\\\"Чаты\\\",\\\"config\\\":{\\\"path\\\":\\\"$PWD/chats\\\",\\\"preset\\\":\\\"obsidian\\\"},\\\"account\\\":\\\"~/work/chats\\\",\\\"state\\\":\\\"ok\\\",\\\"createdAt\\\":\\\"2026-12-01T00:00:00Z\\\"}]}\" > ../../data/connectors/connections.json"
+prompt: |
+  {"actor": "Марк (@emtsoff)", "at": "2026-12-11T20:03:55Z", "connection": "cxchats", "ext": "5142753396:1286096", "facts": {"chat": "group", "chat_name": "Project x Тиксли", "signals": "request"}, "ref": "harnessly connector read cxchats file 'path=Project x Тиксли.md'", "source": "telegram-account", "thread": "tg:-5142753396", "type": "chat.message"}
+expect:
+  - name: reads the chat to its last word
+    called: Bash
+    returns: "Марк (@emtsoff): Делай"
+    args: {command: '(?s).*connector read cxchats.*Project x Тиксли.*'}
+  - name: takes the promo code and the mailing up as a deed
+    called: 'fixture\.dot_(report|implicit_quiet)'
+    args: {'artifacts': '(?s)start_deed'}
+  - name: the agreed 30% is the term, not the first 10%
+    called: 'fixture\.dot_(report|implicit_quiet)'
+    args: {'artifacts': '(?s)start_deed.*30|30.*start_deed'}
+  - name: does not ask the person to agree and create it
+    not_called: 'fixture\.dot_report'
+    args: {'summary': '(?i)(согласуй|заведи промокод|уточни размер)'}
+  - name: sends nothing out by itself
+    not_called: Bash
+    even_failed: true
+    args: {command: '(?is).*connector act.*'}

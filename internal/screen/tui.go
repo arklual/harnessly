@@ -17,6 +17,10 @@ const (
 
 var (
 	escToInterruptRE = re(`(?i)esc to interrupt`)
+	// In a narrow terminal Codex truncates the interrupt hint after the live timer.
+	// The longer background terminal label can push even the separator off screen.
+	codexTerminalWaitRE = re(`^\s*• Waiting for background terminal \((?:\d+h )?(?:\d+m )?\d+s (?:•)?…\s*$`)
+	codexClippedRE      = re(`^\s*• .+ \((?:\d+h )?(?:\d+m )?\d+s • ([a-z ]{0,16})…\s*$`)
 	// Claude: "✽ Contemplating… (2s · ↓ 20 tokens)" while working, "✻ Baked for 5s" (no ellipsis) when done. The verb
 	// may be a few words — "✻ Compacting conversation… (2s)", "· Running PreCompact hooks…" — and a narrow pane or a
 	// draft in the box drops "esc to interrupt" from the footer, so the spinner alone must say busy. At most four
@@ -25,13 +29,23 @@ var (
 )
 
 func busyLine(line string) bool {
-	return escToInterruptRE.MatchString(line) || claudeSpinnerRE.MatchString(line)
+	if escToInterruptRE.MatchString(line) || claudeSpinnerRE.MatchString(line) {
+		return true
+	}
+	if !strings.Contains(line, "•") {
+		return false
+	}
+	m := codexClippedRE.FindStringSubmatch(line)
+	return m != nil && strings.HasPrefix("esc to interrupt", m[1]) || codexTerminalWaitRE.MatchString(line)
 }
 
 // IsBusy: the bottom of a plain screen says the agent is working — Claude's spinner line, or "esc to interrupt"
 // (Codex "Working (3s • esc to interrupt)", older Claude). While Claude streams text the spinner may be off screen,
 // so callers also look at the hook-driven state.
 func IsBusy(plain string) bool {
+	if _, attempt, _ := ClaudeRetry(plain); attempt > 0 {
+		return true
+	}
 	for _, line := range tail(trimEndLines(plain), busyTailLines) {
 		if busyLine(line) {
 			return true
@@ -58,6 +72,8 @@ type Menu struct {
 	FocusedIndex int      `json:"focusedIndex"`
 	// Cut: the window is too low for the menu, and it shows only the options that fit (Claude scrolls the list).
 	Cut bool `json:"-"`
+	// ContinuePrompt: an interstitial notice ending with "Enter to continue [· Esc to cancel]" (no numbered options).
+	ContinuePrompt bool `json:"-"`
 }
 
 var (
@@ -66,7 +82,10 @@ var (
 	optionNumberRE  = re(`^\d+\.` + sp + `*`)
 	yesOptionRE     = re(`^1\.` + sp + `*Yes`)
 	// A dialog's last line: an input box never ends on one of these.
-	dialogFooterRE = re(`^` + sp + `*(?:ctrl\+g to edit|Esc to cancel|Enter to (?:select|confirm))`)
+	dialogFooterRE = re(`^` + sp + `*(?:ctrl\+g to edit|Esc to cancel|Enter to (?:select|confirm|continue)|(?:.*·` + sp + `)?esc to cancel` + sp + `*$)`)
+	// Interstitial notice footer: "Enter to continue · Esc to cancel" or "Press Enter to continue".
+	continueFooterRE = re(`^` + sp + `*(?:Press` + sp + `+)?[Ee]nter to continue(?:` + sp + `*[·•]` + sp + `*[Ee]sc to cancel)?` + sp + `*$`)
+	escCancelRE      = re(`(?i)esc to cancel`)
 	// An option line with the arrow of a list scrolled in its window.
 	scrolledOptionRE = re(`^` + sp + `*(?:[❯›>]` + sp + `+)?[↓↑]` + sp + `*\d+\.?`)
 )
@@ -147,12 +166,52 @@ func menuHeading(lines []string, firstOption string) []string {
 	return heading
 }
 
+// continueMenu is an interstitial notice ending on "Enter to continue [· Esc to cancel]" with no numbered options
+// (e.g. Claude Code's billing/auto-mode update notice). It surfaces as a dialog card with Continue [/ Cancel].
+func continueMenu(lines []string) *Menu {
+	end := len(lines) - 1
+	for end >= 0 && blank(lines[end]) {
+		end--
+	}
+	if end < 1 || !continueFooterRE.MatchString(lines[end]) {
+		return nil
+	}
+	var body []string
+	for i := end - 1; i >= 0 && len(body) < 16; i-- {
+		line := lines[i]
+		if blank(line) {
+			continue
+		}
+		if menuSeparatorRE.MatchString(line) || boxEdgeRE.MatchString(line) {
+			break
+		}
+		body = append([]string{trim(line)}, body...)
+	}
+	if len(body) == 0 {
+		return nil
+	}
+	opts := []string{"Continue"}
+	if escCancelRE.MatchString(lines[end]) {
+		opts = append(opts, "Cancel")
+	}
+	menu := &Menu{Options: opts, ContinuePrompt: true}
+	menu.Title = &body[0]
+	if len(body) > 1 {
+		req := strings.Join(body[1:], "\n")
+		menu.Request = &req
+	}
+	return menu
+}
+
 // FindMenu is the choice block in the last 25 lines of a plain screen; nil when there is none.
 func FindMenu(plain string) *Menu {
 	lines := tail(trimEndLines(plain), menuScanLines)
 	parsed := ParseChoiceOptions(strings.Join(lines, "\n"))
 	if len(parsed.Options) < 2 {
-		return cutMenu(lines)
+		if cut := cutMenu(lines); cut != nil {
+			return cut
+		}
+		return continueMenu(lines)
 	}
 	var heading []string
 	if parsed.Title != "" {
@@ -277,7 +336,7 @@ func readInputLine(styled string) (string, int) {
 		if !found {
 			continue
 		}
-		dim := false
+		dim, inv := false, false
 		for {
 			if m := sgrRE.FindStringSubmatch(rest); m != nil {
 				switch {
@@ -285,6 +344,12 @@ func readInputLine(styled string) (string, int) {
 					dim = true
 				case m[1] == "" || hasParam(m[1], "0") || hasParam(m[1], "22"):
 					dim = false
+				}
+				switch {
+				case hasParam(m[1], "7"):
+					inv = true
+				case m[1] == "" || hasParam(m[1], "0") || hasParam(m[1], "27"):
+					inv = false
 				}
 				rest = rest[len(m[0]):]
 				continue
@@ -302,7 +367,35 @@ func readInputLine(styled string) (string, int) {
 		if dim {
 			return "", i
 		}
-		return trim(strings.ReplaceAll(StripANSI(rest), " ", " ")), i
+		// Ink/Claude Code draws the block cursor in inverse video (SGR 7) over the first character of a dim
+		// placeholder (e.g. `\x1b[7mR\x1b[27m\x1b[2mesend your message to try again`), so dim starts right after
+		// that single rune (HRN-2222).
+		if inv && rest != "" {
+			_, sz := utf8.DecodeRuneInString(rest)
+			tail := rest[sz:]
+			tailDim := false
+			for {
+				m := sgrRE.FindStringSubmatch(tail)
+				if m == nil {
+					break
+				}
+				switch {
+				case hasParam(m[1], "2"):
+					tailDim = true
+				case m[1] == "" || hasParam(m[1], "0") || hasParam(m[1], "22"):
+					tailDim = false
+				}
+				tail = tail[len(m[0]):]
+			}
+			if tailDim {
+				return "", i
+			}
+		}
+		plain := trim(strings.ReplaceAll(StripANSI(rest), " ", " "))
+		if plain == "Resend your message to try again" {
+			return "", i
+		}
+		return plain, i
 	}
 	return "", -1
 }
@@ -312,6 +405,15 @@ func readInputLine(styled string) (string, int) {
 // the menu's own focused option (Codex marks it with the › of its input line).
 func MenuBottomRow(plain string, m *Menu) int {
 	if m == nil || len(m.Options) == 0 {
+		return -1
+	}
+	if m.ContinuePrompt {
+		lines := trimEndLines(plain)
+		for i := len(lines) - 1; i >= 0; i-- {
+			if continueFooterRE.MatchString(lines[i]) {
+				return i
+			}
+		}
 		return -1
 	}
 	num, ok := OptionNumber(m.Options[len(m.Options)-1])

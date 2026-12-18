@@ -16,6 +16,7 @@ afterEach(cleanup);
 
 const page: TurnOutput = {
   kind: 'artifact',
+  written: true,
   op: 'created',
   title: 'Разбор выката',
   ref: 'https://docs.example.com/a/razbor',
@@ -260,12 +261,24 @@ describe('what a turn made', () => {
     const turn = item([delivered]);
     turn.turn.pictures = ['/media/clip.mp4', delivered.ref];
     const { container } = render(
-      <OutputsContext value={{ shown: SHOWN_BY_DEFAULT, viewUrl: (p) => '/view' + p }}>
+      <OutputsContext
+        value={{ shown: SHOWN_BY_DEFAULT, viewUrl: (p) => '/view' + p, downloadUrl: (p) => '/save' + p }}
+      >
         <Outputs item={turn} />
       </OutputsContext>,
     );
     expect(container.querySelector('video[controls]')?.getAttribute('src')).toBe('/view/media/clip.mp4');
-    expect(container.querySelectorAll('audio[controls]')).toHaveLength(1);
+    expect(container.querySelectorAll('audio')).toHaveLength(1);
+    expect(screen.getAllByText('Voice reply')).toHaveLength(1);
+    expect(container.querySelector('.hx-audio-result a[download]')?.getAttribute('href')).toBe(
+      '/save/media/reply',
+    );
+    const audio = container.querySelector('audio')!;
+    Object.defineProperty(audio, 'duration', { value: 71.8 });
+    fireEvent.durationChange(audio);
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '38' } });
+    expect(audio.currentTime).toBe(38);
+    expect(screen.getByText('0:38 / 1:12')).toBeTruthy();
     expect(container.querySelector('audio')?.getAttribute('src')).toBe('/view/media/reply');
     expect(container.querySelector('img')).toBeNull();
   });
@@ -384,4 +397,20 @@ describe('the final file of a turn with a design (GitHub #125)', () => {
     const save = screen.getByRole('link', { name: /next.delivered.save|Скачать|Download/ });
     expect(save.getAttribute('href')).toBe('/dl?path=/w/a.html');
   });
+});
+
+it('limits the turn card to three items and expands the rest', () => {
+  draw(SHOWN_BY_DEFAULT, [
+    ...Array.from({ length: 5 }, (_, i) => ({ ...design, ref: `item-${i}`, title: `Draft ${i}` })),
+    { ...page, written: undefined },
+  ]);
+  const block = document.querySelector('.hx-made')!;
+  expect(block.querySelectorAll('.hx-made__row')).toHaveLength(3);
+  expect(screen.queryByText(page.title)).toBeNull();
+  const more = block.querySelector<HTMLButtonElement>('.hx-made__more')!;
+  expect(more.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(more);
+  expect(block.querySelectorAll('.hx-made__row')).toHaveLength(5);
+  fireEvent.click(more);
+  expect(block.querySelectorAll('.hx-made__row')).toHaveLength(3);
 });

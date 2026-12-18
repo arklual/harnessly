@@ -64,7 +64,7 @@ type Input struct {
 	GateID      string               // question-asked, permission-prompt, plan-proposed
 	TurnFailure wire.TurnFailureCode // stop-failure
 	TurnDetail  string               // stop-failure: what the agent said about it, "" nothing
-	TurnEnded   bool                 // quiet: the transcript ends with the turn's end
+	TurnEnded   bool                 // quiet or gate-resolved: input is ready between turns
 	Resumable   bool                 // shell: the agent has a session to resume
 	GoneReason  wire.GoneReason      // gone
 	PauseQueue  bool                 // interrupted
@@ -138,13 +138,16 @@ const LaunchAliveFor wire.Ms = 10 * 60_000
 func launchOver(st wire.AgentState, in Input) bool {
 	return pastDeadline(st, in) && (!in.Alive || in.At >= st.Since+LaunchAliveFor)
 }
-func alive(_ wire.AgentState, in Input) bool      { return in.Alive }
-func turnEnded(_ wire.AgentState, in Input) bool  { return in.TurnEnded }
-func turnOpen(_ wire.AgentState, in Input) bool   { return !in.TurnEnded }
-func pauses(_ wire.AgentState, in Input) bool     { return in.PauseQueue }
-func tmuxLost(st wire.AgentState, _ Input) bool   { return st.Reason == string(wire.GoneTmuxLost) }
-func newTurn(st wire.AgentState, in Input) bool   { return st.TurnID == nil || *st.TurnID != in.TurnID }
-func compacting(st wire.AgentState, _ Input) bool { return st.Compacting }
+func alive(_ wire.AgentState, in Input) bool     { return in.Alive }
+func turnEnded(_ wire.AgentState, in Input) bool { return in.TurnEnded }
+func turnOpen(_ wire.AgentState, in Input) bool  { return !in.TurnEnded }
+func pauses(_ wire.AgentState, in Input) bool    { return in.PauseQueue }
+func tmuxLost(st wire.AgentState, _ Input) bool  { return st.Reason == string(wire.GoneTmuxLost) }
+func newTurn(st wire.AgentState, in Input) bool  { return st.TurnID == nil || *st.TurnID != in.TurnID }
+
+// sinceLaunch: the turn began after the launch did. A resumed agent's transcript tells its old turns too.
+func sinceLaunch(st wire.AgentState, in Input) bool { return in.At >= st.Since }
+func compacting(st wire.AgentState, _ Input) bool   { return st.Compacting }
 
 // Rules is the table of §4.2 of the spec. Where it was silent the rows say so in their comment.
 var Rules = []Rule{
@@ -180,6 +183,10 @@ var Rules = []Rule{
 		Effects: []EffectKind{TurnStarted}},
 	// A turn opened without its prompt-submit (hooks missing or lost) still means the agent works.
 	{In: TurnOpened, From: runningIdle, To: wire.StateWorking, Effects: []EffectKind{TurnStarted}},
+	// A first message carried by the launch opens its turn with no input box in between: with its hooks lost, only the
+	// transcript says that the agent is up, and a chat left starting takes none of its questions (HRN-2129).
+	{In: TurnOpened, From: kinds(wire.StateStarting), Guard: sinceLaunch, To: wire.StateWorking,
+		Effects: []EffectKind{TurnStarted}},
 
 	{In: QuestionAsked, From: kinds(wire.StateWorking, wire.StateUnknown), To: wire.StateWaitingQuestion,
 		Effects: []EffectKind{AskQuestion}},
@@ -193,6 +200,8 @@ var Rules = []Rule{
 	// The spec has plan from working; a probe after a restart finds the plan menu of an unknown agent too.
 	{In: PlanProposed, From: kinds(wire.StateWorking, wire.StateUnknown), To: wire.StateWaitingPermission,
 		Effects: []EffectKind{ProposePlan}},
+	// A choice between turns can return directly to the prompt. No new turn ended.
+	{In: GateResolved, From: kinds(wire.StateWaitingPermission), Guard: turnEnded, To: wire.StateReady, Effects: []EffectKind{GateMovedOn, WakeQueue}},
 	{In: GateResolved, From: waiting, To: wire.StateWorking, Effects: []EffectKind{GateMovedOn}},
 
 	{In: PreCompact, From: kinds(wire.StateWorking), To: wire.StateWorking, Effects: []EffectKind{CompactionStarted}},

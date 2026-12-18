@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -40,7 +41,12 @@ type Launch struct {
 	// and a short list of read commands, no MCP server, no plugin, no app and no prompt to ask (claude.ReadOnlyFlags).
 	// A run fed by someone else's words (an outside letter, a chat) gets it, so an instruction slipped into them cannot
 	// write, send or reach the network. It is kept on the tab: every later launch of the chat is as restricted.
-	ReadOnly bool `json:"readOnly,omitempty"`
+	ReadOnly         bool `json:"readOnly,omitempty"`
+	SubscriptionOnly bool `json:"subscriptionOnly,omitempty"`
+	// Light keeps a read-only chat out of the person's environment (HRN-2118): no plugins, skills, project prompt or
+	// MCP server but the read-only hub, though the machine has the read guard. The sorting of one event gets it: the
+	// whole environment cost it 70 thousand tokens before its first word. Without ReadOnly it means nothing.
+	Light bool `json:"light,omitempty"`
 	// Conversation is the chat this launch is for. The runtime sets it when it starts or resumes the agent, and it is not
 	// kept on the tab: the apps' launch records it in the launch's own folder (internal/apps), where the guard's journal
 	// reads which chat a launch belongs to. Empty when the runtime does not know the chat at that point.
@@ -65,7 +71,7 @@ type AppLauncher interface {
 	ClaudeFor(conversation string, ids []string, settingsPath string) (ClaudeApps, error)
 	// Codex is what a Codex chat with the apps adds: the same rules and wall as Claude's, given the way Codex takes
 	// them (`-c` flags on the launch line, never a file the agent could edit).
-	Codex(conversation string, ids []string) (CodexApps, error)
+	Codex(conversation string, ids []string, codexHome string) (CodexApps, error)
 }
 
 // HostMCPLauncher is an AppLauncher that gives a Claude Code chat without apps the host's app server all the same
@@ -210,7 +216,7 @@ type CodexProfile struct {
 }
 
 // Efforts are every reasoning level the CLIs know, weakest first.
-var Efforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "ultracode"}
+var Efforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent", "ultracode"}
 
 // ModelIDRe: a model id is typed into a shell, so it stays this strict (aliases, full ids, the [1m] suffix).
 var ModelIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}(\[1m\])?$`)
@@ -334,15 +340,20 @@ func SplitLauncherModel(s string) (profile, model string) {
 func ShellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 const (
-	// MaxInitialPrompt caps an initial prompt, in UTF-16 units.
-	MaxInitialPrompt = 20_000
+	// MaxInitialPrompt caps an initial prompt, in bytes: Linux takes at most 128 KiB in one argument.
+	MaxInitialPrompt = 120_000
 	// InlinePromptMax: a longer prompt is not typed into the shell (a 16 KB typed line stalled zsh) but read from a file.
 	InlinePromptMax = 2_000
 )
 
 // InitialPromptText is the prompt as it is passed: trimmed and capped.
 func InitialPromptText(prompt string) string {
-	return jscompat.Slice(jscompat.Trim(prompt), MaxInitialPrompt)
+	text := jscompat.Trim(prompt)
+	if len(text) <= MaxInitialPrompt {
+		return text
+	}
+	slog.Warn("initial prompt cut", "bytes", len(text), "max", MaxInitialPrompt)
+	return strings.ToValidUTF8(text[:MaxInitialPrompt], "")
 }
 
 // PromptFromFile is the shell argument that reads a prompt file once and deletes it.

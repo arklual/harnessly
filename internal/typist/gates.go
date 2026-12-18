@@ -19,14 +19,17 @@ import (
 // ErrDialogStayed: the keys went in and the dialog is still on the screen.
 var ErrDialogStayed = errors.New("typist: the dialog is still on the screen")
 
-// ChatAbout closes a question dialog by its "Chat about this" row; false when the row is not there or the dialog
-// stayed.
+// ChatAbout closes a question dialog by its "Chat about this" row, or by Esc where it has none; false when no such
+// dialog is there or it stayed.
 func ChatAbout(p Pane, c Clock) bool { return chatAbout(p, c) }
 
 // Answer types the answers of a question dialog, one group of keys per question, and waits for it to go.
 func Answer(p Pane, c Clock, shapes []screen.QuestionShape, choices []screen.QuestionChoice) error {
 	if err := screen.ValidateAnswerRequest(shapes, choices); err != nil {
 		return err
+	}
+	if plain, ok := p.Capture(); ok {
+		screen.ReadSubmitRow(shapes, plain)
 	}
 	if err := screen.PlayAnswerSteps(screen.BuildAnswerSteps(shapes, choices), keyIO{p, c}); err != nil {
 		return err
@@ -346,7 +349,13 @@ func Pick(p Pane, c Clock, provider wire.Provider, want PickWant) error {
 		return err
 	}
 	key := strconv.Itoa(want.N)
-	if s.credentialFocus != 0 {
+	if s.continuePrompt {
+		if want.N == 2 {
+			key = "Escape"
+		} else {
+			key = "Enter"
+		}
+	} else if s.credentialFocus != 0 {
 		if s.credentialFocus != want.N {
 			direction := "Down"
 			if want.N == 1 {

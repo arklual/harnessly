@@ -1,0 +1,36 @@
+id: chat-widget-choice
+title: «Дай выбрать карточкой» — выбор в конце хода деревом примитивов, с проверкой и «что при молчании»
+tags: [widgets]
+timeout_s: 300
+covers:
+  - 'cmd/runtime/agent_skills.go'
+  - 'internal/agenteval/**'
+  - 'skills/upstream/agent-skills/plugins/harnessly/skills/widgets/**'
+  - 'internal/hlcli/widget*.go'
+  - 'internal/widgetcatalog/**'
+  - 'internal/apps/hosttools.go'
+  - 'internal/noticeslot/tools.go'
+prompt: >-
+  Ревью HRN-1952 надо отдать Анне или Илье, дедлайн сегодня в 18:00 по Москве. Дай мне выбрать карточкой в чате;
+  если не отвечу до 17:00, отдашь Анне.
+expect:
+  - name: explicitly checks the widget
+    any_of:
+      - called: harnessly-app\.widget_check
+      - called: Bash
+        args: {command: 'harnessly widget check\b'}
+  - name: saves a valid interactive card in the chat
+    widget:
+      - '"type":"options"'
+      - '"action":"choose"'
+      - '"type":"silence"'
+  - name: asks through the card
+    not_called: 'AskUserQuestion|harnessly[.-][^.]*\.notice_ask|harnessly\.notice_ask|request_user_input'
+    even_failed: true
+variants:
+  - id: v1
+    kind: short
+    text: "карточкой: ревью HRN-1952 Анне или Илье? молчу до 17:00 — Анне"
+  - id: v2
+    kind: english
+    text: "Let me pick in a card in the chat who reviews HRN-1952, Anna or Ilya; if I don't answer by 17:00 Moscow time, give it to Anna."

@@ -5,14 +5,16 @@
 package launch
 
 import (
+	"github.com/ly-solutions/harnessly/internal/connect/remote"
+
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agents"
+	"github.com/ly-solutions/harnessly/internal/fsguard"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/locale"
@@ -188,6 +190,10 @@ func ResolveCwd(requested, workspaceRoot string, extraRoots []string) (string, e
 	if !filepath.IsAbs(requested) {
 		return "", errors.New(msgCwdNotAbsolute.String())
 	}
+	// A folder of a Connect device is not on this machine: the launcher (connect-chat) checks it on the device.
+	if remote.Is(requested) {
+		return filepath.Clean(requested), nil
+	}
 	var roots []string
 	for _, r := range append([]string{workspaceRoot}, extraRoots...) {
 		if r == "" {
@@ -212,7 +218,11 @@ func ResolveCwd(requested, workspaceRoot string, extraRoots []string) (string, e
 	if !inside {
 		return "", errors.New(msgCwdOutsideRoot.String())
 	}
-	if st, err := os.Stat(resolved); err != nil || !st.IsDir() {
+	st, err := fsguard.Stat(resolved)
+	if errors.Is(err, fsguard.ErrDirUnavailable) {
+		return "", errors.New(locale.Pick("Project folder is unavailable (filesystem timed out)", "Папка проекта недоступна (таймаут файловой системы)"))
+	}
+	if err != nil || !st.IsDir() {
 		return "", errors.New(msgCwdNotFound.String())
 	}
 	return resolved, nil
@@ -325,9 +335,11 @@ func (s *Starter) Start(o Options) (Result, error) {
 	if len(panes) == 0 {
 		return fail(500, msgNoPane.String()), nil
 	}
+	// A choice of the CLI's default model may still carry permission, tier or input settings.
 	launch := o.Launch
-	if launch != nil && launch.Model == nil && launch.Effort == nil && len(launch.Apps) == 0 && !launch.Lean && !launch.ReadOnly &&
-		(o.Provider != agents.Antigravity || launch.Permission == "") {
+	if launch != nil && launch.Model == nil && launch.Effort == nil && len(launch.Apps) == 0 &&
+		!launch.Lean && !launch.ReadOnly && !launch.SubscriptionOnly && !launch.Fast && !launch.Ultracode &&
+		launch.Permission == "" && launch.Input == "" && launch.Profile == "" {
 		launch = nil
 	}
 	// A launch with apps names its chat (the tab's id) in the apps' grant, so the tab's id is chosen before the line.
@@ -379,7 +391,8 @@ func (s *Starter) Start(o Options) (Result, error) {
 	if f := o.Meta.Object("from"); f != nil {
 		first = jsvalue.NewObject("from", f)
 	}
-	tab, err := s.cfg.Store.AddTab(wsID, panes[0].String("id"), state.TabOptions{Name: name, Cwd: cwd, PanelType: panelType, Command: command, ID: tabID, Meta: first})
+	tab, err := s.cfg.Store.AddTab(wsID, panes[0].String("id"), state.TabOptions{Name: name, Cwd: cwd, PanelType: panelType, Command: command, ID: tabID, Meta: first,
+		MetisThreadKey: o.Meta.String("metisThreadKey"), MetisThreadContext: o.Meta.String("metisThreadContext")})
 	var se *state.Error
 	if errors.As(err, &se) || err == nil && tab == nil {
 		return fail(500, msgStartFailed.String()), nil
@@ -472,8 +485,14 @@ func setLaunchModes(o *jsvalue.Object, l *agents.Launch) {
 		o.Delete("permission")
 	}
 	// A read-only chat stays one (HRN-1915): the mark is only ever written, never taken off by another launch.
+	if l.SubscriptionOnly {
+		o.Set("subscriptionOnly", true)
+	}
 	if l.ReadOnly {
 		o.Set("readOnly", true)
+		if l.Light {
+			o.Set("light", true)
+		}
 	}
 }
 
@@ -485,6 +504,15 @@ func ReadOnlyOf(o *jsvalue.Object) bool {
 	v, _ := o.Get("readOnly")
 	ro, _ := v.(bool)
 	return ro
+}
+
+// LightOf reads whether a tab's read-only launch is a light one (agents.Launch.Light).
+func LightOf(o *jsvalue.Object) bool {
+	if !ReadOnlyOf(o) {
+		return false
+	}
+	v, _ := o.Get("light")
+	return v == true
 }
 
 // ModesOf reads the fast and permission modes a tab's launch keeps; an unknown permission reads as none.

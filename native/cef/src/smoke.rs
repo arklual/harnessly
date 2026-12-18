@@ -18,6 +18,15 @@ use crate::{
     cdp::{Cdp, InputOwner},
 };
 
+fn quit_after_proof(view: &Webview, proof: &Path) -> Result<()> {
+    std::fs::write(proof, b"passed\n")?;
+    let request = proof.with_extension("quit");
+    wait("the runner to request Command-Q", || {
+        Ok(request.exists().then_some(()))
+    })?;
+    crate::editor_smoke::quit(view)
+}
+
 pub fn start(
     app: &AppHandle,
     hub: Url,
@@ -51,18 +60,30 @@ pub fn start(
         .get_webview(&format!("pane-{contract_id}"))
         .ok_or("Missing contract test pane")?;
     let contract_cdp = Cdp::new(contract_view)?;
-    let first = Cdp::new(ui)?;
+    let first = Cdp::new(ui.clone())?;
     let second = Cdp::new(second)?;
     let app = app.clone();
     thread::spawn(move || {
-        match run(&hub, first, second, panel, cdp, owner)
+        match run(&hub, &first, &second, &panel, &cdp, &owner)
+            .and_then(|()| crate::editor_smoke::verify(&ui, &first, "#editor-smoke", "hub"))
+            .and_then(|()| crate::editor_smoke::verify(&panel, &cdp, "input", "browser pane"))
             .and_then(|()| run_tool_contract(&hub, &contract_window, &contract_pane, &contract_cdp))
-            .and_then(|()| Ok(std::fs::write(proof, b"passed\n")?))
-        {
-            Ok(()) => {
-                println!("CEF smoke passed");
-                app.exit(0);
-            }
+            .and_then(|()| check_notch_owner_session(&hub, &first))
+            .and_then(|()| check_notch_file_transfer(&hub, &ui, &first))
+            .and_then(|()| {
+                #[cfg(target_os = "macos")]
+                if crate::microphone::fake_recording().is_some()
+                    && let Err(error) = verify_voice(&first, &cdp)
+                {
+                    // Report media failure after the independent Command-Q
+                    // check has run with the popup still open.
+                    eprintln!("CEF voice assertions failed before Quit: {error}");
+                    std::fs::write(proof.with_extension("voice-error"), error.to_string())?;
+                }
+                println!("CEF browser and input assertions passed");
+                quit_after_proof(&ui, &proof)
+            }) {
+            Ok(()) => {}
             Err(error) => {
                 eprintln!("CEF smoke failed: {error}");
                 app.exit(1);
@@ -72,7 +93,77 @@ pub fn start(
     Ok(())
 }
 
-fn wait<T>(label: &str, mut check: impl FnMut() -> Result<Option<T>>) -> Result<T> {
+fn check_notch_owner_session(hub: &Url, cdp: &Cdp) -> Result<()> {
+    let workspace = crate::spaces::Workspace {
+        id: Uuid::new_v4(),
+        name: "Notch fixture".into(),
+        url: hub.clone(),
+        icon: hub.clone(),
+        signed_in: true,
+        account_email: None,
+        sso: None,
+        browser_profile: Uuid::new_v4(),
+    };
+    let session = tauri::webview::Cookie::build(("hl_session", "notch_fixture_owner"))
+        .path("/")
+        .http_only(true)
+        .build();
+    crate::signin::install_session(cdp, &workspace, session)?;
+    let answer = json!({
+        "opId": "870fc98e-1b7d-4310-ac99-882127b30d49",
+        "conversationId": "tab-notch-fixture",
+        "questionId": "q:notch-fixture",
+        "answers": [{"i": 0, "choices": [1]}, {"i": 1, "choices": [], "text": "My answer"}],
+    });
+    let send = |device| crate::signin::post_as_workspace_owner(
+        cdp, &workspace, "agents/api/v2/cmd/answer", Some("notch-machine"), device, &answer,
+    );
+    if send("dv_wrong_owner").is_ok() || send("dv_notch_fixture")?["r"] != "accepted" {
+        return Err("The notch answer did not enforce the paired workspace owner".into());
+    }
+    println!("Passed: notch choice and text, paired-owner check in the hosted CEF session");
+
+    use crate::xpc::{DesktopDecision, post_device_permission};
+    let request_id = "10000000-0000-4000-8000-000000000001";
+    let decide = |device, decision| post_device_permission(cdp, &workspace, device, request_id, decision);
+    if decide("dv_wrong_owner", DesktopDecision::Allow).is_ok()
+        || decide("dv_notch_fixture", DesktopDecision::Allow)? != "allowed"
+        || decide("dv_notch_fixture", DesktopDecision::Deny)? != "denied"
+    {
+        return Err("The notch permission decision did not use the paired workspace owner".into());
+    }
+    println!("Passed: notch permission allow and deny in the hosted owner session");
+    Ok(())
+}
+
+fn check_notch_file_transfer(hub: &Url, view: &Webview, cdp: &Cdp) -> Result<()> {
+    let stage = tempfile::tempdir()?;
+    let path = stage.path().join("notch-fixture.txt");
+    let contents = "Selected chat attachment";
+    std::fs::write(&path, contents)?;
+    crate::xpc::notch_file_handoff_for_smoke(
+        view,
+        cdp,
+        hub,
+        json!({
+            "version": 1, "workspaceId": Uuid::new_v4(), "deviceId": "dv_notch_fixture",
+            "machineId": "notch-machine", "conversationId": "tab-notch-fixture",
+            "dropId": Uuid::new_v4(), "name": "notch-fixture.txt",
+        }),
+        path.to_str().ok_or("Invalid fixture path")?,
+    )?;
+    let delivered = wait("the chosen chat reads the supplied file", || {
+        let value = eval(cdp, None, "window.notchDropEvidence ?? null")?;
+        Ok((!value.is_null()).then_some(value))
+    })?;
+    if delivered != json!({"chat": "tab-notch-fixture", "name": "notch-fixture.txt", "text": contents}) {
+        return Err("The file reached the wrong composer or could not be read".into());
+    }
+    println!("Passed: notch file handed off to the selected chat only");
+    Ok(())
+}
+
+pub(crate) fn wait<T>(label: &str, mut check: impl FnMut() -> Result<Option<T>>) -> Result<T> {
     let deadline = Instant::now() + Duration::from_secs(18);
     loop {
         if let Some(result) = check()? {
@@ -87,7 +178,7 @@ fn wait<T>(label: &str, mut check: impl FnMut() -> Result<Option<T>>) -> Result<
 
 // Smoke tests evaluate only fixed fixture code. Real browser operations use the
 // DOMSnapshot, Page and Input methods in Cdp.
-fn eval(cdp: &Cdp, session: Option<&str>, expression: &str) -> Result<Value> {
+pub(crate) fn eval(cdp: &Cdp, session: Option<&str>, expression: &str) -> Result<Value> {
     let response = cdp.command(session, "Runtime.evaluate", json!({
         "expression": expression, "returnByValue": true, "awaitPromise": true, "userGesture": true
     }))?;
@@ -97,8 +188,51 @@ fn eval(cdp: &Cdp, session: Option<&str>, expression: &str) -> Result<Value> {
     Ok(response["result"]["value"].clone())
 }
 
-fn run(hub: &Url, a: Cdp, b: Cdp, panel: Webview, browser: Cdp, owner: InputOwner) -> Result<()> {
-    for profile in [&a, &b] {
+#[cfg(target_os = "macos")]
+fn verify_voice(hub: &Cdp, pane: &Cdp) -> Result<()> {
+    let capture_denial = r#"async (location) => {
+        try {
+            const stream = await location.navigator.mediaDevices.getUserMedia({ audio: true });
+            stream.getTracks().forEach(track => track.stop());
+            return 'granted';
+        } catch (error) {
+            return error.name;
+        }
+    }"#;
+    let iframe = eval(
+        hub,
+        None,
+        &format!("({capture_denial})(document.getElementById('same').contentWindow)"),
+    )?;
+    let pane = eval(pane, None, &format!("({capture_denial})(window)"))?;
+    if iframe != "NotAllowedError" || pane != "NotAllowedError" {
+        return Err(
+            format!("Unexpected microphone permissions: iframe={iframe}, pane={pane}").into(),
+        );
+    }
+    eval(hub, None, "void window.startVoiceSmoke()")?;
+    let result = wait("non-silent microphone capture and WebRTC playback", || {
+        let signal = eval(hub, None, "window.voiceSmoke ?? null")?;
+        Ok((!signal.is_null()).then_some(signal))
+    })?;
+    if result != json!({ "samples": true, "sent": true, "played": true }) {
+        return Err(format!("Voice smoke failed: {result}").into());
+    }
+    println!(
+        "Passed: hub microphone, AudioWorklet, bidirectional WebRTC playback; iframe and pane denied"
+    );
+    Ok(())
+}
+
+fn run(
+    hub: &Url,
+    a: &Cdp,
+    b: &Cdp,
+    panel: &Webview,
+    browser: &Cdp,
+    owner: &InputOwner,
+) -> Result<()> {
+    for profile in [a, b] {
         let signal = wait("page-initiated handshake and iframe checks", || {
             let status = eval(profile, None, "window.fixtureResult || null")?;
             Ok((!status.is_null()).then_some(status))
@@ -222,12 +356,13 @@ fn run(hub: &Url, a: Cdp, b: Cdp, panel: Webview, browser: Cdp, owner: InputOwne
     let session = session["sessionId"]
         .as_str()
         .ok_or("Missing OOPIF CDP session")?;
-    if !browser.snapshot(Some(session))?["strings"]
-        .as_array()
-        .is_some_and(|strings| strings.contains(&json!("Cross-site frame")))
-    {
-        return Err("The OOPIF snapshot did not include fixture text".into());
-    }
+    wait("fixture text in the cross-site frame snapshot", || {
+        let snapshot = browser.snapshot(Some(session))?;
+        Ok(snapshot["strings"]
+            .as_array()
+            .is_some_and(|strings| strings.contains(&json!("Cross-site frame")))
+            .then_some(()))
+    })?;
     browser.command(
         None,
         "Target.detachFromTarget",
@@ -400,7 +535,7 @@ pub fn start_local_picker(app: &AppHandle, proof: PathBuf) -> Result<()> {
     let picker = app
         .get_webview("workspace-picker")
         .ok_or("The local workspace picker was not created")?;
-    let cdp = Cdp::new(picker)?;
+    let cdp = Cdp::new(picker.clone())?;
     let app = app.clone();
     thread::spawn(move || {
         let result: Result<()> = (|| {
@@ -410,9 +545,9 @@ pub fn start_local_picker(app: &AppHandle, proof: PathBuf) -> Result<()> {
             loop {
                 let result = eval(&cdp, None, &script);
                 if matches!(result, Ok(Value::Bool(true))) {
-                    std::fs::write(&proof, b"passed\n")?;
+                    crate::editor_smoke::verify(&picker, &cdp, "#hub-url", "workspace picker")?;
                     println!("Passed: local picker IPC and prefilled hub link");
-                    return Ok(());
+                    return quit_after_proof(&picker, &proof);
                 }
                 if Instant::now() >= until {
                     return Err(format!("Local picker did not bootstrap: {result:?}").into());
@@ -421,7 +556,7 @@ pub fn start_local_picker(app: &AppHandle, proof: PathBuf) -> Result<()> {
             }
         })();
         match result {
-            Ok(()) => app.exit(0),
+            Ok(()) => {}
             Err(error) => {
                 eprintln!("Desktop picker smoke failed: {error}");
                 app.exit(1);

@@ -240,3 +240,49 @@ func must[T any](v T, err error) T {
 	}
 	return v
 }
+
+func TestDraftSnapshotIgnoresVolatileFields(t *testing.T) {
+	f := &fakeMCP{
+		specs: []mcpconn.ToolSpec{{Name: "list_jobs", Annotations: &mcpconn.ToolAnnotations{ReadOnlyHint: yes()}}},
+		jobs:  []map[string]any{{"name": "Job 1", "status": "queued", "updatedAt": "yesterday"}},
+	}
+	ctx := WithMCP(context.Background(), f)
+	r, items, err := Draft(ctx, DraftInput{Server: "gen", Tool: "list_jobs"})
+	if err != nil || r.Strategy != "snapshot-diff" || len(items) != 1 {
+		t.Fatalf("draft: %+v %v %v", r, items, err)
+	}
+	f.jobs[0]["updatedAt"] = "today"
+	if got, err := Verify(ctx, "gen", r, false); err != nil || len(got) != 1 || got[0].ID != items[0].ID {
+		t.Fatalf("verify: %+v %v", got, err)
+	}
+	f.jobs[0]["status"] = "finished"
+	if got, err := Try(ctx, "gen", r, false); err != nil || len(got) != 1 || got[0].ID == items[0].ID {
+		t.Fatalf("snapshot did not change: %+v %v", got, err)
+	}
+}
+
+type settlingMCP struct {
+	fakeMCP
+	polls int
+}
+
+func (f *settlingMCP) CallTool(ctx context.Context, id, tool string, args json.RawMessage) (json.RawMessage, error) {
+	f.polls++
+	f.jobs = []map[string]any{{"name": "Primary worker", "state": "running"}}
+	if f.polls > 1 {
+		f.jobs[0]["state"] = "finished"
+		f.jobs[0]["servedAt"] = f.polls
+	}
+	return f.fakeMCP.CallTool(ctx, id, tool, args)
+}
+
+func TestVerifyChecksAThirdSnapshotAfterAnUpdate(t *testing.T) {
+	f := &settlingMCP{fakeMCP: fakeMCP{specs: []mcpconn.ToolSpec{
+		{Name: "list_jobs", Annotations: &mcpconn.ToolAnnotations{ReadOnlyHint: yes()}},
+	}}}
+	r := Recipe{Trigger: "job.changed", Tool: "list_jobs", Items: "data.jobs", Title: "name", Strategy: "snapshot-diff"}
+	samples, err := Verify(WithMCP(context.Background(), f), "gen", r, false)
+	if err != nil || len(samples) != 1 || f.polls != 3 {
+		t.Fatalf("verify: %+v, %v; %d polls", samples, err, f.polls)
+	}
+}

@@ -29,6 +29,9 @@ type Facts struct {
 	// …/made): what the chat's «Сделано за ход» and «Документы» are drawn from. MadeError says why it was not read.
 	Made      []MadeFact `json:"made,omitempty"`
 	MadeError string     `json:"madeError,omitempty"`
+	// WidgetTrees are the valid, expanded trees recorded in the chat's feed.
+	WidgetTrees []json.RawMessage `json:"widgetTrees,omitempty"`
+	WidgetError string            `json:"widgetError,omitempty"`
 	// Images are the picture jobs of the chat.
 	Images []ImageJob `json:"images"`
 	// Files are the workspace's files ("design:" before the design library's), with the text of the small ones.
@@ -72,6 +75,8 @@ type Call struct {
 	// Session is which transcript the call is in: 0 the person's chat, then the other sessions in the order read.
 	Session int    `json:"session,omitempty"`
 	Name    string `json:"name"`
+	// CatalogID is bound by the stand, never extracted from the model's answer.
+	CatalogID string `json:"catalogId,omitempty"`
 	// At is when the call was made, as the transcript stamps it.
 	At     string          `json:"at,omitempty"`
 	Args   json.RawMessage `json:"args,omitempty"`

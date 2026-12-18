@@ -62,8 +62,9 @@ interface IGaugeProps {
 const Gauge = ({ kind, window, provider, now }: IGaugeProps) => {
   const meterRef = useRef<HTMLDivElement>(null);
   const left = leftOf(window);
-  const atReset = leftAtReset(window);
-  const forecast = window.forecast ? describeForecast(window.forecast, kind, provider) : null;
+  const atReset = window.resetUnknown ? null : leftAtReset(window);
+  const forecast =
+    !window.resetUnknown && window.forecast ? describeForecast(window.forecast, kind, provider) : null;
   const name = windowName(kind);
 
   useLayoutEffect(() => {
@@ -92,10 +93,12 @@ const Gauge = ({ kind, window, provider, now }: IGaugeProps) => {
         {atReset !== null && <u title={t('next.limits.mark', { left: atReset })} />}
       </div>
       <span className="hx-gauge__sub">
-        {t('next.limits.resets', {
-          span: span(window.resetsAt - now / 1000),
-          at: resetClock(kind, window.resetsAt),
-        })}
+        {window.resetUnknown
+          ? t('next.limits.resetUnknown')
+          : t('next.limits.resets', {
+              span: span(window.resetsAt - now / 1000),
+              at: resetClock(kind, window.resetsAt),
+            })}
       </span>
       {forecast && (
         <div className="hx-gauge__fc" data-tone={forecast.tone}>
@@ -275,8 +278,14 @@ export const LimitsCard = ({ view }: ILimitsChipProps) => {
   );
 };
 
-const providerOf = (view: LimitsView): string =>
-  view.profile ? profileName(view.profile) : t(`next.agent.${view.provider}`);
+const providerOf = (view: LimitsView): string => {
+  if (!view.profile) return t(`next.agent.${view.provider}`);
+  if (view.state === 'ready' && view.limits && 'profile' in view.limits) {
+    const p = (view.limits as { profile?: unknown }).profile;
+    if (typeof p === 'string' && p) return profileName(p);
+  }
+  return profileName(view.profile);
+};
 
 /** The chat's limits in one line, for the chip's and the pill's label: «5 ч: осталось 40%, …; неделя: …». */
 export const limitsSummary = (view: LimitsView, nowSec: number): string => {
@@ -285,11 +294,13 @@ export const limitsSummary = (view: LimitsView, nowSec: number): string => {
   return (
     windowsOf(limits, nowSec)
       .map((w) =>
-        t('next.limits.summaryItem', {
-          window: windowShort(w.kind),
-          left: leftOf(w.window),
-          span: span(w.window.resetsAt - nowSec),
-        }),
+        w.window.resetUnknown
+          ? [windowShort(w.kind), leftOf(w.window) + '%', t('next.limits.resetUnknown')].join(' · ')
+          : t('next.limits.summaryItem', {
+              window: windowShort(w.kind),
+              left: leftOf(w.window),
+              span: span(w.window.resetsAt - nowSec),
+            }),
       )
       .join('; ') || (balance ? t('next.limits.balanceItem', { sum: balance }) : t('next.limits.summaryNone'))
   );

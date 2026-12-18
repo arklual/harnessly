@@ -88,10 +88,24 @@ func (a localRecipeAccount) List() ([]mcpconn.Server, error) {
 }
 
 func (a localRecipeAccount) ToolSpecs(ctx context.Context, _ string) ([]mcpconn.ToolSpec, error) {
+	srv, err := a.ms.GetExact(a.id)
+	if err != nil {
+		return nil, err
+	}
+	if srv.Transport == mcpconn.API {
+		return mcpconn.APIPollTools(srv), nil
+	}
 	return a.ms.ToolSpecsExact(ctx, a.id)
 }
 
 func (a localRecipeAccount) CallTool(ctx context.Context, _, tool string, args json.RawMessage) (json.RawMessage, error) {
+	srv, err := a.ms.GetExact(a.id)
+	if err != nil {
+		return nil, err
+	}
+	if srv.Transport == mcpconn.API {
+		return a.ms.CallAPIPoll(ctx, srv, tool, args)
+	}
 	return a.ms.CallToolExact(ctx, a.id, tool, args)
 }
 
@@ -116,7 +130,13 @@ type Recipe struct {
 	URL    string `json:"url,omitempty"`
 	Thread string `json:"thread,omitempty"`
 	// Cursor is the field whose greatest value is passed back as {{cursor}} ("" — none: things are told apart by id).
-	Cursor string `json:"cursor,omitempty"`
+	Cursor      string       `json:"cursor,omitempty"`
+	Scout       bool         `json:"scout,omitempty"`
+	Metric      *Metric      `json:"metric,omitempty"`
+	Format      string       `json:"format,omitempty"`
+	Strategy    string       `json:"strategy,omitempty"`
+	Ignore      []string     `json:"ignore,omitempty"`
+	Comparisons []Comparison `json:"comparisons,omitempty"`
 	// Every is how often to poll (Go duration, 1m to 24h; 10m by default).
 	Every string `json:"every,omitempty"`
 	// Via calls Tool through a gateway server's call tool (HRN-1816): Tool is the tool behind it.
@@ -125,6 +145,9 @@ type Recipe struct {
 	Filter map[string]string `json:"filter,omitempty"`
 	// Mode is the trigger's mode the first time the hub sees it (digest, notify, agent); the person changes it on /events.
 	Mode string `json:"mode,omitempty"`
+	// InitialBackfill emits the first snapshot's current/upcoming items (capped at 25) instead of silently seeding baseline.
+	// Upcoming calendar/meeting/event items (at in the next 30 days) emit on the first poll automatically.
+	InitialBackfill bool `json:"initialBackfill,omitempty"`
 
 	// Watch are fields (dotted paths) whose change on a thing already seen is an event item.changed, with the fact
 	// «was → now» (HRN-1817). Their hash is kept, and a short value that looks like a status.
@@ -161,7 +184,18 @@ const EventChanged = "item.changed"
 var triggerRe = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)*$`)
 
 func (r Recipe) check() error {
+	if r.Metric != nil {
+		if err := r.Metric.validate(); err != nil {
+			return err
+		}
+		if r.Script != "" || r.Next != nil || r.PageCursor != "" || r.Cursor != "" || r.ID != "id" {
+			return connectors.Sayf("A metric uses a single poll and the id field")
+		}
+	}
+
 	switch {
+	case r.Format != "" && !(r.Format == "error-groups" && r.Tool == "esql" || r.Format == "markdown-table" && r.Tool == "query" && r.Scout):
+		return connectors.Sayf("Unsupported observability answer format")
 	case !triggerRe.MatchString(r.Trigger) || len(r.Trigger) > 48:
 		return connectors.Sayf("The recipe's trigger: lower-case words with dots, like generation.done")
 	case r.Tool == "" && r.Path == "":
@@ -182,12 +216,26 @@ func (r Recipe) check() error {
 		return connectors.Sayf("The recipe's next names the path of the next page's cursor and the argument it goes in")
 	case len(r.Script) > scriptbox.ScriptMax:
 		return connectors.Sayf("The recipe's script is longer than %d bytes", scriptbox.ScriptMax)
-	case r.ID == "":
+	case r.Strategy != "" && !slices.Contains([]string{"cursor", "greatest-id", "last-id", "unique-ids", "snapshot-diff"}, r.Strategy):
+		return connectors.Sayf("Unknown recipe strategy %q", r.Strategy)
+	case r.Strategy == "cursor" && r.Cursor == "":
+		return connectors.Sayf("The cursor strategy needs a cursor field")
+	case r.Strategy == "last-id" && r.Next != nil:
+		return connectors.Sayf("The last-id strategy requires a single newest-first list")
+	case r.ID == "" && r.Strategy != "snapshot-diff":
 		return connectors.Sayf("The recipe names no id field of a thing")
 	case r.Mode != "" && !slices.Contains([]string{"digest", "notify", "agent"}, r.Mode):
 		return connectors.Sayf("The recipe's mode: digest, notify or agent")
-	case r.Via != nil && (r.Via.Call == "" || r.Via.List == "" || r.Via.NameArg == "" || r.Via.ArgsArg == ""):
+	case r.Via != nil && r.Via.Command == "" && (r.Via.Call == "" || r.Via.List == "" || r.Via.NameArg == "" || r.Via.ArgsArg == ""):
 		return connectors.Sayf("The recipe's via names the gateway's list and call tools and their arguments")
+	}
+	for _, filter := range r.Comparisons {
+		if filter.Path == "" || !slices.Contains([]string{"=", ">", "changed_to"}, filter.Op) {
+			return connectors.Sayf("A comparison needs a path and an operator (=, >, changed_to)")
+		}
+		if filter.Op == "changed_to" && !slices.Contains(r.Watch, filter.Path) {
+			return connectors.Sayf("A changed_to comparison must name a watched field")
+		}
 	}
 	if r.Every != "" {
 		d, err := time.ParseDuration(r.Every)
@@ -280,11 +328,29 @@ func (conn) Discover(_ context.Context, _ connectors.Instance, field string) ([]
 
 // guard refuses a tool that may change something: destructive always, not marked read-only unless allowed. A tool
 // behind a gateway is judged by what the gateway's list says of it, not by the call tool (which may do anything).
-func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool string, via *mcpconn.Gateway) error {
+func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool string, via *mcpconn.Gateway, scout bool) error {
 	svc := serviceFor(ctx)
+	if tool == "exec" {
+		return connectors.Sayf("Choose a read-only command from the gateway candidates")
+	}
 	tool0 := tool
 	var specs []mcpconn.ToolSpec
-	if via != nil {
+	if via != nil && (scout || via.Command != "") {
+		top, err := svc.ToolSpecs(ctx, srv.ID)
+		if err != nil {
+			return err
+		}
+		expected, ok := mcpconn.DetectGateway(top)
+		if !ok || !mcpconn.SameGateway(expected, *via) {
+			return connectors.Sayf("the gateway's tool catalog has changed")
+		}
+	}
+	if via != nil && via.Command != "" {
+		var err error
+		if specs, err = mcpconn.CommandGatewaySpecs(ctx, srv.ID, *via, svc.CallTool, tool); err != nil {
+			return err
+		}
+	} else if via != nil {
 		// A gateway that learns schemas by name answers for this one tool (Twenty: learn_tools), not its whole list.
 		tool, args := via.List, json.RawMessage("{}")
 		if len(via.ListArgs) > 0 {
@@ -317,7 +383,7 @@ func guard(ctx context.Context, in connectors.Instance, srv mcpconn.Server, tool
 		return connectors.Sayf("%s has no tool %q", srv.Name, tool)
 	}
 	a := specs[i].Annotations
-	if a != nil && a.DestructiveHint != nil && *a.DestructiveHint && (a.ReadOnlyHint == nil || !*a.ReadOnlyHint) {
+	if (via == nil || via.Command == "") && mcpconn.Classify([]mcpconn.ToolSpec{specs[i]})[0].Excluded {
 		return connectors.Sayf("%s marks %q as destructive: a recipe never calls it", srv.Name, tool)
 	}
 	if (a == nil || a.ReadOnlyHint == nil || !*a.ReadOnlyHint) && in.Config["unmarked"] != "yes" {
@@ -555,7 +621,7 @@ func (r Recipe) passes(v any) bool {
 			return false
 		}
 	}
-	return true
+	return r.matchesValues(v)
 }
 
 // Check is the dry run of the recipe when the person connects it: the tool is called, the answer mapped, and the form
@@ -594,6 +660,9 @@ type memo struct {
 	Cursor string   `json:"cursor"`
 	Seen   []string `json:"seen"` // the newest ids, to tell new things from old without a cursor
 	Primed bool     `json:"primed"`
+	// Snap is the version of snapshot ids the Seen were made with: a poll after a change of snapshotID learns
+	// again in silence instead of telling every thing as new (HRN-1984).
+	Snap int `json:"snap,omitempty"`
 	// Watched is, per thing, its watched fields as hashes (and a short status-like value, to say «was»).
 	Watched map[string]map[string]string `json:"watched,omitempty"`
 	// Script is the recipe's script's own memo.
@@ -617,6 +686,7 @@ type progress struct {
 	Resume  string                       `json:"resume,omitempty"`
 	Script  json.RawMessage              `json:"script,omitempty"`
 	Primed  bool                         `json:"primed,omitempty"`
+	Snap    int                          `json:"snap,omitempty"`
 }
 
 // apply moves the memo by a poll's progress.
@@ -630,6 +700,7 @@ func (m *memo) apply(p progress) {
 	}
 	m.Cursor, m.Ahead, m.Resume, m.Script = p.Cursor, p.Ahead, p.Resume, p.Script
 	m.Primed = m.Primed || p.Primed
+	m.Snap = max(m.Snap, p.Snap)
 	m.Pend = nil
 }
 
@@ -665,7 +736,11 @@ func sameMark(a, b string) bool {
 // Poll asks the source and gives the things not seen before as events, and item.changed for a watched field that
 // changed. The first poll gives none: it learns what is there already, so connecting a service does not pour its past
 // into the digest.
-func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cursor) ([]connectors.Event, connectors.Cursor, error) {
+func (c conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cursor) ([]connectors.Event, connectors.Cursor, error) {
+	return c.poll(ctx, in, from, nil)
+}
+
+func (conn) poll(ctx context.Context, in connectors.Instance, from connectors.Cursor, preview *[]Sample) ([]connectors.Event, connectors.Cursor, error) {
 	r, err := recipeOf(in)
 	if err != nil {
 		return nil, from, err
@@ -687,6 +762,9 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 			m.Pend = nil
 		}
 	}
+	if r.Strategy == "snapshot-diff" && m.Snap < snapVersion {
+		m.Primed = false // the ids it saw were made otherwise: this poll learns them again and tells nothing
+	}
 	before := m.Cursor
 	// An ack recipe acknowledges with the runner's cursor, not the memo's: the runner keeps it in one write with the
 	// batch (and the hub with the frame), so a crash between this poll and that write acknowledges nothing it lost.
@@ -706,7 +784,10 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 		return nil, from, err
 	}
 	things := res.things
-	p := progress{Cursor: m.Cursor, Ahead: m.Ahead, Script: res.memo, Primed: true, Watched: map[string]map[string]string{}}
+	if preview != nil {
+		*preview = samples(things)
+	}
+	p := progress{Cursor: m.Cursor, Ahead: m.Ahead, Script: res.memo, Primed: true, Snap: snapVersion, Watched: map[string]map[string]string{}}
 	if in.Warn != nil {
 		if res.capped {
 			in.Warn(fmt.Sprintf("More than %d pages at once: the rest is read at the next poll", pageMax))
@@ -721,8 +802,11 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 	if m.Watched == nil {
 		m.Watched = map[string]map[string]string{}
 	}
-	base := func() map[string]string {
+	base := func(t thing) map[string]string {
 		facts := map[string]string{"trigger": r.Trigger, "server": in.Config["server"]}
+		if r.Scout {
+			facts["summary"] = scoutSummary(r, t)
+		}
 		if r.Mode != "" {
 			facts["mode"] = r.Mode // the trigger's first mode in the hub's catalog
 		}
@@ -732,7 +816,19 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 	var events []connectors.Event
 	var current []string // the ids of this answer already known, kept as the newest of Seen
 	changed := 0
+	initialEmitted := 0
+	nowUTC := time.Now().UTC()
 	for _, t := range things {
+		t.at = seenTime(r, t.at, nowUTC)
+		if r.Strategy == "last-id" && t.id == before {
+			break
+		}
+		if r.Strategy == "greatest-id" {
+			t.cursor = t.id
+			if !later(t.id, before) {
+				continue
+			}
+		}
 		marks := map[string]string{}
 		for f, v := range t.watch {
 			marks[f] = watchMark(v)
@@ -746,9 +842,9 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 		if r.Ack && seen[t.id] && m.Primed {
 			// The service gives again only what was not acknowledged: the batch before was not taken. The same event
 			// again; the runner's and the bus's fingerprints drop what was taken.
-			facts := base()
+			facts := base(t)
 			for k, v := range t.facts {
-				facts[k] = v
+				facts[factKey(k)] = v
 			}
 			events = append(events, connectors.Event{Type: EventItem, ID: r.Trigger + ":" + t.id, At: t.at, Actor: t.actor,
 				Title: t.title, URL: t.url, Thread: t.thread, Facts: facts})
@@ -768,20 +864,29 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 			if len(marks) > 0 {
 				p.Watched[t.id] = marks
 			}
-			if len(fields) == 0 || !m.Primed {
+			if len(fields) == 0 || !m.Primed || !r.matchesChange(t, fields) {
 				continue
 			}
 			slices.Sort(fields)
-			facts := base()
+			facts := base(t)
 			for k, v := range t.facts {
-				facts[k] = v
+				facts[factKey(k)] = v
 			}
 			var key []string
 			for _, f := range fields {
-				facts[f] = wasOf(old[f]) + " → " + clip(t.watch[f], factMax)
+				facts[factKey(f)] = wasOf(old[f]) + " → " + clip(t.watch[f], factMax)
 				key = append(key, strings.SplitN(marks[f], "=", 2)[0])
 			}
 			facts["changed"] = strings.Join(fields, ",")
+			if r.Trigger == "alert.state" || r.Trigger == "incident.state" {
+				// Seeing the same state again after another transition is a new event.
+				observed := t.at
+				if observed.IsZero() {
+					observed = time.Now().UTC()
+				}
+				key = append(key, strconv.FormatInt(observed.UnixMilli(), 10))
+			}
+
 			events = append(events, connectors.Event{Type: EventChanged, ID: r.Trigger + ":" + t.id + ":" + strings.Join(key, "."),
 				At: t.at, Actor: t.actor, Title: t.title, URL: t.url, Thread: t.thread, Facts: facts})
 			changed++
@@ -793,11 +898,25 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 			p.Watched[t.id] = marks
 		}
 		if !m.Primed {
+			if !shouldEmitInitial(r, t, nowUTC, initialEmitted) || !r.matchesChange(t, nil) {
+				continue
+			}
+			initialEmitted++
+			facts := base(t)
+			facts["initial"] = "true"
+			for k, v := range t.facts {
+				facts[factKey(k)] = v
+			}
+			events = append(events, connectors.Event{Type: EventItem, ID: r.Trigger + ":" + t.id, At: t.at, Actor: t.actor,
+				Title: t.title, URL: t.url, Thread: t.thread, Facts: facts})
 			continue
 		}
-		facts := base()
+		if !r.matchesChange(t, nil) {
+			continue
+		}
+		facts := base(t)
 		for k, v := range t.facts {
-			facts[k] = v
+			facts[factKey(k)] = v
 		}
 		events = append(events, connectors.Event{Type: EventItem, ID: r.Trigger + ":" + t.id, At: t.at, Actor: t.actor,
 			Title: t.title, URL: t.url, Thread: t.thread, Facts: facts})
@@ -813,6 +932,9 @@ func (conn) Poll(ctx context.Context, in connectors.Instance, from connectors.Cu
 			p.Cursor = newest
 		}
 		p.Resume, p.Ahead = "", ""
+	}
+	if r.Strategy == "last-id" && len(things) > 0 {
+		p.Cursor = things[0].id
 	}
 	if connectors.Trace.On() {
 		fresh := make([]string, 0, len(events))
@@ -902,6 +1024,16 @@ func later(a, b string) bool {
 	return a > b
 }
 
+// seenTime is when a thing happened, as its event says it. A server that writes its own clock without a zone (the tracker:
+// "2026-12-10 15:01:00" in Moscow) reads as UTC, so the news comes from hours ahead; a thing that is not about the future
+// has not happened yet only by such a clock: it happened when the poll saw it (HRN-2109).
+func seenTime(r Recipe, at, now time.Time) time.Time {
+	if at.After(now.Add(2*time.Minute)) && at.Before(now.Add(15*time.Hour)) && !isUpcomingTrigger(r) {
+		return now
+	}
+	return at
+}
+
 // timeLayouts are the written times a cursor may be.
 var timeLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999Z0700", "2006-01-02T15:04:05.999999999",
 	"2006-01-02 15:04:05.999999999Z07:00", "2006-01-02 15:04:05.999999999", "2006-01-02"}
@@ -925,6 +1057,39 @@ func clip(s string, n int) string {
 		return string(r)
 	}
 	return string(r[:n]) + "…"
+}
+
+const (
+	maxInitialBackfill      = 25
+	upcomingBackfillHorizon = 30 * 24 * time.Hour
+)
+
+func isUpcomingTrigger(r Recipe) bool {
+	s := strings.ToLower(r.Trigger + " " + r.Tool)
+	for _, kw := range []string{"meeting", "calendar", "event", "schedule", "appointment", "class", "lesson", "deadline"} {
+		if strings.Contains(s, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+// shouldEmitInitial decides whether an item seen on the very first poll (!m.Primed) should be emitted immediately
+// rather than silently absorbed into the baseline:
+//   - Explicit InitialBackfill recipes emit up to maxInitialBackfill items.
+//   - Calendar / meeting / event recipes automatically emit upcoming future events within the next 30 days so newly
+//     connected calendars immediately feed upcoming meetings into Metis without flooding past history.
+func shouldEmitInitial(r Recipe, t thing, now time.Time, emitted int) bool {
+	if emitted >= maxInitialBackfill {
+		return false
+	}
+	if r.InitialBackfill {
+		return true
+	}
+	if !t.at.IsZero() && t.at.After(now) && t.at.Before(now.Add(upcomingBackfillHorizon)) && isUpcomingTrigger(r) {
+		return true
+	}
+	return false
 }
 
 // trace writes to the developer mode's trace of the connection (HRN-1814).

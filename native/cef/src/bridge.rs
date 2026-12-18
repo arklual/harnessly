@@ -17,8 +17,11 @@ const METHODS: &[&str] = &[
     "notify.show",
     "notify.show.v2",
     "window.close",
+    "workspace.current",
+    "workspace.menu",
     "dock.badge",
     "app.theme",
+    "web.update.required",
     "device.token.set",
     "device.token.get",
     "device.token.clear",
@@ -34,7 +37,7 @@ const EVENTS: &[&str] = &["notify.open", "quick.prompt", "browser.pane"];
 pub fn bridge_ready(view: Webview) -> Value {
     let managed = view.label().starts_with("ui-");
     json!({
-        "protocol": 2,
+        "protocol": crate::SHELL_PROTOCOL,
         "shell": {
             "kind": "tauri", "version": env!("CARGO_PKG_VERSION"), "os": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
@@ -111,12 +114,27 @@ struct Notification {
 }
 
 fn call(view: Webview, method: &str, params: Value) -> Result<Value> {
+    if !METHODS.contains(&method) {
+        return Err("Unknown desktop capability".into());
+    }
+    if method == "workspace.current" {
+        let id = view
+            .label()
+            .strip_prefix("ui-")
+            .and_then(|id| Uuid::parse_str(id).ok())
+            .ok_or("The calling page is not a workspace")?;
+        let workspace = view
+            .state::<DesktopState>()
+            .lock()
+            .unwrap()
+            .registry
+            .get(id)?;
+        return Ok(json!({ "name": workspace.name, "icon": workspace.icon }));
+    }
     let (id, shell, workspace_url) = current(&view)?;
-    let pane = &shell.pane;
-    let _command = method
-        .starts_with("browser.pane.")
-        .then(|| pane.begin_command())
-        .transpose()?;
+    if method.starts_with("browser.pane.") {
+        return call_browser(&shell, method, params);
+    }
     match method {
         "external.open" => {
             let url = params["url"].as_str().ok_or("Expected a URL")?.parse()?;
@@ -149,6 +167,31 @@ fn call(view: Webview, method: &str, params: Value) -> Result<Value> {
             return Ok(json!(shown));
         }
         "window.close" => view.window().hide()?,
+        "web.update.required" => {
+            let required = params["required"]
+                .as_bool()
+                .ok_or("Expected update requirement")?;
+            let window = view.window();
+            let target = window.clone();
+            window.run_on_main_thread(move || crate::updates::window(&target, required))?;
+        }
+        "workspace.menu" => {
+            let x = params["x"]
+                .as_f64()
+                .filter(|x| x.is_finite())
+                .ok_or("Invalid menu position")?;
+            let y = params["y"]
+                .as_f64()
+                .filter(|y| y.is_finite())
+                .ok_or("Invalid menu position")?;
+            let app = view.app_handle().clone();
+            let handle = app.clone();
+            app.run_on_main_thread(move || {
+                if let Err(error) = desktop::show_workspace_menu(&handle, id, x, y) {
+                    eprintln!("Could not open the workspace menu: {error}");
+                }
+            })?;
+        }
         "dock.badge" => {
             let count = params["count"]
                 .as_i64()
@@ -185,17 +228,32 @@ fn call(view: Webview, method: &str, params: Value) -> Result<Value> {
             crate::keychain::clear(std::path::Path::new(""), &format!("workspace:{id}"))?;
             return Ok(json!(true));
         }
-        "browser.pane.open.v2" => {
-            let open: OpenPane = serde_json::from_value(params)?;
-            if !crate::is_web_url(&open.url) {
-                return Err("The browser requires an HTTP(S) URL".into());
-            }
-            if pane.select_tab(&open.tab)? {
-                pane.hide(&open.tab)?;
-            }
-            pane.navigate(open.url)?;
-            pane.show(&open.tab, open.bounds)?;
+        _ => return Err("Unknown desktop capability".into()),
+    }
+    Ok(Value::Null)
+}
+
+fn call_browser(shell: &ShellWindow, method: &str, params: Value) -> Result<Value> {
+    if method == "browser.pane.open.v2" {
+        let open: OpenPane = serde_json::from_value(params)?;
+        if !crate::is_web_url(&open.url) {
+            return Err("The browser requires an HTTP(S) URL".into());
         }
+        let pane = shell.ensure_browser_pane()?;
+        let _command = pane.begin_command()?;
+        if pane.select_tab(&open.tab)? {
+            pane.hide(&open.tab)?;
+        }
+        pane.navigate(open.url)?;
+        pane.show(&open.tab, open.bounds)?;
+        return Ok(Value::Null);
+    }
+
+    let Some(pane) = shell.browser_pane() else {
+        return Ok(Value::Null);
+    };
+    let _command = pane.begin_command()?;
+    match method {
         "browser.pane.bounds" => {
             let Geometry {
                 tab,

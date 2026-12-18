@@ -93,6 +93,10 @@ type AgentModel struct {
 	Ultracode bool `json:"ultracode,omitempty"`
 	// Fast: the model runs in its CLI's fast mode (Claude Code's /fast, Codex's fast service tier); absent when not.
 	Fast bool `json:"fast,omitempty"`
+	// InPrice and OutPrice: the provider's list price in US dollars per million input and output tokens (a key's
+	// provider that publishes it, e.g. OpenRouter); absent when unknown.
+	InPrice  float64 `json:"inPrice,omitempty"`
+	OutPrice float64 `json:"outPrice,omitempty"`
 }
 
 // MachineLoad is a machine's load at one moment.
@@ -589,6 +593,9 @@ type RuntimeSettings struct {
 	IdleStop        IdleStop `json:"idleStop"`
 	LimitContinue   OnOff    `json:"limitContinue,omitempty"`
 	RestartContinue OnOff    `json:"restartContinue,omitempty"`
+	// ConfirmConnectorActions turns on confirmation cards before outward connector actions (Telegram, mail, calendar).
+	// Absent or "off" (default): connector actions run directly in read-write mode; "on": each action waits for a card.
+	ConfirmConnectorActions OnOff `json:"confirmConnectorActions,omitempty"`
 	// Delegation is what agents may do with the chats they delegate; absent is DefaultDelegation, and a PUT without it
 	// keeps what was set.
 	Delegation *DelegationSettings `json:"delegation,omitempty"`
@@ -793,10 +800,11 @@ type TurnFile struct {
 // TurnOutput is a thing a turn made: what it is, whether it is new, what it is called and what opens it — a link (an
 // artifact, a merge request, a stand), a design's id, or a file's path (a document).
 type TurnOutput struct {
-	Kind  OutputKind `json:"kind"`
-	Op    OutputOp   `json:"op"`
-	Title string     `json:"title"`
-	Ref   string     `json:"ref"`
+	Written bool       `json:"written,omitempty"`
+	Kind    OutputKind `json:"kind"`
+	Op      OutputOp   `json:"op"`
+	Title   string     `json:"title"`
+	Ref     string     `json:"ref"`
 	// A delivered file (kind delivery): Ref is its path; its name, type, size in bytes and sha256 as the platform read them.
 	Name   string `json:"name,omitempty"`
 	Mime   string `json:"mime,omitempty"`
@@ -1283,13 +1291,20 @@ type Picture struct {
 	Text string `json:"text"`
 }
 
+type RequestRetry struct {
+	Reason  string `json:"reason"`
+	Attempt int    `json:"attempt"`
+	Total   int    `json:"total"`
+}
+
 // Now is what a working agent is doing this moment; the page ticks the timer itself.
 type Now struct {
-	TurnID  string     `json:"turnId"`
-	Thought *string    `json:"thought"`
-	Action  *NowAction `json:"action"`
-	Word    *string    `json:"word"` // the live reply off the screen
-	At      Ms         `json:"at"`
+	Retry   *RequestRetry `json:"retry,omitempty"`
+	TurnID  string        `json:"turnId"`
+	Thought *string       `json:"thought"`
+	Action  *NowAction    `json:"action"`
+	Word    *string       `json:"word"` // the live reply off the screen
+	At      Ms            `json:"at"`
 }
 
 // NowAction is the tool call in progress.
@@ -1857,6 +1872,8 @@ type Command interface {
 
 // SendCmd puts a message in the conversation's queue; its opId is its clientId.
 type SendCmd struct {
+	// KeepQueue sends this steering message alone, preserving earlier drafts.
+	KeepQueue      bool        `json:"keepQueue,omitempty"`
 	OpID           string      `json:"opId"`
 	ClientID       string      `json:"clientId"`
 	ConversationID string      `json:"conversationId"`
@@ -2091,9 +2108,11 @@ type ConversationMoveCmd struct {
 
 // ConversationDeleteCmd hides a conversation for 7 days; Force deletes a working one too.
 type ConversationDeleteCmd struct {
-	OpID  string `json:"opId"`
-	ID    string `json:"id"`
-	Force *bool  `json:"force,omitempty"`
+	// ExpireTestBefore is internal. The actor rechecks eligibility after queueing.
+	ExpireTestBefore Ms     `json:"-"`
+	OpID             string `json:"opId"`
+	ID               string `json:"id"`
+	Force            *bool  `json:"force,omitempty"`
 }
 
 // ConversationForkCmd branches a conversation off another one after a finished turn (AtTurn; the last finished one
@@ -2515,13 +2534,15 @@ const (
 	EffortMax    Effort = "max"
 	// EffortUltra is above max: the deepest level of the Codex models that have it (gpt-5.6-sol, gpt-5.6-terra).
 	EffortUltra Effort = "ultra"
+	// EffortPersistent lets Codex keep working on long-running tasks on models that advertise it.
+	EffortPersistent Effort = "persistent"
 	// EffortUltracode is no effort of the wire any more: records and asks from before ultracode became a mode of its
 	// own (Model.Ultracode) said it as one. They are read as xhigh with ultracode on: what `--effort ultracode` runs.
 	EffortUltracode Effort = "ultracode"
 )
 
 // Efforts is every Effort, in the schema's order.
-var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax, EffortUltra}
+var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax, EffortUltra, EffortPersistent}
 
 // TitleSource is who named a conversation.
 type TitleSource string

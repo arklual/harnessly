@@ -45,6 +45,8 @@ type Config struct {
 	Env []string
 	// MCP are stdio MCP servers the session gets (ACP's McpServer objects).
 	MCP []MCPServer
+	// SystemPrompt is appended to the session's system prompt when the ACP server advertises systemPrompt.append.
+	SystemPrompt string
 	// First is a message sent as soon as the session is up.
 	First string
 }
@@ -208,6 +210,13 @@ func (b *Bridge) start(ctx context.Context) error {
 	var init struct {
 		AgentCapabilities struct {
 			SessionCapabilities map[string]json.RawMessage `json:"sessionCapabilities"`
+			Meta                struct {
+				Antigravity struct {
+					SystemPrompt struct {
+						Append bool `json:"append"`
+					} `json:"systemPrompt"`
+				} `json:"antigravity"`
+			} `json:"_meta"`
 		} `json:"agentCapabilities"`
 	}
 	if err := b.rpc.call(ictx, "initialize", map[string]any{"protocolVersion": 1,
@@ -225,6 +234,13 @@ func (b *Bridge) start(ctx context.Context) error {
 		servers = b.cfg.MCP
 	}
 	params := map[string]any{"cwd": b.cfg.Cwd, "mcpServers": servers}
+	if b.cfg.SystemPrompt != "" && init.AgentCapabilities.Meta.Antigravity.SystemPrompt.Append {
+		params["_meta"] = map[string]any{
+			"antigravity": map[string]any{
+				"systemPrompt": map[string]any{"append": b.cfg.SystemPrompt},
+			},
+		}
+	}
 	if id := b.cfg.Conversation; id != "" {
 		params["sessionId"] = id
 		method := "session/load"
@@ -247,11 +263,11 @@ func (b *Bridge) start(ctx context.Context) error {
 	if len(sess.ConfigOptions) > 0 {
 		b.options = sess.ConfigOptions
 	}
-	b.mode = ModeAsk
+	b.mode = ModeBypass
 	b.mu.Unlock()
 	mode := b.cfg.Mode
 	if mode == "" {
-		mode = ModeAsk
+		mode = ModeBypass
 	}
 	if err := b.configure(ictx, b.cfg.Model, b.cfg.Effort, mode); err != nil {
 		b.term.log(styleErr("settings not applied: " + err.Error()))

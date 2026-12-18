@@ -148,12 +148,13 @@ describe('DeckStage', () => {
     expect(frames().map((f) => f.getAttribute('src'))).toEqual([B, C]);
   });
 
-  it('loads the other slides after the neighbours, two at a time, each as soon as one before it has loaded', () => {
-    open([B, C, D]);
-    expect(srcs()).toEqual([A, B, C]);
-    fireEvent.load(frameOf(C)!);
+  it('loads the other slides after the neighbours, a few at a time, each as soon as one before it has loaded', () => {
+    const E = '/p/e.dc.html';
+    open([B, C, D, E]);
     expect(srcs()).toEqual([A, B, C, D]);
-    expect(frameOf(D)!.dataset.on).toBe('0');
+    fireEvent.load(frameOf(C)!);
+    expect(srcs()).toEqual([A, B, C, D, E]);
+    expect(frameOf(E)!.dataset.on).toBe('0');
   });
 
   it('keeps a slide once loaded: turned back to, it is on screen at once with what its board said', () => {
@@ -209,5 +210,30 @@ describe('DeckStage', () => {
     painted = 2;
     view.rerender(ui(B, [A]));
     expect(frameOf(B)!.dataset.on).toBe('1');
+  });
+
+  it('shows a slide immediately on tk:deck-ready even before iframe.onLoad finishes', () => {
+    const view = open([B]);
+    view.rerender(<DeckStage {...props(C, [B])} n={4} />);
+    expect(frameOf(C)!.dataset.on).toBe('0');
+    // No immediate grey loader flash before PENDING_SHOW_MS.
+    expect(document.querySelector('.hx-deck__loading')).toBeNull();
+    drawn(C, 1);
+    expect(frameOf(C)!.dataset.on).toBe('1');
+    expect(document.querySelector('.hx-deck__loading')).toBeNull();
+  });
+
+  it('never stays stuck on the slide loader if iframe.onLoad hangs', () => {
+    const view = open([B]);
+    view.rerender(<DeckStage {...props(C, [B])} n={4} />);
+    act(() => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(document.querySelector('.hx-deck__loading')).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(3500);
+    });
+    expect(frameOf(C)!.dataset.on).toBe('1');
+    expect(document.querySelector('.hx-deck__loading')).toBeNull();
   });
 });

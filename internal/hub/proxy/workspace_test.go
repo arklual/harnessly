@@ -32,7 +32,7 @@ var withWorkspace = hubtest.WithOptions(func(o *api.Options) {
 func pageRuntime(name string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /m/{id}/{$}", func(w http.ResponseWriter, r *http.Request) {
-		cfg := `{"productName":"` + name + `","features":{"chats":true},"hubUrl":"https://elsewhere.example.com","basePath":"/evil","platformApi":"/api/evil"}`
+		cfg := `{"productName":"` + name + `","features":{"chats":true},"hubUrl":"https://elsewhere.example.com","workspaceAccess":"/evil","workspaceExtension":{"title":"injected"},"basePath":"/evil","platformApi":"/api/evil"}`
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = io.WriteString(w, `<html><head><meta name="platform-api" content="/api/`+strings.ToLower(name)+`" />`+
 			`<meta name="hl-config" content="`+html.EscapeString(cfg)+`" /></head></html>`)
@@ -107,7 +107,7 @@ func TestWorkspaceServesTheRuntimePageWithTheHomeMachinesSettings(t *testing.T) 
 				t.Errorf("%s: no %s in %s", p, want, body)
 			}
 		}
-		for _, bad := range []string{"elsewhere.example.com", "/evil", "/api/evil"} {
+		for _, bad := range []string{"elsewhere.example.com", "injected", "/evil", "/api/evil"} {
 			if strings.Contains(body, bad) {
 				t.Errorf("%s: the machine's own %s is in the page", p, bad)
 			}
@@ -160,8 +160,12 @@ func TestWorkspaceFilesAreSentGzipped(t *testing.T) {
 		t.Errorf("range: %d %q %q", r.Code, r.Header.Get("Content-Encoding"), r.Body)
 	}
 	page := w.owner.Do("GET", "/agents/", nil, append([]string{"Accept-Encoding", "gzip"}, navigate...)...)
-	if page.Code != 200 || page.Header.Get("Content-Encoding") != "gzip" || page.Header.Get("Cache-Control") != "no-cache" {
+	if page.Code != 200 || page.Header.Get("Content-Encoding") != "gzip" || page.Header.Get("Cache-Control") != "no-store" {
 		t.Errorf("page: %d %v", page.Code, page.Header)
+	}
+	// Hashed build assets under /agents/assets/ are served without requiring a live session (HRN-2199).
+	if r := w.s.Browser().Do("GET", "/agents/assets/app-1a2b.js", nil); r.Code != 200 || string(r.Body) != script {
+		t.Errorf("unauthenticated asset: %d", r.Code)
 	}
 }
 
@@ -378,6 +382,45 @@ func TestWorkspaceLetsASandboxedStoreBoardLoadItsFiles(t *testing.T) {
 	} {
 		if r := w.owner.Do(c.method, c.path, nil, c.headers...); r.Code != 403 || r.Err() != "cross_site" {
 			t.Errorf("%s: %s", name, r)
+		}
+	}
+}
+
+func TestWorkspaceApprovalNotice(t *testing.T) {
+	w := setupWorkspace(t, fleetOn, hubtest.Env("HUB_MACHINE_TRUST", "on"))
+	owner := w.s.SignIn("member@example.com")
+	space, _ := owner.NewSpace("Team")
+	guest := w.s.SignIn("guest@example.com")
+	owner.Join(space, guest)
+	id := owner.Machine(space, pageRuntime("Gamma")).MachineID
+	check := func(p *hubtest.Person, want int) {
+		t.Helper()
+		r := p.Do("GET", "/api/me/machines?approval=1", nil)
+		var got struct {
+			AwaitingApproval []struct{ ID string }
+			Machines         []struct{ ID string }
+		}
+		r.JSON(&got)
+		if r.Code != 200 || len(got.AwaitingApproval) != want || (want == 1 && (got.AwaitingApproval[0].ID != id || len(got.Machines) != 0)) {
+			t.Fatalf("approval list: %s", r)
+		}
+	}
+	check(owner, 1)
+	check(guest, 0)
+	if r := owner.Do("POST", "/api/machines/"+id+"/trust", map[string]string{}); r.Code != 200 {
+		t.Fatal(r)
+	}
+	check(owner, 0)
+}
+
+func TestWorkspaceExtensionWithoutHome(t *testing.T) {
+	w := setupWorkspace(t, fleetOn, hubtest.Env("HUB_UI_EXTENSIONS", `{"schemaVersion":1,"messages":{"machines.empty":{"title":"Start here"}}}`))
+	member := w.s.SignIn("no-home@example.org")
+	member.NewSpace("Team")
+	for _, body := range []string{string(member.Do("GET", "/agents/", nil, navigate...).Body), string(w.owner.Do("GET", "/agents/", nil, navigate...).Body)} {
+		config := html.UnescapeString(body)
+		if !strings.Contains(config, `"workspaceAccess":"/api/me/workspace-access"`) || !strings.Contains(config, `"workspaceExtension":{`) || !strings.Contains(config, "Start here") || strings.Contains(config, "injected") {
+			t.Errorf("missing hub-owned config: %s", config)
 		}
 	}
 }

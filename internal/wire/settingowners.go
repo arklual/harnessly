@@ -45,6 +45,7 @@ var Settings = []Setting{
 	{Doc: SettingsDocMe, Key: "textSize", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "noticeColor", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "voiceMascot", Owner: OwnerPerson},
+	{Doc: SettingsDocMe, Key: "sendImmediately", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "enterSends", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "defaultMachine", Owner: OwnerPerson},
 	{Doc: SettingsDocMe, Key: "notify", Owner: OwnerPerson},
@@ -60,6 +61,7 @@ var Settings = []Setting{
 	{Doc: SettingsDocRuntime, Key: "idleStop", Owner: OwnerMachine},
 	{Doc: SettingsDocRuntime, Key: "limitContinue", Owner: OwnerMachine},
 	{Doc: SettingsDocRuntime, Key: "restartContinue", Owner: OwnerMachine},
+	{Doc: SettingsDocRuntime, Key: "confirmConnectorActions", Owner: OwnerMachine},
 	{Doc: SettingsDocRuntime, Key: "delegation", Owner: OwnerMachine},
 	{Doc: SettingsDocRuntime, Key: "noticeSummary", Owner: OwnerMachine},
 

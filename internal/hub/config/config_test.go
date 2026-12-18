@@ -553,12 +553,22 @@ func TestPublicURLWithAPath(t *testing.T) {
 
 func TestTrustSwitchesAreOffByDefault(t *testing.T) {
 	c, err := Load(env(map[string]string{"HUB_PUBLIC_URL": "http://h"}))
-	if err != nil || c.MachineTrust || c.OIDCEmailTrusted {
+	if err != nil || c.MachineTrust || c.MachineAutoTrust || c.OIDCEmailTrusted {
 		t.Fatalf("defaults: %v %+v", err, c)
 	}
 	c, err = Load(env(map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_MACHINE_TRUST": "on", "HUB_OIDC_EMAIL_TRUSTED": "on"}))
 	if err != nil || !c.MachineTrust || !c.OIDCEmailTrusted {
 		t.Fatalf("on: %v %+v", err, c)
+	}
+}
+
+func TestAutoTrustRequirements(t *testing.T) {
+	for key, value := range map[string]string{"HUB_MACHINE_AUTO_TRUST": "maybe", "HUB_MACHINE_TRUST": "off", "HUB_SIGNUP": "open", "HUB_RUNTIME_DOMAIN": "runtime.example.net"} {
+		settings := map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_SIGNUP": "invite", "HUB_MACHINE_TRUST": "on", "HUB_MACHINE_AUTO_TRUST": "on"}
+		settings[key] = value
+		if _, err := Load(env(settings)); err == nil || !strings.Contains(err.Error(), "HUB_MACHINE_AUTO_TRUST") {
+			t.Errorf("%s=%s: %v", key, value, err)
+		}
 	}
 }
 
@@ -968,6 +978,19 @@ func TestStoreGCEvery(t *testing.T) {
 	for _, value := range []string{"-1", "6h", "1.5", "721"} {
 		if _, err := load(value); err == nil {
 			t.Errorf("HUB_STORE_GC_HOURS=%q was taken", value)
+		}
+	}
+}
+
+func TestHubLogFormat(t *testing.T) {
+	for _, tc := range []struct{ value, want string }{{"", "text"}, {"JSON", "json"}, {"xml", ""}} {
+		c, err := Load(env(map[string]string{"HUB_PUBLIC_URL": "http://localhost", "HUB_LOG_FORMAT": tc.value}))
+		if tc.want == "" {
+			if err == nil || !strings.Contains(err.Error(), "HUB_LOG_FORMAT") {
+				t.Fatalf("invalid format: %v", err)
+			}
+		} else if err != nil || c.LogFormat != tc.want {
+			t.Fatalf("format %q: expected %q, error %v", tc.value, tc.want, err)
 		}
 	}
 }

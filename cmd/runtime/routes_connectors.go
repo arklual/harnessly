@@ -19,7 +19,7 @@ package main
 //	GET    /api/cli/connectors/trusted                    {trusted} (the agent reads, never changes it)
 //	GET    <platform>/connector-sends                     {sent} (the journal of sends, newest first)
 //	GET    /api/cli/connectors                            {catalog, connections}
-//	POST   /api/cli/connectors/read                       {connection, tool, args} → {text}
+//	POST   /api/cli/connectors/read                       {connection, tool, args} → {text, evidenceRef?}
 //	POST   <platform>/connector-webhook                    {connection, path, header, body}: a request the hub passed on
 //	                                                      from a webhook's address (the machine agent) → {status}
 //	GET    <platform>/connectors/trace[/stream]          the developer mode's trace (routes_connector_trace.go)
@@ -58,6 +58,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/connectors/tgaccount"
 	"github.com/ly-solutions/harnessly/internal/connectors/webhook"
 	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
 	"github.com/ly-solutions/harnessly/internal/notifybots"
@@ -90,8 +91,10 @@ func connectorsFor(d deps) *connectors.Service {
 	webhook.Base = func() string { return webhookBase(d.DataDir) }
 	// The MCP connections of this runtime, for poll recipes (HRN-1728): the runtime's one service with the safe, so a
 	// server signed in with a key or OAuth answers the poll, and token refreshes share its locks.
-	mcprecipe.Service = recipeMCP(d)
+	ms := mcpFor(d)
+	mcprecipe.Service = ms
 	s := connectors.New(filepath.Join(d.DataDir, "connectors"), sec, connections.NewHTTP(nil).Client)
+	s.MCP = mcpConnectorDispatch{ms: ms}
 	header := os.Getenv("RUNTIME_AGENT_TOKEN_HEADER")
 	wireCutover(d, s, header)
 	if h, ok := s.Hub.(hubLink); ok {
@@ -203,6 +206,13 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 		defer cancel()
 		_, _ = svc.Check(ctx, id)
 	})
+	// A picture drawn, a clip made or a file the person attached to a chat may be sent from the account, though it is
+	// kept inside harnessly's hidden folder.
+	tgaccount.SetMediaDirs(imagesDir(d), mediaDir(d), codexImagesDir(d), filepath.Join(d.DataDir, "v2", "uploads"),
+		env("RUNTIME_UPLOADS_DIR", filepath.Join(d.DataDir, "uploads")))
+	// What messages carry besides text (voices, photos, documents, links) is read here and kept encrypted per owner
+	// (HRN-2035); the key of the model provider is the safe's openrouter-key, used by this machine only.
+	tgaccount.SetAttachments(attachEngine(d))
 	callers := &callerCache{panes: c.cfg.Tmux, convOf: func(session string) string {
 		id, _ := convOf(c, session)
 		return id
@@ -257,15 +267,45 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 			connectorRefusal(w, err)
 			return
 		}
-		if svc.Hub != nil {
-			list = svc.WithRemoteReads(r.Context(), list)
+		var (
+			hubAvail   bool
+			hubWaiting []connectors.HubWaiting
+		)
+		if svc.Hub != nil || page {
+			hubCtx, hubCancel := context.WithTimeout(r.Context(), 3*time.Second)
+			var wg sync.WaitGroup
+			if svc.Hub != nil {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					list = svc.WithRemoteReads(hubCtx, list)
+				}()
+			}
+			if page {
+				wg.Add(2)
+				go func() {
+					defer wg.Done()
+					hubAvail = svc.HubAvailable(hubCtx)
+				}()
+				go func() {
+					defer wg.Done()
+					hubWaiting = svc.HubWaitingHere(hubCtx)
+				}()
+			}
+			wg.Wait()
+			hubCancel()
 		}
-		out := map[string]any{"catalog": connectors.Catalog(), "connections": list, "ruled": rules.Connectors()}
+		out := map[string]any{
+			"catalog":        connectors.Catalog(),
+			"connections":    list,
+			"ruled":          rules.Connectors(),
+			"confirmActions": svc.ConfirmActions != nil && svc.ConfirmActions(),
+		}
 		if page {
 			out["hubConfigured"] = svc.Hub != nil && os.Getenv("RUNTIME_HUB_CUTOVER_NEW") != "off"
-			out["hubAvailable"] = svc.HubAvailable(r.Context())
-			if w := svc.HubWaitingHere(r.Context()); len(w) > 0 {
-				out["hubWaiting"] = w
+			out["hubAvailable"] = hubAvail
+			if len(hubWaiting) > 0 {
+				out["hubWaiting"] = hubWaiting
 			}
 		}
 		secretJSON(w, http.StatusOK, out)
@@ -574,6 +614,8 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 			secretJSON(w, http.StatusOK, map[string]any{"trusted": list})
 		case rest == "read" && r.Method == http.MethodPost:
 			var b struct {
+				RunID      string            `json:"runId"`
+				Proof      string            `json:"proof"`
 				Connection string            `json:"connection"`
 				Tool       string            `json:"tool"`
 				Args       map[string]string `json:"args"`
@@ -583,12 +625,38 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), connectorCallMax)
 			defer cancel()
+			if strings.HasPrefix(b.RunID, "dr_probe_") {
+				req, _ := json.Marshal(hubproto.ConnectorWitness{RunID: b.RunID, Proof: b.Proof, Connection: b.Connection, Tool: b.Tool, ArgumentsDigest: hubproto.ConnectorArgumentsDigest(b.Args)})
+				status, _, err := agent.CallLocal(nil, d.DataDir, os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"), agent.RoutinesRoute, hubproto.RoutinesCall{Op: "dot_read_check", Body: req}, 2*time.Second)
+				if err != nil || status != http.StatusOK {
+					secretJSON(w, http.StatusConflict, map[string]string{"error": "Недоступный или повторный запрос, либо исчерпан лимит. Заверши проверку с указанием пробела."})
+					return
+				}
+			}
 			text, err := svc.ReadRouted(ctx, b.Connection, b.Tool, b.Args)
+			answer := map[string]string{"text": text}
+			if b.RunID != "" && b.Proof != "" {
+				// Only fingerprint a successful answer. Never send message bodies or
+				// connector arguments through the routines endpoint.
+				receipt := hubproto.ConnectorWitness{RunID: b.RunID, Proof: b.Proof, Connection: b.Connection, Tool: b.Tool, ArgumentsDigest: hubproto.ConnectorArgumentsDigest(b.Args), Status: "error"}
+				if err == nil {
+					receipt.Status = "ok"
+					receipt.Result = hubproto.Witness(b.RunID, strings.Split(text, "\n")...)
+				}
+				raw, _ := json.Marshal(receipt)
+				// A disconnected or older hub must not prevent a successful local read.
+				status, ack, callErr := agent.CallLocal(nil, d.DataDir, os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"), agent.RoutinesRoute, hubproto.RoutinesCall{Op: "dot_read_witness", Body: raw}, 2*time.Second)
+				if err == nil && callErr == nil && status == http.StatusOK {
+					if id := hubproto.ReadReceiptID(ack); id != "" {
+						answer["evidenceRef"] = id
+					}
+				}
+			}
 			if err != nil {
 				connectorRefusal(w, err)
 				return
 			}
-			secretJSON(w, http.StatusOK, map[string]string{"text": text})
+			secretJSON(w, http.StatusOK, answer)
 		case rest == "act" && r.Method == http.MethodPost:
 			var b struct {
 				Connection string            `json:"connection"`
@@ -622,6 +690,10 @@ func connectorRoutes(d deps, c *core) []gate.Route {
 				return
 			}
 			secretJSON(w, http.StatusOK, map[string]any{"proposal": p})
+		case rest == "presets" && r.Method == http.MethodGet:
+			cliConnectorPresets(w, d)
+		case rest == "trigger" && r.Method == http.MethodPost:
+			cliConnectorTrigger(w, r, d, svc, byOf)
 		default:
 			notAllowed(w)
 		}
@@ -702,3 +774,97 @@ func telegramHooks(d deps, c *core) telegram.Hooks {
 
 // recipeMCP is what poll recipes call: the runtime's MCP service, credentials and all.
 func recipeMCP(d deps) mcprecipe.MCP { return mcpFor(d) }
+
+// mcpConnectorDispatch routes `mcp-<id>` / `mcp-<slug>` requests in `connector read` and `connector act`
+// directly to the runtime's local MCP service (HRN-2112).
+type mcpConnectorDispatch struct {
+	ms *mcpconn.Service
+}
+
+func (m mcpConnectorDispatch) ResolveMCP(ctx context.Context, ref string) (connectors.MCPServerRef, error) {
+	if m.ms == nil {
+		return connectors.MCPServerRef{}, connectors.ErrUnknown
+	}
+	trimmed := strings.TrimPrefix(strings.TrimSpace(ref), "mcp-")
+	if trimmed == "" {
+		return connectors.MCPServerRef{}, connectors.ErrUnknown
+	}
+	list, err := m.ms.List()
+	if err != nil {
+		return connectors.MCPServerRef{}, err
+	}
+	var srv mcpconn.Server
+	found := false
+	for _, s := range list {
+		if s.Owner == "" && s.ID == trimmed {
+			srv, found = s, true
+			break
+		}
+	}
+	if !found {
+		for _, s := range list {
+			if s.Owner == "" && (s.Is(trimmed) || s.CatalogID == trimmed) {
+				srv, found = s, true
+				break
+			}
+		}
+	}
+	if !found {
+		return connectors.MCPServerRef{}, connectors.ErrUnknown
+	}
+	if !srv.Enabled || srv.State == mcpconn.StateSignIn || srv.State == mcpconn.StateDenied {
+		return connectors.MCPServerRef{}, connectors.Sayf("MCP connection %s (%s) is off or needs sign-in", srv.Name, ref)
+	}
+	if srv.Transport == mcpconn.API {
+		return connectors.MCPServerRef{}, connectors.Sayf("%s is an HTTP API, not an MCP tool server: use api_request", srv.Name)
+	}
+	specs, err := m.ms.ToolSpecsExact(ctx, srv.ID)
+	tools := make([]connectors.MCPToolSpec, 0, len(specs))
+	if err == nil {
+		for _, t := range specs {
+			tools = append(tools, connectors.MCPToolSpec{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema})
+		}
+	} else if len(srv.Tools) > 0 {
+		for _, t := range srv.Tools {
+			tools = append(tools, connectors.MCPToolSpec{Name: t.Name, Description: t.Description})
+		}
+	} else {
+		return connectors.MCPServerRef{}, err
+	}
+	return connectors.MCPServerRef{ID: srv.ID, Slug: srv.Slug, Name: srv.Name, Tools: tools}, nil
+}
+
+func (m mcpConnectorDispatch) CallMCP(ctx context.Context, id, tool string, args json.RawMessage) (string, error) {
+	if m.ms == nil {
+		return "", connectors.ErrUnknown
+	}
+	raw, err := m.ms.CallToolExact(ctx, id, tool, args)
+	if err != nil {
+		return "", err
+	}
+	raw = m.ms.Redact(id, raw)
+	var r struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+		IsError bool `json:"isError"`
+	}
+	if json.Unmarshal(raw, &r) != nil {
+		return strings.TrimSpace(string(raw)), nil
+	}
+	var parts []string
+	for _, c := range r.Content {
+		if c.Text != "" {
+			parts = append(parts, c.Text)
+		}
+	}
+	text := strings.TrimSpace(strings.Join(parts, "\n"))
+	if text == "" {
+		text = strings.TrimSpace(string(raw))
+	}
+	if r.IsError {
+		return "", connectors.Sayf("%s", text)
+	}
+	return text, nil
+}

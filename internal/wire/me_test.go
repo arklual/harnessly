@@ -37,7 +37,7 @@ func TestMeOfARuntimeOnItsOwn(t *testing.T) {
 		t.Fatalf("me: %d %v", code, me)
 	}
 
-	code, res := meCall(t, srv, "PATCH", "/api/v2/me/settings", `{"rev":1,"patch":{"density":"compact","enterSends":false,"defaultMachine":"local","keys":{"deck.next":["Alt+KeyN"],"global.help":[]}}}`)
+	code, res := meCall(t, srv, "PATCH", "/api/v2/me/settings", `{"rev":1,"patch":{"density":"compact","enterSends":false,"sendImmediately":true,"defaultMachine":"local","keys":{"deck.next":["Alt+KeyN"],"global.help":[]}}}`)
 	got, _ := res["me"].(map[string]any)
 	if code != 200 || res["r"] != "accepted" || got["rev"] != float64(2) {
 		t.Fatalf("patch: %d %v", code, res)
@@ -45,7 +45,7 @@ func TestMeOfARuntimeOnItsOwn(t *testing.T) {
 	_, me = meCall(t, srv, "GET", "/api/v2/me", "")
 	settings, _ = me["settings"].(map[string]any)
 	keys, _ := settings["keys"].(map[string]any)
-	if settings["density"] != "compact" || settings["enterSends"] != false || settings["defaultMachine"] != "local" || settings["locale"] != "ru" ||
+	if settings["density"] != "compact" || settings["sendImmediately"] != true || settings["enterSends"] != false || settings["defaultMachine"] != "local" || settings["locale"] != "ru" ||
 		len(keys) != 2 || len(keys["global.help"].([]any)) != 0 {
 		t.Fatalf("after the patch: %v", me)
 	}
@@ -273,5 +273,23 @@ func TestMeProviderAccounts(t *testing.T) {
 	pa, _ = settings["providerAccounts"].(map[string]any)
 	if code != 200 || pa["claude"] != "auto" || pa["codex"] != "m-1:personal" {
 		t.Fatalf("patch: %d %v", code, me)
+	}
+}
+
+func TestPermissionDefaultMigration(t *testing.T) {
+	st := wire.DefaultSettings()
+	st.Prefs.Values["hx-next-new-chat-choice"] = `{"provider":"claude","model":"opus","permission":"ask"}`
+	wire.NormalizeSettings(&st)
+	if st.Prefs.Values["hx-perm-bypass-v1"] != "1" {
+		t.Fatal("expected hx-perm-bypass-v1 marker to be set")
+	}
+	if !strings.Contains(st.Prefs.Values["hx-next-new-chat-choice"], `"permission":"bypass"`) {
+		t.Fatalf("expected ask to migrate to bypass, got %s", st.Prefs.Values["hx-next-new-chat-choice"])
+	}
+	// After migration, an explicit choice of "ask" is preserved.
+	st.Prefs.Values["hx-next-new-chat-choice"] = `{"provider":"claude","model":"opus","permission":"ask"}`
+	wire.NormalizeSettings(&st)
+	if !strings.Contains(st.Prefs.Values["hx-next-new-chat-choice"], `"permission":"ask"`) {
+		t.Fatalf("expected explicit ask after migration to stay, got %s", st.Prefs.Values["hx-next-new-chat-choice"])
 	}
 }

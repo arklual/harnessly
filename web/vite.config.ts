@@ -275,6 +275,16 @@ export default defineConfig({
     reactCompiler(),
     tailwindcss(),
     dictionaries(),
+    {
+      name: 'harnessly-sinopia-first-paint',
+      transformIndexHtml(html) {
+        if (!html.includes('<!--sinopia-art-->')) return html;
+        const read = (file: string) => readFileSync(new URL('./app/next/' + file, import.meta.url), 'utf8');
+        return html
+          .replace('<!--sinopia-art-->', () => read('ui/design-art.svg'))
+          .replace('<!--sinopia-motion-->', () => '<style>' + read('styles/app-launch.css') + '</style>');
+      },
+    },
     preloadDictionary(),
     preloadShell(),
     collectShell(),
@@ -295,7 +305,7 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: false,
+    sourcemap: process.env.HARNESSLY_PERF_SOURCEMAPS === '1' ? 'hidden' : false,
     // The guest page is a second entry of the same build; the runtime serves its files without a session by the manifest.
     manifest: true,
     chunkSizeWarningLimit: 900,

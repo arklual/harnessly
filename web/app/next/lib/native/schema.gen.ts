@@ -15,6 +15,10 @@ export interface NativeMethods {
   'window.new': { params: Record<string, never>; result: void };
   /** Closes the window of the page (⌘W on the last tab). */
   'window.close': { params: Record<string, never>; result: void };
+  /** Returns the name and icon of the workspace that hosts this view. */
+  'workspace.current': { params: Record<string, never>; result: { name: string; icon: string } };
+  /** Opens the desktop workspace menu at the given viewport position in CSS pixels. Workspace selection stays in the shell. */
+  'workspace.menu': { params: { x: number; y: number }; result: void };
   /** The number on the app's Dock icon; 0 takes it away. */
   'dock.badge': { params: { count: number }; result: void };
   /** The language of the shell's own menus and dialogs. */
@@ -25,6 +29,8 @@ export interface NativeMethods {
   'app.connect': { params: { url: string }; result: boolean };
   /** Asks the update feed for a newer shell; it downloads and installs on quit. Null when there is none or no feed. */
   'updates.check': { params: Record<string, never>; result: string | null };
+  /** Reports whether the hub rejected this shell's protocol for its web bundle. Shows the native update notice in the calling window. */
+  'web.update.required': { params: { required: boolean }; result: void };
   /** Installs the downloaded update and restarts the app into it; false when no update is downloaded yet. */
   'updates.install': { params: Record<string, never>; result: boolean };
   /** What the person's chats are doing, for the menu-bar (tray) icon: the counts and the chats to list (the first few are shown). */
@@ -73,6 +79,8 @@ export interface NativeMethods {
   'hub.device.folder': { params: Record<string, never>; result: { paired: boolean; id?: string; hub?: string; grants: { screen?: boolean; browser?: boolean; files?: string[]; apps?: boolean; clipboard?: boolean }; link: { state: 'off' | 'connecting' | 'online' | 'waiting' | 'revoked'; error?: string; lastCall?: string }; screenPermission: boolean } };
   /** Unpairs this computer here: the link stops and the key leaves the keychain (the page removes the device in the hub). */
   'hub.device.forget': { params: Record<string, never>; result: { paired: boolean; id?: string; hub?: string; grants: { screen?: boolean; browser?: boolean; files?: string[]; apps?: boolean; clipboard?: boolean }; link: { state: 'off' | 'connecting' | 'online' | 'waiting' | 'revoked'; error?: string; lastCall?: string }; screenPermission: boolean } };
+  /** Drops any stuck link or backoff sleep and immediately redials the hub for this paired computer. */
+  'hub.device.reconnect': { params: Record<string, never>; result: { paired: boolean; id?: string; hub?: string; grants: { screen?: boolean; browser?: boolean; files?: string[]; apps?: boolean; clipboard?: boolean }; link: { state: 'off' | 'connecting' | 'online' | 'waiting' | 'revoked'; error?: string; lastCall?: string }; screenPermission: boolean } };
 }
 
 /** Each event a desktop shell sends the page, with what it carries. */
@@ -102,11 +110,14 @@ export const NATIVE_METHODS: readonly NativeMethod[] = [
   'notify.show.v2',
   'window.new',
   'window.close',
+  'workspace.current',
+  'workspace.menu',
   'dock.badge',
   'app.locale',
   'app.theme',
   'app.connect',
   'updates.check',
+  'web.update.required',
   'updates.install',
   'tray.status',
   'device.token.set',
@@ -131,6 +142,7 @@ export const NATIVE_METHODS: readonly NativeMethod[] = [
   'hub.device.grants',
   'hub.device.folder',
   'hub.device.forget',
+  'hub.device.reconnect',
 ];
 export const NATIVE_EVENTS: readonly NativeEvent[] = [
   'notify.action',

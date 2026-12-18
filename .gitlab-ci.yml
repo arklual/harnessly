@@ -377,7 +377,9 @@ web-build:
     - '[ "${HL_AREA_WEB:-1}" = 1 ] || { [ "$HL_CI_TESTS" != off ] && [ "${HL_AREA_GO:-1}" = 1 ]; } || { echo "HRN-1448: no page change since ${HL_AREA_BASE:-?}: nothing to build"; exit 0; }'
     - !reference [.hl-web, before_script]
   script:
-    - pnpm build
+    # HRN-2196: a cold tsc -b outgrew Node's 2 GiB default on this runner.
+    # Limit the override to the page build, leaving room for native allocations.
+    - &hl-compile-page 'NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=3072" pnpm build'
   # The page the smoke runtime (e2e-runtime) compiles in; one build serves both.
   artifacts:
     paths: [web/dist/]
@@ -592,6 +594,9 @@ hub-db:
           mkini 6433 extra_float_digits
           /usr/bin/pgbouncer /tmp/pgb-6432.ini &
           exec /usr/bin/pgbouncer /tmp/pgb-6433.ini
+  # OPS-462: the store tests grew from 2.5 to 11-14 minutes on the loaded runners (nightly 05.12: `go test` hit its own
+  # default 10 m cap in the middle of a SQLite fsync, a red night); the cap and the job's limit now leave room.
+  timeout: 30m
   variables:
     HUB_TEST_POSTGRES_URL: postgres://postgres:hubtest@localhost:5432/hub?sslmode=disable
     HUB_TEST_PGBOUNCER_PLAIN_URL: postgres://postgres:hubtest@localhost:6432/hub?sslmode=disable
@@ -607,7 +612,7 @@ hub-db:
     - go mod download
     - |
       for i in $(seq 1 60); do (echo > /dev/tcp/localhost/5432) 2>/dev/null && (echo > /dev/tcp/localhost/6433) 2>/dev/null && break; sleep 1; done
-    - go test -count=1 -race ./internal/hub/store
+    - go test -count=1 -race -timeout 25m ./internal/hub/store
     # The store on Postgres: the revisions, the registry of rooms, the hub's tables beside it (docs/hub/store.md).
     - go test -count=1 -race ./internal/filestore/
 
@@ -745,6 +750,18 @@ oss-leak-check:
     # The runner keeps its clone between jobs, and the branch of the last run with it: the export refuses one that exists.
     - git branch -D oss/ci-check 2>/dev/null || true
     - OSS_BASE=HEAD OSS_BRANCH=oss/ci-check OSS_AUTHOR_NAME=ci OSS_AUTHOR_EMAIL=ci@example.com GITLEAKS=/tmp/gitleaks tools/oss-export.sh HEAD
+
+agent-surface-docs:
+  extends: .hl-go
+  stage: verify
+  needs: []
+  rules:
+    - if: *hl-direct-push
+      changes: [cmd/runtime/**/*, internal/**/*, skills/**/*, docs/**/*, .gitlab-ci.yml]
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: [cmd/runtime/**/*, internal/**/*, skills/**/*, docs/**/*, .gitlab-ci.yml]
+  script:
+    - go test ./internal/hlcli -run '^TestAgentSurfaceDocumentation$' -count=1
 
 # The agent's surface (evals/agent/surface.txt: the workspace prompt, skills, MCP tools, harnessly commands) changed
 # without a new or changed scenario of evals/agent: a warning (exit 3), not a block, while the set is small.
@@ -938,7 +955,7 @@ hub-journey:
     - pnpm install --frozen-lockfile --prefer-offline
     - pnpm exec playwright install --with-deps chromium >/dev/null
   script:
-    - pnpm build
+    - *hl-compile-page
     # The hub carries the runtime's page (tag webui): its workspace at /agents/ opens with every machine off (offline.spec.ts).
     - mkdir -p "$CI_PROJECT_DIR/.e2e-bin" && for p in hub agent runtime; do tags=""; [ "$p" = hub ] && tags="-tags webui"; (cd "$CI_PROJECT_DIR" && CGO_ENABLED=0 go build $tags -o ".e2e-bin/$p" "./cmd/$p"); done
     - rm -rf "$CI_PROJECT_DIR/.cache/build" "$CI_PROJECT_DIR/.cache/mod" && df -h "$CI_PROJECT_DIR" | tail -1
@@ -1012,7 +1029,7 @@ release-web:
     - '[ -n "$(tools/ci/next-runtime-version.sh)" ] || { echo "HRN-1448: no runtime release for $CI_COMMIT_SHA: no page to build"; exit 0; }'
     - !reference [.hl-web, before_script]
   script:
-    - pnpm build
+    - *hl-compile-page
     # HRN-1448: the page's contract (its calls, this tree's routes): a runtime checks a page released apart against it
     # before it serves one (internal/webrelease).
     - node ../tools/web-compat.mjs manifest --out dist/web-release.json --version "$(cd .. && tools/ci/next-runtime-version.sh)"
@@ -1102,7 +1119,7 @@ web-dist:
     - cd web
     - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
     - pnpm install --frozen-lockfile
-    - pnpm build
+    - *hl-compile-page
     - node ../tools/web-compat.mjs manifest --out dist/web-release.json --version "${CI_COMMIT_TAG#v}" # HRN-1448
   artifacts:
     paths: [web/dist/]

@@ -49,7 +49,7 @@ export const HEALTH_METRICS = ['disk', 'mem', 'cpu', 'io'] as const;
 export type HealthMetric = (typeof HEALTH_METRICS)[number];
 export const AGENT_INSTALL_STATUSES = ['ready', 'missing', 'login-required'] as const;
 export type AgentInstallStatus = (typeof AGENT_INSTALL_STATUSES)[number];
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'] as const;
 export type Effort = (typeof EFFORTS)[number];
 /**
  * How the agent asks before it acts: `plan` plans and changes nothing until the plan is accepted, `ask` asks before
@@ -156,6 +156,7 @@ export const OUTPUT_OPS = ['created', 'changed'] as const;
 export type OutputOp = (typeof OUTPUT_OPS)[number];
 /** ref is a link (artifact, mr, stand), a design's id, or a file's path (doc, delivery). */
 export interface TurnOutput {
+  written?: boolean;
   kind: OutputKind;
   op: OutputOp;
   title: string;
@@ -673,6 +674,9 @@ export interface AgentModel {
   ultracode?: boolean;
   /** The model runs in its CLI's fast mode (Claude Code's /fast, Codex's fast tier); absent when it does not. */
   fast?: boolean;
+  /** The provider's list price in dollars per million input and output tokens; absent when unknown. */
+  inPrice?: number;
+  outPrice?: number;
 }
 export interface MachineLoad {
   at: Ms;
@@ -767,6 +771,8 @@ export interface MadeTaskInfo {
 /** ref is the link of a document, a board or a task (a board's ?k= stays: it opens it) or a design's id; title is empty when
  *  the runtime does not know it. cover and designKind belong to a design. */
 export interface MadeItem {
+  written?: boolean;
+  readOnly?: boolean;
   kind: MadeKind;
   ref: string;
   title: string;
@@ -782,6 +788,7 @@ export interface MadeItem {
 export const MADE_FROM_KINDS = ['subagent', 'subchat'] as const;
 /** Who made a thing a chat inherits; id is the subchat's conversation or the subagent's; title is empty when unknown. */
 export interface MadeFrom {
+  viaId?: string;
   kind: (typeof MADE_FROM_KINDS)[number];
   id: string;
   title: string;
@@ -1959,6 +1966,7 @@ export interface PaneItem {
   peer?: { to: string; text: string };
 }
 export interface Now {
+  retry?: { reason: string; attempt: number; total: number };
   turnId: TurnId;
   thought: string | null;
   action: { tool: string; summary: string; command: string | null } | null;
@@ -2148,6 +2156,7 @@ export interface CommandBodies {
     text: string;
     attachmentIds: string[];
     mode: MessageMode;
+    keepQueue?: boolean;
     kind: MessageKind;
     /** The places it points at; the runtime appends their block to the text. */
     refs?: MessageRef[];
@@ -2531,7 +2540,7 @@ const agentModel: Decoder<AgentModel> = object(
     efforts: array(effort),
     defaultEffort: nullable(effort),
   },
-  { effortUnknown: bool, ultracode: bool, fast: bool },
+  { effortUnknown: bool, ultracode: bool, fast: bool, inPrice: num, outPrice: num },
 );
 const PROFILE_ID = /^[a-z][a-z0-9-]{0,31}$/;
 const profileId: Decoder<ProfileId> = (v, p) =>
@@ -2684,7 +2693,7 @@ const turn: Decoder<Turn> = (v, p) => {
       outputs: array(
         object(
           { kind: oneOf(OUTPUT_KINDS), op: oneOf(OUTPUT_OPS), title: str, ref: str },
-          { name: str, mime: str, size: int, sha256: str },
+          { name: str, mime: str, size: int, sha256: str, written: bool },
         ),
       ),
       pictures: array(str),
@@ -2818,7 +2827,12 @@ const madeItem: Decoder<MadeItem> = object(
     cover: nullable(id),
     designKind: nullable(designKind),
   },
-  { task: madeTaskInfo, from: object({ kind: oneOf(MADE_FROM_KINDS), id, title: str }) },
+  {
+    task: madeTaskInfo,
+    from: object({ kind: oneOf(MADE_FROM_KINDS), id, title: str }, { viaId: id }),
+    readOnly: bool,
+    written: bool,
+  },
 );
 // A kind of thing this page does not know (a runtime newer than it) is left out of the list, not a reason to refuse it.
 const madeItems: Decoder<MadeItem[]> = (v, p) => {
@@ -3467,7 +3481,8 @@ const nowShape = {
   word: nullable(str),
   at: ms,
 };
-const now: Decoder<Now> = object(nowShape);
+const nowExtras = { retry: object({ reason: str, attempt: int, total: int }) };
+const now: Decoder<Now> = object(nowShape, nowExtras);
 const limits: Decoder<Limits> = object({
   maxQueue: int,
   maxText: int,
@@ -3560,6 +3575,7 @@ const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds, 
 });
 const convsEvent: Decoder<ConvsEvent> = variants('type', convsEventKinds);
 const convEvent: Decoder<ConvEvent> = variants('type', convEventKinds, undefined, {
+  now: nowExtras,
   queue_changed: { agent: agentStamp, pane },
 });
 
@@ -3644,7 +3660,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
         mode: oneOf(MESSAGE_MODES),
         kind: oneOf(MESSAGE_KINDS),
       },
-      { refs: messageRefs },
+      { refs: messageRefs, keepQueue: bool },
     )(v, p);
     return body.opId === body.clientId ? body : fail(`${p}.opId`, 'not the clientId');
   },

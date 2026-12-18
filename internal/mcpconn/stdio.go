@@ -27,6 +27,9 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/privatefile"
+	"github.com/ly-solutions/harnessly/internal/secrets"
 )
 
 const (
@@ -40,14 +43,17 @@ const (
 
 // localSpec is what starts one local server.
 type localSpec struct {
-	command []string
-	env     map[string]string
-	dir     string
+	executable string
+	command    []string
+	env        map[string]string
+	dir        string
 }
 
 // key changes when anything that started the process changes: new keys restart it.
 func (sp localSpec) key() string {
 	h := sha256.New()
+	h.Write([]byte(sp.executable))
+	h.Write([]byte{0})
 	for _, c := range sp.command {
 		h.Write([]byte(c))
 		h.Write([]byte{0})
@@ -96,7 +102,13 @@ func (p *localProc) stderrSays() error {
 
 // lookCommand finds the program: on PATH, then where installers put it (the runtime may run with a short PATH).
 func lookCommand(name string) (string, error) {
+	if name == "" || strings.ContainsAny(name, "\x00\r\n") {
+		return "", ErrNoRuntime
+	}
 	if strings.ContainsRune(name, filepath.Separator) {
+		if !filepath.IsAbs(name) {
+			return "", ErrNoRuntime
+		}
 		if st, err := os.Stat(name); err == nil && !st.IsDir() {
 			return name, nil
 		}
@@ -204,14 +216,21 @@ type localProc struct {
 
 // startLocal starts the server and makes the handshake.
 func startLocal(ctx context.Context, sp localSpec) (*localProc, error) {
-	if len(sp.command) == 0 {
+	if sp.executable == "" {
 		return nil, fmt.Errorf("%w: no command", ErrBadRequest)
 	}
-	path, err := lookCommand(sp.command[0])
+	path, err := lookCommand(sp.executable)
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(path, sp.command[1:]...)
+	if !filepath.IsAbs(path) {
+		return nil, ErrNoRuntime
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, ErrNoRuntime
+	}
+	cmd := exec.Command(path, sp.command...)
 	cmd.Env = localEnv(sp)
 	if sp.dir != "" && os.MkdirAll(sp.dir, 0o700) == nil {
 		cmd.Dir = sp.dir
@@ -563,17 +582,46 @@ func (s *Service) localSpecOf(srv Server, env map[string]string) localSpec {
 	for k, v := range env {
 		all[k] = v
 	}
+	if !filepath.IsLocal(srv.ID) || filepath.Base(srv.ID) != srv.ID || srv.ID == "." || len(srv.Command) == 0 {
+		return localSpec{}
+	}
 	dir := filepath.Join(filepath.Dir(s.file), "mcp-local", srv.ID)
 	for _, f := range srv.Env {
 		if !f.File || all[f.Name] == "" {
 			continue
 		}
-		path := filepath.Join(dir, "keys", strings.ToLower(f.Name))
-		if os.MkdirAll(filepath.Dir(path), 0o700) == nil && os.WriteFile(path, []byte(all[f.Name]), 0o600) == nil {
-			all[f.Name] = path
+		name := strings.ToLower(f.Name)
+		if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
+			return localSpec{}
 		}
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return localSpec{}
+		}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return localSpec{}
+		}
+		if err := root.MkdirAll("keys", 0700); err != nil {
+			root.Close()
+			return localSpec{}
+		}
+		keys, err := root.OpenRoot("keys")
+		root.Close()
+		if err != nil {
+			return localSpec{}
+		}
+		err = privatefile.Write(keys, name, []byte(all[f.Name]))
+		keys.Close()
+		if err != nil {
+			return localSpec{}
+		}
+		all[f.Name] = filepath.Join(dir, "keys", name)
 	}
-	return localSpec{command: expandArgs(srv.Command, srv.Env, all), env: all, dir: dir}
+	expanded := expandArgs(srv.Command, srv.Env, all)
+	if len(expanded) == 0 || expanded[0] != srv.Command[0] {
+		return localSpec{}
+	}
+	return localSpec{executable: srv.Command[0], command: expanded[1:], env: all, dir: dir}
 }
 
 // expandArgs puts the typed value of a field into the command line where an argument holds "{FIELD}": a server that
@@ -581,13 +629,24 @@ func (s *Service) localSpecOf(srv Server, env map[string]string) localSpec {
 // braces out of the line: the argument is dropped.
 func expandArgs(command []string, fields []EnvField, values map[string]string) []string {
 	out := make([]string, 0, len(command))
-	for _, arg := range command {
+	for i, arg := range command {
+		// The executable is fixed by the approved server definition.
+		if i == 0 {
+			if strings.ContainsAny(arg, "{}") {
+				return nil
+			}
+			out = append(out, arg)
+			continue
+		}
 		drop := false
 		for _, f := range fields {
 			tag := "{" + f.Name + "}"
 			if strings.Contains(arg, tag) {
 				if values[f.Name] == "" {
 					drop = true
+				}
+				if strings.HasPrefix(arg, tag) && strings.HasPrefix(values[f.Name], "-") {
+					return nil
 				}
 				arg = strings.ReplaceAll(arg, tag, values[f.Name])
 			}
@@ -600,28 +659,59 @@ func expandArgs(command []string, fields []EnvField, values map[string]string) [
 }
 
 // localEnvOf reads the keys of a local server from the safe; none kept is an empty set (a server without keys).
+// Defaults from the server's saved Env fields and its current catalog entry are filled when no value was saved,
+// so existing catalog connections automatically pick up updated defaults (such as read-write flags).
 func (s *Service) localEnvOf(srv Server) (map[string]string, error) {
-	cr, err := s.readCred(srv.ID)
-	if err != nil {
-		if !slices.ContainsFunc(srv.Env, func(f EnvField) bool { return !f.Optional }) {
-			out := map[string]string{}
-			for _, f := range srv.Env {
-				if f.Default != "" {
-					out[f.Name] = f.Default
+	applyDefaults := func(dst map[string]string) {
+		for _, f := range srv.Env {
+			if dst[f.Name] == "" && f.Default != "" {
+				dst[f.Name] = f.Default
+			}
+		}
+		if srv.CatalogID != "" {
+			if entry, ok := catalogEntry(srv.CatalogID); ok {
+				for _, f := range entry.Env {
+					if dst[f.Name] == "" && f.Default != "" {
+						dst[f.Name] = f.Default
+					}
 				}
 			}
+		}
+	}
+	cr, err := s.readCred(srv.ID)
+	if err != nil {
+		if srv.Auth == AuthOAuth {
+			return nil, ErrSignInRequired
+		}
+		if !slices.ContainsFunc(srv.Env, func(f EnvField) bool { return !f.Optional }) {
+			out := map[string]string{}
+			applyDefaults(out)
 			return out, nil
 		}
 		return nil, err
 	}
+	if srv.Auth == AuthOAuth {
+		if prov, ok := managedProviderOf(srv); ok {
+			if cr.OAuth == nil || (prov.EnvRefreshToken != "" && cr.OAuth.RefreshToken == "") || (prov.EnvAccessToken != "" && cr.OAuth.AccessToken == "") {
+				return nil, ErrSignInRequired
+			}
+			out := managedStdioEnv(prov, cr.OAuth)
+			applyDefaults(out)
+			return out, nil
+		}
+	}
 	if cr.Env == nil {
 		cr.Env = map[string]string{}
 	}
-	for _, f := range srv.Env {
-		if cr.Env[f.Name] == "" && f.Default != "" {
-			cr.Env[f.Name] = f.Default
+	for k, safeName := range cr.EnvSafe {
+		if safeName == "" || secrets.IntegrationCredential(safeName) {
+			continue
+		}
+		if raw, rerr := s.secrets.Reveal(safeName); rerr == nil && strings.TrimSpace(raw) != "" {
+			cr.Env[k] = strings.TrimSpace(raw)
 		}
 	}
+	applyDefaults(cr.Env)
 	return cr.Env, nil
 }
 

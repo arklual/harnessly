@@ -202,6 +202,9 @@ func portableRecipeURL(address string) bool {
 }
 
 func managedBindingContext(ctx context.Context, d deps, read bindingSecret, b hubproto.Binding) context.Context {
+	if b.Config[hubproto.ConfigLocal] == hubproto.LocalMCP && b.OnOrigin {
+		return mcprecipe.WithMCP(ctx, mcpFor(d))
+	}
 	if b.Kind != "mcp" || b.Config[hubproto.ConfigLocal] != "" {
 		if b.Kind == "connector" && b.OnOrigin && b.SourceClass == hubproto.ClassExclusive && b.Config[hubproto.ConfigLocalAccount] != "" {
 			return mcprecipe.WithMCP(ctx, mcpFor(d))
@@ -217,8 +220,9 @@ func managedBindingContext(ctx context.Context, d deps, read bindingSecret, b hu
 
 // managedMaterialize builds a recipe against the binding's exact ID, not a locally connected server of the same URL.
 func managedMaterialize(ctx context.Context, b hubproto.Binding, src hubproto.BoundSource) (string, map[string]string, error) {
-	if b.Config[hubproto.ConfigLocal] != "" {
-		return "", nil, errors.New("a published local connection has no sources")
+	local := b.Config[hubproto.ConfigLocal]
+	if local != "" && (local != hubproto.LocalMCP || !b.OnOrigin || b.SourceClass != hubproto.ClassExclusive) {
+		return "", nil, errors.New("this published local connection cannot run a recipe")
 	}
 	if b.Kind != "mcp" {
 		id, cfg, err := connectors.DefaultMaterialize(ctx, b, src)
@@ -236,7 +240,14 @@ func managedMaterialize(ctx context.Context, b hubproto.Binding, src hubproto.Bo
 	if err := json.Unmarshal(src.Spec, &spec); err != nil || len(spec.Recipe) == 0 {
 		return "", nil, errors.New("the source of an MCP connection is a recipe")
 	}
-	cfg := map[string]string{"server": b.Connection, "recipe": string(spec.Recipe)}
+	ref := b.Connection
+	if local == hubproto.LocalMCP {
+		ref = b.Config[hubproto.ConfigLocalAccount]
+		if !strings.HasPrefix(ref, mcpconn.RecipeAccountPrefix) || ref == mcpconn.RecipeAccountPrefix {
+			return "", nil, errors.New("a published local recipe needs its exact account")
+		}
+	}
+	cfg := map[string]string{"server": ref, "recipe": string(spec.Recipe)}
 	for k, v := range spec.Config {
 		if k != "server" && k != "recipe" {
 			cfg[k] = v
@@ -358,7 +369,10 @@ func managedRoutes(d deps) []gate.Route {
 
 // hubConnections are the person's connections the hub keeps on their other machines, as the hub's MCP tools reach them
 // (HRN-1822, stage 2): the catalog and a call through the holder, both through this machine's agent.
-type hubConnections struct{ c agent.LocalConn }
+type hubConnections struct {
+	c       agent.LocalConn
+	callers *callerCache
+}
 
 func (h hubConnections) Catalog(ctx context.Context) ([]hubproto.RemoteConn, error) {
 	ans, err := h.c.Do(ctx, hubproto.ConnRequest{Op: hubproto.ConnOpTools})
@@ -372,6 +386,10 @@ func (h hubConnections) Call(ctx context.Context, connection hubproto.RemoteConn
 	id := make([]byte, 12)
 	_, _ = rand.Read(id)
 	call := hubproto.ConnCall{CallID: hex.EncodeToString(id), Connection: connection.ID, Version: connection.Version, Tool: tool, Args: args, ViaHolder: true}
+	if request, _ := ctx.Value(hubRequestKey{}).(*http.Request); request != nil && h.callers != nil {
+		call.Chat, _ = h.callers.of(request)
+	}
+
 	op := hubproto.ConnOpCall
 	if call.Version > 0 {
 		op = hubproto.ConnOpCallPinned
@@ -399,9 +417,13 @@ func (h hubConnections) Call(ctx context.Context, connection hubproto.RemoteConn
 
 // newHubConnections is nil when this runtime has no machine agent with a hub; otherwise the hub's connections, the
 // catalog kept for 30 s.
-func newHubConnections(d deps) mcpconn.RemoteConnections {
+func newHubConnections(d deps, callers ...*callerCache) mcpconn.RemoteConnections {
 	if _, err := os.Stat(filepath.Join(d.DataDir, "agent.json")); err != nil {
 		return nil
 	}
-	return &mcpconn.CachedRemote{R: hubConnections{c: agent.LocalConn{DataDir: d.DataDir, TokenHeader: os.Getenv("RUNTIME_AGENT_TOKEN_HEADER")}}}
+	h := hubConnections{c: agent.LocalConn{DataDir: d.DataDir, TokenHeader: os.Getenv("RUNTIME_AGENT_TOKEN_HEADER")}}
+	if len(callers) > 0 {
+		h.callers = callers[0]
+	}
+	return &mcpconn.CachedRemote{R: h}
 }

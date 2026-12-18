@@ -21,6 +21,7 @@ type Options struct {
 	// ("" = storelink.DefaultProfileState).
 	State string
 	// LocalKeys are settings keys that stay on the machine besides filesync.DefaultLocalKeys ("env.MY_ROOT").
+	Portable  bool
 	LocalKeys []string
 	// Claude is the CLI the plugins are installed with ("" = claude on PATH).
 	Claude string
@@ -67,24 +68,33 @@ func Run(ctx context.Context, o Options) {
 			return
 		}
 	}
+	keys := filesync.DefaultLocalKeys
+	if o.Portable {
+		keys = filesync.PortableLocalKeys
+	}
 	codec := &filesync.ProfileCodec{Home: strings.TrimRight(o.Home, "/"), Workspace: strings.TrimRight(o.Workspace, "/"),
-		LocalKeys: append(append([]string(nil), filesync.DefaultLocalKeys...), o.LocalKeys...)}
+		LocalKeys: append(append([]string(nil), keys...), o.LocalKeys...)}
 	codec.SetKey(key)
 	rec := &Reconciler{Home: o.Home, Claude: o.Claude, Log: log.With("part", "plugins")}
 	kick := make(chan struct{}, 1)
 	onApplied := func(rel string) {
 		switch {
-		case rel == ".claude/settings.json":
+		case rel == ".claude/settings.json", rel == ".claude/CLAUDE.md", strings.HasPrefix(rel, ".claude/rules/"), strings.HasPrefix(rel, ".claude/projects/"):
 			select {
 			case kick <- struct{}{}:
 			default:
 			}
 		case strings.HasPrefix(rel, ".claude/skills/"), strings.HasPrefix(rel, ".claude/agents/"), strings.HasPrefix(rel, ".claude/commands/"):
 			_ = Mark(state, false, true)
+			select {
+			case kick <- struct{}{}:
+			default:
+			}
 		}
 	}
 	go func() {
-		// Settings that arrived (another machine enabled a plugin) and the regular pass: install, update, reload.
+		// Settings that arrived (another machine enabled a plugin) and the regular pass: install, update, mirror, reload.
+		_ = MirrorSkills(o.Home, "", state)
 		tick := time.NewTicker(15 * time.Minute)
 		defer tick.Stop()
 		first := time.After(30 * time.Second)
@@ -99,6 +109,9 @@ func Run(ctx context.Context, o Options) {
 			changed, err := rec.Reconcile(ctx)
 			if err != nil && ctx.Err() == nil {
 				log.Warn("plugins", "err", err)
+			}
+			if err := MirrorSkills(o.Home, "", state); err != nil && ctx.Err() == nil {
+				log.Warn("cli skill mirror", "err", err)
 			}
 			if changed {
 				_ = Mark(state, true, false)

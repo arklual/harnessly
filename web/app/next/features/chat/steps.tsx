@@ -13,6 +13,7 @@ import type {
   ToolEntry,
 } from '@/next/features/chat/types';
 import { ImageCard, ImageHost, imageEntryOf } from '@/next/features/chat/image-card';
+import BrowserCard, { isBrowserTool } from '@/next/features/chat/browser-card';
 import SubsBlock from '@/next/features/subagents/subs-block';
 import WorkflowCard from '@/next/features/workflows/workflow-card';
 import PeerNotes from '@/next/features/chat/peer-note';
@@ -24,12 +25,13 @@ import { PeerOutStep } from '@/next/features/chat/peer-card';
 import { parseAskCall } from '@/next/features/asks/parse';
 import { AskStep } from '@/next/features/asks/ask-step';
 import AppCard from '@/next/features/app-views/app-card';
-import { parseAppCard } from '@/next/features/app-views/card';
+import { parseAppCard, parseHubCard } from '@/next/features/app-views/card';
+import HubCard from '@/next/features/app-views/hub-card';
 import ChatWidget from '@/next/features/app-views/chat-widget';
 import CardOutput, { cardOutputPending } from '@/next/features/app-views/card-output';
 import { setHookOff, useInstalledApps } from '@/next/features/app-views/api';
 import { type IGuardDenial, parseGuardDenial } from '@/next/features/app-views/guard-denial';
-import { parseWidgetRef } from '@/next/features/app-views/widgets';
+import { parseWidgetRefs } from '@/next/features/app-views/widgets';
 import { loadOutput } from '@/next/commands/pages';
 import CopyButton from '@/next/features/chat/copy-button';
 import { groupLabel, type IStepLine, stepLine, stepMeta, stepPreview } from '@/next/features/chat/step-line';
@@ -55,6 +57,7 @@ const TOOL_KINDS = [
   },
   { re: /^(grep|glob|search|ls|find)/i, icon: 'search', key: 'next.tool.search' },
   { re: /^(web|fetch)/i, icon: 'globe', key: 'next.tool.web' },
+  { re: /^chrome_/i, icon: 'agent-browser', key: 'next.tool.browser' },
   { re: /^(task|agent)/i, icon: 'workflow', key: 'next.tool.agent' },
   { re: /^(todo|plan|update_plan)/i, icon: 'list-checks', key: 'next.tool.plan' },
 ] as const satisfies readonly { re: RegExp; icon: TIconName; key: string }[];
@@ -327,7 +330,9 @@ const ToolGroup = ({ tools }: { tools: ToolEntry[] }) => {
 const Think = ({ entry }: { entry: ThinkEntry }) => (
   <div className="hx-think">
     <Icon name="lightbulb" size="sm" />
-    <span>{entry.text}</span>
+    <div className="hx-think__body">
+      <Md md={entry.text} />
+    </div>
   </div>
 );
 
@@ -434,6 +439,7 @@ const GROUP_FROM = 3;
 type TStepNode =
   | { kind: 'entry'; entry: Entry }
   | { kind: 'tools'; tools: ToolEntry[] }
+  | { kind: 'browser'; tools: ToolEntry[] }
   | { kind: 'subs'; agents: SubagentEntry[] }
   | { kind: 'workflow'; entry: ToolEntry };
 
@@ -447,9 +453,12 @@ const peerOutOf = (entry: ToolEntry) =>
 
 /** An app's card (MCP Apps) that a tool of the app's own server returned: drawn under its step, never folded away. */
 const appCardOf = (entry: ToolEntry) => parseAppCard(entry.tool, entry.output?.text ?? null);
+/** A connected server's card (MCP Apps) the hub kept: drawn under its step in a sandbox of its own. */
+const hubCardOf = (entry: ToolEntry) => parseHubCard(entry.tool, entry.output?.text ?? null);
 
 /** The widget a step showed (widget_show, widget_render or `harnessly widget`): drawn under its step, never folded away. */
-const widgetOf = (entry: ToolEntry) => parseWidgetRef(entry.tool, entry.summary, entry.output?.text ?? null);
+const widgetsOf = (entry: ToolEntry) =>
+  parseWidgetRefs(entry.tool, entry.call?.command || entry.summary, entry.output?.text ?? null);
 
 /** A question of the agent to a person (`harnessly ask`): its card, not a line among the tools. */
 const askCallOf = (entry: ToolEntry) => parseAskCall(entry.tool, entry.summary, entry.output?.text ?? null);
@@ -499,6 +508,13 @@ export const groupSteps = (rawSteps: Entry[], live: boolean): TStepNode[] => {
       out.push({ kind: 'workflow', entry });
       return;
     }
+    if (entry.t === 'tool' && isBrowserTool(entry)) {
+      flush(false);
+      const prev = out.at(-1);
+      if (prev?.kind === 'browser') prev.tools.push(entry);
+      else out.push({ kind: 'browser', tools: [entry] });
+      return;
+    }
     // A message to another agent stays in view: it is not folded into «K actions».
     // A picture card stays in view too: the pictures are the content.
     if (
@@ -507,7 +523,8 @@ export const groupSteps = (rawSteps: Entry[], live: boolean): TStepNode[] => {
       !askCallOf(entry) &&
       !imageEntryOf(entry) &&
       !appCardOf(entry) &&
-      !widgetOf(entry) &&
+      !hubCardOf(entry) &&
+      widgetsOf(entry).length === 0 &&
       !cardOutputPending(entry)
     ) {
       run.push(entry);
@@ -559,12 +576,14 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
       if (out) return <PeerOutStep out={out} />;
       const ask = askCallOf(entry);
       if (ask) return <AskStep call={ask} ran={entry.ok !== false} />;
-      const widget = widgetOf(entry);
-      if (widget)
+      const widgets = widgetsOf(entry);
+      if (widgets.length > 0)
         return (
           <>
             <ToolOrImages entry={entry} />
-            <ChatWidget id={widget} />
+            {widgets.map((id) => (
+              <ChatWidget key={id} id={id} />
+            ))}
           </>
         );
       if (cardOutputPending(entry))
@@ -572,6 +591,14 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
           <>
             <ToolOrImages entry={entry} />
             <CardOutput entry={entry} />
+          </>
+        );
+      const hubCard = hubCardOf(entry);
+      if (hubCard)
+        return (
+          <>
+            <ToolOrImages entry={entry} />
+            <HubCard card={hubCard} />
           </>
         );
       const card = appCardOf(entry);
@@ -601,15 +628,30 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
   }
 };
 
-const Steps = ({ steps, live, renderGate }: IStepsProps) => (
-  <>
-    {groupSteps(steps, live).map((node) => {
-      if (node.kind === 'tools') return <ToolGroup key={node.tools[0].id} tools={node.tools} />;
-      if (node.kind === 'subs') return <SubsBlock key={node.agents[0].id} agents={node.agents} />;
-      if (node.kind === 'workflow') return <WorkflowCard key={node.entry.id} entry={node.entry} />;
-      return <Step key={node.entry.id} entry={node.entry} renderGate={renderGate} />;
-    })}
-  </>
-);
+const Steps = ({ steps, live, renderGate }: IStepsProps) => {
+  const nodes = groupSteps(steps, live);
+  let lastBrowser = -1;
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    if (nodes[i].kind === 'browser') {
+      lastBrowser = i;
+      break;
+    }
+  }
+  return (
+    <>
+      {nodes.map((node, index) => {
+        if (node.kind === 'tools') return <ToolGroup key={node.tools[0].id} tools={node.tools} />;
+        if (node.kind === 'browser') {
+          const active =
+            live && (index === lastBrowser || node.tools.some((entry) => entry.ok === undefined));
+          return <BrowserCard key={node.tools[0].id} tools={node.tools} live={active} />;
+        }
+        if (node.kind === 'subs') return <SubsBlock key={node.agents[0].id} agents={node.agents} />;
+        if (node.kind === 'workflow') return <WorkflowCard key={node.entry.id} entry={node.entry} />;
+        return <Step key={node.entry.id} entry={node.entry} renderGate={renderGate} />;
+      })}
+    </>
+  );
+};
 
 export default memo(Steps);

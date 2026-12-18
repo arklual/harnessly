@@ -22,6 +22,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/apptoken"
 	"github.com/ly-solutions/harnessly/internal/secrets/vaultkv"
+	"github.com/ly-solutions/harnessly/internal/workspaceui"
 )
 
 const (
@@ -258,6 +259,8 @@ type Config struct {
 	// MachineTrust (HUB_MACHINE_TRUST=on) lets an owner of a space trust a machine to run on the hub's own origin when
 	// the hub has no HUB_RUNTIME_DOMAIN (HRN-762); off: only machines an instance administrator connected open there.
 	MachineTrust bool
+	// MachineAutoTrust grants revocable trust at first registration on an invite-only path-mode hub.
+	MachineAutoTrust bool
 	// OIDCEmailTrusted (HUB_OIDC_EMAIL_TRUSTED=on) takes the email of an OpenID Connect provider as verified even when
 	// the provider does not say email_verified: for a provider the operator runs or trusts (HRN-762). It is how the
 	// first person to sign in through it becomes the administrator of a fresh installation that names none.
@@ -306,6 +309,8 @@ type Config struct {
 	LaunchToken string
 	// InboxTriageToken is a separate service credential; it cannot start conversations.
 	InboxTriageToken string
+	// DotFilterKey is the OpenRouter key of Metis's cheap filter on the hub (HRN-2041); empty: machines judge.
+	DotFilterKey string
 	// RolloutToken (HUB_ROLLOUT_TOKEN, 32 characters or more) opens POST /api/rollout, the pipeline's word that a rollout
 	// of the hub or of the runtimes starts or ends (internal/hub/rollout); empty keeps the route shut.
 	RolloutToken           string
@@ -463,13 +468,15 @@ type Config struct {
 	// Machines holds the settings of the machine resources and access (machines.go).
 	Machines MachinesConfig
 	// Extensions holds the settings of the extension protocol (extensions.go).
-	Extensions ExtensionsConfig
+	Extensions         ExtensionsConfig
+	WorkspaceExtension *workspaceui.Manifest
 	// RatesURL (HUB_RATES_URL) is where the Central Bank's daily rates are read; "" is cbr.ru, "off" never fetches (money
 	// is then shown in dollars).
-	RatesURL string
-	TermsURL string
-	WebDir   string
-	LogLevel string
+	RatesURL  string
+	TermsURL  string
+	WebDir    string
+	LogLevel  string
+	LogFormat string
 }
 
 // DefaultFeatures are the organizations' flags that are on for an organization that has not chosen, before
@@ -799,9 +806,10 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		LocalCodeGID:   -1,
 		MinAgentVersion: strings.TrimPrefix(
 			get("HUB_MIN_AGENT_VERSION"), "v"),
-		TermsURL: get("HUB_TERMS_URL"),
-		WebDir:   get("HUB_WEB_DIR"),
-		LogLevel: strings.ToLower(def("HUB_LOG_LEVEL", "info")),
+		TermsURL:  get("HUB_TERMS_URL"),
+		WebDir:    get("HUB_WEB_DIR"),
+		LogFormat: strings.ToLower(def("HUB_LOG_FORMAT", "text")),
+		LogLevel:  strings.ToLower(def("HUB_LOG_LEVEL", "info")),
 	}
 	c.DBSchema = get("HUB_DB_SCHEMA")
 	c.DBPooler = strings.ToLower(get("HUB_DB_POOLER"))
@@ -884,6 +892,16 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_MACHINE_TRUST must be on or off")
+	}
+	switch strings.ToLower(def("HUB_MACHINE_AUTO_TRUST", "off")) {
+	case "on", "true", "1", "yes":
+		if !c.MachineTrust || c.SubdomainMode() || c.Signup != SignupInvite {
+			bad("HUB_MACHINE_AUTO_TRUST requires HUB_MACHINE_TRUST=on, HUB_SIGNUP=invite and no HUB_RUNTIME_DOMAIN")
+		}
+		c.MachineAutoTrust = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_MACHINE_AUTO_TRUST must be on or off")
 	}
 	switch strings.ToLower(def("HUB_REPLICAS", "off")) {
 	case "on", "true", "1", "yes":
@@ -1020,7 +1038,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	default:
 		bad("HUB_AUTOMATIONS must be on or off")
 	}
-	c.AutomationsSecret, c.AutomationsPortEnv = get("HUB_AUTOMATIONS_SECRET"), def("HUB_AUTOMATIONS_PORT_ENV", "AGENT_REPORT_PORT")
+	c.AutomationsSecret, c.AutomationsPortEnv = get("HUB_AUTOMATIONS_SECRET"), def("HUB_AUTOMATIONS_PORT_ENV", "HARNESS_AGENT_REPORT_PORT")
 	c.AutomationsTokenEnv = def("HUB_AUTOMATIONS_TOKEN_ENV", "HARNESS_AUTOMATION_RESULT_TOKEN")
 	if c.RolloutToken = get("HUB_ROLLOUT_TOKEN"); c.RolloutToken != "" && len(c.RolloutToken) < 32 {
 		bad("HUB_ROLLOUT_TOKEN must be 32 characters or more")
@@ -1032,6 +1050,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		(len(c.InboxTriageToken) < 32 || c.InboxTriageToken == c.LaunchToken) {
 		bad("HUB_INBOX_TRIAGE_TOKEN must be at least 32 characters and distinct from HUB_LAUNCH_TOKEN")
 	}
+	c.DotFilterKey = strings.TrimSpace(get("HUB_DOT_FILTER_OPENROUTER_KEY"))
 	c.AutomationsNotifyURL, c.AutomationsNotifyToken = strings.TrimRight(get("HUB_AUTOMATIONS_NOTIFY_URL"), "/"), get("HUB_AUTOMATIONS_NOTIFY_TOKEN")
 	if c.RoutinesModel = strings.TrimSpace(get("HUB_ROUTINES_MODEL")); c.RoutinesModel == "" {
 		c.RoutinesModel = "sonnet"
@@ -1318,6 +1337,11 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	c.RatesURL = get("HUB_RATES_URL")
 	c.Machines = loadMachines(lookup, def, bad)
 	c.Extensions = loadExtensions(lookup, def, bad)
+	if ui, err := workspaceui.Parse(get("HUB_UI_EXTENSIONS")); err != nil {
+		bad("HUB_UI_EXTENSIONS: %v", err)
+	} else {
+		c.WorkspaceExtension = ui
+	}
 	switch strings.ToLower(def("HUB_SSH_ALLOW_PRIVATE", "off")) {
 	case "on", "true", "1", "yes":
 		c.SSHAllowPrivate = true
@@ -1328,6 +1352,9 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	c.VaultKeys, c.VaultSharedMembers, c.VaultSharedEditors = get("HUB_VAULT_KEYS"), get("HUB_VAULT_SHARED_MEMBERS"), get("HUB_VAULT_SHARED_EDITORS")
 	if c.SecretKey = get("HUB_SECRET_KEY"); c.SecretKey != "" && len(c.SecretKey) < 32 {
 		bad("HUB_SECRET_KEY must be at least 32 characters (openssl rand -base64 32)")
+	}
+	if c.LogFormat != "text" && c.LogFormat != "json" {
+		bad("HUB_LOG_FORMAT must be text or json")
 	}
 	switch c.LogLevel {
 	case "debug", "info", "warn", "error":

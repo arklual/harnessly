@@ -18,8 +18,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/automationdef"
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
+	"github.com/ly-solutions/harnessly/internal/hub/dot"
 	"github.com/ly-solutions/harnessly/internal/hub/eventbus"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/link"
@@ -69,11 +71,14 @@ type Service struct {
 	// operates is Deps.Operates.
 	operates func(ctx context.Context, userID string, m store.Machine) bool
 	// hooks takes the webhooks the hub keeps (UseHooks).
-	hooks Hooks
+	hooks   Hooks
+	dot     *dot.Service
+	replies replyTransport
+	wake    chan struct{}
 }
 
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, links: d.Links, log: d.Log, now: d.Now, client: &http.Client{}, gate: d.Gate, bell: d.Bell, bus: d.Bus, operates: d.Operates}
+	s := &Service{wake: make(chan struct{}, 1), cfg: d.Config, db: d.DB, auth: d.Auth, links: d.Links, log: d.Log, now: d.Now, client: &http.Client{}, gate: d.Gate, bell: d.Bell, bus: d.Bus, operates: d.Operates}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -126,6 +131,9 @@ func (s *Service) guard(fn func(w http.ResponseWriter, r *http.Request, p *auth.
 // Mount adds the routes under the platform API prefix.
 func (s *Service) Mount(mux *http.ServeMux) {
 	p := s.prefix
+	mux.Handle("GET "+p+"/rules/{id}/access", s.guard(s.workflowAccess))
+	mux.Handle("GET "+p+"/rules/{id}/reply-consent", s.guard(s.replyConsent))
+	mux.Handle("POST "+p+"/rules/{id}/reply-consent", s.guard(s.replyConsent))
 	mux.Handle("GET "+p+"/rules", s.guard(s.listRules))
 	mux.Handle("POST "+p+"/rules", s.guard(s.createRule))
 	mux.Handle("GET "+p+"/rules/{id}", s.guard(s.getRule))
@@ -133,6 +141,8 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("DELETE "+p+"/rules/{id}", s.guard(s.removeRule))
 	mux.Handle("GET "+p+"/runs", s.guard(s.listRuns))
 	mux.Handle("GET "+p+"/routines", s.guard(s.listRoutines))
+	mux.Handle("GET "+p+"/daily-digests", s.guard(s.digestSettings))
+	mux.Handle("PATCH "+p+"/daily-digests", s.guard(s.digestSettings))
 	mux.Handle("POST "+p+"/rules/{id}/run", s.guard(s.runNow))
 	mux.Handle("POST "+p+"/rules/{id}/fire", s.guard(s.fireRule))
 	mux.Handle("POST "+p+"/rules/{id}/fire-key", s.guard(s.newFireKey))
@@ -147,14 +157,16 @@ func (s *Service) Mount(mux *http.ServeMux) {
 }
 
 type ruleBody struct {
-	Name           *string  `json:"name"`
-	Trigger        *Trigger `json:"trigger"`
-	PromptTemplate *string  `json:"promptTemplate"`
-	Model          *string  `json:"model"`
-	Limits         *Limits  `json:"limits"`
-	MachineID      *string  `json:"machineId"`
-	Enabled        *bool    `json:"enabled"`
-	Routine        *Routine `json:"routine"`
+	ModelChain        *[]automationdef.ModelChoice `json:"modelChain"`
+	ExpectedUpdatedAt *string                      `json:"expectedUpdatedAt"`
+	Name              *string                      `json:"name"`
+	Trigger           *Trigger                     `json:"trigger"`
+	PromptTemplate    *string                      `json:"promptTemplate"`
+	Model             *string                      `json:"model"`
+	Limits            *Limits                      `json:"limits"`
+	MachineID         *string                      `json:"machineId"`
+	Enabled           *bool                        `json:"enabled"`
+	Routine           *Routine                     `json:"routine"`
 	// State replaces a routine's memory; "" clears it.
 	State *string `json:"state"`
 }
@@ -200,11 +212,43 @@ func (s *Service) apply(ctx context.Context, r *Rule, b ruleBody) error {
 	if b.Routine != nil {
 		r.Routine = b.Routine
 	}
+	if b.ExpectedUpdatedAt != nil && (*b.ExpectedUpdatedAt == "" || *b.ExpectedUpdatedAt != r.UpdatedAt) {
+		return errRevision
+	}
+	if b.ModelChain != nil {
+		if r.Routine == nil {
+			return invalid("modelChain доступен для автоматизаций")
+		}
+		r.Routine.ModelChain = *b.ModelChain
+		r.Model = ""
+	} else if b.Model != nil && r.Routine != nil && b.Routine == nil {
+		r.Routine.ModelChain = nil
+	}
 	if b.State != nil {
 		r.State = clip(*b.State, maxState)
 	}
+	if b.Enabled != nil && !*b.Enabled && b.Routine == nil && b.ModelChain == nil && b.Trigger == nil && b.Model == nil && b.MachineID == nil && b.PromptTemplate == nil && b.Name == nil && b.State == nil {
+		return nil // Revoked access must never prevent stopping an existing task.
+	}
 	if err := checkRoutine(r.Routine); err != nil {
 		return err
+	}
+	if r.Routine != nil && r.Routine.GateJS != "" {
+		if !s.dotRoutine(ctx, *r) {
+			return invalid("JS-предпроверка доступна с Дотом")
+		}
+		if err := s.dot.CheckRoutineConnections(ctx, r.OwnerID, r.Routine.GateConnections); err != nil {
+			return invalid(err.Error())
+		}
+	}
+	if err := s.validateWorkflow(ctx, *r); err != nil {
+		return err
+	}
+	if rt := r.Routine; rt != nil && len(rt.ModelChain) > 0 && (b.ModelChain != nil || b.Routine != nil) && s.dot != nil {
+		preferred := firstNonEmpty(r.MachineID, rt.Machine)
+		if !s.dot.VerifyAutomationModels(ctx, r.OwnerID, preferred, rt.ModelChain) {
+			return invalid("Модель недоступна исполнителю. Проверьте capabilities.models")
+		}
 	}
 	routineDefaults(r)
 	if r.Model == "" && r.Routine == nil {
@@ -291,10 +335,13 @@ func (s *Service) patchRule(w http.ResponseWriter, r *http.Request, p *auth.Prin
 	if err != nil {
 		return err
 	}
+	if strings.HasPrefix(rule.ID, digestRulePrefix) {
+		return invalid("Измени расписание сводки в настройках Метиса")
+	}
 	if err := s.apply(r.Context(), &rule, b); err != nil {
 		return err
 	}
-	if err := s.saveRule(r.Context(), rule); err != nil {
+	if err := s.saveRevision(r.Context(), rule, b.ExpectedUpdatedAt); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") || strings.Contains(strings.ToLower(err.Error()), "duplicate") {
 			return errTaken
 		}
@@ -309,6 +356,9 @@ func (s *Service) patchRule(w http.ResponseWriter, r *http.Request, p *auth.Prin
 }
 
 func (s *Service) removeRule(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	if strings.HasPrefix(r.PathValue("id"), digestRulePrefix) {
+		return invalid("Выключи сводку в настройках Метиса")
+	}
 	gone, err := s.deleteRule(r.Context(), r.PathValue("id"), p.User.ID)
 	if err != nil {
 		return err
@@ -522,6 +572,8 @@ func (s *Service) machineEvent(ctx context.Context, m store.Machine, raw json.Ra
 	if reserved(b.Source) || m.CreatedBy == "" {
 		return nil, invalid("Источник или машина не подходят")
 	}
+	// The text of a chat message goes to the journal sealed for its owner (HRN-2044), never to the rules.
+	content := str(b.Event, "content")
 	for _, k := range textKeys {
 		delete(b.Event, k)
 	}
@@ -529,7 +581,9 @@ func (s *Service) machineEvent(ctx context.Context, m store.Machine, raw json.Ra
 	if err != nil {
 		return nil, err
 	}
-	s.journal(ctx, machineBusEvent(m, b.Source, b.Fingerprint, b.Event))
+	be := machineBusEvent(m, b.Source, b.Fingerprint, b.Event)
+	be.Content = content
+	s.journal(ctx, be)
 	results, _, err := s.take(ctx, m.CreatedBy, b.Source, b.Fingerprint, b.Event, clean)
 	return results, err
 }

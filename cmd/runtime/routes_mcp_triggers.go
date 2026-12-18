@@ -112,7 +112,7 @@ func samplesText(samples []mcprecipe.Sample) string {
 	return b.String()
 }
 
-// triggerPlanner is trigger_add's: the recipe is run once, the card says what will be made, the yes makes it.
+// triggerPlanner validates a recipe and prepares the confirmation card.
 func triggerPlanner(d deps) mcpconn.TriggerPlanner {
 	return func(ctx context.Context, ref string, raw json.RawMessage, unmarked bool, name, replace string) (mcpconn.TriggerPlan, error) {
 		var r mcprecipe.Recipe
@@ -139,7 +139,7 @@ func triggerPlanner(d deps) mcpconn.TriggerPlanner {
 			previewContext = func(ctx context.Context) context.Context { return pin.Context(mcprecipe.WithMCP(ctx, ms)) }
 		}
 		ctx = previewContext(ctx)
-		samples, err := mcprecipe.Try(ctx, ref, r, unmarked)
+		samples, err := mcprecipe.Verify(ctx, ref, r, unmarked)
 		if err != nil {
 			return mcpconn.TriggerPlan{}, fmt.Errorf("%s", connectors.Say(err))
 		}
@@ -164,21 +164,33 @@ func triggerPlanner(d deps) mcpconn.TriggerPlanner {
 		if name == "" {
 			name = shortName + " · " + r.Trigger
 		}
-		pairs := []mcpconn.Pair{{Name: "Connection", Value: label}, {Name: "Tool", Value: tool}, {Name: "Trigger", Value: r.Trigger},
-			{Name: "Every", Value: every}, {Name: "Mode", Value: mode}, {Name: "Found now", Value: fmt.Sprintf("%d", len(samples))}}
-		if len(samples) > 0 && samples[0].Title != "" {
-			pairs = append(pairs, mcpconn.Pair{Name: "Newest", Value: samples[0].Title})
+		modeLabel := map[string]string{
+			"digest": "в дайджест",
+			"notify": "уведомлением",
+			"agent":  "в разбор Метису",
+		}[mode]
+		if modeLabel == "" {
+			modeLabel = mode
 		}
-		if unmarked {
-			pairs = append(pairs, mcpconn.Pair{Name: "Not marked read-only", Value: "allowed"})
+		pairs := []mcpconn.Pair{
+			{Name: "Сервис", Value: shortName},
+			{Name: "Режим", Value: fmt.Sprintf("каждые %s · %s", every, modeLabel)},
+			{Name: "Источник", Value: tool},
+		}
+		if len(samples) > 0 && samples[0].Title != "" {
+			example := samples[0].Title
+			if len(samples) > 1 {
+				example = fmt.Sprintf("%s (+%d)", example, len(samples)-1)
+			}
+			pairs = append(pairs, mcpconn.Pair{Name: "Найдено сейчас", Value: example})
+		} else {
+			pairs = append(pairs, mcpconn.Pair{Name: "Найдено сейчас", Value: fmt.Sprintf("%d", len(samples))})
 		}
 		if len(r.Watch) > 0 {
-			pairs = append(pairs, mcpconn.Pair{Name: "Watch", Value: strings.Join(r.Watch, ", ")})
+			pairs = append(pairs, mcpconn.Pair{Name: "Поля изменений", Value: strings.Join(r.Watch, ", ")})
 		}
-		if replace == "" && strings.HasPrefix(ref, mcpconn.RecipeAccountPrefix) && connectorsFor(d).Hub != nil && os.Getenv("RUNTIME_HUB_CUTOVER_NEW") != "off" {
-			pairs = append(pairs, mcpconn.Pair{Name: "Storage", Value: "Hub: trigger definition and cursor. The selected account stays on its machine."})
-		}
-		pairs = append(pairs, versionPairs...)
+		_ = label
+		_ = versionPairs
 		return mcpconn.TriggerPlan{Name: name, Pairs: pairs, Found: samplesText(samples),
 			Save: func(ctx context.Context) (string, error) {
 				ctx = previewContext(ctx)
@@ -355,4 +367,32 @@ func traceCandidates(srv mcpconn.Server, cands []mcpconn.Candidate) {
 	}
 	connectors.Trace.Add("mcp:"+srv.Slug, "classify", connectors.TraceInfo,
 		fmt.Sprintf("%s: %d of %d tools can be a trigger", srv.Name, fits, len(cands)), cands)
+}
+
+func triggerDrafter(d deps) mcpconn.TriggerDrafter {
+	return func(ctx context.Context, ref string, candidate mcpconn.Candidate, args map[string]any, unmarked bool) (any, error) {
+		in := mcprecipe.DraftInput{
+			Server: ref, Tool: candidate.Tool, Description: candidate.Description,
+			Via: candidate.Gateway, Args: args, Unmarked: unmarked,
+		}
+		for _, arg := range candidate.Args {
+			if arg.Cursor {
+				in.CursorArg = arg.Name
+				in.CursorNumber = arg.Type == "number" || arg.Type == "integer"
+				break
+			}
+		}
+		recipe, samples, err := mcprecipe.Draft(mcprecipe.WithMCP(ctx, mcpFor(d)), in)
+		if err != nil {
+			return nil, err
+		}
+		problems := []string{}
+		if recipe.Title == "" {
+			problems = append(problems, "No title field was found")
+		}
+		if in.CursorArg != "" && recipe.Strategy != "cursor" {
+			problems = append(problems, "The response has no compatible cursor. The recipe uses "+recipe.Strategy)
+		}
+		return map[string]any{"recipe": recipe, "samples": samples, "preview": samplesText(samples), "problems": problems}, nil
+	}
 }

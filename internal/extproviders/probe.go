@@ -6,12 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/http"
+	"net/url"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/credentialhttp"
 	"github.com/ly-solutions/harnessly/internal/locale"
 )
 
@@ -124,25 +129,32 @@ func passed(models []Model, status int, ms int64) Check {
 	return Check{OK: true, Message: msg, Status: status, Ms: ms, Models: models}
 }
 
-func (p *Prober) do(ctx context.Context, method, url string, h http.Header, body []byte) (int, []byte, error) {
-	status, raw, _, err := p.doHeader(ctx, method, url, h, body)
+func (p *Prober) do(ctx context.Context, method, base, target string, h http.Header, body []byte) (int, []byte, error) {
+	status, raw, _, err := p.doHeader(ctx, method, base, target, h, body)
 	return status, raw, err
 }
 
-func (p *Prober) doHeader(ctx context.Context, method, url string, h http.Header, body []byte) (int, []byte, http.Header, error) {
+func (p *Prober) doHeader(ctx context.Context, method, base, target string, h http.Header, body []byte) (int, []byte, http.Header, error) {
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, url, rd)
+	approved, err := url.Parse(base)
+	if err != nil || approved.User != nil {
+		return 0, nil, nil, errors.New("invalid provider address")
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, rd)
 	if err != nil {
 		return 0, nil, nil, err
+	}
+	if req.URL.User != nil || req.URL.Hostname() == "" || (req.URL.Scheme != "http" && req.URL.Scheme != "https") {
+		return 0, nil, nil, errors.New("invalid provider address")
 	}
 	req.Header = h.Clone()
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, err := p.client().Do(req)
+	res, err := credentialhttp.Do(p.client(), req, approved)
 	if err != nil {
 		return 0, nil, nil, err
 	}
@@ -153,6 +165,11 @@ func (p *Prober) doHeader(ctx context.Context, method, url string, h http.Header
 
 // Check asks the provider at base for its models with key, and says how it went.
 func (p *Prober) Check(ctx context.Context, base string, api API, key string) Check {
+	return p.check(ctx, base, api, key, true)
+}
+
+// A background listing must never fall back to sending a test message.
+func (p *Prober) check(ctx context.Context, base string, api API, key string, allowMessage bool) Check {
 	ctx, cancel := context.WithTimeout(ctx, CheckTimeout)
 	defer cancel()
 	start := time.Now()
@@ -161,7 +178,7 @@ func (p *Prober) Check(ctx context.Context, base string, api API, key string) Ch
 		return p.checkHiggsfield(ctx, base, key, start)
 	}
 	h := Headers(api, key)
-	status, raw, err := p.do(ctx, http.MethodGet, Endpoint(base, api, "models"), h, nil)
+	status, raw, err := p.do(ctx, http.MethodGet, base, Endpoint(base, api, "models"), h, nil)
 	if err != nil {
 		return failure(CheckUnreachable, 0, ms())
 	}
@@ -182,11 +199,11 @@ func (p *Prober) Check(ctx context.Context, base string, api API, key string) Ch
 	// No list of models at this address (404 and the like). An Anthropic-compatible vendor may have none and still
 	// take messages: a message to a model that does not exist is answered with the API's own error by one that speaks
 	// it, and with a 401 by one that does not take the key.
-	if api != APIAnthropic {
+	if !allowMessage || api != APIAnthropic {
 		return failure(CheckWrongAPI, status, ms())
 	}
 	body, _ := json.Marshal(map[string]any{"model": "harnessly-check", "max_tokens": 1, "messages": []map[string]string{{"role": "user", "content": "ping"}}})
-	status, raw, err = p.do(ctx, http.MethodPost, Endpoint(base, api, "messages"), h, body)
+	status, raw, err = p.do(ctx, http.MethodPost, base, Endpoint(base, api, "messages"), h, body)
 	if err != nil {
 		return failure(CheckUnreachable, 0, ms())
 	}
@@ -231,6 +248,28 @@ func listedEfforts(raw json.RawMessage) ([]string, bool) {
 	return levels, len(levels) > 0
 }
 
+// routerEfforts reads OpenRouter's per-model reasoning metadata ({"supported_efforts":[…],"default_effort":…}): the
+// levels a chat may pick and the one the model starts on. A model whose reasoning is only switched on or off, or only
+// given a token budget, has no levels to pick, and that is known. No metadata at all: nothing is known.
+func routerEfforts(raw json.RawMessage) (levels []string, def string, known bool) {
+	var r *struct {
+		Supported []string `json:"supported_efforts"`
+		Default   string   `json:"default_effort"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &r) != nil || r == nil {
+		return nil, "", false
+	}
+	for _, level := range []string{"low", "medium", "high", "xhigh", "max"} {
+		if slices.Contains(r.Supported, level) {
+			levels = append(levels, level)
+		}
+	}
+	if slices.Contains(levels, r.Default) {
+		def = r.Default
+	}
+	return levels, def, true
+}
+
 // parseModels reads {"data":[{"id":…}]} (OpenAI, Anthropic, OpenRouter) or {"models":[{"id"|"name":…}]}; ok is false
 // for anything else.
 func parseModels(raw []byte) ([]Model, bool) {
@@ -238,8 +277,13 @@ func parseModels(raw []byte) ([]Model, bool) {
 		Data []struct {
 			ID           string          `json:"id"`
 			Capabilities json.RawMessage `json:"capabilities"`
+			Reasoning    json.RawMessage `json:"reasoning"`
 			DisplayName  string          `json:"display_name"`
 			Name         string          `json:"name"`
+			Pricing      *struct {
+				Prompt     string `json:"prompt"`
+				Completion string `json:"completion"`
+			} `json:"pricing"`
 			modelWindow
 		} `json:"data"`
 		Models []struct {
@@ -253,10 +297,10 @@ func parseModels(raw []byte) ([]Model, bool) {
 	}
 	out := []Model{}
 	seen := map[string]bool{}
-	add := func(id, label string, window int, capabilities json.RawMessage) {
+	add := func(id, label string, window int, capabilities json.RawMessage) *Model {
 		id = strings.TrimSpace(id)
 		if id == "" || len(id) > MaxModelID || seen[id] || len(out) >= MaxModels {
-			return
+			return nil
 		}
 		seen[id] = true
 		if label == id || len(label) > MaxModelID {
@@ -268,13 +312,23 @@ func parseModels(raw []byte) ([]Model, bool) {
 		m := Model{ID: id, Label: label, Window: window}
 		m.Efforts, m.EffortKnown = listedEfforts(capabilities)
 		out = append(out, m)
+		return &out[len(out)-1]
 	}
 	for _, m := range doc.Data {
 		label := m.DisplayName
 		if label == "" {
 			label = m.Name
 		}
-		add(m.ID, label, m.window(), m.Capabilities)
+		got := add(m.ID, label, m.window(), m.Capabilities)
+		if got == nil {
+			continue
+		}
+		if m.Pricing != nil {
+			got.InPrice, got.OutPrice = perMillion(m.Pricing.Prompt), perMillion(m.Pricing.Completion)
+		}
+		if !got.EffortKnown {
+			got.Efforts, got.DefaultEffort, got.EffortKnown = routerEfforts(m.Reasoning)
+		}
 	}
 	for _, m := range doc.Models {
 		if m.ID == "" {
@@ -327,4 +381,14 @@ func speaksAnthropic(raw []byte) bool {
 func IsTimeout(err error) bool {
 	var ne net.Error
 	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout())
+}
+
+// perMillion is OpenRouter's price of one token (a decimal string, "-1" when it varies) in dollars per million tokens;
+// 0 for anything else.
+func perMillion(perToken string) float64 {
+	v, err := strconv.ParseFloat(strings.TrimSpace(perToken), 64)
+	if err != nil || v <= 0 || math.IsInf(v, 0) || v > 1 {
+		return 0
+	}
+	return math.Round(v*1e6*1e4) / 1e4
 }

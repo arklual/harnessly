@@ -141,6 +141,7 @@ func hookFilesConfig(dataDir string) hooksetup.Config {
 		AppsLiveHook:     appsLiveHookCommand(),
 		StatusHookCLI:    statusHookCommand(),
 		VoiceGuardHook:   voiceGuardCommand(dataDir),
+		DesignHook:       designHookCommand(),
 		Codex: &codex.LauncherScriptConfig{DataDirs: scriptDirs, PortFile: hooksetup.PortFile, TokenFile: hooksetup.TokenFile,
 			LaunchArgsPath: "/api/codex/launch-args", TokenHeaders: headers, TokenEnv: mcpTokenEnv()},
 	}
@@ -194,6 +195,11 @@ func workspacePrompts() hooksetup.Prompts {
 	if err != nil {
 		agent.Log("warn", "standalone: workspace prompts not read; the built-in ones are used", agent.F{K: "file", V: f}, agent.F{K: "err", V: err.Error()})
 		return defaultWorkspacePrompts()
+	}
+	for k, v := range defaultWorkspacePrompts() {
+		if _, ok := p[k]; !ok {
+			p[k] = v
+		}
 	}
 	return p
 }

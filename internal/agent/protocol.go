@@ -83,6 +83,10 @@ type evMachine struct {
 }
 
 type evAutomationResult struct {
+	CostUSD *float64 `json:"costUsd,omitempty"`
+	// SessionKey is the agent's own session of a Metis run's chat (Claude's session id): the hub matches it with
+	// usage_calls to cost the run by its stage (HRN-2049).
+	SessionKey  string `json:"sessionKey,omitempty"`
 	Event       string `json:"event"`
 	RunID       string `json:"runId"`
 	ResultToken string `json:"resultToken"`
@@ -97,6 +101,9 @@ type evAutomationResult struct {
 	State     *string          `json:"state,omitempty"`
 	Delivered []string         `json:"delivered,omitempty"`
 	Error     string           `json:"error,omitempty"`
+	// Raw CLI telemetry (NDJSON from `codex exec --json` or `agy --output-format stream-json`, HRN-2087).
+	TelemetryProvider string `json:"telemetryProvider,omitempty"`
+	TelemetryRaw      string `json:"telemetryRaw,omitempty"`
 }
 
 // DocBinding is the conversation a document was published from (docs.bound).

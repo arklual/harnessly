@@ -2,6 +2,12 @@ import { Menu } from '@base-ui/react/menu';
 import { openLookEditor } from '@/next/features/looks/store';
 import { peekedChats, useFolderPrefs } from '@/next/features/sidebar/folder-prefs';
 import ProjectHead from '@/next/features/sidebar/project-head';
+import {
+  keepProjectOrder,
+  orderProjects,
+  placeProject,
+  readProjectOrder,
+} from '@/next/features/sidebar/project-order';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import Logo from '@/next/ui/logo';
 import { useKeptItems } from '@/next/core/kept';
@@ -92,6 +98,7 @@ import MenuPanel, { MenuRoot, useMenuActions } from '@/next/ui/menu-panel';
 import { toast } from '@/next/ui/toast';
 import ProductSwitcher from '@/next/features/sidebar/product-switcher';
 import OfflineMark from '@/next/ui/offline-mark';
+import MetisMark, { METIS_RU_NAME } from '@/next/ui/metis-mark';
 import RolloutMark from '@/next/features/sidebar/rollout-mark';
 import LocalMark from '@/next/features/sidebar/local-mark';
 import { useOffline } from '@/next/offline/net';
@@ -125,6 +132,8 @@ const favGroupKey = (group: { id: string }): string => group.id;
 
 /** The hub marks the chats of the routines' and the triggers' runs with this app (HRN-1284): one folder, «Регулярные». */
 const RUNS_FOLDER = 'routines';
+
+const SIDEBAR_DRAGS = [...DRAG_KINDS, DROP.project] as const;
 
 const KIDS_SHOWN_BY: ReadonlySet<TChatStatus> = new Set([
   CHAT_STATUS.question,
@@ -252,8 +261,8 @@ export interface ISidebarProps {
   onNewChat: () => void;
   /** The pinned row «Ассистент» (HRN-1867) at the top of the menu; absent, no row. */
   assistant?: { current: boolean; onOpen: () => void };
-  /** HRN-1916: «Дот», the proactive agent's stream, pinned first in the nav while the hub switch is on. */
-  dot?: { current: boolean; onOpen: () => void };
+  /** HRN-1916: Metis Sense, the proactive agent's stream, pinned first in the nav while the hub switch is on. */
+  dot?: { current: boolean; unread?: boolean; onOpen: () => void };
   onSearch: () => void;
   onDesignly?: () => void;
   onNotifications: (anchor: HTMLElement) => void;
@@ -986,9 +995,15 @@ const Sidebar = ({
     setKnown(new Set([...(known ?? []), ...ids]));
   }
 
+  const [projectOrder, setProjectOrder] = useState(readProjectOrder);
+  const orderedProjects = useMemo(
+    () => orderProjects(projects ?? [], projectOrder),
+    [projects, projectOrder],
+  );
+  const projectIds = useMemo(() => orderedProjects.map(({ id }) => id), [orderedProjects]);
   const natural = useMemo(
-    () => (chats === null ? null : sectionsOf(chats, projects ?? [], now)),
-    [chats, projects, now],
+    () => (chats === null ? null : sectionsOf(chats, orderedProjects, now)),
+    [chats, orderedProjects, now],
   );
   // HRN-1446. While the pointer or the keyboard is in the list, its rows hold their places (group.ts, holdSections).
   const [pointerIn, setPointerIn] = useState(false);
@@ -1068,6 +1083,7 @@ const Sidebar = ({
     onFork,
     onContinue,
     onMoveVm,
+    onConnect,
     onDeleteProject,
     onRenameProject,
   } = actions;
@@ -1078,6 +1094,7 @@ const Sidebar = ({
   const hasFork = onFork !== undefined;
   const hasContinue = onContinue !== undefined;
   const hasMoveVm = onMoveVm !== undefined;
+  const hasConnect = onConnect !== undefined;
   const handlers = useMemo<IRowHandlers>(() => {
     const act = (id: string, failure: string, action: (now: IChatActions) => Promise<unknown> | undefined) =>
       void latest.current.run(id, failure, () => action(latest.current.actions) ?? Promise.resolve());
@@ -1111,9 +1128,10 @@ const Sidebar = ({
       fork: hasFork ? (id) => act(id, t('next.handoff.forkFailed'), (now) => now.onFork?.(id)) : undefined,
       continueIn: hasContinue ? (id) => latest.current.actions.onContinue?.(id) : undefined,
       moveVm: hasMoveVm ? (id) => latest.current.actions.onMoveVm?.(id) : undefined,
+      connect: hasConnect ? (id) => latest.current.actions.onConnect?.(id) : undefined,
       toggleKids: (id) => latest.current.toggleKids(id),
     };
-  }, [hasCopyLink, hasNewTab, hasTerminal, hasStopTerminal, hasFork, hasContinue, hasMoveVm]);
+  }, [hasCopyLink, hasNewTab, hasTerminal, hasStopTerminal, hasFork, hasContinue, hasMoveVm, hasConnect]);
 
   const renderRow = (chat: ISidebarChat, variant: TRowVariant, enter?: IRowEnter, open?: boolean) => (
     <ChatRow
@@ -1159,7 +1177,7 @@ const Sidebar = ({
       if (!chat.launch || list[i - 1]?.launch?.id === chat.launch.id) return row;
       return (
         <Fragment key={chat.id}>
-          <div className="hx-launch" title={chat.launch.prompt}>
+          <div className="hx-sidebar-launch" title={chat.launch.prompt}>
             {chat.launch.prompt}
           </div>
           {row}
@@ -1244,16 +1262,22 @@ const Sidebar = ({
 
   useDrag({
     listRef,
-    dragKinds: DRAG_KINDS,
+    dragKinds: SIDEBAR_DRAGS,
     dropKinds: DROP_KINDS,
     // A chat steps among chats and a group among groups; a group carried past the loose chats would show a place it
     // cannot take (groups stand first) and jump back on the drop.
     lined: (source, target) =>
       (source.kind === DRAG.chat && target.kind === DROP.chat) ||
-      (source.kind === DRAG.group && target.kind === DROP.group),
+      (source.kind === DRAG.group && target.kind === DROP.group) ||
+      (source.kind === DROP.project && target.kind === DROP.project),
     tracked: false,
     resolve: (source, target) => {
-      const plan = resolveDrop(source, target, favView, chats ?? []);
+      if (source.kind === DROP.project) {
+        if (target.kind !== DROP.project || !target.id || !target.edge) return null;
+        const order = placeProject(projectOrder, projectIds, source.id, target.id, target.edge);
+        return order ? { op: 'order-project' as const, order } : null;
+      }
+      const plan = resolveDrop({ kind: source.kind, id: source.id }, target, favView, chats ?? []);
       if (!plan) return null;
       const can: Record<TDropPlan['op'], boolean> = {
         [PLAN.place]: actions.onPlaceFavorite !== undefined,
@@ -1264,7 +1288,14 @@ const Sidebar = ({
       };
       return can[plan.op] ? plan : null;
     },
-    onDrop: runPlan,
+    onDrop: (plan) => {
+      if (plan.op === 'order-project') {
+        keepProjectOrder(plan.order);
+        setProjectOrder(plan.order);
+      } else {
+        runPlan(plan);
+      }
+    },
     // A chat carried onto the composer of the open chat is attached to its next message.
     external: {
       selector: '[data-chat-drop]',
@@ -1410,7 +1441,30 @@ const Sidebar = ({
       </div>
 
       <nav ref={navRef} className="hx-nav" aria-label={t('next.sidebar.actions')}>
-        {dot && <NavItem icon="sparkles" label="Дот" current={dot.current} index={0} onClick={dot.onOpen} />}
+        {dot && (
+          <div
+            className="hx-nav__group hx-nav__group--metis hx-enter"
+            data-enter="up"
+            data-eb="220"
+            data-i={0}
+          >
+            <button
+              type="button"
+              className="hx-nav__item hx-nav__item--metis"
+              aria-current={dot.current ? 'page' : undefined}
+              data-tip={METIS_RU_NAME}
+              onClick={dot.onOpen}
+            >
+              <span className="hx-nav__ic hx-nav__ic--metis">
+                <MetisMark />
+                {dot.unread && <span className="hx-nav__dot" />}
+              </span>
+              <span className="hx-nav__label hx-nav__label--metis">
+                <span className="hx-metis__name">{METIS_RU_NAME}</span>
+              </span>
+            </button>
+          </div>
+        )}
         {layout.top
           .filter((key) => !layout.hidden.has(key))
           .map((key, index) => {
@@ -1559,6 +1613,7 @@ const Sidebar = ({
                     id={project.id}
                     name={project.name}
                     open={open}
+                    reorderable={projectIds.length > 1}
                     onToggle={() => toggleProject(project.id, open)}
                     onNewChat={actions.onNewChatIn ? () => actions.onNewChatIn?.(project.id) : undefined}
                     onLook={() => openLookEditor({ k: 'folder', id: project.id })}

@@ -51,6 +51,13 @@ type LaunchConfig struct {
 	// Connections, reached through the runtime) and the permission rules that let its tools run without asking. nil, or
 	// "" from it, adds none.
 	ExtraMCP func() (path string, allow []string)
+	// ReadOnlyMCP gives a read-only chat its one MCP server: the hub that only finds and reads (HRN-1943); nil or ""
+	// leaves the chat with no MCP server.
+	ReadOnlyMCP func() (path string, allow []string)
+	// ReadGuardHook is the command line of the read step's PreToolUse hook (`harnessly hook read-guard`, HRN-2007): with
+	// it a read-only chat keeps the person's whole environment to read with, the hook allowing the calls that read and
+	// refusing the writes; "" keeps the restricted mode of HRN-1915.
+	ReadGuardHook string
 	// ClaudeDir is Claude Code's folder, whose settings name the person's plugins: a lean start (LeanSettings) turns
 	// some of them off.
 	ClaudeDir            string
@@ -117,7 +124,7 @@ func EditorEnv(humanEditorVar, script string) string {
 // its content changes) and gives its path. Claude Code takes ultracode for the session from this key and never saves
 // it: a session started on it is the only way to start in the mode.
 func UltracodeSettings(hooksPath string) (string, error) {
-	raw, err := os.ReadFile(hooksPath)
+	raw, err := readSettingsFile(hooksPath)
 	if err != nil {
 		return "", err
 	}
@@ -131,24 +138,13 @@ func UltracodeSettings(hooksPath string) (string, error) {
 		return "", err
 	}
 	target := strings.TrimSuffix(hooksPath, ".json") + ".ultracode.json"
-	if have, err := os.ReadFile(target); err == nil && string(have) == string(body) {
-		return target, nil
-	}
-	tmp := target + ".tmp"
-	if err := os.WriteFile(tmp, body, 0o600); err != nil {
-		return "", err
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return "", err
-	}
-	return target, nil
+	return publishSettings(target, body)
 }
 
 // FastSettings writes, next to a settings file, a copy of it with `"fastMode"` set to on (rewritten only when its
 // content changes) and gives its path: Claude Code reads one --settings.
 func FastSettings(settingsPath string, on bool) (string, error) {
-	raw, err := os.ReadFile(settingsPath)
+	raw, err := readSettingsFile(settingsPath)
 	if err != nil {
 		return "", err
 	}
@@ -166,18 +162,7 @@ func FastSettings(settingsPath string, on bool) (string, error) {
 		suffix = ".fast-on.json"
 	}
 	target := strings.TrimSuffix(settingsPath, ".json") + suffix
-	if have, err := os.ReadFile(target); err == nil && string(have) == string(body) {
-		return target, nil
-	}
-	tmp := target + ".tmp"
-	if err := os.WriteFile(tmp, body, 0o600); err != nil {
-		return "", err
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return "", err
-	}
-	return target, nil
+	return publishSettings(target, body)
 }
 
 // ClaudePermissionModes are Claude Code's names of the picker's permission modes (`--permission-mode`); `default` is
@@ -219,7 +204,7 @@ func DenySettings(settingsPath string, rules []string) (string, error) {
 }
 
 func ruleSettings(settingsPath, list string, rules []string) (string, error) {
-	raw, err := os.ReadFile(settingsPath)
+	raw, err := readSettingsFile(settingsPath)
 	if err != nil {
 		return "", err
 	}
@@ -239,24 +224,18 @@ func ruleSettings(settingsPath, list string, rules []string) (string, error) {
 	}
 	perms[list] = have
 	settings["permissions"] = perms
+	return writeSettingsVariant(settingsPath, list, settings)
+}
+
+// writeSettingsVariant writes settings beside settingsPath, named by kind and its content, and returns the path.
+func writeSettingsVariant(settingsPath, kind string, settings map[string]any) (string, error) {
 	body, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(body)
-	target := strings.TrimSuffix(settingsPath, ".json") + "." + list + "-" + hex.EncodeToString(sum[:8]) + ".json"
-	if have, err := os.ReadFile(target); err == nil && string(have) == string(body) {
-		return target, nil
-	}
-	tmp := target + ".tmp"
-	if err := os.WriteFile(tmp, body, 0o600); err != nil {
-		return "", err
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return "", err
-	}
-	return target, nil
+	target := strings.TrimSuffix(settingsPath, ".json") + "." + kind + "-" + hex.EncodeToString(sum[:8]) + ".json"
+	return publishSettings(target, body)
 }
 
 // joinPromptFiles writes the files' trimmed texts, a blank line apart, into one file named by their hash: the bare
@@ -355,7 +334,7 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 		if policy, ok := c.Profiles.(interface{ ClaudeMCPExcluded(string) []string }); ok && !disableMCP {
 			excluded = policy.ClaudeMCPExcluded(launch.Profile)
 		}
-		path, err := c.Profiles.ClaudeSettings(launch.Profile, *launch.Model, c.HooksPath)
+		path, err := c.profileSettings(launch, c.HooksPath)
 		if err != nil {
 			return "", "", err
 		}
@@ -540,6 +519,20 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 	return strings.Join(parts, " "), strings.TrimSpace(lineEnv + " " + apps.Env + " " + apps.Wrap), nil
 }
 
+// Restricted and subscription-only launches must validate the effective profile, not its name.
+func (c LaunchConfig) profileSettings(l *agents.Launch, hooks string) (string, error) {
+	if l.SubscriptionOnly || l.ReadOnly {
+		p, ok := c.Profiles.(interface {
+			SubscriptionSettings(string, string, string) (string, error)
+		})
+		if !ok {
+			return "", ErrNoProfiles
+		}
+		return p.SubscriptionSettings(l.Profile, *l.Model, hooks)
+	}
+	return c.Profiles.ClaudeSettings(l.Profile, *l.Model, hooks)
+}
+
 // ReadOnlyTools are the only built-in tools of a read-only chat (agents.Launch.ReadOnly): Bash only for the commands
 // of ReadOnlyAllow; whatever else it asks for is refused without a prompt.
 const ReadOnlyTools = "Read,Grep,Glob,Bash"
@@ -552,32 +545,129 @@ var (
 		"Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git blame:*)",
 		"Bash(harnessly issue:*)", "Bash(harnessly issues:*)", "Bash(harnessly page:*)", "Bash(harnessly pages:*)",
 		"Bash(harnessly connectors)", "Bash(harnessly connectors:*)", "Bash(harnessly connector read:*)",
-		"Bash(harnessly dot report:*)",
+		"Bash(harnessly connections)", "Bash(harnessly connections:*)",
+		"Bash(harnessly dot report:*)", "Bash(harnessly dot search:*)", "Bash(harnessly dot chat-search:*)",
+		// The filters a read pipes into (HRN-1986): «git log | head» refused made workers think all of Bash was, and
+		// end without a report.
+		"Bash(head:*)", "Bash(tail:*)", "Bash(wc:*)", "Bash(grep:*)", "Bash(sort:*)", "Bash(uniq:*)", "Bash(cut:*)",
+		"Bash(jq:*)", "Bash(date)", "Bash(date:*)",
 	}
 	ReadOnlyDeny = []string{
 		"Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch",
-		"Bash(*--output*)", "Bash(*--ext-diff*)", "Bash(*--textconv*)",
+		"Bash(*--output*)", "Bash(*--ext-diff*)", "Bash(*--textconv*)", "Bash(sort:*-o*)", "Bash(tail:*-f*)", "Bash(tail:*-F*)", "Bash(date:*-s*)",
 		"Bash(harnessly issue create:*)", "Bash(harnessly issue update:*)", "Bash(harnessly issue comment:*)",
 		"Bash(harnessly page create:*)", "Bash(harnessly page update:*)",
-		"Bash(harnessly connector act:*)",
+		"Bash(harnessly connector act:*)", "Bash(harnessly connector trigger:*)",
 	}
 )
 
+// ReadStepAllow are the built-in tools the read step is allowed besides ReadOnlyAllow (HRN-2007): the skills, the
+// deferred tools' search, the web search, the to-do list and subagents, whose calls the same hook watches.
+var ReadStepAllow = []string{"Skill", "ToolSearch", "WebSearch", "TodoWrite", "Task", "Agent", "LS", "NotebookRead",
+	"BashOutput", "ListMcpResourcesTool", "ReadMcpResourceTool"}
+
+// readGuardDeny is what the read-guard hook answers when it could not run: the call is refused.
+const readGuardDeny = `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",` +
+	`"permissionDecisionReason":"The read check of this step could not run, so the call is refused to be safe."}}`
+
+// ReadGuardSettings adds the read-guard hook to the PreToolUse hooks of settingsPath, failing closed: a hook that
+// fails refuses the call.
+func ReadGuardSettings(settingsPath, hook string) (string, error) {
+	raw, err := readSettingsFile(settingsPath)
+	if err != nil {
+		return "", err
+	}
+	var settings map[string]any
+	if err := json.Unmarshal(raw, &settings); err != nil {
+		return "", err
+	}
+	hooks, _ := settings["hooks"].(map[string]any)
+	if hooks == nil {
+		hooks = map[string]any{}
+	}
+	line := "{ hl_out=$(" + hook + " 2>/dev/null); if [ $? -eq 0 ]; then printf '%s' \"$hl_out\"; else printf '%s' " +
+		agents.ShellQuote(readGuardDeny) + "; fi; }"
+	pre, _ := hooks["PreToolUse"].([]any)
+	pre = append(pre, map[string]any{"matcher": "", "hooks": []any{map[string]any{"type": "command", "command": line, "timeout": 15}}})
+	hooks["PreToolUse"] = pre
+	settings["hooks"] = hooks
+	return writeSettingsVariant(settingsPath, "readguard", settings)
+}
+
 // readOnlyFlags are the flags of a read-only chat (HRN-1915): the CLI's restricted mode, which reads no settings file of
-// the person or the project, with the built-in tools of ReadOnlyTools, no MCP server, no plugin and no app; the
+// the person or the project, with the built-in tools of ReadOnlyTools, no MCP server but the read-only hub
+// (ReadOnlyMCP), no plugin and no app; the
 // runtime's hooks settings with ReadOnlyAllow and ReadOnlyDeny; and dontAsk, so whatever the rules do not allow is
 // refused, never put to a person and never skipped. A profile, the apps and the machine's skip-permissions do not
 // apply. A CLI that does not know a flag fails to start: the chat does not run unrestricted.
 func (c LaunchConfig) readOnlyFlags(workspaceID string, launch *agents.Launch, promptFiles []string) (string, error) {
-	settings, err := AllowSettings(c.HooksPath, ReadOnlyAllow)
+	allow := ReadOnlyAllow
+	mcpPath := ""
+	if c.ReadOnlyMCP != nil {
+		var extra []string
+		if mcpPath, extra = c.ReadOnlyMCP(); mcpPath != "" {
+			allow = append(append([]string{}, ReadOnlyAllow...), extra...)
+		}
+	}
+	full := c.ReadGuardHook != "" && !launch.Light
+	if full {
+		allow = append(append([]string{}, allow...), ReadStepAllow...)
+	}
+	base := c.HooksPath
+	if launch.Profile != "" {
+		// Only the built-in subscription relay is supported in restricted mode.
+		// Start from its transport settings, then add all normal read-only restrictions.
+		if c.Profiles == nil {
+			return "", ErrNoProfiles
+		}
+		if err := agents.CheckLaunch(launch); err != nil {
+			return "", err
+		}
+		var err error
+		base, err = c.profileSettings(launch, base)
+		if err != nil {
+			return "", err
+		}
+	}
+	settings, err := AllowSettings(base, allow)
 	if err != nil {
 		return "", err
 	}
 	if settings, err = DenySettings(settings, ReadOnlyDeny); err != nil {
 		return "", err
 	}
-	parts := []string{"--settings " + agents.ShellQuote(settings), "--restricted", "--strict-mcp-config",
-		"--tools " + agents.ShellQuote(ReadOnlyTools), "--permission-mode dontAsk"}
+	if c.ReadGuardHook != "" && !full {
+		// A light run still pipes its reads and sends a report of many lines: the guard reads the whole command, where
+		// the rules' prefixes alone would refuse it.
+		if settings, err = ReadGuardSettings(settings, c.ReadGuardHook); err != nil {
+			return "", err
+		}
+	}
+	var parts []string
+	if full {
+		// The read step of a Metis run (HRN-2007): the person's settings, plugins, skills, MCP servers and memory, the
+		// read-guard hook allowing what reads (an MCP read too) and refusing writes, dontAsk refusing what neither allows.
+		if settings, err = ReadGuardSettings(settings, c.ReadGuardHook); err != nil {
+			return "", err
+		}
+		parts = []string{"--settings " + agents.ShellQuote(settings), "--permission-mode dontAsk"}
+		if c.PluginDir != nil {
+			if dir := c.PluginDir(); dir != "" {
+				parts = append(parts, "--plugin-dir "+agents.ShellQuote(dir))
+			}
+		}
+		if c.EnvPluginDirs != nil {
+			for _, dir := range c.EnvPluginDirs() {
+				parts = append(parts, "--plugin-dir "+agents.ShellQuote(dir))
+			}
+		}
+	} else {
+		parts = []string{"--settings " + agents.ShellQuote(settings), "--restricted", "--strict-mcp-config",
+			"--tools " + agents.ShellQuote(ReadOnlyTools), "--permission-mode dontAsk"}
+	}
+	if mcpPath != "" {
+		parts = append(parts, "--mcp-config "+agents.ShellQuote(mcpPath))
+	}
 	prompts, err := c.promptFileFlags(workspaceID, promptFiles)
 	if err != nil {
 		return "", err

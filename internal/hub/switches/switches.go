@@ -41,6 +41,16 @@ const (
 	ConnectionsLocalTools = "connections-local-tools"
 	// HubDot: proactive agent «Dot» in the hub (HRN-1912).
 	HubDot = "hub-dot"
+	// HubDotCodeWork: allow Dot's start_task coding chats to run in full write mode for this person (HRN-2063).
+	HubDotCodeWork = "hub-dot-code-work"
+	// HubDotAutoSend: Metis sends a critical message to a chat the person writes in by itself (HRN-2109).
+	HubDotAutoSend = "hub-dot-auto-send"
+	// HubDotIncidents: Metis takes up a breakage of the person's production by itself (HRN-2109).
+	HubDotIncidents = "hub-dot-incidents"
+	// HubDotPromises: Metis does by itself what the person's team promised in a chat and settled (HRN-2134).
+	HubDotPromises = "hub-dot-promises"
+	// HubDotShip: the chats Metis starts for this person merge and roll out their work by themselves (HRN-2118).
+	HubDotShip = "hub-dot-ship"
 )
 
 type Gate interface {
@@ -163,6 +173,18 @@ func (s *Store) Set(ctx context.Context, feature, person, machine string, enable
 	return err
 }
 
+// EnablePersonal writes the person's own opt-in and its audit event together.
+func (s *Store) EnablePersonal(ctx context.Context, feature string, person store.User) error {
+	now := s.now()
+	err := s.db.TxRetry(ctx, func(st store.Store) error {
+		return st.EnablePersonalSwitch(ctx, feature, person, now)
+	})
+	if err == nil {
+		s.reset()
+	}
+	return err
+}
+
 // Remove drops a row and the cached answers.
 func (s *Store) Remove(ctx context.Context, feature, person, machine string) error {
 	err := s.db.S().DeleteSwitch(ctx, feature, person, machine)
@@ -174,6 +196,9 @@ func (s *Store) Remove(ctx context.Context, feature, person, machine string) err
 func (s *Store) List(ctx context.Context, prefix string) ([]store.Switch, error) {
 	return s.db.S().ListSwitches(ctx, prefix)
 }
+
+// Invalidate refreshes answers after a switch was written in a separate transaction.
+func (s *Store) Invalidate() { s.reset() }
 
 func (s *Store) reset() {
 	s.mu.Lock()

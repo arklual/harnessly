@@ -22,12 +22,14 @@ import { ADMIN_LABEL, ROLE_LABEL, type Viewer } from '../org/types';
 import { fleetWorkspace, liveOn } from './flag';
 import { LiveCtx } from './live';
 import { useHostUI } from './ext/host';
+import { useNotifications } from './notifications';
 import { navOf } from './nav';
 import { Btn, Icon, initial, LayerCtx, usePop } from './ui';
 import { withBase } from '../lib/base';
 import { canOpen } from './screens/machines/calc';
 import { useMachineAttention } from './screens/machines/use-machines';
 import { useHxTheme } from './theme';
+import DesktopWorkspaceSwitch from '@/next/features/shell/desktop-workspace-switch';
 
 // The organization's colour on the switcher's mark: one of the design's, stable for the organization.
 const ORG_COLORS = ['#5b5bd6', '#2f9e6b', '#d97a1f', '#c2417a', '#3a7bd5', '#8968f4'];
@@ -263,6 +265,7 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
   const ui = useHostUI();
   const hasViews = (ui?.views.length ?? 0) > 0;
   const attention = useMachineAttention();
+  const notifications = useNotifications();
   // An item the person folded or unfolded by hand; otherwise the item of the open screen is unfolded.
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const groups = useMemo(
@@ -299,6 +302,7 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
           {g.label && <div className="hx-group__label hb-static hb-hubnav__h">{g.label}</div>}
           <div className="hx-nav__group">
             {g.items.map((it, k) => {
+              if (it.section === 'notifications' && !notifications.enabled) return null;
               const on =
                 it.section === section ||
                 (it.section === 'teams' && section === 'team') ||
@@ -323,6 +327,11 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
                     <Icon i={it.icon} />
                   </span>
                   <span className="hx-nav__label">{it.label}</span>
+                  {it.section === 'notifications' && notifications.unread > 0 && (
+                    <span className="hd-cnt" title="Непрочитанные уведомления">
+                      {notifications.unread}
+                    </span>
+                  )}
                   {it.section === 'machines' && attention > 0 && (
                     <span className="hd-cnt" title="Машинам нужен шаг">
                       {attention}
@@ -373,6 +382,17 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
   );
 };
 
+const desktopLink = (publicUrl: string): string | null => {
+  try {
+    const hub = new URL(publicUrl);
+    if (hub.username || hub.password) return null;
+    if (hub.protocol !== 'https:' && !(hub.protocol === 'http:' && hub.hostname === '127.0.0.1')) return null;
+    return `harnessly://add?${new URLSearchParams({ hub: hub.href })}`;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * «Рабочее пространство»: back to where the person works with agents. Through the gateway that is its /agents/, and so
  * it is on a hub of its own that serves the fleet (`runtime.fleet`): one workspace over every machine the person may
@@ -380,6 +400,7 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
  */
 const Workspace = ({ onPick }: { onPick: () => void }) => {
   const { config } = useSession();
+  const appHref = desktopLink(config.publicUrl);
   const { api, base, scope, shell } = useOrg();
   const [busy, setBusy] = useState(false);
   const go = async () => {
@@ -422,6 +443,14 @@ const Workspace = ({ onPick }: { onPick: () => void }) => {
           <span className="hx-nav__label">{busy ? 'Открываю…' : 'Рабочее пространство'}</span>
           <Icon i="arrow-up-right" size="sm" className="hd-ws-go" />
         </button>
+        {appHref && (
+          <a className="hx-nav__item hd-open-desktop" href={appHref}>
+            <span className="hx-nav__ic">
+              <Icon i="arrow-up-right" />
+            </span>
+            <span className="hx-nav__label">Открыть в приложении</span>
+          </a>
+        )}
       </div>
     </div>
   );
@@ -548,6 +577,7 @@ export const HxShell = ({ children }: { children: ReactNode }) => {
       <SideCtx.Provider value={setSide}>
         <div className="hx-root hb hd-host" data-hx-theme={theme} data-live={live ? '1' : undefined}>
           <div className="hx-app hd-app" data-side-m={side ? 'open' : ''}>
+            <DesktopWorkspaceSwitch />
             <aside className="hx-sidebar hd-side">
               <div className="hx-brand">
                 <span className="hx-brand__mark hx-brand__mark--logo">

@@ -61,11 +61,12 @@ func (v Via) Valid() bool {
 	return v == ViaCommand || v == ViaSSH || v == ViaLocal || v == ViaContainer
 }
 
-// Providers the agent knows. Gemini is a card in the UI and nothing here.
+// Providers the agent knows. Gemini is a card in the UI; Antigravity is the native Gemini CLI (`agy`).
 const (
-	ProviderClaude = "claude"
-	ProviderCodex  = "codex"
-	ProviderGemini = "gemini"
+	ProviderClaude      = "claude"
+	ProviderCodex       = "codex"
+	ProviderGemini      = "gemini"
+	ProviderAntigravity = "antigravity"
 )
 
 // KindCLI marks the status of a CLI the machine's owner described for sign-in, not an agent.
@@ -114,6 +115,7 @@ const (
 	CodeNotFound     = "not_found"
 	CodeInvalid      = "invalid"
 	CodeFailed       = "failed"
+	CodeNoLogin      = "no_login"
 )
 
 // Error is an operation's failure: a code and a text, written "code: text".
@@ -133,7 +135,7 @@ func Errf(code, format string, args ...any) *Error {
 func ParseError(s string) *Error {
 	code, text, ok := strings.Cut(s, ": ")
 	switch code {
-	case CodePolicyDenied, CodeUnsupported, CodeBusy, CodeNotFound, CodeInvalid, CodeFailed:
+	case CodePolicyDenied, CodeUnsupported, CodeBusy, CodeNotFound, CodeInvalid, CodeFailed, CodeNoLogin:
 		if ok {
 			return &Error{Code: code, Text: text}
 		}

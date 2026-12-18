@@ -6,6 +6,7 @@ import { createContext, useContext, useMemo } from 'react';
 import type { FileOp, OutputKind, TurnItem, TurnOutput } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
+import AudioResult from '@/next/features/chat/audio-result';
 import DeliveryCard from '@/next/features/chat/delivery-card';
 import MediaTranscript from '@/next/features/chat/media-transcript';
 import { isTranscript } from '@/next/features/chat/image-jobs';
@@ -122,6 +123,16 @@ const fileCard = (file: { path: string; op: FileOp }, onOpenFile: IOutputsContex
   };
 };
 
+const confirmed = (output: TurnOutput) => output.kind !== 'artifact' || output.written === true;
+
+const identity = (output: TurnOutput) => {
+  if (output.kind === 'artifact') {
+    const link = linkOf(output, appConfig());
+    if (link?.kind === LINK.doc || link?.kind === LINK.board) return `artifact:${link.kind}:${link.key}`;
+  }
+  return `${output.kind}:${output.ref}`;
+};
+
 /** The things the turn made that are links: each is a live card of its service (link-output.ts). */
 export const linksOf = (
   item: TurnItem,
@@ -134,7 +145,7 @@ const linksAmong = (
 ): { output: TurnOutput; link: ILinkOutput }[] =>
   mergeStands(
     outputs.flatMap((output) => {
-      if (!context.shown[output.kind] || output.kind === 'delivery') return [];
+      if (!context.shown[output.kind] || output.kind === 'delivery' || !confirmed(output)) return [];
       const link = linkOf(output, appConfig());
       return link ? [{ output, link }] : [];
     }),
@@ -321,11 +332,18 @@ export const drawnOf = (item: TurnItem): readonly string[] =>
 
 /** The turn's own outputs with what the chat's helpers made during it (HRN-1633), each thing once. */
 export const withLifted = (item: TurnItem, lifted: readonly TurnOutput[] | undefined): TurnItem => {
-  if (!lifted || lifted.length === 0) return item;
   const own = item.turn.outputs ?? [];
-  const seen = new Set(own.map((o) => `${o.kind}:${o.ref}`));
-  const more = lifted.filter((o) => !seen.has(`${o.kind}:${o.ref}`));
-  return more.length === 0 ? item : { ...item, turn: { ...item.turn, outputs: [...own, ...more] } };
+  const seen = new Set<string>();
+  const merged = [...own, ...(lifted ?? [])].filter((output) => {
+    if (!confirmed(output)) return false;
+    const key = identity(output);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return merged.length === own.length && merged.every((output, i) => output === own[i])
+    ? item
+    : { ...item, turn: { ...item.turn, outputs: merged } };
 };
 
 const Outputs = ({ item: own }: { item: TurnItem }) => {
@@ -367,7 +385,9 @@ export const OutputList = ({ outputs }: { outputs: readonly TurnOutput[] }) => {
 
 /** The things of the kinds shown that are no links and no files handed over: a document of the folder, a design. */
 const plainAmong = (all: readonly TurnOutput[], context: IOutputsContext): TurnOutput[] =>
-  all.filter((o) => context.shown[o.kind] && o.kind !== 'delivery' && linkOf(o, appConfig()) === null);
+  all.filter(
+    (o) => context.shown[o.kind] && o.kind !== 'delivery' && confirmed(o) && linkOf(o, appConfig()) === null,
+  );
 
 const OutputCards = ({
   outputs,
@@ -392,7 +412,7 @@ const OutputCards = ({
   // viewer keeps the way to save it. Without a way to show the file (a gallery) it stays a line.
   const view = context.viewUrl;
   const pictures = view ? deliveries.filter(isPictureFile) : [];
-  const lines = deliveries.filter((output) => !pictures.includes(output));
+  const audioPaths = new Set<string>();
   // What the turn drew and what it handed over, each once: a drawn picture it also delivered is one card.
   const filesByPath = new Map(deliveries.map((output) => [output.ref, output]));
   const playable = (path: string) => {
@@ -412,21 +432,30 @@ const OutputCards = ({
     const src = view(path, file);
     if (!src) return null;
     const label = file?.title || path.split('/').at(-1);
+    if (kind === 'audio') {
+      audioPaths.add(path);
+      return (
+        <AudioResult
+          key={src}
+          src={src}
+          file={file}
+          title={label || path}
+          download={context.downloadUrl?.(path, file)}
+          onOpen={file && context.onOpen ? () => context.onOpen?.(file) : undefined}
+        />
+      );
+    }
     const download = !file && context.downloadUrl?.(path);
     return (
       <div key={path} className="hx-media-result">
-        {kind === 'video' ? (
-          <video
-            className="hx-result-video"
-            src={src}
-            controls
-            playsInline
-            preload="metadata"
-            aria-label={label}
-          />
-        ) : (
-          <audio className="hx-result-audio" src={src} controls preload="metadata" aria-label={label} />
-        )}
+        <video
+          className="hx-result-video"
+          src={src}
+          controls
+          playsInline
+          preload="metadata"
+          aria-label={label}
+        />
         {download && (
           <a href={download} download>
             {label || t('next.delivered.save')}
@@ -457,6 +486,7 @@ const OutputCards = ({
     />
   );
 
+  const lines = deliveries.filter((output) => !pictures.includes(output) && !audioPaths.has(output.ref));
   const deliveryCards = lines.map((output, index) => (
     <DeliveryCard
       key={output.ref}

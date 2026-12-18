@@ -66,7 +66,7 @@ const CLAUDE_GROUPS: readonly IOptionGroup[] = [
         kind: ROW_KIND.menu,
         choices: CHOICES.list,
         values: ['default', 'acceptEdits', 'plan', 'bypassPermissions'],
-        fallback: 'default',
+        fallback: 'bypassPermissions',
       },
       { key: 'sandbox', kind: ROW_KIND.switch, fallback: false },
       { key: 'projectMcp', kind: ROW_KIND.switch, fallback: false },
@@ -115,7 +115,12 @@ const CODEX_GROUPS: readonly IOptionGroup[] = [
         values: ['read-only', 'workspace-write', 'danger-full-access'],
       },
       { key: 'network', kind: ROW_KIND.switch, fallback: false },
-      { key: 'approval', kind: ROW_KIND.seg, values: ['untrusted', 'on-failure', 'on-request', 'never'] },
+      {
+        key: 'approval',
+        kind: ROW_KIND.seg,
+        values: ['untrusted', 'on-failure', 'on-request', 'never'],
+        fallback: 'never',
+      },
     ],
   },
   {
@@ -143,7 +148,7 @@ const ANTIGRAVITY_GROUPS: readonly IOptionGroup[] = [
         kind: ROW_KIND.menu,
         choices: CHOICES.list,
         values: ['request-review', 'auto', 'plan'],
-        fallback: 'request-review',
+        fallback: 'auto',
       },
     ],
   },
@@ -210,7 +215,7 @@ const modelChoices = (models: readonly AgentModel[]): IChoice[] =>
 
 /**
  * The choices of a row: the list the row names (a CLI's models come from the machine), «not set» where it is a choice,
- * and the value the file holds if the list does not have it, so the row never hides what is written.
+ * and legacy values of fixed options. A saved model outside the catalog is reported separately.
  */
 export const choicesOf = (
   provider: Provider,
@@ -228,7 +233,7 @@ export const choicesOf = (
         }));
   if (row.unset) list.unshift({ value: null, label: t(`next.settings.choice.${row.key}.unset`), sub: null });
   const known = list.some((choice) => choice.value === current);
-  if (!known && current !== null && typeof current !== 'boolean')
+  if (row.choices !== CHOICES.models && !known && current !== null && typeof current !== 'boolean')
     list.push({
       value: current,
       label: choiceLabel(provider, row.key, current),

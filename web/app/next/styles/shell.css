@@ -211,16 +211,6 @@ html:has(.hx-app) body {
 .hx-app[data-side='closed'] {
   grid-template-columns: var(--hx-rail-w) minmax(0, 1fr);
 }
-/* Fullscreen screens with their own navigation (Settings): hide chat sidebar column and rounded frame margins. */
-.hx-app[data-bare],
-.hx-app[data-bare][data-side='closed'] {
-  grid-template-columns: minmax(0, 1fr);
-}
-.hx-app[data-bare] .hx-main {
-  margin: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
 .hx-app[data-side='closed']
   :is(
     .hx-nav__label,
@@ -234,7 +224,7 @@ html:has(.hx-app) body {
     .hx-item__fold,
     .hx-nav__add,
     .hx-snote,
-    .hx-launch,
+    .hx-sidebar-launch,
     .hx-folder-more,
     .hx-people__text
   ) {
@@ -389,6 +379,7 @@ html:has(.hx-app) body {
    header's buttons of the right moving into its strip. The body is the container its width is measured against. */
 .hx-main__body {
   --pane-w: clamp(360px, 46cqw, 760px);
+  --pane-gap: 12px;
   position: relative;
   container-type: inline-size;
 }
@@ -405,16 +396,45 @@ html:has(.hx-app) body {
 }
 /* The header leaves the pane's column to the pane: its title narrows, its buttons stand at the pane's edge. */
 @media (min-width: 901px) {
-  .hx-main__body:has(.hx-stage[data-pane='true']) .hx-header {
+  .hx-header[data-chat-pane='open'] {
     padding-right: calc(var(--pane-w) + 12px + var(--hx-space-4));
   }
   /* A pane over the whole window covers the header too. */
-  .hx-main__body:has(.hx-pane[data-max='true']) .hx-header {
+  .hx-header[data-chat-pane='wide'] {
     visibility: hidden;
   }
 }
 /* On desktop the pane slides on the compositor with the chat (use-pane-motion.ts); the phone's sheet has its own
    keyframes below. */
+/* The tools mount once the opening edge settles. The native browser is
+   uncovered at its final position so its NSView does not follow the slide. */
+/* Observe both widths while closed, before the next layout can be animated. */
+.hx-pane-measure {
+  position: absolute;
+  inline-size: calc(var(--pane-w) + var(--pane-gap));
+  block-size: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.hx-pane-measure > span {
+  position: absolute;
+  inline-size: calc(100cqw - var(--pane-gap));
+  block-size: 0;
+}
+.hx-pane[data-panim] {
+  will-change: transform;
+}
+.hx-pane__surface {
+  flex: 1;
+  background: var(--hx-bg-pane);
+  border-radius: 16px;
+}
+.hx-pane__surface > .hx-pane__x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
 .hx-pane[data-state='closing'] {
   pointer-events: none;
 }
@@ -445,8 +465,7 @@ html:has(.hx-app) body {
 .hx-hello {
   transition:
     opacity var(--hx-dur-md) var(--hx-ease-out),
-    transform var(--hx-dur-lg) var(--hx-ease-out),
-    right 380ms var(--hx-ease-out);
+    transform var(--hx-dur-lg) var(--hx-ease-out);
 }
 .hx-stage[data-pane='true'] .hx-hello {
   right: calc(var(--pane-w) + 12px);
@@ -1653,7 +1672,7 @@ html:has(.hx-app) body {
   display: none;
 }
 @media (hover: none) {
-  .hx-tip {
+  .hx-tip:not([data-tappable] > .hx-tip) {
     display: none !important;
   }
 }
@@ -2091,4 +2110,26 @@ html:has(.hx-app) body {
 }
 [data-play='0'] .hx-stage[data-phase='chat'] > :not(.hx-side, .hx-side__scrim, .hx-side-below) {
   opacity: 0;
+}
+
+.hx-approval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hx-space-3);
+  margin: var(--hx-space-3) auto;
+  padding: var(--hx-space-3);
+  max-width: min(560px, 90%);
+  text-align: left;
+  border: 1px solid currentColor;
+  border-radius: 14px;
+  pointer-events: auto;
+  color: var(--hx-fg-2);
+}
+.hx-approval > div {
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}
+.hx-approval .hx-hello__resume {
+  margin: 0;
 }

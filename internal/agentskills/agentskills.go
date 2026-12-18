@@ -29,15 +29,17 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ly-solutions/harnessly/internal/automationdef"
 	"github.com/ly-solutions/harnessly/internal/heavy"
 	"github.com/ly-solutions/harnessly/skills"
 )
 
 // Options says where the skills go and which are wanted.
 type Options struct {
-	// DataDir is the runtime's data folder; CodexHome Codex's ($CODEX_HOME, else ~/.codex); BinDir the folder of
-	// launchers on the agents' PATH ("" installs none: the helpers are then only next to their skills).
-	DataDir, CodexHome, BinDir string
+	// DataDir is the runtime's data folder; CodexHome Codex's ($CODEX_HOME, else ~/.codex); AntigravityConfigDir
+	// Antigravity's (~/.gemini/config); BinDir the folder of launchers on the agents' PATH ("" installs none: the
+	// helpers are then only next to their skills).
+	DataDir, CodexHome, AntigravityConfigDir, BinDir string
 	// Harnessly is the harnessly executable to link as <BinDir>/harnessly when nothing is there; "" links none.
 	Harnessly string
 	// Heavy puts the launchers of heavy checks (go, vitest, playwright, tsc, eslint, npx) into BinDir: they run the tool
@@ -115,6 +117,8 @@ func (o Options) skills() []skill {
 	return []skill{
 		{"harnessly", "upstream/agent-skills/plugins/harnessly/skills/harnessly", true},
 		{"apps", "upstream/agent-skills/plugins/harnessly/skills/apps", true},
+		{"widgets", "upstream/agent-skills/plugins/harnessly/skills/widgets", true},
+		{"metis", "upstream/agent-skills/plugins/harnessly/skills/metis", true},
 		{"boards", "upstream/agent-skills/plugins/boards/skills/boards", o.Boards},
 		{"artifacts", "upstream/artifacts/skills/artifacts", o.Artifacts},
 	}
@@ -146,6 +150,15 @@ func Provision(o Options) (Result, error) {
 			continue
 		}
 		for rel, f := range files {
+			// Keep the pinned upstream tree intact. Both agents get the runtime's board-opening order.
+			if s.name == "harnessly" && rel == "SKILL.md" {
+				const heading = "## Mockups and prototypes\n"
+				const opening = "\nOpen the target before the first edit. After the kit choice, design new opens the new project; design page create opens a new page. For an edit, claim the existing board and keep it visible. If needed, use harnessly design panel <project> show --board <file> immediately. Leave the starter or last working version intact until a complete screen is ready. Sinopia handles onboarding and loading. Preserve hand edits and check the page on desktop and phone.\n"
+				f.data = []byte(strings.Replace(string(f.data), heading, heading+opening, 1))
+			}
+			if rel == "SKILL.md" && (s.name == "harnessly" || s.name == "metis") {
+				f.data = withWorkflowPlanning(s.name, f.data)
+			}
 			claude[path.Join("skills", s.name, rel)] = f
 			codex[path.Join(s.name, rel)] = f
 		}
@@ -166,6 +179,10 @@ func Provision(o Options) (Result, error) {
 	if o.CodexHome != "" {
 		root := filepath.Join(o.CodexHome, "skills", "harnessly")
 		sync(root, filepath.Join(root, manifestName), codex)
+	}
+	if o.AntigravityConfigDir != "" {
+		root := filepath.Join(o.AntigravityConfigDir, "skills")
+		sync(root, filepath.Join(o.DataDir, "agent-skills", "antigravity-managed.json"), codex)
 	}
 
 	// The command line tools of the skills.
@@ -419,4 +436,22 @@ func writeFile(target string, f file) error {
 		return err
 	}
 	return nil
+}
+
+// Keep upstream byte-for-byte verifiable. Local planning guidance belongs
+// to the same runtime version as the CLI, MCP schema and workspace prompt.
+func withWorkflowPlanning(name string, data []byte) []byte {
+	text := string(data)
+	if name == "harnessly" {
+		const header = "## Routines: what should happen again and again\n"
+		return []byte(strings.Replace(text, header, header+"\n"+strings.TrimSpace(automationdef.Planning)+"\n", 1))
+	}
+	const from = "  counts as «what to look at», and it names every system the answer needs"
+	const until = "\n- **An event to wait for**"
+	prefix, rest, found := strings.Cut(text, from)
+	_, suffix, complete := strings.Cut(rest, until)
+	if !found || !complete {
+		return data
+	}
+	return []byte(prefix + "  counts as «what to look at». Name the verified sources in every brief.\n  " + strings.TrimSpace(automationdef.Planning) + until + suffix)
 }

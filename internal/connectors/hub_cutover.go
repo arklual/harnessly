@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -243,7 +242,7 @@ func (s *Service) cutoverOf(ctx context.Context, c Conn, consent bool) (hubproto
 		}
 	}
 	st := s.runner.load(c.ID)
-	memo, _ := os.ReadFile(s.memoFile(c.ID))
+	memo, _ := s.readMemo(c.ID)
 	var lastOK int64
 	if c.State == StateOK && !c.CheckedAt.IsZero() {
 		lastOK = c.CheckedAt.UnixMilli()
@@ -371,11 +370,11 @@ func (s *Service) FromHub(ctx context.Context, id string) (Conn, error) {
 		return c, err
 	}
 	if len(rel.State.Memo) > 0 {
-		if err := writeFile(s.memoFile(id), rel.State.Memo); err != nil {
+		if err := s.writeState(id, ".memo.json", rel.State.Memo); err != nil {
 			return c, err
 		}
 	} else {
-		_ = os.Remove(s.memoFile(id))
+		_ = s.removeMemo(id)
 	}
 	c, err = s.update(id, func(x *Conn) {
 		x.HubID = ""

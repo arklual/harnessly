@@ -154,6 +154,7 @@ type conv struct {
 	// handoffArtifact is private context used by the first prompt. It stays through launch and delivery retries, and is
 	// released only when that prompt's turn is terminal. Both fields are persisted for the same behavior after restart.
 	handoffArtifact, handoffArtifactClientID string
+	metisThreadContext                       string
 	// indexSeen is the size of the transcript the search index followed the feed to (see indexUpdate).
 	indexSeen int64
 
@@ -204,9 +205,11 @@ type conv struct {
 	// switching: a /model or /effort is being typed into the agent's box (off the actor); nothing else types meanwhile.
 	// pendingTries counts the times the box was not ready for the waiting model change, pendingAt is when it is tried
 	// again.
-	switching    bool
-	pendingTries int
-	pendingAt    time.Time
+	switching bool
+	// relaunchWanted: Relaunch asked for the agent to start again once it is at rest (relaunch.go).
+	relaunchWanted bool
+	pendingTries   int
+	pendingAt      time.Time
 	// handable: the agent's running tool is one Claude can hand to the background, as the actor saw it last; the
 	// typist reads it off the actor right before a chord.
 	handable atomic.Bool
@@ -333,6 +336,7 @@ type conv struct {
 
 // gate is an open or recent question or permission.
 type gate struct {
+	rateLimitAtRest    bool // the automatic Codex offer appeared between turns
 	q                  *wire.Question
 	p                  *wire.Permission
 	closedAt           time.Time
@@ -340,6 +344,9 @@ type gate struct {
 	// reply is the agent's permission hook, waiting for the person's decision: it takes the answer, no key is pressed.
 	// Closed with no answer once the gate ends some other way. nil: the answer goes to the menu on the screen.
 	reply chan PermissionReply
+	// replyQ is a structured question channel (Codex app-server item/tool/requestUserInput or Antigravity ACP):
+	// takes the person's answers directly without typing keys into a terminal.
+	replyQ chan []wire.QuestionAnswer
 	// ask is what the hook asked.
 	ask PermissionAsk
 }
@@ -847,9 +854,12 @@ func (c *conv) relocateTranscript(now time.Time, force bool) bool {
 		return false
 	}
 	old := c.rec.TranscriptPath
+	// The old file was never there (the look above), so the page has none of its lines: the new file's go out as
+	// they would from the start, the person's message confirmed by its entry.
+	unread := c.fd == nil || c.fd.Size() == 0
 	c.rec.TranscriptPath = s.TranscriptPath
 	c.openFeed()
-	c.feedUpdateOf(c.fd.Load(), false, true, now)
+	c.feedUpdateOf(c.fd.Load(), unread, true, now)
 	c.touch()
 	c.d.Log.Info("conversation transcript relocated", "conv", c.rec.ID, "from", old, "to", s.TranscriptPath)
 	return true
@@ -884,6 +894,10 @@ func (c *conv) promptedAt(at wire.Ms) {
 func (c *conv) personWroteAt(at wire.Ms) {
 	if at > c.lastWroteAt {
 		c.lastWroteAt = at
+		if c.metisThreadContext != "" {
+			c.metisThreadContext = ""
+			c.dirty = true
+		}
 		if !c.recapStands(c.rec.Recap) {
 			c.rec.Recap = nil
 			c.touch()
@@ -1297,8 +1311,8 @@ func (c *conv) seeing(s seen, now time.Time) {
 	if g := c.openGate(c.rec.State.PermissionID); g != nil && g.p != nil && g.p.Kind == wire.PermDialog && g.p.PlanMD != nil {
 		startup = startup || *g.p.PlanMD == startupTerminalRequest
 	}
-	if startup && c.probe.Foreground && look.CredentialPromptID == "" && !look.Busy &&
-		look.StartupPicker() {
+	if startup && !look.CodexRateLimit && c.probe.Foreground && look.CredentialPromptID == "" && !look.Busy &&
+		look.Menu != typist.MenuQuestion && look.StartupPicker() {
 		// Startup pickers vary across providers. Only recognized credential menus get chat actions.
 		// The contents of another picker may include account details or a tool confirmation.
 		look.Menu, look.Request, look.Options = typist.MenuOther, startupTerminalRequest, nil
@@ -1343,6 +1357,8 @@ func (c *conv) seeing(s seen, now time.Time) {
 	c.bootPlain, c.bootAt, c.bootFirst = "", time.Time{}, time.Time{}
 	c.holdWait(look, now)
 	switch look.Menu {
+	case typist.MenuQuestion:
+		c.questionOnScreen(now)
 	case typist.MenuPermission:
 		c.permissionOnScreen(look, now)
 	case typist.MenuPlan:
@@ -1382,7 +1398,9 @@ func (c *conv) seeing(s seen, now time.Time) {
 		}
 		if c.menuGone >= menuGoneLooks {
 			c.menuGone = 0
-			c.input(agentstate.Input{K: agentstate.GateResolved}, now)
+			g := c.openGate(c.rec.State.PermissionID)
+			ready := g != nil && g.rateLimitAtRest && look.PromptReady() && c.fd.OpenTurn() == ""
+			c.input(agentstate.Input{K: agentstate.GateResolved, TurnEnded: ready}, now)
 		}
 	}
 	if look.Busy {
@@ -1711,6 +1729,13 @@ func (c *conv) dialogOnScreen(look typist.Screen, now time.Time) {
 		}
 		return
 	}
+	// Codex can ask after the stop hook. This automatic prompt blocks the next
+	// message even at rest, unlike a picker the person opened themselves.
+	if look.CodexRateLimit && screenGateFrom[c.rec.State.K] && !c.typing && !look.Busy {
+		c.dialogPlain, c.dialogSince = "", time.Time{}
+		c.openDialog(look, now)
+		return
+	}
 	// A chat that works with no turn open (the turn ended, its stop never came) and a menu on the screen waits all the
 	// same: nothing else would ever end that work.
 	startup := c.probe.Foreground && (look.CredentialPromptID != "" || look.Request == startupTerminalRequest)
@@ -1737,8 +1762,36 @@ func (c *conv) dialogOnScreen(look typist.Screen, now time.Time) {
 	c.openDialog(look, now)
 }
 
+// questionOnScreen: the question dialog is up. A card taken for a startup menu gives way to the question it hid, also
+// after a restart of the runtime (HRN-2129).
+func (c *conv) questionOnScreen(now time.Time) {
+	hid := false
+	for _, id := range c.order {
+		g := c.openGate(id)
+		if g == nil || g.p == nil || g.p.Kind != wire.PermDialog || g.p.PlanMD == nil || *g.p.PlanMD != startupTerminalRequest {
+			continue
+		}
+		hid = true
+		if c.rec.State.PermissionID == id {
+			c.input(agentstate.Input{K: agentstate.GateResolved}, now)
+		}
+		c.moveOn(id, now)
+	}
+	if !hid {
+		return
+	}
+	c.startupMenus = false
+	for i := len(c.order) - 1; i >= 0; i-- {
+		if g := c.openGate(c.order[i]); g != nil && g.q != nil && g.state().K == wire.GateStateOpen {
+			c.input(agentstate.Input{K: agentstate.QuestionAsked, GateID: g.id()}, now)
+			return
+		}
+	}
+}
+
 // openDialog opens the card of a wait no tool call named, with what the screen shows of it.
 func (c *conv) openDialog(look typist.Screen, now time.Time) {
+	atRest := look.CodexRateLimit && (c.rec.State.K == wire.StateReady || c.rec.State.K == wire.StateIdle) && c.fd.OpenTurn() == ""
 	request := look.Request
 	p := wire.Permission{ID: c.screenGateID(), ConversationID: c.rec.ID, Kind: wire.PermDialog, AskedAt: ms(now), PlanMD: &request,
 		Options: permissionOptions(look.Options, false), State: wire.GateState{K: wire.GateStateOpen}}
@@ -1753,12 +1806,13 @@ func (c *conv) openDialog(look typist.Screen, now time.Time) {
 		// again, one dialog is one card.
 		c.setGateState(g, wire.GateState{K: wire.GateStateOpen}, now)
 		g.p.Options = p.Options
+		g.rateLimitAtRest = atRest
 		in.GateID = g.id()
 		c.input(in, now)
 		c.gateOnScreen(g, look, now)
 		return
 	}
-	g := &gate{p: &p, credentialPromptID: look.CredentialPromptID}
+	g := &gate{p: &p, credentialPromptID: look.CredentialPromptID, rateLimitAtRest: atRest}
 	if c.addGate(g) {
 		c.input(in, now)
 		c.gateOnScreen(g, look, now)
@@ -1941,6 +1995,12 @@ func (c *conv) updateNow(now time.Time) {
 		word = c.look.Word
 	}
 	n := c.fd.Now(word, ms(now))
+	if n != nil && c.rec.Provider == wire.ProviderClaude && c.look != nil && c.look.Readable {
+		if reason, attempt, total := screen.ClaudeRetry(c.look.Plain); attempt > 0 {
+			n.Retry = &wire.RequestRetry{Reason: reason, Attempt: attempt, Total: total}
+			n.Word = nil
+		}
+	}
 	c.nowVal = n
 	if ev := c.throttle.Offer(n, now); ev != nil {
 		c.emit(*ev)
@@ -1960,12 +2020,19 @@ func (c *conv) pump(now time.Time) {
 	if c.applyPending(now) {
 		return
 	}
+	if c.relaunchAtRest(now) {
+		return
+	}
+	if c.antigravityStructured() || len(c.box.Queue().Items) == 0 && !c.box.NeedsLook(now) {
+		c.pumpWith(nil, nil, now)
+		return
+	}
 	var pane typist.Pane
 	if c.rec.Session != "" {
 		pane = c.d.Machine.Pane(c.rec.Session)
 	}
-	if pane == nil || c.antigravityStructured() || len(c.box.Queue().Items) == 0 && !c.box.NeedsLook(now) {
-		c.pumpWith(pane, nil, now)
+	if pane == nil {
+		c.pumpWith(nil, nil, now)
 		return
 	}
 	if c.pumping {
@@ -1973,12 +2040,22 @@ func (c *conv) pump(now time.Time) {
 		return
 	}
 	c.pumping = true
-	provider := c.rec.Provider
+	provider, session, gen := c.rec.Provider, c.rec.Session, c.stateGen
 	c.spawn(func() any { return typist.Look(pane, provider) }, func(r any) {
 		c.pumping = false
 		now := c.d.Clock.Now()
 		look := r.(typist.Screen)
+		if look.CodexRateLimit && (session != c.rec.Session || gen != c.stateGen) {
+			c.pumpAgain = false
+			c.pump(now)
+			return
+		}
 		c.look = &look
+		// A send may be the first look after the stop hook. Surface this specific
+		// automatic offer immediately instead of waiting for the idle poll.
+		if look.CodexRateLimit && !c.busyGate && !c.switching && c.deletedAt == 0 && screenGateFrom[c.rec.State.K] {
+			c.dialogOnScreen(look, now)
+		}
 		c.pumpWith(pane, &look, now)
 		if c.pumpAgain {
 			c.pumpAgain = false
@@ -2008,6 +2085,9 @@ func (c *conv) pumpWith(pane typist.Pane, look *typist.Screen, now time.Time) {
 	c.change(ch, now)
 	if job == nil {
 		return
+	}
+	if pane == nil && c.rec.Session != "" {
+		pane = c.d.Machine.Pane(c.rec.Session)
 	}
 	c.handable.Store(a.HandOver)
 	// The chord is pressed only while the tool still runs: the text takes a moment to type, and a tool that ended
@@ -2175,7 +2255,7 @@ func (c *conv) relaunchLost(now time.Time) {
 	// Through the states of a launch that failed: freshLaunch takes only such a chat.
 	c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
 	c.input(agentstate.Input{K: agentstate.LaunchFailed, Failure: wire.LaunchFailedNoProcess}, now)
-	c.freshLaunch(now)
+	c.retryLaunch(now)
 }
 
 // relaunchEmpty launches the agent of an empty chat relaunchLost left waiting, now that a message is in its line.
@@ -2228,14 +2308,10 @@ func (c *conv) leftAlive() bool {
 	return false
 }
 
-// freshLaunch starts the agent anew for a conversation whose first launch failed: it has no session to resume (the
-// agent never got as far as keeping one), so the queue's pause, which only a running agent lifts, would hold the
-// messages for good. «Continue sending», a retry and a new message all come here: the pause of the failed launch is
-// lifted and the agent is launched again with the first message of the line as its first prompt, the way a new
-// conversation starts. Nothing happens for any other state, a conversation with a session (that one is resumed) or a
-// queue paused by the person.
-func (c *conv) freshLaunch(now time.Time) {
-	if c.d.Launcher == nil || c.rec.State.K != wire.StateLaunchFailed || !c.firstLaunch() {
+// retryLaunch handles explicit retries, queue resumes and new messages after a failed launch.
+// A saved session must resume before pump sees launch-failed and immediately pauses again.
+func (c *conv) retryLaunch(now time.Time) {
+	if c.d.Launcher == nil || c.rec.State.K != wire.StateLaunchFailed {
 		return
 	}
 	if p := c.box.Paused(); p != nil {
@@ -2244,6 +2320,18 @@ func (c *conv) freshLaunch(now time.Time) {
 		}
 		ch, _ := c.box.Resume(now)
 		c.change(ch, now)
+	}
+	if !c.firstLaunch() {
+		c.resume(now)
+		return
+	}
+	c.freshLaunch(now)
+}
+
+// freshLaunch starts a session for a chat whose first launch never reached the agent.
+func (c *conv) freshLaunch(now time.Time) {
+	if c.d.Launcher == nil || !c.firstLaunch() || c.rec.State.K != wire.StateLaunchFailed {
+		return
 	}
 	alive := c.leftAlive()
 	c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)

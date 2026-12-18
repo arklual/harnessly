@@ -9,6 +9,8 @@ import {
   LEVEL,
   levelOf,
   limitsOfOwner,
+  limitsOwnerOf,
+  modelLimits,
   modelName,
   money,
   otherLimitsOf,
@@ -296,6 +298,28 @@ describe("the limits of the vendors' profiles", () => {
     // An account the machine has no limits of shows none, not its neighbour's.
     expect(limitsOfOwner(own, { provider: 'claude', profile: 'x-glm-third' })).toBeNull();
     expect(limitsOfOwner(own, { provider: 'claude', profile: 'x-home' })).toBeNull();
+    // API-registered accounts appear in otherLimitsOf without duplicating the default vendor profile.
+    const withDup = {
+      ...own,
+      profiles: {
+        ...own.profiles,
+        'api:glm/glm': { ...limits.profiles.glm, profile: 'api:glm', account: 'glm' },
+        'api:openrouter/openrouter': {
+          ...limits.profiles.kimi,
+          profile: 'api:openrouter',
+          account: 'openrouter',
+          balance: { amount: 12.5, currency: 'USD' },
+        },
+      },
+    };
+    const others = otherLimitsOf(withDup, { provider: 'claude', profile: null });
+    expect(others.map((o) => o.key)).toContain('api:glm/glm-work');
+    expect(others.map((o) => o.key)).toContain('api:openrouter/openrouter');
+    expect(others.map((o) => o.key)).not.toContain('api:glm/glm');
+    expect(others.find((o) => o.key === 'api:openrouter/openrouter')?.name).toBe('OpenRouter');
+    expect(
+      otherLimitsOf(withDup, { provider: 'claude', profile: 'x-glm-work' }).map((o) => o.key),
+    ).not.toContain('api:glm/glm-work');
   });
 
   it('finds an account by its name, and the balance of a platform paid by the token', () => {
@@ -332,4 +356,31 @@ describe("the limits of the vendors' profiles", () => {
       'claude',
     ]);
   });
+});
+
+it('shares a ChatGPT login quota across CLI routes', () => {
+  expect(limitsOwnerOf({ provider: 'claude', profile: 'gpt-cx-work' })).toEqual(
+    limitsOwnerOf({ provider: 'codex', profile: 'cx-work' }),
+  );
+});
+
+it('uses only the shared Antigravity third-party pool for Claude and GPT, even before first use', () => {
+  const reset = 1900000000;
+  const limits = readLimitsOf({
+    antigravity: {
+      fiveHour: { usedPct: 98, resetsAt: reset },
+      extra: [
+        { id: '3p-weekly', title: 'Claude', kind: 'seven_day', usedPct: 32, resetsAt: reset },
+        { id: '3p-5h', title: 'Claude', kind: 'five_hour', usedPct: 0, resetsAt: reset, resetUnknown: true },
+      ],
+    },
+  })!.antigravity;
+  for (const id of ['claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-oss-120b']) {
+    const pool = modelLimits(limits, 'antigravity', id);
+    expect(pool?.fiveHour).toMatchObject({ usedPct: 0, resetUnknown: true });
+    expect(pool?.sevenDay?.usedPct).toBe(32);
+    expect(pool?.extra).toEqual([]);
+  }
+  expect(modelLimits(limits, 'antigravity', 'gemini-4-neon')?.fiveHour?.usedPct).toBe(98);
+  expect(modelLimits({ ...limits!, extra: [] }, 'antigravity', 'claude-opus')).toBeNull();
 });

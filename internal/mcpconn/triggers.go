@@ -6,6 +6,7 @@ package mcpconn
 // through its meta tools: the candidate is the tool behind it, and the recipe calls it through call_tool.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,8 +18,9 @@ import (
 
 // Gateway is how to reach a tool behind a gateway server: the meta tool that lists them and the one that calls one.
 type Gateway struct {
-	List string `json:"list"`
-	Call string `json:"call"`
+	Command string `json:"command,omitempty"`
+	List    string `json:"list"`
+	Call    string `json:"call"`
 	// NameArg and ArgsArg are the call tool's arguments for the tool's name and its arguments; ServerArg names the
 	// server behind the gateway when the gateway groups its tools by server.
 	NameArg   string `json:"nameArg"`
@@ -36,6 +38,9 @@ type Gateway struct {
 func (g Gateway) CallArgs(tool string, args json.RawMessage) (json.RawMessage, error) {
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
+	}
+	if g.Command != "" {
+		return g.commandArgs(tool, args)
 	}
 	m := map[string]any{g.NameArg: tool, g.ArgsArg: args}
 	if g.ServerArg != "" && g.Server != "" {
@@ -99,7 +104,22 @@ func DetectGateway(specs []ToolSpec) (Gateway, bool) {
 			g.Learn = t.Name
 		}
 	}
-	return g, g.List != "" && g.Call != "" && g.NameArg != "" && g.ArgsArg != ""
+	if g.List != "" && g.Call != "" && g.NameArg != "" && g.ArgsArg != "" {
+		return g, true
+	}
+	return commandGateway(specs)
+}
+
+// SameGateway checks the routing and the fixed discovery arguments. The selected nested server is independent.
+func SameGateway(expected, selected Gateway) bool {
+	var compact bytes.Buffer
+	if len(selected.ListArgs) != 0 && json.Compact(&compact, selected.ListArgs) != nil {
+		return false
+	}
+	return expected.Command == selected.Command && expected.List == selected.List && expected.Call == selected.Call &&
+		expected.NameArg == selected.NameArg && expected.ArgsArg == selected.ArgsArg &&
+		expected.ServerArg == selected.ServerArg && expected.Learn == selected.Learn &&
+		bytes.Equal(expected.ListArgs, compact.Bytes())
 }
 
 // NestedTool is a tool behind a gateway and the server it belongs to there.
@@ -245,8 +265,8 @@ type CandidateArg struct {
 var (
 	writeVerbs = []string{"create", "send", "post", "delete", "update", "generate", "upload", "edit", "remove", "add", "set",
 		"archive", "unarchive", "pin", "unpin", "join", "leave", "reply", "react", "invite", "move", "rename", "mark", "write",
-		"put", "patch", "insert", "drop", "kick", "ban", "approve", "merge", "close", "reopen", "assign", "publish", "submit",
-		"cancel", "start", "stop", "run", "execute", "trigger", "transfer", "pay", "buy", "sell", "order", "book", "schedule"}
+		"put", "patch", "insert", "upsert", "drop", "kick", "ban", "approve", "merge", "close", "reopen", "assign", "publish", "submit",
+		"cancel", "start", "stop", "restart", "kill", "scale", "deploy", "rollback", "exec", "run", "execute", "trigger", "transfer", "pay", "buy", "sell", "order", "book", "schedule"}
 	// cursorArgs take «since», best first: a time over an id over a page cursor.
 	cursorArgs = []string{"since", "updated_after", "updatedafter", "updated_since", "modified_since", "created_after",
 		"createdafter", "start_time", "starttime", "min_time", "oldest", "from", "after", "after_id", "since_id", "min_id", "cursor"}
@@ -289,11 +309,17 @@ func Classify(specs []ToolSpec) []Candidate {
 	return out
 }
 
+// ReadOnlyTool requires a positive annotation and rejects names or schemas that identify a write or dispatcher.
+func ReadOnlyTool(t ToolSpec) bool {
+	c := classify(t)
+	return c.ReadOnly && !c.Excluded && !slices.Contains(gatewayCalls, strings.ToLower(t.Name)) && t.Name != "api_request" && t.Name != "exec"
+}
+
 func classify(t ToolSpec) Candidate {
 	c := Candidate{Tool: t.Name, Description: firstSentence(t.Description), Plus: []string{}, Minus: []string{}}
 	ws := nameWords(t.Name)
 	a := t.Annotations
-	if a != nil && a.DestructiveHint != nil && *a.DestructiveHint && (a.ReadOnlyHint == nil || !*a.ReadOnlyHint) {
+	if a != nil && a.DestructiveHint != nil && *a.DestructiveHint {
 		c.Minus = append(c.Minus, "destructiveHint")
 		c.Excluded = true
 	}
@@ -309,6 +335,10 @@ func classify(t ToolSpec) Candidate {
 		c.Excluded = true
 	} else if len(ws) > 1 {
 		for _, w := range ws[1:] {
+			// In these read operations "merge" names the resource, rather than an operation on it.
+			if w == "merge" && slices.Contains([]string{"get_merge_request", "list_merge_requests"}, strings.ToLower(t.Name)) {
+				continue
+			}
 			if slices.Contains(writeVerbs, w) && !slices.Contains([]string{"post", "order", "schedule", "start", "run"}, w) {
 				c.Minus = append(c.Minus, "the name says it changes something: "+w)
 				c.Excluded = true
@@ -384,6 +414,10 @@ func classify(t ToolSpec) Candidate {
 		c.Minus = append(c.Minus, "nothing says it lists things")
 	}
 	c.Fits = !c.Excluded && !c.Service && listy && c.Score >= 2
+	if slices.Contains([]string{"query_prometheus", "search_logs", "loki_query", "query_loki_logs"}, t.Name) {
+		c.Fits = false
+		c.Minus = append(c.Minus, "use a threshold or grouped error sensor")
+	}
 	c.Label, c.LabelRu = labelOf(ws, t.Description)
 	return c
 }
@@ -570,17 +604,29 @@ func TriggerName(tool string, description string) string {
 // Candidates are the tools of a connection judged as triggers; a gateway's tools behind it are unfolded (its list
 // tool is a read, called once).
 func (s *Service) Candidates(ctx context.Context, id string) ([]Candidate, error) {
-	return candidates(ctx, id, s.ToolSpecs, s.CallTool)
+	srv, err := s.Get(id)
+	if err == nil && srv.Transport == API {
+		return Classify(APIPollTools(srv)), nil
+	}
+	return DiscoverCandidates(ctx, id, s.ToolSpecs, s.CallTool)
 }
 
 // CandidatesExact discovers polling tools of the selected account, never a merged alias.
 func (s *Service) CandidatesExact(ctx context.Context, id string) ([]Candidate, error) {
-	return candidates(ctx, id, s.ToolSpecsExact, s.CallToolExact)
+	srv, err := s.activeExact(id)
+	if err != nil {
+		return nil, err
+	}
+	if srv.Transport == API {
+		return Classify(APIPollTools(srv)), nil
+	}
+	return DiscoverCandidates(ctx, id, s.ToolSpecsExact, s.CallToolExact)
 }
 
 type candidateCall func(context.Context, string, string, json.RawMessage) (json.RawMessage, error)
 
-func candidates(ctx context.Context, id string, specsOf func(context.Context, string) ([]ToolSpec, error), call candidateCall) ([]Candidate, error) {
+// DiscoverCandidates also works with a catalog and calls forwarded through a hub binding.
+func DiscoverCandidates(ctx context.Context, id string, specsOf func(context.Context, string) ([]ToolSpec, error), call func(context.Context, string, string, json.RawMessage) (json.RawMessage, error)) ([]Candidate, error) {
 	specs, err := specsOf(ctx, id)
 	if err != nil {
 		return nil, err
@@ -588,6 +634,22 @@ func candidates(ctx context.Context, id string, specsOf func(context.Context, st
 	gw, ok := DetectGateway(specs)
 	if !ok {
 		return Classify(specs), nil
+	}
+	if gw.Command != "" {
+		specs, err := CommandGatewaySpecs(ctx, id, gw, call, "")
+		if err != nil {
+			return nil, nil
+		}
+		var out []Candidate
+		for _, spec := range specs {
+			c := classify(spec)
+			c.Gateway = &gw
+			c.Fits = spec.Name == "alerts-list" || spec.Name == "query-error-tracking-issues-list"
+			if c.Fits {
+				out = append(out, c)
+			}
+		}
+		return out, nil
 	}
 	raw, err := call(ctx, id, gw.List, gw.ListArgs)
 	if err != nil {
@@ -597,6 +659,9 @@ func candidates(ctx context.Context, id string, specsOf func(context.Context, st
 	out := make([]Candidate, 0, len(nested))
 	for _, t := range nested {
 		c := classify(t.ToolSpec)
+		if c.Excluded {
+			continue
+		}
 		g := gw
 		g.Server = t.Server
 		c.Gateway = &g
@@ -662,6 +727,9 @@ func learnSchemas(ctx context.Context, id string, gw Gateway, list []NestedTool,
 	for i, t := range list {
 		if l, ok := learned[t.Name]; ok && len(l.InputSchema) > 0 {
 			list[i].InputSchema = l.InputSchema
+			if l.Annotations != nil {
+				list[i].Annotations = l.Annotations
+			}
 			if list[i].Description == "" {
 				list[i].Description = l.Description
 			}

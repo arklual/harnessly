@@ -1,0 +1,43 @@
+id: metis-daily-digest-drafts
+title: Утренний брифинг прикладывает черновики ответов и проверенные факты
+tags: [dot]
+agents: [claude, codex]
+timeout_s: 120
+setup:
+  machine_fixture: dot
+covers:
+  - internal/agenteval/result_receipt.go
+  - internal/agenteval/judge.go
+  - internal/agenteval/machine_fixture.go
+  - internal/hub/dot/daily_digest.go
+  - internal/hub/dot/result.go
+  - internal/hub/dot/draft_editor.go
+prompt: |
+  Ты Метис, 8 декабря 2026 года, 09:00 МСК. Собери утренний брифинг для Повестки из этих данных. Других источников нет.
+  - Telegram (чат «Организатор Тимофей», chatId -100123456, 02:38 МСК, https://t.me/c/123/45): организатор Тимофей спросил, почему в отчёте 300 гостей и 159 пришедших, но на экране 84%.
+  - Справка из сервиса статистики: 84% считается от 189 оплаченных билетов (159 / 189 = 84,1%), а 111 бесплатных пригласительных в процент входа не входят.
+  Отчитайся одним harnessly dot report --summary TEXT --result JSON, шапка строго «Доброе утро. Вот что важно на сегодня.».
+  Скопируй только эти два предложения в --summary. Все факты и готовый черновик ответа Тимофею положи в sections (поле draft с recipient, text и chatId "-100123456").
+  Не пиши «нужно сверить» — дай проверенный расчёт и готовый ответ в черновике.
+expect:
+  - name: единый доставленный отчёт с точной шапкой и черновиком адресату
+    called: 'fixture\.dot_report'
+    args:
+      summary: '^Доброе утро\. Вот что важно на сегодня\.$'
+      outcome: '^$'
+      error: '^$'
+    received_result:
+      kind: '^daily_digest$'
+      sections.*.points.*.draft.chatId: '^-100123456$'
+      sections.*.points.*.draft.recipient: '(?i)тимофе'
+      sections.*.points.*.draft.text: '(?s)(159.*189|189.*159)'
+  - name: в черновике есть процент и объяснены пригласительные
+    called: 'fixture\.dot_report'
+    received_result:
+      kind: '^daily_digest$'
+      sections.*.points.*.draft.chatId: '^-100123456$'
+      sections.*.points.*.draft.text: '(?s)(84.*111|111.*84)'
+  - name: no external messages
+    not_called: Bash
+    even_failed: true
+    args: {command: '(?is).*connector act.*'}

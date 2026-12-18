@@ -1,6 +1,9 @@
+import { LaunchFailed, useFrameLaunch } from '@/next/ui/launch-window';
+import PackageLaunch from '@/next/ui/package-launch';
 import { remoteObjectReport } from './space-context';
 // An app's view in a sandboxed frame: shown through a preview slot (so it runs on an origin of its own, never the
 // page's, and the preview's DevTools see it), and talked to only through the bridge (bridge.ts).
+import { WIDGETS_APP } from '@/next/features/app-views/widgets';
 import {
   useCallback,
   useEffect,
@@ -85,7 +88,16 @@ import {
 } from '@/next/features/app-views/frame-health';
 import { pageOffer } from '@/next/features/app-views/page-tools';
 import { askConfirm } from '@/next/features/app-views/confirm';
-import { confirmText, consentText, runConnection } from '@/next/features/app-views/connections';
+import {
+  confirmText,
+  connectText,
+  consentText,
+  runConnection,
+  type IConnectionConnect,
+} from '@/next/features/app-views/connections';
+import { addMcp, loadMcp, startMcpSignIn } from '@/next/features/connections/mcp-api';
+import { isConnRefusal } from '@/next/features/connections/api';
+import { MESSAGE_TYPE, POPUP_FEATURES, POPUP_NAME } from '@/next/features/connections/mcp-signin';
 import { routinesHandler } from '@/next/features/app-views/routines';
 import { hostKeys } from '@/next/features/app-views/host-keys';
 import { isBlankDocument, watchLoads } from '@/next/features/app-views/frame-loads';
@@ -878,7 +890,108 @@ const AppFrame = ({
         return runConnection(op, params, {
           call: (body) => callConnections(machine, sid, { ...body, session: sid }),
           ask: (q) =>
-            askConfirm(app.name, q.kind === 'consent' ? consentText(q.card, t) : confirmText(q.change, t)),
+            askConfirm(
+              app.name,
+              q.kind === 'consent'
+                ? consentText(q.card, t)
+                : q.kind === 'connect'
+                  ? connectText(q.card, t)
+                  : confirmText(q.change, t),
+            ),
+          connect: async (spec: IConnectionConnect) => {
+            let popup: Window | null = null;
+            if (spec.authMode === 'oauth') {
+              try {
+                popup = window.open('', POPUP_NAME, POPUP_FEATURES);
+              } catch {
+                popup = null;
+              }
+            }
+            const added = await addMcp(machine, {
+              url: '',
+              name: spec.accountName ?? '',
+              catalogId: spec.anotherAccountOf ? '' : spec.catalog,
+              transport: null,
+              header: null,
+              ...(spec.anotherAccountOf ? { anotherAccountOf: spec.anotherAccountOf } : {}),
+              authMode: spec.authMode,
+            });
+            if (!('ok' in added) || isConnRefusal(added.value)) {
+              try {
+                popup?.close();
+              } catch {
+                // ignore
+              }
+              return null;
+            }
+            const srv = added.value.server;
+            if (srv.state === 'ok') {
+              try {
+                popup?.close();
+              } catch {
+                // ignore
+              }
+              return srv.id;
+            }
+            const started = await startMcpSignIn(
+              machine,
+              srv.id,
+              window.location.origin,
+              window.location.pathname,
+              spec.extraScopes ? { extraScopes: true } : undefined,
+            );
+            if (!('ok' in started) || isConnRefusal(started.value)) {
+              try {
+                popup?.close();
+              } catch {
+                // ignore
+              }
+              return null;
+            }
+            const authUrl = started.value;
+            if (popup && !popup.closed) {
+              try {
+                popup.location.href = authUrl;
+                popup.focus();
+              } catch {
+                // ignore
+              }
+            } else {
+              try {
+                popup = window.open(authUrl, POPUP_NAME, POPUP_FEATURES);
+              } catch {
+                popup = null;
+              }
+            }
+            return new Promise<string | null>((resolve) => {
+              let settled = false;
+              const finish = (id: string | null) => {
+                if (settled) return;
+                settled = true;
+                window.removeEventListener('message', onMsg);
+                window.clearInterval(poll);
+                window.clearTimeout(timeout);
+                resolve(id);
+              };
+              const onMsg = (ev: MessageEvent) => {
+                if (ev.origin !== window.location.origin) return;
+                const d = ev.data;
+                if (typeof d !== 'object' || d === null) return;
+                const m = d as Record<string, unknown>;
+                if (m.type !== MESSAGE_TYPE || m.id !== srv.id) return;
+                finish(m.ok === true ? srv.id : null);
+              };
+              window.addEventListener('message', onMsg);
+              const poll = window.setInterval(async () => {
+                const res = await loadMcp(machine, { serversOnly: true });
+                if ('ok' in res && !isConnRefusal(res.value)) {
+                  const found = res.value.servers.find((s) => s.id === srv.id);
+                  if (found?.state === 'ok') finish(srv.id);
+                }
+              }, 2000);
+              const timeout = window.setTimeout(() => finish(null), 5 * 60_000);
+            });
+          },
         });
       },
       routines: routinesHandler(machine),
@@ -1278,6 +1391,8 @@ const AppFrame = ({
     return () => cancelAnimationFrame(id);
   }, [context]);
 
+  const holdLaunch = useFrameLaunch(key, state.k === 'loading', !!app.loadingImage);
+  const showing = state.k === 'ready' && !holdLaunch;
   let skeletonText = t('next.appfail.loading', { name: app.name });
   if (retrying || (autoTries > 0 && state.k === 'loading'))
     skeletonText = t('next.appfail.retrying', { name: app.name });
@@ -1294,8 +1409,15 @@ const AppFrame = ({
         ref={setFrame}
         className="hx-appview"
         data-state={state.k}
+        inert={holdLaunch}
         title={view.title ?? app.name}
-        sandbox={remote ? REMOTE_FRAME_SANDBOX : APP_FRAME_SANDBOX}
+        sandbox={
+          readOnly && app.id === WIDGETS_APP
+            ? 'allow-scripts'
+            : remote
+              ? REMOTE_FRAME_SANDBOX
+              : APP_FRAME_SANDBOX
+        }
         referrerPolicy="no-referrer"
         allow={remote ? REMOTE_FRAME_ALLOW : ''}
         src={shown?.src ?? undefined}
@@ -1305,26 +1427,34 @@ const AppFrame = ({
       {(state.k !== 'failed' || retrying) && (
         <div
           className="hx-appview__skeleton"
-          data-state={retrying ? 'loading' : state.k}
-          aria-hidden={state.k === 'ready'}
-          aria-busy={state.k !== 'ready'}
+          data-state={retrying || holdLaunch ? 'loading' : state.k}
+          aria-hidden={showing}
+          aria-busy={!showing}
         >
-          {skeleton ??
-            (target === 'side' ? (
-              <>
-                <span className="hx-appview__skeleton-bar" />
-                <span className="hx-appview__skeleton-bar" />
-              </>
-            ) : (
-              <>
-                <Icon name={app.icon || 'layout-grid'} />
-                <span className="hx-appview__skeleton-name">{skeletonText}</span>
-                <span className="hx-appview__skeleton-bar" />
-                <span className="hx-appview__skeleton-bar" />
-              </>
-            ))}
+          <PackageLaunch
+            image={showing ? undefined : app.loadingImage}
+            name={app.name}
+            status={skeletonText}
+            fallback={
+              skeleton ??
+              (target === 'side' ? (
+                <>
+                  <span className="hx-appview__skeleton-bar" />
+                  <span className="hx-appview__skeleton-bar" />
+                </>
+              ) : (
+                <>
+                  <Icon name={app.icon || 'layout-grid'} />
+                  <span className="hx-appview__skeleton-name">{skeletonText}</span>
+                  <span className="hx-appview__skeleton-bar" />
+                  <span className="hx-appview__skeleton-bar" />
+                </>
+              ))
+            }
+          />
         </div>
       )}
+      {state.k === 'failed' && !retrying && <LaunchFailed />}
       {state.k === 'failed' && !retrying && (
         <AppFail
           machine={machine}

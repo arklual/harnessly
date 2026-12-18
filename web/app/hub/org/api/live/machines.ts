@@ -1,6 +1,8 @@
 // Машины on `GET …/machines` and the actions of /api/machines/{id} (docs/hub/analytics.md, «Machines»). The load, the
 // hardware, the rented server, the week's spend and the operations in flight come with the machine when the hub has
 // them (machine resources, HRN-633); what it does not send stays null and the screen shows «—».
+import { fetchAccess } from '../../../../next/workspace-ui/access';
+import { withBase } from '../../../lib/base';
 import type { HubMachine, MachinesResponse, RestartRequest } from '../../../../hub-api/analytics';
 import type { Member, OrgView, Scope as ApiScope } from '../../../../hub-api/orgs';
 import { OrgApiError } from '../errors';
@@ -103,6 +105,7 @@ export const orgMachineOf = (raw: HubMachine, view: OrgView): OrgMachine => {
     os: hw?.os || null,
     rent: rent ? { provider: rent.provider, plan: rent.plan, price: rent.price } : null,
     managed: x.managed ?? null,
+    runtime: m.runtime,
     opensRuntime: m.opensRuntime ?? true,
     pending: m.status === 'pending',
     host: m.hostname || undefined,
@@ -304,8 +307,10 @@ export const liveMachines = (ctx: () => MachinesCtx): MachinesApi => {
   /** The card's extra facts come from the machine's own page; the card stays without them when it does not answer. */
   const setupOf = async (id: string): Promise<MachineSetup | undefined> => {
     try {
-      const r = await http.get<{ machine: WireView; setup?: WireSetup }>(`/api/machines/${id}`);
-      return machineSetupOf(r.machine, r.setup);
+      const r = await http.get<{ machine: WireView; setup?: WireSetup; canTrust?: boolean }>(
+        `/api/machines/${id}`,
+      );
+      return { ...machineSetupOf(r.machine, r.setup), canTrust: r.canTrust === true };
     } catch {
       return undefined;
     }
@@ -365,6 +370,15 @@ export const liveMachines = (ctx: () => MachinesCtx): MachinesApi => {
   };
 
   return {
+    workspaceAccess: async (signal, id) => {
+      const result = await fetchAccess(withBase('/api/me/workspace-access'), signal, id);
+      if (result.data) return result.data.machines;
+      if (result.status === 429)
+        throw new OrgApiError('hub', 'Недавно уже отправили заявку. Попробуйте позже.');
+      if (result.status === 403 || result.status === 404) throw new OrgApiError('forbidden', '');
+      if (result.status === 409) throw new OrgApiError('hub', 'Подключение уже подтверждено.');
+      throw new OrgApiError('internal', '');
+    },
     machinesList: async () => buildMachinesList(await list(), ctx()),
     machineDetail: detail,
     resizeMachine: (id, to) => post(id, 'resize', { cpu: to.cores, ramGB: to.ramGb, diskGB: to.diskGb }),
@@ -415,7 +429,7 @@ export const liveMachines = (ctx: () => MachinesCtx): MachinesApi => {
     },
     openMachine: (id) => contractGet<{ url: string }>(`/api/machines/${id}/open`),
     trustMachine: async (id) => {
-      await http.post(`/api/machines/${id}/trust`, {});
+      await http.post(`/api/machines/${encodeURIComponent(id)}/trust`, {});
     },
     startAgentLogin: async (id, provider) =>
       (

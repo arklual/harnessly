@@ -204,6 +204,8 @@ type Result struct {
 	Data string `json:"data,omitempty"`
 	// From names where Data came from, for the mark: "rss: Example blog".
 	From string `json:"from,omitempty"`
+	// Structured is an optional machine-readable answer to a read.
+	Structured map[string]any `json:"structuredContent,omitempty"`
 }
 
 // Connector is the contract. Check is required; the others it implements by what it can do: Reader for Spec.Tools,
@@ -362,7 +364,7 @@ var (
 	regMu    sync.RWMutex
 	registry = map[string]Connector{}
 	idRe     = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
-	fieldRe  = regexp.MustCompile(`^[a-z][a-zA-Z0-9]{0,31}$`)
+	fieldRe  = regexp.MustCompile(`^[a-z][a-zA-Z0-9_]{0,31}$`)
 	nameRe   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	typeRe   = regexp.MustCompile(`^[a-z]+(\.[a-z]+)+$`)
 )

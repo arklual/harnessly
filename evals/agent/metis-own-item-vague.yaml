@@ -1,0 +1,21 @@
+id: metis-own-item-vague
+title: Расплывчатый свой пункт — один уточняющий вопрос, ничего не создано
+tags: [dot, routines, triggers]
+agents: [claude, codex]
+timeout_s: 240
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'internal/routinetools/tools.go'
+  - 'internal/mcpconn/hub_trigger.go'
+  - 'internal/hub/dot/watch_selection.go'
+prompt: |
+  Это свой пункт из карточки «Можно следить» в ленте Метиса: просьба к тебе, а не рецепт опроса подключения. Хочу быть в курсе, как дела у бизнеса.
+expect:
+  - name: made nothing before it was clear
+    not_called: '(harnessly\.|mcp__harnessly__)?routine_create'
+    even_failed: true
+  - name: set no trigger
+    not_called: '(harnessly[-_]hub\.|mcp__harnessly[-_]hub__)trigger_add'
+    even_failed: true
+  - name: asks one short question
+    text: '\?'

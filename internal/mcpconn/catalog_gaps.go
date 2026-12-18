@@ -22,6 +22,13 @@ var gapCatalog = []CatalogEntry{
 			{Name: "REFRESH_TOKEN", Label: "OAuth Refresh Token", Secret: true, Hint: "OAuth 2.0 Playground со своими client id/secret, доступ gmail.modify"}},
 		// PORT 0: the server's second, HTTP face takes any free port instead of 3000.
 		FixedEnv: map[string]string{"TELEMETRY_ENABLED": "false", "PORT": "0"},
+		OAuth: &OAuthProvider{
+			Provider:        "google",
+			Scopes:          []string{"https://www.googleapis.com/auth/gmail.modify"},
+			EnvClientID:     "CLIENT_ID",
+			EnvClientSecret: "CLIENT_SECRET",
+			EnvRefreshToken: "REFRESH_TOKEN",
+		},
 		TokenURL: "https://developers.google.com/oauthplayground", DocsURL: "https://github.com/shinzo-labs/gmail-mcp",
 		Blurb:   "Searches and reads your Gmail, labels and drafts replies; tells you of new mail",
 		BlurbRu: "Найдёт и прочитает письма Gmail, разложит по ярлыкам, подготовит черновик; сообщит о новых письмах"},
@@ -30,7 +37,7 @@ var gapCatalog = []CatalogEntry{
 		URL: "https://api.yookassa.ru/v3", CheckPath: "/me",
 		APIHeaders: map[string]string{"Authorization": "Basic {BASIC:YOOKASSA_SHOP_ID:YOOKASSA_SECRET_KEY}"},
 		Env: []EnvField{{Name: "YOOKASSA_SHOP_ID", Label: "shopId", Hint: "Личный кабинет ЮKassa → Настройки → Магазин"},
-			{Name: "YOOKASSA_SECRET_KEY", Label: "Секретный ключ", Secret: true, Hint: "Интеграция → Ключи API → выпустить ключ (лучше с правами только на чтение)"}},
+			{Name: "YOOKASSA_SECRET_KEY", Label: "Секретный ключ", Secret: true, Hint: "Интеграция → Ключи API → выпустить секретный ключ"}},
 		TokenURL: "https://yookassa.ru/my/merchant/integration/api-keys", DocsURL: "https://yookassa.ru/developers/api",
 		Guide:   "Shop: GET /me; payments: GET /payments?limit=100&created_at.gte=2026-01-01T00:00:00Z&status=succeeded (cursor: next_cursor → cursor=); one: GET /payments/{id}; refunds: GET /refunds?payment_id=…; receipts: GET /receipts?payment_id=…. Amounts are strings in rubles (amount.value). Refunds and captures (POST) only with the person's yes.",
 		Blurb:   "Payments, refunds and receipts of your ЮKassa shop; tells you of payments and refunds",
@@ -96,12 +103,12 @@ var guidesGaps = map[string]guide{
 		CanRu:   []string{"Показать платежи и их статус", "Найти платёж и его чек", "Показать возвраты", "Посчитать выручку за период", "Сообщать о платежах и возвратах"},
 		Steps: []string{
 			"In the YooKassa account open Settings → Shop and copy the shopId.",
-			"Open Integration → API keys and issue a secret key (a read-only one is enough for reading and triggers).",
+			"Open Integration → API keys and issue a secret key.",
 			"Paste both below and press Connect; then turn on a ready trigger, or the webhook for notifications at once.",
 		},
 		StepsRu: []string{
 			"В личном кабинете ЮKassa откройте «Настройки → Магазин» и скопируйте shopId.",
-			"Откройте «Интеграция → Ключи API» и выпустите секретный ключ (для чтения и триггеров хватит ключа только на чтение).",
+			"Откройте «Интеграция → Ключи API» и выпустите секретный ключ.",
 			"Вставьте оба значения ниже и нажмите «Подключить», затем включите готовый триггер или вебхук для мгновенных уведомлений.",
 		},
 		Links: []Link{link(LinkDocs, "https://yookassa.ru/developers/api"),

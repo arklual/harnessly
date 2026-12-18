@@ -213,6 +213,26 @@ func TestScene3DModelIsBuiltOnceAndKeptByHash(t *testing.T) {
 	}
 }
 
+func TestScene3DCachedModelServesWithoutProjectFolder(t *testing.T) {
+	r := newScene3DRig(t)
+	st := r.ready(t)
+	// Remove the blender-lab project folder (simulating another machine or hub store).
+	if err := os.RemoveAll(r.root); err != nil {
+		t.Fatal(err)
+	}
+	st2, err := r.l.Scene3DStateOf("villa")
+	if err != nil {
+		t.Fatalf("Scene3DStateOf without root: %v", err)
+	}
+	if st2.Model.Status != Scene3DReady || st2.Model.Hash != st.Model.Hash {
+		t.Fatalf("got %+v, want ready hash %s", st2.Model, st.Model.Hash)
+	}
+	file, hash, err := r.l.Scene3DModelFile("villa", "")
+	if err != nil || hash != st.Model.Hash || !strings.HasSuffix(file, "model.glb") {
+		t.Fatalf("Scene3DModelFile without root: %s %s %v", file, hash, err)
+	}
+}
+
 func TestScene3DFailedBuildSaysWhyAndRetries(t *testing.T) {
 	r := newScene3DRig(t)
 	r.fail.Store(failBox{errors.New("blender exploded")})
@@ -630,6 +650,35 @@ func (r *scene3dRig) clipDone(t *testing.T, sp Scene3DClipSpec) Scene3DClip {
 		}
 		time.Sleep(30 * time.Millisecond)
 	}
+}
+
+func TestScene3DClipPublicationOverlap(t *testing.T) {
+	r := newScene3DRig(t)
+	key := scene3dClipKey("model", Scene3DClipSpec{}, "draft")
+	dir := r.l.scene3dClipDir("villa", "model", key)
+	s3Reg.Lock()
+	s3Clips[dir] = &s3Clip{clip: Scene3DClip{Key: key, Status: Scene3DBuilding}}
+	s3Reg.Unlock()
+	t.Cleanup(func() {
+		s3Reg.Lock()
+		delete(s3Clips, dir)
+		s3Reg.Unlock()
+	})
+	tmp := dir + ".tmp-test"
+	writeFile(t, filepath.Join(tmp, "clip.mp4"), "video")
+	writeFile(t, filepath.Join(tmp, "clip.json"), string(deckJSON(Scene3DClip{Key: key, Status: Scene3DReady})))
+	check := func(status string) {
+		t.Helper()
+		clips := r.l.scene3dClips("villa", "model")
+		if len(clips) != 1 || clips[0].Key != key || clips[0].Status != status {
+			t.Fatalf("want one %s clip, got %+v", status, clips)
+		}
+	}
+	check(Scene3DBuilding)
+	if err := os.Rename(tmp, dir); err != nil {
+		t.Fatal(err)
+	}
+	check(Scene3DReady)
 }
 
 func TestScene3DDraftClipIsCachedAndGoesIntoAVideo(t *testing.T) {

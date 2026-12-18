@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/privatefile"
 )
 
 // Secrets is the machine's safe, by name (the same as internal/connections uses).
@@ -84,6 +86,9 @@ type Service struct {
 	// OnPropose is told of every new proposal that waits for the person (a push to their devices). May be nil; it is
 	// called in its own goroutine.
 	OnPropose func(Proposal)
+	// ConfirmActions reports whether non-Direct connector actions wait for a confirmation card in chat before running.
+	// Nil or false (the default): connector actions run directly in read-write mode and are recorded in the journal of sends.
+	ConfirmActions func() bool
 
 	watchMu sync.Mutex
 	rev     uint64
@@ -96,10 +101,32 @@ type Service struct {
 	runner  *runner
 
 	// Hub is this machine's hub for the cutover of connections (nil: none); MCPServer says where a recipe's MCP server
-	// is outside this machine.
+	// is outside this machine; MCP routes `mcp-...` calls in `connector read` and `connector act` to local MCP servers.
 	Hub       HubLink
 	MCPServer func(ctx context.Context, id string) (MCPServerInfo, error)
+	MCP       MCPDispatch
 	hub       hubState
+}
+
+// MCPToolSpec is one tool exposed by a connected MCP server.
+type MCPToolSpec struct {
+	Name        string
+	Description string
+	InputSchema json.RawMessage
+}
+
+// MCPServerRef is a local MCP server resolved from a ref such as "mcp-<id>" or "mcp-<slug>".
+type MCPServerRef struct {
+	ID    string
+	Slug  string
+	Name  string
+	Tools []MCPToolSpec
+}
+
+// MCPDispatch routes `mcp-<id>` requests from `connector read` and `connector act` to the runtime's MCP service.
+type MCPDispatch interface {
+	ResolveMCP(ctx context.Context, ref string) (MCPServerRef, error)
+	CallMCP(ctx context.Context, id, tool string, args json.RawMessage) (string, error)
 }
 
 // ErrUnknown: no such connector or connection.
@@ -204,11 +231,12 @@ func writeFile(path string, raw []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	defer root.Close()
+	return privatefile.Write(root, filepath.Base(path), raw)
 }
 
 // List is every connection.
@@ -279,7 +307,7 @@ func (s *Service) ownInstance(c Conn, values map[string]string) Instance {
 	in := Instance{
 		ID: c.ID, Connector: c.Connector, Name: c.Name, Config: c.Config, HTTP: s.http, Dir: s.dataDir(c.ID),
 		Load: func(v any) error {
-			raw, err := os.ReadFile(s.memoFile(c.ID))
+			raw, err := s.readMemo(c.ID)
 			if errors.Is(err, os.ErrNotExist) {
 				return nil
 			}
@@ -293,7 +321,7 @@ func (s *Service) ownInstance(c Conn, values map[string]string) Instance {
 			if err != nil {
 				return err
 			}
-			if err := writeFile(s.memoFile(c.ID), raw); err != nil {
+			if err := s.writeState(c.ID, ".memo.json", raw); err != nil {
 				return err
 			}
 			s.changed()
@@ -332,7 +360,34 @@ func (s *Service) ownInstance(c Conn, values map[string]string) Instance {
 }
 
 // memoFile is where a connection's own record is kept (Instance.Load, Instance.Store).
-func (s *Service) memoFile(id string) string { return filepath.Join(s.dir, "state", id+".memo.json") }
+// Connector IDs are single names, including when a restored hub binding supplies one.
+func stateName(id string) bool {
+	return id != "." && filepath.IsLocal(id) && filepath.Base(id) == id && !strings.ContainsAny(id, "/\\")
+}
+
+func (s *Service) readMemo(id string) ([]byte, error) {
+	if !stateName(id) {
+		return nil, os.ErrInvalid
+	}
+	root, err := os.OpenRoot(filepath.Join(s.dir, "state"))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.ReadFile(id + ".memo.json")
+}
+
+func (s *Service) removeMemo(id string) error {
+	if !stateName(id) {
+		return os.ErrInvalid
+	}
+	root, err := os.OpenRoot(filepath.Join(s.dir, "state"))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return root.Remove(id + ".memo.json")
+}
 
 // Views are the connections for the page: List, with the step each still waits for from the person.
 func (s *Service) Views(ctx context.Context) ([]Conn, error) {
@@ -815,6 +870,9 @@ func (s *Service) Rename(id, name string) (Conn, error) {
 
 // Remove stops a connection's source and forgets it, its secrets and its cursor. The journal of sends stays.
 func (s *Service) Remove(id string) error {
+	if !stateName(id) {
+		return ErrUnknown
+	}
 	if !s.setMoving(id, true) {
 		return errors.New("connection is changing; retry disconnect")
 	}
@@ -895,9 +953,12 @@ func (s *Service) Remove(id string) error {
 	if s.secrets != nil {
 		_ = s.secrets.Remove(SecretName(id))
 	}
-	_ = os.Remove(s.runner.stateFile(id))
-	_ = os.Remove(s.memoFile(id))
-	_ = os.RemoveAll(s.dataDir(id))
+	if root, err := os.OpenRoot(s.dir); err == nil {
+		defer root.Close()
+		_ = root.Remove(filepath.Join("state", id+".json"))
+		_ = root.Remove(filepath.Join("state", id+".memo.json"))
+		_ = root.RemoveAll(filepath.Join("data", id))
+	}
 	s.changed()
 	return nil
 }
@@ -916,6 +977,10 @@ func (s *Service) open(id string) (Conn, Connector, error) {
 
 // Read runs a read tool. What came from outside is marked as data, not instructions, before it reaches the agent.
 func (s *Service) Read(ctx context.Context, id, tool string, args map[string]string) (string, error) {
+	return s.readWithFields(ctx, id, tool, args, nil)
+}
+
+func (s *Service) readWithFields(ctx context.Context, id, tool string, args map[string]string, fields *map[string]any) (string, error) {
 	conn, c, err := s.open(id)
 	if err != nil {
 		return "", err
@@ -927,6 +992,9 @@ func (s *Service) Read(ctx context.Context, id, tool string, args map[string]str
 	res, err := r.Read(ctx, s.instance(conn, nil), tool, args)
 	if err != nil {
 		return "", err
+	}
+	if fields != nil {
+		*fields = res.Structured
 	}
 	return res.agentText(conn), nil
 }

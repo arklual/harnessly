@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MachineId } from '@/next/protocol/v2';
 import type { IDeckState } from '@/next/features/designly/deck/types';
 import type { ISiteStage } from '@/next/features/designly/site-view';
+import { ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
 
 const patchDeck = vi.fn();
 const putDeckNotes = vi.fn();
@@ -172,7 +173,7 @@ describe('deck shell', () => {
     const keys = [...document.querySelectorAll('.hx-deck__bar [data-k]')].map((el) =>
       el.getAttribute('data-k'),
     );
-    expect(keys).toEqual(['back', 'panel', 'comment', 'style', 'show', 'rec', 'download', 'share', 'more']);
+    expect(keys).toEqual(['show', 'rec', 'share', 'more']);
     // Without access to share, the share button is there but cannot be pressed.
     expect(document.querySelector<HTMLButtonElement>('[data-k="share"]')?.disabled).toBe(true);
   });
@@ -189,7 +190,7 @@ describe('deck shell', () => {
     const keys = [...document.querySelectorAll('.hx-deck__bar [data-k]')].map((el) =>
       el.getAttribute('data-k'),
     );
-    expect(keys).toEqual(['back', 'comment', 'download', 'share', 'full', 'more']);
+    expect(keys).toEqual(['comment', 'download', 'share', 'full', 'more']);
     expect(document.querySelector('.hx-deck__lmode')).not.toBeNull();
     key('f');
     expect(root().dataset.full).toBe('1');
@@ -226,11 +227,84 @@ describe('deck shell', () => {
       f.getAttribute('src'),
     );
     expect(sources).toEqual([
-      'https://slot.example/s2.dc.html',
-      'https://slot.example/s3.dc.html',
-      'https://slot.example/s1.dc.html',
+      'https://slot.example/s2.dc.html?dkv=v1',
+      'https://slot.example/s3.dc.html?dkv=v2',
+      'https://slot.example/s1.dc.html?dkv=v0',
     ]);
     expect(document.querySelectorAll('.hx-deck__frame[data-top="0"][data-on="0"]')).toHaveLength(2);
+  });
+
+  it('reloads the current slide cleanly through DeckStage when the board asks for tk:reload', () => {
+    view();
+    const first = document.querySelector<HTMLIFrameElement>('.hx-deck__frame')!;
+    fireEvent.load(first);
+    fromBoard({ type: 'tk:deck-ready', w: 1920, h: 1080, steps: 0 });
+    fromBoard({ type: 'tk:reload' });
+    const top = document.querySelector<HTMLIFrameElement>('.hx-deck__frame[data-top="1"]')!;
+    expect(top.getAttribute('src')).toBe('https://slot.example/s2.dc.html?dkv=v1-r1');
+    expect(first.dataset.on).toBe('1');
+  });
+
+  it('recovers from hub ServeReload (hl-preview-reload) instead of leaving a white slide', () => {
+    view();
+    const first = document.querySelector<HTMLIFrameElement>('.hx-deck__frame')!;
+    fireEvent.load(first);
+    fromBoard({ type: 'tk:deck-ready', w: 1920, h: 1080, steps: 0 });
+    fromBoard({ type: 'hl-preview-reload', path: '/a/acme/p/s2.dc.html' });
+    const top = document.querySelector<HTMLIFrameElement>('.hx-deck__frame[data-top="1"]')!;
+    expect(top.getAttribute('src')).toBe('https://slot.example/s2.dc.html?dkv=v1-r1');
+  });
+
+  it('mounts the chat terminal slot in standalone presentation mode and leaves it to the host in pane mode', () => {
+    const slot = vi.fn();
+    render(
+      <ChatTerminalSlotContext.Provider value={slot}>
+        <DeckView
+          machine={'m1' as MachineId}
+          id="acme"
+          title="Acme deck"
+          boards={boards}
+          path="s2.dc.html"
+          onGo={() => undefined}
+          src="https://slot.example/s2.dc.html"
+          frameSrc={(p) => `https://slot.example/${p}`}
+          slotError={null}
+          onReload={() => undefined}
+          onOpenDrawer={() => undefined}
+          fallback={null}
+          maxed={false}
+          onToggleMax={() => undefined}
+        />
+      </ChatTerminalSlotContext.Provider>,
+    );
+    expect(document.querySelector('.hx-deck > .hx-site__term')).not.toBeNull();
+    expect(slot).toHaveBeenCalledWith(document.querySelector('.hx-deck > .hx-site__term'));
+
+    cleanup();
+    slot.mockClear();
+    render(
+      <ChatTerminalSlotContext.Provider value={slot}>
+        <DeckView
+          machine={'m1' as MachineId}
+          id="acme"
+          title="Acme deck"
+          boards={boards}
+          path="s2.dc.html"
+          onGo={() => undefined}
+          src="https://slot.example/s2.dc.html"
+          frameSrc={(p) => `https://slot.example/${p}`}
+          slotError={null}
+          onReload={() => undefined}
+          onOpenDrawer={() => undefined}
+          fallback={null}
+          pane={{ onBack: () => undefined }}
+          maxed={false}
+          onToggleMax={() => undefined}
+        />
+      </ChatTerminalSlotContext.Provider>,
+    );
+    expect(document.querySelector('.hx-deck > .hx-site__term')).toBeNull();
+    expect(slot).not.toHaveBeenCalled();
   });
 
   it('shows the toolbar over a selected text and hides it while picking a place to comment', () => {
@@ -322,7 +396,7 @@ describe('deck shell', () => {
     view();
     expect(root().dataset.panel).toBe('off');
     expect(document.querySelector('.hx-deck-mdock .hx-deck-badge')?.textContent).toBe('1');
-    expect(document.querySelector('.hx-deck-subs__btn')).not.toBeNull();
+    expect(document.querySelector('.hx-deck-subs__btn')).toBeNull();
     fromBoard({
       type: 'tk:deck-select',
       tpl: 7,

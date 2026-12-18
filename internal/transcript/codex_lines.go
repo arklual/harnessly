@@ -1,10 +1,12 @@
 package transcript
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/imagecard"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
+	"github.com/ly-solutions/harnessly/internal/outputs"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -51,6 +54,7 @@ type codexInFlight struct {
 
 type codexMessage struct {
 	role, text, source, phase string
+	images                    []any
 }
 
 // codexState is what a parse carries from line to line: calls still waiting for their end, the shell calls whose output
@@ -120,6 +124,20 @@ func isCodexUserText(text string) bool {
 		!(strings.HasPrefix(t, "<") && (strings.Contains(t, "environment_context") || strings.Contains(t, "user_instructions")))
 }
 
+// Codex 0.177 embeds clipboard images between two separate input_text parts.
+// Only discard a matched wrapper around an actual image. Never read a path from the transcript.
+var codexImageStart = regexp.MustCompile(`^<image name=\[Image #\d+\](?: path="[^"]*")?>$`)
+var codexInlineImage = regexp.MustCompile(`^data:image/(?:png|jpeg|gif|webp);base64,.`)
+
+func codexImageWrapper(content []any, i int) bool {
+	if prop(content[i], "text") == "</image>" {
+		i -= 2
+	}
+	return i >= 0 && i+2 < len(content) && prop(content[i], "type") == "input_text" &&
+		codexImageStart.MatchString(safeString(prop(content[i], "text"))) &&
+		prop(content[i+1], "type") == "input_image" && prop(content[i+2], "type") == "input_text" && prop(content[i+2], "text") == "</image>"
+}
+
 // readCodexMessage is readCodexMessage of the previous runtime's Codex provider.
 func readCodexMessage(rtype string, payload *jsvalue.Object) *codexMessage {
 	if payload == nil {
@@ -148,7 +166,18 @@ func readCodexMessage(rtype string, payload *jsvalue.Object) *codexMessage {
 			want = "input_text"
 		}
 		var b strings.Builder
-		for _, part := range content {
+		for i, part := range content {
+			if m.role == "user" {
+				if prop(part, "type") == "input_image" {
+					if url, ok := prop(part, "image_url").(string); ok && codexInlineImage.MatchString(url) {
+						m.images = append(m.images, url)
+					}
+					continue
+				}
+				if codexImageWrapper(content, i) {
+					continue
+				}
+			}
 			text, isStr := prop(part, "text").(string)
 			if prop(part, "type") != want || !isStr {
 				continue
@@ -162,7 +191,7 @@ func readCodexMessage(rtype string, payload *jsvalue.Object) *codexMessage {
 	default:
 		return nil
 	}
-	if jscompat.Trim(m.text) == "" {
+	if jscompat.Trim(m.text) == "" && len(m.images) == 0 {
 		return nil
 	}
 	m.source = rtype
@@ -466,6 +495,11 @@ func (s *codexState) responseItem(p *jsvalue.Object, ts float64) []*jsvalue.Obje
 				args = v
 			}
 		}
+		if name == "request_user_input" || name == "RequestUserInput" {
+			if e := codexAskUserQuestion(args, callID, ts, s.syntheticCallID); e != nil {
+				return []*jsvalue.Object{e}
+			}
+		}
 		call := codexEntry("tool-call", ts, "toolUseId", callID, "toolName", name,
 			"summary", summarizeCodexCall(name, args), "status", "pending")
 		if imagecard.IsGenerate(name) {
@@ -491,13 +525,13 @@ func (s *codexState) responseItem(p *jsvalue.Object, ts float64) []*jsvalue.Obje
 			s.imageCall = ""
 		}
 		// A script that printed exec_command's whole answer shows the command's output, not the JSON around it.
-		text := codexPrinted(codexOutputText(prop(p, "output")))
+		text, linkText := codexPrinted(codexOutputText(prop(p, "output")))
 		result := codexEntry("tool-result", ts, "toolUseId", callID, "isError", false, "summary", summarizeCodexOutput(text))
 		if text != "" && cardResult(text) == "" {
 			setResultText(result, text)
 		}
 		// The addresses the output names, as Claude's results keep them: a delivered file, a page shown or read.
-		if links := resultLinks(text, false); len(links) > 0 {
+		if links := resultLinks(linkText, false); len(links) > 0 {
 			result.Set("links", links)
 		}
 		if rep, ok := codexPictureReport(text); ok {
@@ -532,6 +566,12 @@ func (s *codexState) responseItem(p *jsvalue.Object, ts float64) []*jsvalue.Obje
 			// Code mode: the script calls the real tools, so the entry says which ones.
 			d := codemode.Describe(input)
 			name, summary, images, commands = d.Tool, d.Summary, d.Images, d.Commands
+			// A file check and its hand-over often share a script. Keep the delivery
+			// tool visible to both the feed and the sources index. The result still
+			// has to contain the delivery record before either can show the file.
+			if i := slices.IndexFunc(d.MixedTools, outputs.IsDeliverTool); i >= 0 {
+				name = d.MixedTools[i]
+			}
 		}
 		call := codexEntry("tool-call", ts, "toolUseId", callID, "toolName", name,
 			"summary", summary, "status", status)
@@ -740,20 +780,10 @@ func (s *codexState) eventMsg(p *jsvalue.Object, ts float64) []*jsvalue.Object {
 		}
 		return one(codexEntry("plan", ts, "toolUseId", "", "markdown", md, "status", status))
 	case "request_user_input", "RequestUserInput":
-		question := safeString(prop(p, "question"))
-		if question == "" {
-			return nil
+		if e := codexAskUserQuestion(p, safeString(prop(p, "call_id")), ts, s.syntheticCallID); e != nil {
+			return one(e)
 		}
-		e := codexEntry("ask-user-question", ts)
-		toolUseID := safeString(prop(p, "call_id"))
-		if toolUseID == "" {
-			toolUseID = s.syntheticCallID()
-		}
-		e.Set("toolUseId", toolUseID)
-		e.Set("questions", []any{jsvalue.NewObject("question", question, "header", "", "options", []any{},
-			"multiSelect", false, "preview", false)})
-		e.Set("status", "pending")
-		return one(e)
+		return nil
 	case "item_completed":
 		item := prop(p, "item")
 		if prop(item, "type") == "Extension" && prop(item, "kind") == "image_gen.generation" {
@@ -980,7 +1010,11 @@ func (s *codexState) processItem(it codexItem) []*jsvalue.Object {
 		return []*jsvalue.Object{codexEntry("assistant-message", ts, "markdown", msg.text)}
 	}
 	if it.typ == "response_item" && msg != nil && msg.role == "user" {
-		return []*jsvalue.Object{codexEntry("user-message", ts, "text", msg.text)}
+		e := codexEntry("user-message", ts, "text", msg.text)
+		if len(msg.images) > 0 {
+			e.Set("images", msg.images)
+		}
+		return []*jsvalue.Object{e}
 	}
 	if it.typ == "event_msg" && prop(payload, "type") == "user_message" && msg == nil {
 		return nil
@@ -1101,11 +1135,12 @@ func codexOutputText(out any) string {
 // codexPrinted is an output with what a code-mode script printed of exec_command's answers ({"exit_code":0,"output":
 // "…"} on a line) put back as the command's own text: an address in a JSON string ends in an escaped «\n», not a
 // newline.
-func codexPrinted(text string) string {
+func codexPrinted(text string) (display, linkText string) {
 	if !strings.Contains(text, `"output"`) {
-		return text
+		return text, text
 	}
 	lines := strings.Split(text, "\n")
+	linkLines := slices.Clone(lines)
 	for i, line := range lines {
 		if !strings.HasPrefix(line, "{") {
 			continue
@@ -1118,9 +1153,13 @@ func codexPrinted(text string) string {
 		// Only exec_command's answer: a JSON line the command itself printed stays as it is.
 		if json.Unmarshal([]byte(line), &answer) == nil && answer.Output != nil && (answer.ExitCode != nil || answer.WallTime != nil) {
 			lines[i] = *answer.Output
+			linkLines[i] = ""
+			if bytes.Equal(bytes.TrimSpace(answer.ExitCode), []byte("0")) {
+				linkLines[i] = *answer.Output
+			}
 		}
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(lines, "\n"), strings.Join(linkLines, "\n")
 }
 
 // codexPictureReport finds the report of harnessly's picture tool in an output: at its start (a direct call) or on a
@@ -1140,4 +1179,71 @@ func codexPictureReport(text string) (imagecard.Report, bool) {
 		}
 	}
 	return imagecard.Report{}, false
+}
+
+// codexAskUserQuestion parses Codex's request_user_input (both modern questions:[...] and legacy flat question).
+func codexAskUserQuestion(p any, callID string, ts float64, synth func() string) *jsvalue.Object {
+	var qs []any
+	if rawList, ok := prop(p, "questions").([]any); ok && len(rawList) > 0 {
+		for _, item := range rawList {
+			qText := safeString(prop(item, "question"))
+			if qText == "" {
+				continue
+			}
+			header := safeString(prop(item, "header"))
+			multi := boolProp(item, "multiSelect") || boolProp(item, "is_multi_select") || boolProp(item, "isMultiSelect")
+			opts := codexQuestionOptions(prop(item, "options"))
+			qs = append(qs, jsvalue.NewObject("question", qText, "header", header, "options", opts,
+				"multiSelect", multi, "preview", false))
+		}
+	}
+	if len(qs) == 0 {
+		question := safeString(prop(p, "question"))
+		if question == "" {
+			return nil
+		}
+		opts := codexQuestionOptions(prop(p, "options"))
+		multi := boolProp(p, "multiSelect") || boolProp(p, "is_multi_select") || boolProp(p, "isMultiSelect")
+		qs = []any{jsvalue.NewObject("question", question, "header", safeString(prop(p, "header")), "options", opts,
+			"multiSelect", multi, "preview", false)}
+	}
+	e := codexEntry("ask-user-question", ts)
+	if callID == "" {
+		callID = synth()
+	}
+	e.Set("toolUseId", callID)
+	e.Set("questions", qs)
+	e.Set("status", "pending")
+	return e
+}
+
+func codexQuestionOptions(raw any) []any {
+	list, ok := raw.([]any)
+	if !ok || len(list) == 0 {
+		return []any{}
+	}
+	out := make([]any, 0, len(list))
+	for _, it := range list {
+		switch v := it.(type) {
+		case string:
+			if strings.TrimSpace(v) != "" {
+				out = append(out, jsvalue.NewObject("label", v, "description", ""))
+			}
+		default:
+			label := safeString(prop(it, "label"))
+			if label == "" {
+				label = safeString(prop(it, "title"))
+			}
+			if label == "" {
+				continue
+			}
+			out = append(out, jsvalue.NewObject("label", label, "description", safeString(prop(it, "description"))))
+		}
+	}
+	return out
+}
+
+func boolProp(v any, key string) bool {
+	b, _ := prop(v, key).(bool)
+	return b
 }

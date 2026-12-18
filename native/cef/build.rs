@@ -5,9 +5,11 @@ fn main() {
         "desktop_bootstrap",
         "desktop_add_workspace",
         "desktop_sign_in",
+        "desktop_sign_in_action",
         "desktop_open_workspace",
         "desktop_remove_workspace",
-        "desktop_request_permission",
+        "desktop_access",
+        "desktop_install_app",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()
@@ -25,7 +27,11 @@ fn build_xpc() {
 
     for source in [
         "macos/DesktopAgent.swift",
+        "macos/StartupWindow.swift",
+        "macos/DesktopInstallation.swift",
+        "macos/DesktopLegacyAgent.swift",
         "macos/DesktopAgent.h",
+        "macos/Microphone.swift",
         "../bridge/AgentXPCSigning.swift",
         "../bridge/AgentXPC.gen.h",
     ] {
@@ -37,41 +43,54 @@ fn build_xpc() {
         Ok("x86_64") => "x86_64",
         _ => panic!("Unsupported macOS architecture"),
     };
-    let status = Command::new("xcrun")
-        .args([
-            "swiftc",
-            "-target",
-            &format!("{arch}-apple-macosx14.0"),
-            "-swift-version",
-            "5",
-            "-O",
-            "-parse-as-library",
-            "-emit-library",
-            "-static",
-            "-module-name",
-            "HarnesslyDesktopAgent",
-            "-import-objc-header",
-            "macos/DesktopAgent.h",
-            "macos/DesktopAgent.swift",
-            "../bridge/AgentXPCSigning.swift",
-            "-o",
-        ])
+    let mut swift = Command::new("xcrun");
+    swift.args([
+        "swiftc",
+        "-target",
+        &format!("{arch}-apple-macosx14.0"),
+        "-swift-version",
+        "5",
+        "-O",
+        "-parse-as-library",
+        "-emit-library",
+        "-static",
+        "-module-name",
+        "HarnesslyDesktopAgent",
+        "-import-objc-header",
+        "macos/DesktopAgent.h",
+        "macos/DesktopAgent.swift",
+        "macos/StartupWindow.swift",
+        "macos/Microphone.swift",
+        "macos/DesktopInstallation.swift",
+        "macos/DesktopLegacyAgent.swift",
+        "../bridge/AgentXPCSigning.swift",
+    ]);
+    println!("cargo:rerun-if-changed=macos/EditorSmoke.swift");
+    if env::var_os("CARGO_FEATURE_SMOKE").is_some() {
+        swift.args(["-D", "HARNESSLY_INSTALL_SMOKE", "macos/EditorSmoke.swift"]);
+    }
+    let status = swift
+        .arg("-o")
         .arg(out.join("libharnessly_desktop_agent.a"))
         .status()
         .expect("run Swift compiler");
     assert!(status.success(), "build the app-side XPC client");
     println!("cargo:rerun-if-changed=macos/SparkleUpdates.m");
     let update_object = out.join("sparkle-updates.o");
-    let status = Command::new("xcrun")
-        .args([
-            "clang",
-            "-target",
-            &format!("{arch}-apple-macosx14.0"),
-            "-fobjc-arc",
-            "-c",
-            "macos/SparkleUpdates.m",
-            "-o",
-        ])
+    let mut clang = Command::new("xcrun");
+    clang.args([
+        "clang",
+        "-target",
+        &format!("{arch}-apple-macosx14.0"),
+        "-fobjc-arc",
+        "-c",
+        "macos/SparkleUpdates.m",
+    ]);
+    if env::var_os("CARGO_FEATURE_SMOKE").is_some() {
+        clang.arg("-DHARNESSLY_SPARKLE_SMOKE=1");
+    }
+    let status = clang
+        .arg("-o")
         .arg(&update_object)
         .status()
         .expect("run Objective-C compiler");
@@ -81,6 +100,9 @@ fn build_xpc() {
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=harnessly_desktop_agent");
     for framework in [
+        "AppKit",
+        "AVFoundation",
+        "CoreServices",
         "Foundation",
         "Security",
         "ServiceManagement",

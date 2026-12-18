@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/designkit/kitadd"
 	"github.com/ly-solutions/harnessly/internal/hub/api"
 	"github.com/ly-solutions/harnessly/internal/hub/appsview"
 	"github.com/ly-solutions/harnessly/internal/hub/buildinfo"
@@ -41,6 +42,13 @@ import (
 const shutdownGrace = 20 * time.Second
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == kitadd.SandboxHelperArg {
+		if err := kitadd.RunSandboxHelper(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	os.Exit(run(ctx, os.Args[1:], os.LookupEnv, os.Stdout, os.Stderr))
@@ -98,6 +106,8 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 		return runEnvSeed(ctx, args, lookup, stdout, stderr)
 	case "import-llm":
 		return runImportLLM(ctx, args, lookup, stdout, stderr)
+	case "postfilter-recovery":
+		return runRecovery(ctx, args, lookup, stdout, stderr)
 	case "doctor":
 		return runDoctor(ctx, args, lookup, stdout, stderr)
 	case "machine-code":
@@ -111,13 +121,17 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 	}
 }
 
-const usage = `usage: hub [serve | check-config | healthcheck | sites | storage migrate [--dry-run] [--remove-source] | store backup|gc|migrate | seed --file seed.yaml [--dry-run] | env-seed --file env.yaml [--dry-run] | design import-gateway [--dry-run] | import-llm [--apply] --persons a@example.org | doctor | schema snapshot [--dir d] [--postgres url] | machine-code --space <slug> --owner <email> [--profile p] | version]
+const usage = `usage: hub [serve | check-config | healthcheck | sites | storage migrate [--dry-run] [--remove-source] | store backup|gc|migrate | seed --file seed.yaml [--dry-run] | env-seed --file env.yaml [--dry-run] | design import-gateway [--dry-run] | import-llm [--apply] --persons a@example.org | postfilter-recovery --user ID --from RFC3339 --until RFC3339 [--dry-run | --apply-run ID] | doctor | schema snapshot [--dir d] [--postgres url] | machine-code --space <slug> --owner <email> [--profile p] | version]
 
 The hub is configured by HUB_* environment variables; see docs/hub/deploy.md.
 `
 
 // logger writes to w at the configured level.
 func logger(w io.Writer, level string) *slog.Logger {
+	return serverLogger(w, level, "text")
+}
+
+func serverLogger(w io.Writer, level, format string) *slog.Logger {
 	var l slog.Level
 	switch level {
 	case "debug":
@@ -127,12 +141,23 @@ func logger(w io.Writer, level string) *slog.Logger {
 	case "error":
 		l = slog.LevelError
 	}
-	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: l}))
+	opts := &slog.HandlerOptions{Level: l}
+	if format == "json" {
+		// Use the Elastic Common Schema event timestamp for JSON collectors.
+		opts.ReplaceAttr = func(groups []string, a slog.Attr) slog.Attr {
+			if len(groups) == 0 && a.Key == slog.TimeKey && a.Value.Kind() == slog.KindTime {
+				a.Key = "@timestamp"
+			}
+			return a
+		}
+		return slog.New(slog.NewJSONHandler(w, opts))
+	}
+	return slog.New(slog.NewTextHandler(w, opts))
 }
 
 // serve runs the hub until ctx ends. ready, when set, gets the address it listens on once it does.
 func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut io.Writer) error {
-	log := logger(logOut, cfg.LogLevel)
+	log := serverLogger(logOut, cfg.LogLevel, cfg.LogFormat)
 	slog.SetDefault(log)
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {

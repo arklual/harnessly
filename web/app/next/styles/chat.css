@@ -19,6 +19,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  contain: layout paint;
   padding: var(--hx-space-10) var(--hx-space-8) var(--hx-space-10);
 }
 .hx-feed__inner {
@@ -341,12 +342,7 @@
   gap: var(--hx-space-3);
   min-width: 0;
 }
-/* The answer of a turn watched while it worked comes in softly where the live line was. Opacity only: the feed holds
-   the reader's place by the answer's text (feed-anchor.ts), and a moving answer would move the feed with it. */
-.hx-answer[data-arrive='true'] {
-  animation: hx-fade-in 420ms var(--hx-ease-out) backwards;
-}
-/* A step that comes while the turn works rises into place; the live line under it glides down (now.tsx). */
+/* Animate only the new step. The status line stays still at the bottom. */
 .hx-work[data-live='true'] .hx-tool {
   animation: hx-msg-in 320ms var(--hx-ease-out) backwards;
 }
@@ -716,6 +712,11 @@
 .hx-work[aria-expanded='true'] .hx-work__body {
   grid-template-rows: 1fr;
 }
+/* The automatic live-to-final fold must settle in one layout. 'none' does
+   not interpolate to 0fr. Manual expansion still transitions from 0fr to 1fr. */
+.hx-work[data-live='true'] .hx-work__body {
+  grid-template-rows: none;
+}
 .hx-work__body > div {
   min-height: 0;
   overflow: hidden;
@@ -761,12 +762,28 @@
   font-size: var(--hx-text-sm);
   line-height: 20px;
   color: var(--hx-fg-2);
-  white-space: pre-line;
 }
 .hx-think > .hx-icon {
   flex: none;
   margin-top: 3px;
   color: var(--hx-warning);
+}
+.hx-think__body {
+  min-width: 0;
+  flex: 1;
+}
+:is(.hx-think, .hx-now__think) .hx-md {
+  gap: 6px;
+  font-size: var(--hx-text-sm);
+  line-height: 20px;
+  color: var(--hx-fg-2);
+}
+:is(.hx-think, .hx-now__think) .hx-md :is(h1, h2, h3, h4, h5, h6) {
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+}
+:is(.hx-think, .hx-now__think) .hx-md strong {
+  font-weight: var(--hx-weight-medium);
 }
 
 /* A tool step: one line, its output folds under it. */
@@ -1210,6 +1227,15 @@
   line-height: 24px;
   color: var(--hx-fg-1);
   overflow-wrap: anywhere;
+}
+/* One long message remains one measured feed row. Skip painting its off-screen blocks. */
+.hx-feed .hx-md[data-long='true'] > :is(p, blockquote, pre) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 1lh;
+}
+/* Measure the newest result at its real height before choosing the reading position. */
+.hx-thread > .hx-turnwrap:last-of-type .hx-answer .hx-md[data-long='true'] > :is(p, blockquote, pre) {
+  content-visibility: visible;
 }
 .hx-md :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre) {
   margin: 0;
@@ -2310,7 +2336,6 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hx-answer[data-arrive='true'],
   .hx-work[data-live='true'] .hx-tool,
   .hx-msg-user .hx-bubble,
   .hx-turnwrap[data-enter='true'],
@@ -3333,5 +3358,162 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   .hx-made__row,
   .hx-made__chev {
     transition: none;
+  }
+}
+
+/* Inline built-in browser preview card inside a turn's steps (HRN-2075). */
+.hx-bcard {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 396px;
+  margin: var(--hx-space-2) 0;
+  padding: 10px;
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-r-lg);
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 180ms var(--hx-ease-out);
+}
+.hx-bcard:hover:not(:disabled) {
+  border-color: var(--hx-border-strong);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+.hx-bcard:focus-visible {
+  outline: 2px solid var(--hx-accent);
+  outline-offset: 2px;
+}
+.hx-bcard:disabled {
+  cursor: default;
+}
+.hx-bcard__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+.hx-bcard__ico {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-2);
+}
+.hx-bcard__dot {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 2px solid var(--hx-bg-raised);
+  background: var(--hx-fg-4);
+}
+.hx-bcard[data-live='true'] .hx-bcard__dot {
+  background: var(--hx-green, #22c55e);
+  animation: hx-bcard-pulse 1.8s ease-in-out infinite;
+}
+.hx-bcard[data-err='true'] .hx-bcard__dot {
+  background: var(--hx-red, #ef4444);
+  animation: none;
+}
+.hx-bcard__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.hx-bcard__title {
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+  color: var(--hx-fg);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hx-bcard__sub {
+  font-size: var(--hx-text-xs);
+  color: var(--hx-fg-3);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hx-bcard__open {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--hx-fg-3);
+  transition:
+    color 140ms ease,
+    background-color 140ms ease;
+}
+.hx-bcard:hover:not(:disabled) .hx-bcard__open {
+  color: var(--hx-fg);
+  background: var(--hx-bg-hover);
+}
+.hx-bcard__view {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--hx-r-md);
+  border: 1px solid var(--hx-border);
+  background: var(--hx-bg-sunk);
+  overflow: hidden;
+}
+.hx-bcard__canvas,
+.hx-bcard__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+.hx-bcard__wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--hx-text-xs);
+  color: var(--hx-fg-3);
+}
+@keyframes hx-bcard-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.88);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-bcard,
+  .hx-bcard__open {
+    transition: none;
+  }
+  .hx-bcard[data-live='true'] .hx-bcard__dot {
+    animation: none;
   }
 }

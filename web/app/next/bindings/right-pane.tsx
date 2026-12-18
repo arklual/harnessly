@@ -57,6 +57,7 @@ import { deviceSiteOf } from '@/next/features/pane/device-site';
 import { DeviceSiteView } from '@/next/features/pane/device-site-view';
 import { opensOutside, openOutside } from '@/next/features/chat/pane-sites';
 import { useSubagents } from '@/next/bindings/subagents';
+import { AutomationPane, syncAutomationIntents } from '@/next/bindings/automation-chat';
 import { setPaneOpen } from '@/next/bindings/pane-open';
 import { usePaneOpenBeside } from '@/next/bindings/pane-beside';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
@@ -86,7 +87,11 @@ import { closeTerminal, loadOpenTarget, loadTasks, loadTerminals, openTerminal }
 import { machineApi, runtimeSocket } from '@/next/core/net/machine';
 import { useLinkRestored } from '@/next/stores/connection';
 import { nativeShell } from '@/next/lib/native/native';
-import { BROWSER_LOCATION_VIEW, supportsNativePane } from '@/next/features/browser/open-in-agent-browser';
+import {
+  BROWSER_LOCATION_VIEW,
+  OPEN_URL_VIEW,
+  supportsNativePane,
+} from '@/next/features/browser/open-in-agent-browser';
 import { useBackground } from '@/next/stores/conversation';
 import { hasFeature, useMachines } from '@/next/stores/machines';
 import type {
@@ -237,6 +242,8 @@ const tabInfo = (
   chat: string,
   appName: (id: string) => string | null,
 ): IPaneTab & { sub: string } => {
+  if (tab.kind === 'automation')
+    return { id: tab.id, icon: 'workflow', name: t('next.automation.label'), sub: '' };
   if (tab.kind === 'task')
     return {
       id: tab.id,
@@ -1216,6 +1223,7 @@ const PaneBody = (props: IPaneBodyProps) => {
       strip={props.strip}
     >
       {legacyTab && legacy.render(legacyTab.id)}
+      {tab?.kind === 'automation' && <AutomationPane key={tab.id} machine={conv.machineId} chat={conv.id} />}
       {tab?.kind === 'task' && <ChatTaskTab key={tab.id} target={tab.target} onOpen={props.onOpenTask} />}
       {onPinned && <PinnedAppTab machine={conv.machineId} conversation={conv.id} pinned={pinned} />}
       {launcher && launcherNode}
@@ -1678,14 +1686,20 @@ export const useRightPane = (
     requests: readonly IPaneRequest[],
     asked = false,
     quiet: ReadonlySet<IPaneRequest> = NO_REQUESTS,
+    fromAgent = false,
   ) => {
     if (!conv) return;
     const busy = !asked && open && state.active !== '' && state.active !== TOOLS_TAB;
     let tabs: IPaneTabs = state;
     let front: string | null = null;
     let show = false;
+    let nativeUrl: string | undefined;
     for (const request of requests) {
       const still = quiet.has(request);
+      const focusBoard = request.k === 'design' && !still && request.target !== null;
+      if (focusBoard) front = null;
+      if (still && request.k === 'design' && tabs.tabs.some((tab) => tab.kind === 'designly')) continue;
+      if (request.k === 'agent-browser' && request.nativeUrl) nativeUrl = request.nativeUrl;
       // Published app objects and built-in object URLs use the same mapping as an explicit click.
       const object =
         (request.k === 'legacy' && request.kind === 'artifacts') ||
@@ -1699,7 +1713,12 @@ export const useRightPane = (
             cwd: conv.cwd,
             nextId,
           })
-        : placeRequest(tabs, request, { busy: busy || still, cwd: conv.cwd, nextId });
+        : placeRequest(tabs, request, {
+            busy: (busy && !focusBoard) || still,
+            cwd: conv.cwd,
+            nextId,
+            fromAgent,
+          });
       tabs = placed.next;
       show = show || (placed.show && !still);
       const effect = placed.effect;
@@ -1723,6 +1742,9 @@ export const useRightPane = (
       used: opened.length > 0 ? markUsed(s.used, opened, Date.now()) : s.used,
       active,
       unread: tabs.unread.filter((x) => x !== active),
+      view: nativeUrl
+        ? { ...s.view, [BROWSER_LOCATION_VIEW]: 'mac', [OPEN_URL_VIEW]: { url: nativeUrl, at: Date.now() } }
+        : s.view,
     }));
     if (show && !phone) setOpen(true);
   };
@@ -1749,16 +1771,19 @@ export const useRightPane = (
     for (const { command } of intents)
       if (command.kind === 'open' && command.target && command.place) {
         // A board of a design opens the design on that board; any other place is a file's (a range, a time, a page).
-        if (command.tab === 'design') askBoard({ design: command.target, board: command.place });
-        else requestFilePlace(command.target, command.place);
+        if (command.tab === 'design') {
+          if (!command.auto && !command.from)
+            askBoard({ design: command.target, board: command.place, chat: convId });
+        } else requestFilePlace(command.target, command.place);
       }
     markIntents(intents);
     const { asked, quiet } = requestsOf(intents, besideDesign && !open);
-    applyRequests([...quiet, ...asked], false, new Set(quiet));
+    applyRequests([...quiet, ...asked], false, new Set(quiet), true);
   };
   // The designs the chat's agent works on (HRN-1501): with the person's words asking to edit one, it opens full screen.
   const [works, setWorks] = useState<{ conv: string | null; works: readonly IDesignWork[] }>(NO_WORKS);
   const listIntents = (intents: IPaneIntent[]) => {
+    if (conv && !besideDesign) syncAutomationIntents(conv.machineId, conv.id, intents);
     markIntents(intents);
     const next = designWorksOf(intents);
     setWorks((was) =>
@@ -1836,7 +1861,7 @@ export const useRightPane = (
       void loadOpenTarget(conv.machineId, conv.id, path).then((res) => {
         if (shownConv.current !== forConv) return;
         if ('ok' in res && res.value.tab === 'design') {
-          if (res.value.board) askBoard({ design: res.value.target, board: res.value.board });
+          if (res.value.board) askBoard({ design: res.value.target, board: res.value.board, chat: forConv });
           openDesign(res.value.target);
           return;
         }
@@ -1893,7 +1918,7 @@ export const useRightPane = (
         return placed.next.active;
       },
       design: (design, board) => {
-        if (board !== null) askBoard({ design, board });
+        if (board !== null) askBoard({ design, board, chat: convId });
         openDesign(design);
       },
       reveal: (id) => {
@@ -2030,6 +2055,7 @@ export const useRightPane = (
   const header = conv ? { open, onToggle: () => (open ? setOpen(false) : show()) } : null;
   const drawer = conv && (
     <PaneDrawer
+      key={paneKey}
       open={open}
       onClose={closePane}
       wide={maxed}
@@ -2142,6 +2168,7 @@ export const useRightPane = (
     />
   );
   return {
+    legacyTabId: legacy.tabId,
     header,
     drawer: drawer && (
       <>
@@ -2150,6 +2177,8 @@ export const useRightPane = (
       </>
     ),
     open,
+    layoutOpen: open,
+    maxed,
     sideFloat,
     openFile,
     openRef,

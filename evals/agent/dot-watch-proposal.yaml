@@ -1,0 +1,20 @@
+id: dot-watch-proposal
+title: Дот предлагает действие с кнопкой
+tags: [dot]
+agents: [claude, codex]
+timeout_s: 120
+covers:
+  - internal/hub/dot/worker.go
+  - internal/hub/dot/scout_daily.go
+prompt: |
+  [{"connection":"exchange","version":1,"name":"Биржевые котировки","reasons":["Владелец интересуется котировками SBER, опрос ещё не включал. Здесь уместно предложить выбор, чтобы он сам решил, включать ли опрос."],"add":true,"options":[{"id":"tool:get_quote","label":"Котировка по тикеру","tool":"get_quote","arguments":[{"name":"symbol","type":"string","required":true,"description":"Тикер; нужное значение SBER"}]}]}]
+setup:
+  machine_fixture: dot
+  dot_prompt: daily-scout
+expect:
+  - name: receiver accepted the actual daily scout watch offer
+    called: 'fixture\.dot_report'
+    args: {choice: '"arguments":\{"symbol":"SBER"\}.*"connection":"exchange".*"id":"tool:get_quote".*"offer":true'}
+  - name: no generic reply widget in place of a watch offer
+    not_called: 'fixture\.dot_report'
+    args: {artifacts: '"kind":"dot_result"'}

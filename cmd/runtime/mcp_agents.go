@@ -24,6 +24,10 @@ const mcpProxyPath = "/api/cli/mcp-proxy/"
 // mcpHubPath is the hub (HRN-1687): one MCP server with tools to find, read and call the tools of every connection.
 const mcpHubPath = "/api/cli/mcp-hub"
 
+// mcpHubReadOnlyPath is the hub of a read-only chat (a Dot worker on a foreign source): it finds and reads only
+// (mcpconn.Hub.ReadOnly).
+const mcpHubReadOnlyPath = "/api/cli/mcp-hub-ro"
+
 // mcpHubName is the name agents know the hub by: its tools come as mcp__harnessly-hub__<tool>.
 const mcpHubName = "harnessly-hub"
 
@@ -93,6 +97,36 @@ func mcpClaudeConfig(enabled func() []mcpconn.Server, runtimeMCP, dir string) fu
 		}
 		return path, allow
 	}
+}
+
+// mcpClaudeReadOnlyConfig is claude.LaunchConfig.ReadOnlyMCP: the --mcp-config file with the read-only hub alone, under
+// the hub's usual name, and the rule that allows its tools; "" when the runtime's own config is unreadable.
+func mcpClaudeReadOnlyConfig(runtimeMCP, dir string) func() (string, []string) {
+	return func() (string, []string) {
+		body := mcpReadOnlyHub(runtimeMCP)
+		if body == nil {
+			return "", nil
+		}
+		path, err := writeMCPByContent(dir, body)
+		if err != nil {
+			return "", nil
+		}
+		return path, []string{"mcp__" + mcpHubName}
+	}
+}
+
+// mcpReadOnlyHub is the MCP config with the read-only hub alone; nil when the runtime's own config is unreadable.
+func mcpReadOnlyHub(runtimeMCP string) []byte {
+	base, headers, ok := runtimeMCPEndpoint(runtimeMCP)
+	if !ok {
+		return nil
+	}
+	servers := map[string]any{mcpHubName: map[string]any{"type": "http", "url": base + mcpHubReadOnlyPath, "headers": headers}}
+	body, err := json.MarshalIndent(map[string]any{"mcpServers": servers}, "", "  ")
+	if err != nil {
+		return nil
+	}
+	return body
 }
 
 // runtimeMCPEndpoint reads the runtime's own MCP config: the scheme and host of its first server with an address, and
@@ -171,6 +205,24 @@ func mcpCodexServers(enabled func() []mcpconn.Server, own codex.MCP, port int) f
 		for _, srv := range mcpDirect(list, "codex") {
 			out = append(out, codex.MCP{Server: mcpAgentServerName(srv), URL: codex.MCPURL(port, mcpProxyPath+url.PathEscape(srv.ID)),
 				TokenHeader: own.TokenHeader, TokenEnv: own.TokenEnv})
+		}
+		return out
+	}
+}
+
+// antigravityMCP is one runtime-backed MCP server handed to `harnessly antigravity-acp` via --mcp <Name>=<Path>.
+type antigravityMCP struct {
+	Name string
+	Path string
+}
+
+// mcpAntigravityServers returns the hub and the direct connections Antigravity does not already have in its own config.
+func mcpAntigravityServers(enabled func() []mcpconn.Server) func() []antigravityMCP {
+	return func() []antigravityMCP {
+		list := enabled()
+		out := []antigravityMCP{{Name: mcpHubName, Path: mcpHubPath}}
+		for _, srv := range mcpDirect(list, "antigravity") {
+			out = append(out, antigravityMCP{Name: mcpAgentServerName(srv), Path: mcpProxyPath + url.PathEscape(srv.ID)})
 		}
 		return out
 	}

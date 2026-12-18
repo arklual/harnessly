@@ -33,7 +33,7 @@ var vendorModelsURL = map[string]string{
 }
 
 // VendorModelsEvery is how often the lists are asked again.
-const VendorModelsEvery = 6 * time.Hour
+const VendorModelsEvery = 15 * time.Minute
 
 // VendorModel is a model as the vendor lists it.
 type VendorModel struct {
@@ -220,6 +220,34 @@ func saveVendorModelsLocked() {
 	if os.WriteFile(tmp, raw, 0o600) == nil {
 		_ = os.Rename(tmp, vendorModels.file)
 	}
+}
+
+// SetVendorModels stores a model list already discovered for a vendor preset (for example by extproviders' API probe)
+// and persists it to vendor-models.json. Returns true when the kept list changed.
+func SetVendorModels(dir, profileID string, list []VendorModel) bool {
+	if profileID == "" || len(list) == 0 {
+		return false
+	}
+	if dir != "" {
+		loadVendorModels(dir)
+	}
+	vendorModels.Lock()
+	defer vendorModels.Unlock()
+	if vendorModels.Lists == nil {
+		vendorModels.Lists = map[string][]VendorModel{}
+	}
+	if vendorModels.At == nil {
+		vendorModels.At = map[string]int64{}
+	}
+	if slices.Equal(list, vendorModels.Lists[profileID]) {
+		return false
+	}
+	vendorModels.Lists[profileID] = slices.Clone(list)
+	vendorModels.At[profileID] = time.Now().Unix()
+	if vendorModels.file != "" {
+		saveVendorModelsLocked()
+	}
+	return true
 }
 
 // RefreshVendorModels asks each preset's vendor with a credential for its list, at most once in VendorModelsEvery

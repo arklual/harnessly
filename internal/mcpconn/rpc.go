@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/ly-solutions/harnessly/internal/journal"
 )
 
 // protocolVersion is the MCP revision the runtime asks for.
@@ -32,7 +34,7 @@ const (
 	maxTools     = 2000
 )
 
-// statusError is an HTTP answer that is not what MCP expects. 401 and 403 wrap ErrDenied, the rest ErrUnreachable.
+// statusError records an HTTP rejection before any JSON-RPC response was received.
 type statusError struct {
 	Status int
 	Header http.Header
@@ -43,8 +45,11 @@ func (e *statusError) Error() string {
 }
 
 func (e *statusError) Unwrap() error {
-	if e.Status == http.StatusUnauthorized || e.Status == http.StatusForbidden {
+	switch e.Status {
+	case http.StatusUnauthorized, http.StatusForbidden:
 		return ErrDenied
+	case http.StatusBadRequest, http.StatusMethodNotAllowed, http.StatusNotAcceptable, http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity:
+		return ErrBadRequest
 	}
 	return ErrUnreachable
 }
@@ -71,7 +76,7 @@ type rpcMsg struct {
 
 // reply finds the answer to request id in one JSON-RPC payload (an object or a batch); ok is false when the payload
 // is something else (a notification, a request of the server's).
-func reply(raw []byte, id int) (json.RawMessage, bool, error) {
+func reply(raw []byte, id int, header http.Header) (json.RawMessage, bool, error) {
 	raw = bytes.TrimSpace(raw)
 	var msgs []rpcMsg
 	if len(raw) > 0 && raw[0] == '[' {
@@ -91,7 +96,13 @@ func reply(raw []byte, id int) (json.RawMessage, bool, error) {
 			continue
 		}
 		if m.Error != nil {
-			return nil, true, fmt.Errorf("%w: JSON-RPC error %d", ErrUnreachable, m.Error.Code)
+			switch m.Error.Code {
+			case -32601, -32602:
+				message := oneLine(journal.Redact(redactHeaders(m.Error.Message, header)))
+				return nil, true, fmt.Errorf("%w: JSON-RPC %d: %s. Check tool_schema and correct the tool name or arguments", ErrBadRequest, m.Error.Code, message)
+			default:
+				return nil, true, fmt.Errorf("%w: JSON-RPC error %d", ErrUnreachable, m.Error.Code)
+			}
 		}
 		if m.Result == nil {
 			return nil, true, notMCP("reply without result")
@@ -99,6 +110,21 @@ func reply(raw []byte, id int) (json.RawMessage, bool, error) {
 		return m.Result, true, nil
 	}
 	return nil, false, nil
+}
+
+func redactHeaders(message string, header http.Header) string {
+	for _, values := range header {
+		for _, value := range values {
+			if value == "" {
+				continue
+			}
+			message = strings.ReplaceAll(message, value, "…")
+			if _, credential, ok := strings.Cut(value, " "); ok && credential != "" {
+				message = strings.ReplaceAll(message, credential, "…")
+			}
+		}
+	}
+	return message
 }
 
 // readEvents reads a text/event-stream and calls fn for each event until fn says stop or the stream ends.
@@ -162,6 +188,26 @@ func open(ctx context.Context, client *http.Client, t Transport, rawURL string, 
 	return &httpSession{client: client, url: rawURL, header: header}, nil
 }
 
+// Requests may carry connector-specific headers. Never forward them to
+// a different origin, even when the underlying client follows redirects.
+func sendSameOrigin(client *http.Client, req *http.Request) (*http.Response, error) {
+	origin := req.URL
+	if origin.User != nil || origin.Hostname() == "" || (origin.Scheme != "http" && origin.Scheme != "https") {
+		return nil, ErrBadRequest
+	}
+	c := *client
+	c.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) >= 10 || next.URL.User != nil || next.URL.Scheme != origin.Scheme || !strings.EqualFold(next.URL.Host, origin.Host) {
+			return http.ErrUseLastResponse
+		}
+		if client.CheckRedirect != nil {
+			return client.CheckRedirect(next, via)
+		}
+		return nil
+	}
+	return c.Do(req)
+}
+
 // sendOperation does not redirect a dispatched operation or offer its body for transport replay.
 func sendOperation(client *http.Client, req *http.Request) (*http.Response, error) {
 	once := *client
@@ -211,7 +257,7 @@ func (s *httpSession) request(ctx context.Context, msg rpcMsg) (*http.Response, 
 	if msg.Method == "tools/call" {
 		res, err = sendOperation(s.client, req)
 	} else {
-		res, err = s.client.Do(req)
+		res, err = sendSameOrigin(s.client, req)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnreachable, redactErr(err))
@@ -246,7 +292,7 @@ func (s *httpSession) call(ctx context.Context, method string, params any) (json
 			if event != "" && event != "message" {
 				return false, nil
 			}
-			result, ok, err := reply([]byte(data), id)
+			result, ok, err := reply([]byte(data), id, s.header)
 			if err != nil {
 				return true, err
 			}
@@ -267,7 +313,7 @@ func (s *httpSession) call(ctx context.Context, method string, params any) (json
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrUnreachable, err)
 		}
-		result, ok, err := reply(raw, id)
+		result, ok, err := reply(raw, id, s.header)
 		if err != nil {
 			return nil, err
 		}
@@ -320,7 +366,7 @@ func openSSE(ctx context.Context, client *http.Client, rawURL string, header htt
 	}
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("User-Agent", userAgent)
-	res, err := client.Do(req)
+	res, err := sendSameOrigin(client, req)
 	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("%w: %v", ErrUnreachable, redactErr(err))
@@ -367,7 +413,7 @@ func openSSE(ctx context.Context, client *http.Client, rawURL string, header htt
 			continue
 		}
 		ep, err := base.Parse(strings.TrimSpace(ev.data))
-		if err != nil || ep.Scheme != base.Scheme || ep.Host != base.Host {
+		if err != nil || ep.User != nil || ep.Scheme != base.Scheme || ep.Host != base.Host {
 			s.close()
 			return nil, notMCP("endpoint on another origin")
 		}
@@ -411,7 +457,7 @@ func (s *sseSession) post(ctx context.Context, msg rpcMsg) error {
 	if msg.Method == "tools/call" {
 		res, err = sendOperation(s.client, req)
 	} else {
-		res, err = s.client.Do(req)
+		res, err = sendSameOrigin(s.client, req)
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrUnreachable, redactErr(err))
@@ -438,7 +484,7 @@ func (s *sseSession) call(ctx context.Context, method string, params any) (json.
 		if ev.event != "" && ev.event != "message" {
 			continue
 		}
-		result, ok, err := reply([]byte(ev.data), id)
+		result, ok, err := reply([]byte(ev.data), id, s.header)
 		if err != nil {
 			return nil, err
 		}

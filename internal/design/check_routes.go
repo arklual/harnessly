@@ -1,7 +1,9 @@
 package design
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"strconv"
@@ -160,24 +162,44 @@ func writeAnswer(w http.ResponseWriter, a Answer) {
 			w.Header().Add(k, v)
 		}
 	}
-	var raw []byte
-	switch b := a.Body.(type) {
-	case nil:
-	case gate.Raw:
-		w.Header().Set("Content-Type", b.ContentType)
-		raw = b.Body
-	case json.RawMessage:
-		raw = b
-	default:
-		raw = nodejson.Marshal(b)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if a.Body == nil {
+		w.WriteHeader(a.Status)
+		return
 	}
-	if raw != nil && w.Header().Get("Content-Type") == "" {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if direct, ok := a.Body.(gate.Raw); ok {
+		// The only non-JSON answers are plain errors and PNG screenshots.
+		// Do not let a caller select an active document type.
+		switch direct.ContentType {
+		case "text/plain":
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		case "image/png":
+			if http.DetectContentType(direct.Body) != "image/png" {
+				http.Error(w, "invalid image", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+		default:
+			http.Error(w, "unsupported response type", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		w.WriteHeader(a.Status)
+		_, _ = io.Copy(w, bytes.NewReader(direct.Body))
+		return
 	}
+	raw, err := json.Marshal(a.Body)
+	if err != nil {
+		http.Error(w, "invalid JSON response", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if w.Header().Get("ETag") != "" {
+		w.Header().Set("ETag", nodejson.ETag(raw))
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
 	w.WriteHeader(a.Status)
-	if raw != nil {
-		_, _ = w.Write(raw)
-	}
+	_, _ = w.Write(raw)
 }
 
 // Shot is GET ?artifact=&file= — a screenshot of a design's check: the cover of a card and the report's thumbnails.
@@ -233,12 +255,27 @@ func (a *API) Thumb(w http.ResponseWriter, r *http.Request) {
 		go a.L.WarmThumbs(artifact)
 	}
 	file, current := ans.File, ans.Current
+	fresh := QueryString(r, "fresh") == "1"
 	// fresh=1 (a deck's strip, whose address already moves with the board's file) waits for the picture of this
-	// version: the earlier one, served without being kept, would stay in the strip as long as the address does.
-	if ans.Drawing != nil && (file == "" || QueryString(r, "fresh") == "1") {
-		if drawn, done := ans.Drawing.Wait(thumbWait); done && drawn != "" || file == "" {
+	// version: never fall back to an earlier picture with 200 OK, or the strip keeps it as long as the address does.
+	if ans.Drawing != nil && (file == "" || fresh) {
+		drawn, done := ans.Drawing.Wait(thumbWait)
+		if done && drawn != "" {
+			file, current = drawn, true
+		} else if fresh {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Retry-After", "3")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		} else if file == "" {
 			file, current = drawn, true
 		}
+	}
+	if fresh && !current {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
 	}
 	var data []byte
 	if file != "" {

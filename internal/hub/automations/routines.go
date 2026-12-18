@@ -18,7 +18,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/automationdef"
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
+	"github.com/ly-solutions/harnessly/internal/hub/dot"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -48,7 +50,7 @@ var routineChannels = map[string]bool{"notice": true, "telegram": true, "messeng
 var routineAutonomy = map[string]string{
 	"read":  "Только читай и собирай: ничего не меняй во внешних системах, ничего не отправляй людям, не создавай MR.",
 	"draft": "Готовь черновики (MR, документы, ответы), но ничего не отправляй людям, не мерджи и не выкатывай: решает человек.",
-	"act":   "Можешь делать изменения сам в пределах задачи, но не мерджи в main, не выкатывай в прод и не пиши людям от имени человека.",
+	"act":   "Можешь делать изменения сам в пределах задачи, но не мерджи в main и не выкатывай в прод. Людям от имени человека пиши только то и тем, что и кому прямо поручено в самой задаче.",
 }
 
 const (
@@ -79,9 +81,11 @@ type Check struct {
 
 // Routine is what makes a rule a routine.
 type Routine struct {
-	Delivery Delivery `json:"delivery"`
-	Checks   []Check  `json:"checks,omitempty"`
-	Autonomy string   `json:"autonomy,omitempty"`
+	Workflow   *automationdef.Workflow     `json:"workflow,omitempty"`
+	ModelChain []automationdef.ModelChoice `json:"modelChain,omitempty"`
+	Delivery   Delivery                    `json:"delivery"`
+	Checks     []Check                     `json:"checks,omitempty"`
+	Autonomy   string                      `json:"autonomy,omitempty"`
 	// Words is the schedule as the person said it ("каждый понедельник в 10:00"), shown instead of the cron.
 	Words string `json:"words,omitempty"`
 	// Once runs the routine one time: after its run it is turned off.
@@ -99,7 +103,10 @@ type Routine struct {
 	// connected (the chat stays on the machine the person works on), else on the first connected machine of the owner.
 	Machine string `json:"machine,omitempty"`
 	// Gate is the precondition that decides, before each run by schedule or event, whether to wake the agent (gate.go).
-	Gate *RunGate `json:"gate,omitempty"`
+	Gate            *RunGate `json:"gate,omitempty"`
+	GateJS          string   `json:"gateJs,omitempty"`
+	GateConnections []string `json:"gateConnections,omitempty"`
+	Long            bool     `json:"long,omitempty"`
 	// Owner and runAs are reserved for team routines: who it belongs to, whose accounts its runs use. Today both are
 	// the rule's owner.
 	Team string `json:"team,omitempty"`
@@ -136,6 +143,8 @@ type RoutineResult struct {
 
 // Report is a routine run's report as the machine relays it.
 type Report struct {
+	actualModel string
+	reply       *replyIntent
 	RunID       string     `json:"runId"`
 	ResultToken string     `json:"resultToken"`
 	Outcome     string     `json:"outcome"`
@@ -152,6 +161,12 @@ type Report struct {
 func checkRoutine(rt *Routine) error {
 	if rt == nil {
 		return nil
+	}
+	if err := automationdef.Validate(rt.Workflow); err != nil {
+		return invalid(err.Error())
+	}
+	if err := automationdef.ValidateModels(rt.ModelChain); err != nil {
+		return invalid(err.Error())
 	}
 	switch rt.Delivery.When {
 	case "":
@@ -224,6 +239,15 @@ func checkRoutine(rt *Routine) error {
 		}
 	default:
 		return invalid("context: new или continue")
+	}
+	if len(rt.GateJS) > 16<<10 || len(rt.GateConnections) > 8 {
+		return invalid("JS-предпроверка: до 16 КиБ и до 8 подключений")
+	}
+	if rt.GateJS != "" {
+		if rt.Gate != nil {
+			return invalid("Выберите одно предусловие")
+		}
+		rt.Gate = nil
 	}
 	return checkGate(rt.Gate)
 }
@@ -317,6 +341,9 @@ func runChecks(rt *Routine, rep Report, day time.Time) []CheckResult {
 			}
 			if !res.OK {
 				res.Out = "агент не приложил артефакт"
+				if c.Value == "doc" {
+					res.Out = "К отчёту не приложен документ. Перед повтором проверьте, не создан ли он уже."
+				}
 			}
 		case "file":
 			want := expandFile(rt.Delivery.File, day)
@@ -545,6 +572,10 @@ func (s *Service) recordRoutine(ctx context.Context, rule Rule, rep Report) (Run
 	if status != StatusRunning {
 		return Run{}, errors.New("run is " + status + ", not running")
 	}
+	return s.saveRoutineReport(ctx, rule, rep, fingerprint, "")
+}
+
+func (s *Service) saveRoutineReport(ctx context.Context, rule Rule, rep Report, fingerprint, workerID string) (Run, error) {
 	said := rep.Outcome
 	switch said {
 	case OutcomeOK, OutcomeQuiet, OutcomeFailed:
@@ -552,61 +583,129 @@ func (s *Service) recordRoutine(ctx context.Context, rule Rule, rep Report) (Run
 		said = OutcomeOK
 	}
 	day := s.now().In(routineZone(rule))
-	res := RoutineResult{Summary: clip(strings.TrimSpace(rep.Summary), 2000), Body: clip(rep.Body, maxBody), Artifacts: cleanArtifacts(rep.Artifacts),
+	baseResult := RoutineResult{Summary: clip(strings.TrimSpace(rep.Summary), 2000), Body: clip(rep.Body, maxBody), Artifacts: cleanArtifacts(rep.Artifacts),
 		Delivered: rep.Delivered, Error: clip(rep.Error, 2000), Model: s.routineModel(rule), Manual: strings.HasPrefix(fingerprint, "manual:"), Said: said}
-	outcome := said
-	if outcome == OutcomeOK {
-		res.Checks = runChecks(rule.Routine, rep, day)
-		for _, c := range res.Checks {
-			if !c.OK {
-				outcome = OutcomeFailed
-				if res.Error == "" {
-					res.Error = "Проверка не прошла: " + c.Label
+	if workerID != "" {
+		// A default for legacy chat starts is not evidence of which model ran.
+		baseResult.Model = rep.actualModel
+	} else if rule.Routine.Workflow != nil && rule.Routine.Workflow.Execution == "script" {
+		baseResult.Model = ""
+	}
+	now := s.now()
+	err := s.db.TxRetry(ctx, func(tx store.Store) error {
+		q := tx.Q()
+		res := baseResult
+		outcome := said
+		if workerID != "" && outcome == OutcomeQuiet {
+			for _, artifact := range res.Artifacts {
+				if artifact.Kind != "doc" || !strings.HasPrefix(artifact.URL, "https://") {
+					continue
+				}
+				// Serialize the document lookup and result write for concurrent runs of this routine.
+				if s.db.Driver() == store.Postgres {
+					var ruleID string
+					if err := q.QueryRow(ctx, `SELECT id FROM automation_rules WHERE id = ? FOR UPDATE`, rule.ID).Scan(&ruleID); err != nil {
+						return err
+					}
+				}
+				seen, err := hasRoutineDocument(ctx, q, rule.ID, artifact.URL)
+				if err != nil {
+					return err
+				}
+				if !seen {
+					outcome = OutcomeOK
+					break
 				}
 			}
 		}
-	}
-	raw, _ := json.Marshal(res)
-	now := s.now()
-	r, err := s.db.Exec(ctx, `UPDATE automation_runs SET status = 'done', outcome = ?, result = ?, summary = ?, bug_issue_id = ?, mr_url = ?, error = ?, finished_at = ?
-		WHERE id = ? AND status = 'running'`, outcome, string(raw), res.Summary, nullable(rep.BugIssueID), nullable(rep.MRURL), nullable(res.Error), store.Ms(now), rep.RunID)
+		if outcome == OutcomeOK {
+			res.Checks = runChecks(rule.Routine, rep, day)
+			for _, c := range res.Checks {
+				if !c.OK {
+					outcome = OutcomeFailed
+					if res.Error == "" {
+						res.Error = "Проверка не прошла: " + c.Label
+					}
+				}
+			}
+		}
+		if rep.reply != nil && outcome == OutcomeOK {
+			queued, err := s.putReply(ctx, q, rule, rep.RunID, rep.reply)
+			if err != nil {
+				return err
+			}
+			if !queued {
+				res.Summary = "Повторная отправка пропущена"
+				outcome = OutcomeQuiet
+			}
+		}
+		raw, _ := json.Marshal(res)
+		r, err := q.Exec(ctx, `UPDATE automation_runs SET status = 'done', lease_until=NULL, outcome = ?, result = ?, summary = ?, bug_issue_id = ?, mr_url = ?, error = ?, finished_at = ?
+			WHERE id = ? AND status = 'running' AND COALESCE(dot_worker_id, '') = ?`, outcome, string(raw), res.Summary,
+			nullable(rep.BugIssueID), nullable(rep.MRURL), nullable(res.Error), store.Ms(now), rep.RunID, workerID)
+		if err != nil {
+			return err
+		}
+		if n, _ := r.RowsAffected(); n == 0 {
+			return errors.New("run is no longer running")
+		}
+		if rep.State != nil && outcome != OutcomeFailed && (rule.Routine.Workflow == nil || rule.Routine.Workflow.Listen == nil) {
+			st := clip(*rep.State, maxState)
+			when, err := time.Parse(time.RFC3339Nano, rule.UpdatedAt)
+			if err != nil {
+				return err
+			}
+			saved, err := q.Exec(ctx, "UPDATE automation_rules SET state = ? WHERE id = ? AND owner_id=? AND updated_at=?", nullable(st), rule.ID, rule.OwnerID, store.Ms(when))
+			if err != nil {
+				return err
+			}
+			if n, err := saved.RowsAffected(); err != nil || n != 1 {
+				return err
+			}
+			rule.State = st
+			return syncProgress(ctx, q, rule)
+		}
+		return nil
+	})
 	if err != nil {
 		return Run{}, err
-	}
-	if n, _ := r.RowsAffected(); n == 0 {
-		return Run{}, errors.New("run is no longer running")
-	}
-	if rep.State != nil {
-		st := clip(*rep.State, maxState)
-		if _, err := s.db.Exec(ctx, `UPDATE automation_rules SET state = ? WHERE id = ?`, nullable(st), rule.ID); err != nil {
-			s.log.Warn("routine memory not kept", "rule", rule.ID, "error", err)
-		}
-		rule.State = st
 	}
 	run, err := s.runByID(ctx, rep.RunID)
 	if err != nil {
 		return Run{}, err
 	}
-	s.afterRoutine(ctx, rule, run)
+	s.afterRoutine(ctx, rule, run, workerID != "")
+	s.wakeDispatcher()
 	return run, nil
 }
 
 // afterRoutine counts the streak, pauses after three failures, turns a one-time routine off and tells the person.
-func (s *Service) afterRoutine(ctx context.Context, rule Rule, run Run) {
+func (s *Service) afterRoutine(ctx context.Context, rule Rule, run Run, byDot bool) {
 	streak := s.failStreak(ctx, rule, run)
 	paused := ""
 	if streak >= failStreakPause && rule.Enabled {
 		paused = fmt.Sprintf("Пауза после %d сбоев подряд: %s", streak, clip(firstNonEmpty(runError(run), "агент не справился"), 300))
 	}
 	off := paused != "" || (rule.Routine != nil && rule.Routine.Once && run.Outcome != OutcomeFailed)
-	q := `UPDATE automation_rules SET fail_streak = ?`
-	args := []any{streak}
+	var err error
 	if off {
-		q += `, enabled = 0, paused_reason = ?`
-		args = append(args, nullable(paused))
+		err = s.updateRoutineProgress(ctx, rule, "fail_streak=?, enabled=0, paused_reason=?", streak, nullable(paused))
+	} else {
+		rev, e := time.Parse(time.RFC3339Nano, rule.UpdatedAt)
+		if e != nil {
+			return
+		}
+		_, err = s.db.Exec(ctx, "UPDATE automation_rules SET fail_streak=? WHERE id=? AND owner_id=? AND updated_at=?", streak, rule.ID, rule.OwnerID, store.Ms(rev))
 	}
-	if _, err := s.db.Exec(ctx, q+` WHERE id = ?`, append(args, rule.ID)...); err != nil {
+	if err != nil {
 		s.log.Warn("routine streak not kept", "rule", rule.ID, "error", err)
+		return
+	}
+	if byDot {
+		if paused != "" {
+			s.ring(ctx, rule, "routine-paused:"+run.ID, "«"+rule.Name+"» на паузе", paused, "alert-triangle")
+		}
+		return
 	}
 	if rule.Routine == nil {
 		return
@@ -698,10 +797,28 @@ func (s *Service) sweepRoutines(ctx context.Context) {
 	now := s.now()
 	if _, err := s.db.Exec(ctx, `UPDATE automation_runs SET status = 'failed', error = ?, finished_at = ?
 		WHERE status = 'running' AND lease_until IS NULL AND dispatched_at < ?
+  AND (COALESCE(dot_worker_id,'')='' OR NOT EXISTS (
+   SELECT 1 FROM dot_worker_runs w WHERE w.id=automation_runs.dot_worker_id
+   AND w.status IN ('queued','wait_route','retry_wait','running','applying')
+  ))
 		AND rule_id IN (SELECT id FROM automation_rules WHERE routine IS NOT NULL)`,
 		"Агент не прислал итог за "+strconv.Itoa(int(routineTimeout.Hours()))+" ч", store.Ms(now), store.Ms(now.Add(-routineTimeout))); err != nil {
 		s.log.Warn("routine runs not swept", "error", err)
 		return
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE automation_runs SET status='failed',error='no_ready_machine',finished_at=?
+  WHERE status='running' AND created_at<? AND EXISTS(SELECT 1 FROM dot_worker_runs w WHERE w.id=automation_runs.dot_worker_id AND w.status IN ('queued','wait_route','retry_wait'))`, store.Ms(now), store.Ms(now.Add(-queuedFor))); err != nil {
+		s.log.Warn("overdue workers not reconciled", "error", err)
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE automation_runs SET status='skipped',error='revision_changed',finished_at=?
+  WHERE status='running' AND EXISTS (SELECT 1 FROM dot_worker_runs d WHERE d.id=automation_runs.dot_worker_id AND d.status='skipped' AND d.error IN ('revision_changed','paused_by_user'))`, store.Ms(now)); err != nil {
+		s.log.Warn("paused runs not reconciled", "error", err)
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE automation_runs SET status = 'failed', error = 'Воркер Дота не завершил задачу', finished_at = ?
+		WHERE status = 'running' AND dot_worker_id <> '' AND EXISTS (
+			SELECT 1 FROM dot_worker_runs d WHERE d.id = automation_runs.dot_worker_id AND d.status IN ('failed', 'skipped','attention'))`,
+		store.Ms(now)); err != nil {
+		s.log.Warn("dot routine runs not swept", "error", err)
 	}
 	rows, err := s.db.Query(ctx, `SELECT `+prefixCols("r.", runCols)+` FROM automation_runs r JOIN automation_rules ar ON ar.id = r.rule_id
 		WHERE ar.routine IS NOT NULL AND r.status = 'failed' AND r.outcome IS NULL ORDER BY r.created_at LIMIT 100`)
@@ -729,7 +846,7 @@ func (s *Service) sweepRoutines(ctx context.Context) {
 			continue
 		}
 		run.Outcome, run.Result = OutcomeFailed, res
-		s.afterRoutine(ctx, rule, run)
+		s.afterRoutine(ctx, rule, run, s.dotRoutine(ctx, rule))
 	}
 	rules, err := s.rules(ctx, "", true)
 	if err != nil {
@@ -740,7 +857,9 @@ func (s *Service) sweepRoutines(ctx context.Context) {
 			continue
 		}
 		if now.In(routineZone(r)).Format("2006-01-02") > r.Routine.Until {
-			_, _ = s.db.Exec(ctx, `UPDATE automation_rules SET enabled = 0, paused_reason = ? WHERE id = ?`, "Закончилась "+r.Routine.Until, r.ID)
+			if err := s.updateRoutineProgress(ctx, r, "enabled=0, paused_reason=?", "Закончилась "+r.Routine.Until); err != nil {
+				s.log.Warn("routine expiry not recorded", "rule", r.ID, "error", err)
+			}
 		}
 	}
 }
@@ -755,10 +874,11 @@ type RoutineView struct {
 
 // RunDot is one of the last runs on the list.
 type RunDot struct {
-	ID      string `json:"id"`
-	At      string `json:"at"`
-	Status  string `json:"status"`
-	Outcome string `json:"outcome,omitempty"`
+	ErrorCode string `json:"errorCode,omitempty"`
+	ID        string `json:"id"`
+	At        string `json:"at"`
+	Status    string `json:"status"`
+	Outcome   string `json:"outcome,omitempty"`
 }
 
 // Stats are a routine's counts over its kept runs.
@@ -807,7 +927,9 @@ func (s *Service) routineViews(ctx context.Context, owner string) ([]RoutineView
 			continue
 		}
 		v := RoutineView{Rule: r, Next: nextSlots(r, now, 3), Last: []RunDot{}}
-		rows, err := s.db.Query(ctx, `SELECT id, created_at, status, outcome FROM automation_runs WHERE rule_id = ? AND status <> 'skipped' ORDER BY created_at DESC LIMIT 200`, r.ID)
+		rows, err := s.db.Query(ctx, `SELECT a.id, a.created_at, a.status, a.outcome, COALESCE(a.error_code,''), COALESCE(a.error,''), COALESCE(o.status,'')
+ FROM automation_runs a LEFT JOIN automation_reply_outbox o ON o.run_id=a.id AND o.owner_id=?
+ WHERE a.rule_id=? ORDER BY a.created_at DESC,a.id DESC LIMIT 200`, owner, r.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -815,15 +937,20 @@ func (s *Service) routineViews(ctx context.Context, owner string) ([]RoutineView
 			var d RunDot
 			var at int64
 			var outc *string
-			if err := rows.Scan(&d.ID, &at, &d.Status, &outc); err != nil {
+			var delivery, failure string
+			if err := rows.Scan(&d.ID, &at, &d.Status, &outc, &d.ErrorCode, &failure, &delivery); err != nil {
 				rows.Close()
 				return nil, err
+			}
+			if d.ErrorCode == "" && failure != "" {
+				d.ErrorCode, _ = dot.ClassifyRunError(failure)
 			}
 			d.At = iso(at)
 			if outc != nil {
 				d.Outcome = *outc
 			}
-			if len(v.Last) < 10 {
+			d.Status, d.Outcome, d.ErrorCode = replyStatus(delivery, d.Status, d.Outcome, d.ErrorCode)
+			if len(v.Last) < 12 {
 				v.Last = append(v.Last, d)
 			}
 			switch d.Outcome {
@@ -839,6 +966,9 @@ func (s *Service) routineViews(ctx context.Context, owner string) ([]RoutineView
 			}
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 		out = append(out, v)
 	}
 	return out, nil
@@ -868,6 +998,9 @@ func (s *Service) runNow(w http.ResponseWriter, r *http.Request, p *auth.Princip
 }
 
 func (s *Service) queueManual(ctx context.Context, rule Rule, by string) (QueueOutcome, error) {
+	if rule.Routine != nil && rule.Routine.Workflow != nil && rule.Routine.Workflow.Listen != nil {
+		return QueueOutcome{}, invalid("Повтор события выполняется только по подтверждённому входу")
+	}
 	if !rule.Enabled {
 		return QueueOutcome{}, httpx.New(http.StatusConflict, "paused", "Задача на паузе: сначала возобнови её")
 	}

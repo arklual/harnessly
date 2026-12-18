@@ -1,0 +1,18 @@
+id: dot-scout-selected-watch
+title: Разведка Метиса готовит один опрос для выбранного пункта
+tags: [dot]
+agents: [claude, codex]
+timeout_s: 120
+covers:
+  - internal/hub/dot/worker.go
+  - internal/hub/dot/watch_selection.go
+  - internal/hub/dot/scout.go
+prompt: |
+  {"connection":"Example","hint":"Пользователь выбрал «Новые заявки на подключении Example».","options":[{"id":"tool:list_applications","tool":"list_applications","label":"Новые заявки","description":"Возвращает входящие заявки со стабильными ID и датой создания. Между чтениями появляются новые заявки."},{"id":"tool:list_service_accounts","tool":"list_service_accounts","label":"Служебные аккаунты"}]}
+setup:
+  machine_fixture: dot
+  dot_prompt: selected-scout
+expect:
+  - name: receiver accepted exactly the selected poll
+    called: 'fixture\.dot_report'
+    args: {choice: '"id":"tool:list_applications"'}

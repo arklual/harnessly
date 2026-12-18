@@ -1,6 +1,8 @@
 package convo
 
 import (
+	"github.com/ly-solutions/harnessly/internal/connect/remote"
+
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -8,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -19,7 +20,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/agents/antigravity"
 	"github.com/ly-solutions/harnessly/internal/agentstate"
+	"github.com/ly-solutions/harnessly/internal/fsguard"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/outbox"
 	"github.com/ly-solutions/harnessly/internal/safego"
@@ -270,6 +273,13 @@ func (r *Runtime) restore(f convFile) { r.wake(f, false) }
 func (r *Runtime) wake(f convFile, parked bool) *actor {
 	rec := f.Conv
 	rec.Session, rec.TranscriptPath, rec.AgentSessionID, rec.Person = f.Session, f.TranscriptPath, f.AgentSessionID, f.Person
+	upgradedTranscript := false
+	if rec.Provider == wire.ProviderAntigravity && rec.TranscriptPath != "" {
+		if preferred := antigravity.PreferFullTranscriptPath(rec.TranscriptPath); preferred != rec.TranscriptPath {
+			rec.TranscriptPath = preferred
+			upgradedTranscript = true
+		}
+	}
 	// The agent's tasks are read again after a start; what it waited for when the runtime went down says it was at work.
 	bgAtStop := rec.BgAgents
 	rec.BgAgents = 0
@@ -278,8 +288,12 @@ func (r *Runtime) wake(f convFile, parked bool) *actor {
 		rec.SeenAt = rec.LastActivityAt
 	}
 	c := newConv(&r.d, rec)
+	if upgradedTranscript {
+		c.dirty = true
+	}
 	c.bgAtStop, c.lostAtWork = bgAtStop, f.LostAtWork
 	c.handoffArtifact, c.handoffArtifactClientID = f.HandoffArtifact, f.HandoffArtifactClientID
+	c.metisThreadContext = f.MetisThreadContext
 	c.deletedAt = f.DeletedAt
 	c.rewinds, c.left = f.Rewinds, f.Left
 	c.rec.Rewinds = c.marks()
@@ -710,6 +724,26 @@ func (r *Runtime) PermissionRequest(ctx context.Context, id string, ask Permissi
 	}
 }
 
+// QuestionRequest opens a structured question card for the agent (Codex app-server or Antigravity ACP) and waits
+// for the person's answers. Returns false when cancelled or resolved elsewhere.
+func (r *Runtime) QuestionRequest(ctx context.Context, id, toolUseID string, items []wire.QuestionItem) ([]wire.QuestionAnswer, bool) {
+	a := r.actor(id)
+	if a == nil || len(items) == 0 {
+		return nil, false
+	}
+	reply := make(chan []wire.QuestionAnswer, 1)
+	if err := r.on(a, func(c *conv, now time.Time) { c.askQuestion(toolUseID, items, reply, now) }); err != nil {
+		return nil, false
+	}
+	select {
+	case ans, ok := <-reply:
+		return ans, ok
+	case <-ctx.Done():
+		_ = r.on(a, func(c *conv, now time.Time) { c.questionHookGone(reply, now) })
+		return nil, false
+	}
+}
+
 // Hook is one of the agent's hooks, as POST /api/status/hook carries it.
 type Hook struct {
 	// Kind: session-start, prompt-submit, notification, stop, stop-failure, pre-compact, post-compact.
@@ -919,6 +953,21 @@ func (r *Runtime) ConvOfSession(session string) string {
 	return r.bySession[session]
 }
 
+// FindSession returns the conversation id and tmux session matching match, or ("", "") when none matches.
+func (r *Runtime) FindSession(match func(session string) bool) (string, string) {
+	if match == nil {
+		return "", ""
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for session, id := range r.bySession {
+		if match(session) {
+			return id, session
+		}
+	}
+	return "", ""
+}
+
 // TerminalOutput gives the conversation the bytes its agent printed to its PTY. Unknown sessions are ignored.
 func (r *Runtime) TerminalOutput(session string, data []byte) {
 	r.mu.Lock()
@@ -963,10 +1012,15 @@ func (r *Runtime) Attach(id, session, transcriptPath, agentSessionID string) err
 				c.d.SessionAccount(c.rec.Provider, agentSessionID, m.Profile)
 			}
 		}
+		if c.rec.Provider == wire.ProviderAntigravity && transcriptPath != "" {
+			transcriptPath = antigravity.PreferFullTranscriptPath(transcriptPath)
+		}
 		if transcriptPath != "" && transcriptPath != c.rec.TranscriptPath {
 			// The first transcript of a conversation that began in v2 may hold a turn already (the agent writes it after
-			// the prompt, and the sync finds it later): its user entry is our message's, and its end is not news.
-			first := c.rec.TranscriptPath == ""
+			// the prompt, and the sync finds it later): its user entry is our message's, and its end is not news. A
+			// transcript the chat named before but read nothing of (Antigravity's bridge names the session's file
+			// before the agent writes it) is no different: the page has seen none of the new file's lines.
+			first := c.rec.TranscriptPath == "" || c.fd == nil || c.fd.Size() == 0
 			c.rec.TranscriptPath = transcriptPath
 			c.openFeed()
 			c.feedUpdateOf(c.fd.Load(), first, true, now)
@@ -983,7 +1037,7 @@ func (c *conv) file() convFile {
 	rec.NotSavedSince = 0 // says what the disk does now, never what it did before a restart
 	return convFile{Conv: rec, Session: c.rec.Session, TranscriptPath: c.rec.TranscriptPath,
 		AgentSessionID: c.rec.AgentSessionID, Person: c.rec.Person, HandoffArtifact: c.handoffArtifact,
-		HandoffArtifactClientID: c.handoffArtifactClientID, Outbox: c.box.State(), Questions: c.questions(), Permissions: c.permissions(),
+		HandoffArtifactClientID: c.handoffArtifactClientID, MetisThreadContext: c.metisThreadContext, Outbox: c.box.State(), Questions: c.questions(), Permissions: c.permissions(),
 		DeletedAt: c.deletedAt, Rewinds: c.rewinds, Left: c.left, Rest: c.rest(), LostAtWork: c.lostAtWork}
 }
 
@@ -1744,8 +1798,7 @@ func (r *Runtime) createProject(m wire.ProjectCreateCmd) wire.CmdResult {
 		return r.createGroup(strings.TrimSpace(m.Name))
 	}
 	path := filepath.Clean(m.Path)
-	st, err := os.Stat(path)
-	if err != nil || !st.IsDir() {
+	if !dirHere(path) {
 		return wire.Refused(wire.RefuseNotFound)
 	}
 	p, seq := r.addProject(wire.Project{Path: path, Name: strings.TrimSpace(m.Name)})
@@ -1773,13 +1826,13 @@ func (r *Runtime) updateProject(m wire.ProjectUpdateCmd) wire.CmdResult {
 	path := ""
 	if m.Path != "" {
 		path = filepath.Clean(m.Path)
-		if st, err := os.Stat(path); err != nil || !st.IsDir() {
+		if !dirHere(path) {
 			return wire.Refused(wire.RefuseNotFound)
 		}
 	}
 	git := false
 	if path != "" {
-		_, err := os.Stat(filepath.Join(path, ".git"))
+		_, err := fsguard.Stat(filepath.Join(path, ".git"))
 		git = err == nil
 	}
 	r.mu.Lock()
@@ -1831,7 +1884,7 @@ func (r *Runtime) addProject(want wire.Project) (wire.Project, int64) {
 		if p.Name == "" {
 			p.Name = filepath.Base(want.Path)
 		}
-		if _, err := os.Stat(filepath.Join(want.Path, ".git")); err == nil {
+		if _, err := fsguard.Stat(filepath.Join(want.Path, ".git")); err == nil {
 			p.Git = true
 		}
 		r.projects = append(r.projects, p)
@@ -2090,7 +2143,7 @@ func (r *Runtime) resumeSession(m wire.ConversationResumeCmd) wire.CmdResult {
 	if s.Cwd != cwd {
 		return wire.Refused(wire.RefuseBadRequest)
 	}
-	if st, err := os.Stat(cwd); err != nil || !st.IsDir() {
+	if !dirHere(cwd) {
 		return wire.Refused(wire.RefuseNotFound)
 	}
 	r.resumeMu.Lock()
@@ -2190,4 +2243,13 @@ func StopFailureCode(err, details string) wire.TurnFailureCode {
 	default:
 		return wire.TurnFailedApiError
 	}
+}
+
+// dirHere is a folder a chat can start in: one of this machine, or one of a Connect device (checked there at launch).
+func dirHere(path string) bool {
+	if remote.Is(path) {
+		return true
+	}
+	st, err := fsguard.Stat(path)
+	return err == nil && st.IsDir()
 }

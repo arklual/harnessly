@@ -4,7 +4,6 @@
 // HRN-1456: a screen may hold two fields of one draft at once (Sinopia's folded field and its open chat), each
 // listening on the window. A drop is taken once, by a field the person can see; the same file twice in it is one.
 import { useEffect, useEffectEvent, useState, type RefObject } from 'react';
-import { distinctFiles } from '@/next/features/composer/distinct-files';
 
 /** The drops a field has taken. */
 const dropped = new WeakSet<Event>();
@@ -29,15 +28,15 @@ export const useFileDrop = (
     const carries = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
     const enter = (event: DragEvent) => {
       if (!carries(event)) return;
+      if (depth === 0) setDropping(true);
       depth += 1;
-      setDropping(true);
     };
     const over = (event: DragEvent) => {
       if (carries(event)) event.preventDefault();
     };
     const leave = (event: DragEvent) => {
-      if (!carries(event)) return;
-      depth = Math.max(0, depth - 1);
+      if (!carries(event) || depth === 0) return;
+      depth -= 1;
       if (depth === 0) setDropping(false);
     };
     const drop = (event: DragEvent) => {
@@ -47,7 +46,7 @@ export const useFileDrop = (
       setDropping(false);
       if (dropped.has(event) || !visible()) return;
       dropped.add(event);
-      void distinctFiles([...(event.dataTransfer?.files ?? [])]).then(take);
+      take([...(event.dataTransfer?.files ?? [])]);
     };
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragover', over);

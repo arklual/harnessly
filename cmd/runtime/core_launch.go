@@ -15,8 +15,10 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents/codex"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/coreapi/layoutapi"
+	"github.com/ly-solutions/harnessly/internal/dotexec"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/launch"
+	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/proc"
 	"github.com/ly-solutions/harnessly/internal/sleep"
 	"github.com/ly-solutions/harnessly/internal/status"
@@ -255,6 +257,23 @@ func (c *core) launchRoutes(f *gate.Gate, d deps, isMachineAgent func(*http.Requ
 	}
 	l := &layoutapi.Launch{
 		Starter: c.launcher, Inbox: c.inbox, Headlines: &launch.Headlines{File: filepath.Join(c.cfg.DataDir, "headlines.json"), Lines: c.transcripts.Follower("headlines", 0)}, MachineAgent: isMachineAgent,
+		ProviderStop: func(id string) (bool, int64) {
+			rt := peerLocal{c}.rt()
+			if rt == nil {
+				return false, 0
+			}
+			rec, ok := rt.Record(id)
+			if !ok || rec.From == nil || rec.From.App != "dot" {
+				return false, 0
+			}
+			if rec.Limited != nil {
+				if rec.Limited.ResetsAt != nil {
+					return true, *rec.Limited.ResetsAt
+				}
+				return true, 0
+			}
+			return rec.TerminalFailure != nil && rec.TerminalFailure.Terminal && rec.TerminalFailure.Kind == wire.FailureQuotaExhausted, 0
+		},
 		FromApp:        fromAppOK(apps.Open(d.DataDir)),
 		SessionCreated: func(s string) int64 { return c.cfg.Tmux.PaneDetail(s).SessionCreated },
 		CodexArgs: func(ws, resume string, l *agents.Launch) (codex.Start, error) {
@@ -290,6 +309,13 @@ func (c *core) launchRoutes(f *gate.Gate, d deps, isMachineAgent func(*http.Requ
 			return rt.DeliverRoutine(ctx, conv, runID, text)
 		},
 		RunEnvDir: filepath.Join(c.cfg.DataDir, "automation-runs"),
+		DotExec: func(ctx context.Context, req dotexec.Request) (dotexec.Result, error) {
+			tools := dotexec.Tools{Bin: paneBinDir(d.Home), DataDir: c.cfg.DataDir, MCP: mcpReadOnlyHub(filepath.Join(c.cfg.DataDir, "preview-mcp.json"))}
+			if guard := readGuardCommand(); guard != "" {
+				tools.Guard = guard + " --agent antigravity"
+			}
+			return dotexec.Run(ctx, preflight.Shared(d.Home), agentEnvDir(c.cfg.DataDir), req, tools)
+		},
 	}
 	main, shadow := layoutapi.LaunchRoutes(deps, l)
 	running := func(m func(*http.Request) bool) func(*http.Request) bool {

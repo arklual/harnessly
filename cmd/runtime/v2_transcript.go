@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/agents/antigravity"
 	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -24,6 +25,17 @@ func (v *v2Live) followSession(session, agentSession, transcript string) {
 	}
 	if id := v.rt.ConvOfSession(session); id != "" {
 		v.follow(id, session, agentSession, transcript)
+		return
+	}
+	if session != "" && (agentSession != "" || transcript != "") && v.starter != nil && v.starter.starting.Load() > 0 {
+		v.earlyMu.Lock()
+		if id := v.rt.ConvOfSession(session); id != "" {
+			v.earlyMu.Unlock()
+			v.follow(id, session, agentSession, transcript)
+			return
+		}
+		v.holdEarlyMetaLocked(session, agentSession, transcript, time.Now())
+		v.earlyMu.Unlock()
 	}
 }
 
@@ -76,7 +88,11 @@ func lookFor(find func() (string, bool), pauses []time.Duration, sleep func(time
 }
 
 // followed says the conversation already reads the transcript of that agent session: the file the hook named, or,
-// when it named none, a file called by the session's id (both agents name their transcripts so).
+// when it named none, a file called by the session's id (Claude and Codex name their transcripts so) or one in the
+// session's own folder (Antigravity keeps transcript.jsonl and transcript_full.jsonl under brain/<id>). Without the
+// last, every look of an Antigravity chat found its session anew, and a look that caught transcript_full.jsonl
+// written a moment before transcript.jsonl moved the chat to the other file mid-turn: the turn's first lines, the
+// person's message among them, never reached the page.
 func followed(rec wire.Conversation, agentSession, transcript string) bool {
 	if rec.AgentSessionID != agentSession || rec.TranscriptPath == "" {
 		return false
@@ -84,5 +100,6 @@ func followed(rec wire.Conversation, agentSession, transcript string) bool {
 	if transcript != "" {
 		return rec.TranscriptPath == transcript
 	}
-	return strings.Contains(filepath.Base(rec.TranscriptPath), agentSession)
+	return strings.Contains(filepath.Base(rec.TranscriptPath), agentSession) ||
+		antigravity.SessionIDFromPath(rec.TranscriptPath) == agentSession
 }

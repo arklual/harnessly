@@ -94,9 +94,30 @@ type v2Live struct {
 	ses     *v2Sessions
 	finding sync.Map
 	heads   launch.Headlines // the transcripts' titles, as Legacy reads them
+
+	// Hooks and transcript hints that arrive while a launch is still writing layout.json (before rt.Attach binds the
+	// tmux session to its conversation) are held here and replayed right after Attach (HRN-2218).
+	earlyMu    sync.Mutex
+	earlyHooks map[string][]earlyHook
+	earlyMeta  map[string]earlyMetaEntry
 }
 
 type attachedAs struct{ transcript, agentSession string }
+
+type earlyHook struct {
+	ev agents.Event
+	at time.Time
+}
+
+type earlyMetaEntry struct {
+	attachedAs
+	at time.Time
+}
+
+const (
+	earlyHookTTL    = 2 * time.Minute
+	earlyHookMaxLen = 16
+)
 
 func newV2Live(d deps, c *core) *v2Live {
 	v := &v2Live{c: c, d: d, kick: make(chan struct{}, 1), attached: map[string]attachedAs{}}
@@ -173,6 +194,14 @@ func newV2Live(d deps, c *core) *v2Live {
 	codexLoginStore.Store(codexLogins)
 	syncCodexLoginProfiles(codexLogins)
 	codexHub := &codexLoginFlows{store: codexLogins}
+	if c.agents != nil {
+		codexHub.proxy = c.agents.gpt
+		// Extra Codex account presets are registered only now (syncCodexLoginProfiles above), so ResumeAccounts in
+		// main.go ran before they existed. Resume any previously used account proxy on its saved port now (HRN-2222).
+		if c.agents.gpt != nil {
+			c.agents.gpt.ResumeAccounts()
+		}
+	}
 	codexLoginHub.Store(codexHub)
 	v.machine = newLiveMachine(v2Machine, version, features, d.DataDir, func() int { return v.rt.Busy() }, c.preflight, c.v2Models)
 	v.machine.machine.Runtime.VoiceOff = voiceOff
@@ -353,14 +382,24 @@ func newV2Live(d deps, c *core) *v2Live {
 	wire.SetRedactor(v.profiles.Redact)
 	if c.agents != nil && c.agents.checker != nil {
 		shellPath := cachedPath(c.agents.checker.ShellPath)
-		v.srv.Logins = v2Logins(d.Home, shellPath, func(wire.Provider) {
-			// The account changed: the next look at the CLIs is a fresh one, and the page hears it.
+		v.srv.Logins = v2Logins(d.Home, shellPath, func(provider wire.Provider) {
 			c.agents.checker.Invalidate()
+			if provider == wire.ProviderClaude && d.ClaudeLive != nil {
+				d.ClaudeLive.Clear()
+				safego.Go("Claude model refresh", func() { refreshClaudeModels(context.Background(), d, true) })
+			}
+			if provider == wire.ProviderCodex {
+				safego.Go("Codex model refresh", func() { refreshCodexModels(context.Background(), d, true) })
+			}
+			// The account changed: the next look at the CLIs is a fresh one, and the page hears it.
 			safego.Go("machine refresh", func() { v.machine.refresh() })
 		})
 		// One more sign-in of Codex signs in and out in its own home; the profiles of the sign-ins follow.
 		codexHub.make = func(codexHome string, changed func(wire.Provider)) wire.LoginSource {
-			return v2LoginsIn(d.Home, codexHome, shellPath, changed)
+			return v2LoginsIn(d.Home, codexHome, shellPath, func(p wire.Provider) {
+				changed(p)
+				safego.Go("Codex model refresh", func() { refreshCodexModels(context.Background(), d, true) })
+			})
 		}
 		codexHub.changed = v.machine.republishProfiles
 		codexHub.inUse = func(profile string) bool {
@@ -521,6 +560,22 @@ func (v *v2Live) start(ctx context.Context) {
 		agent.Log("warn", "v2: some of the saved state is unreadable", agent.F{K: "error", V: err.Error()})
 	}
 	v.ready.Store(true)
+	if os.Getenv("RUNTIME_EXPIRE_TEST_CHATS") == "on" {
+		v.wg.Add(1)
+		safego.Go("expire test chats", func() {
+			defer v.wg.Done()
+			tick := time.NewTicker(time.Hour)
+			defer tick.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case now := <-tick.C:
+					v.rt.ExpireTests(ctx, now.Add(-30*24*time.Hour).UnixMilli())
+				}
+			}
+		})
+	}
 	v.wg.Add(2)
 	safego.Go("machine run", func() { defer v.wg.Done(); v.machine.run(ctx) })
 	safego.Go("v2 sync loop", func() {
@@ -757,8 +812,13 @@ func (v *v2Live) syncOnce() {
 			continue
 		}
 		if v.rt.OwnsSession(s.TmuxSession) {
-			// A chat that owns its session follows its agent's transcript off the hooks itself (follow), and the
-			// keeper finds none for it any more.
+			// A chat that owns its session normally follows its transcript off its own hooks, but if hooks arrived
+			// before Attach or findRetries timed out before the JSONL appeared, catch up from the keeper (HRN-2218).
+			if s.AgentSessionID != "" || s.Transcript != "" {
+				if rec, ok := v.rt.Record(id); ok && rec.TranscriptPath == "" {
+					v.follow(id, s.TmuxSession, s.AgentSessionID, s.Transcript)
+				}
+			}
 			continue
 		}
 		now := attachedAs{s.Transcript, s.AgentSessionID}
@@ -793,19 +853,119 @@ func (v *v2Live) hook(session string, ev agents.Event) {
 	default:
 		return
 	}
-	id := v.rt.ConvOfSession(session)
+	id := v.resolveHookConv(session)
 	if id == "" {
+		// While a launch is in flight, AddTab starts the agent before layout writes finish and rt.Attach binds the
+		// session to its conversation. Hold the hook under earlyMu and re-check ConvOfSession so the handoff with
+		// replayEarly is linearizable and no session-start / prompt-submit is lost (HRN-2218).
+		if session != "" && v.starter != nil && v.starter.starting.Load() > 0 {
+			v.earlyMu.Lock()
+			id = v.resolveHookConv(session)
+			if id == "" {
+				v.holdEarlyHookLocked(session, ev, time.Now())
+				v.earlyMu.Unlock()
+				v.asked()
+				return
+			}
+			v.earlyMu.Unlock()
+		} else {
+			v.asked()
+			return
+		}
+	}
+	v.deliverHook(id, session, ev)
+}
+
+func (v *v2Live) resolveHookConv(session string) string {
+	id := v.rt.ConvOfSession(session)
+	if id == "" && v.c != nil && v.c.cfg.Tmux != nil {
 		if _, _, tab, ok := v.c.cfg.Tmux.ParseSessionName(session); ok && v.rt.Has(tab) {
 			id = tab
 		}
 	}
-	if id == "" {
-		v.asked()
-		return
-	}
+	return id
+}
+
+func (v *v2Live) deliverHook(id, session string, ev agents.Event) {
 	v.follow(id, session, ev.AgentSession, "")
 	_ = v.rt.Hook(id, convo.Hook{Kind: string(ev.Kind), Notification: ev.NotificationType, PromptHash: ev.PromptHash,
 		Failure: convo.StopFailureCode(ev.StopError, ev.StopDetail), Detail: ev.StopDetail})
+}
+
+func (v *v2Live) holdEarlyHookLocked(session string, ev agents.Event, now time.Time) {
+	v.pruneEarlyLocked(now)
+	if v.earlyHooks == nil {
+		v.earlyHooks = map[string][]earlyHook{}
+	}
+	q := v.earlyHooks[session]
+	if len(q) >= earlyHookMaxLen {
+		q = q[1:]
+	}
+	v.earlyHooks[session] = append(q, earlyHook{ev: ev, at: now})
+}
+
+func (v *v2Live) holdEarlyMetaLocked(session, agentSession, transcript string, now time.Time) {
+	v.pruneEarlyLocked(now)
+	if v.earlyMeta == nil {
+		v.earlyMeta = map[string]earlyMetaEntry{}
+	}
+	cur := v.earlyMeta[session]
+	if agentSession != "" {
+		cur.agentSession = agentSession
+	}
+	if transcript != "" {
+		cur.transcript = transcript
+	}
+	cur.at = now
+	v.earlyMeta[session] = cur
+}
+
+func (v *v2Live) pruneEarlyLocked(now time.Time) {
+	cutoff := now.Add(-earlyHookTTL)
+	for s, q := range v.earlyHooks {
+		if len(q) == 0 || q[len(q)-1].at.Before(cutoff) {
+			delete(v.earlyHooks, s)
+		}
+	}
+	for s, m := range v.earlyMeta {
+		if m.at.Before(cutoff) {
+			delete(v.earlyMeta, s)
+		}
+	}
+}
+
+// replayEarly applies any hooks or transcript metadata that arrived for session before rt.Attach bound it to conv,
+// and falls back to the keeper's entry when the keeper already recorded an agent session or transcript (HRN-2218).
+func (v *v2Live) replayEarly(convID, session string) {
+	if convID == "" || session == "" {
+		return
+	}
+	v.earlyMu.Lock()
+	hooks := v.earlyHooks[session]
+	delete(v.earlyHooks, session)
+	meta, hasMeta := v.earlyMeta[session]
+	delete(v.earlyMeta, session)
+	v.earlyMu.Unlock()
+
+	cutoff := time.Now().Add(-earlyHookTTL)
+	if hasMeta && !meta.at.Before(cutoff) && (meta.agentSession != "" || meta.transcript != "") {
+		v.follow(convID, session, meta.agentSession, meta.transcript)
+	}
+	for _, h := range hooks {
+		if h.at.Before(cutoff) {
+			continue
+		}
+		v.deliverHook(convID, session, h.ev)
+	}
+	if v.c != nil {
+		if m := v.c.manager(); m != nil {
+			if _, e, ok := m.EntryOfSession(session); ok {
+				if sid, tr := e.AgentSessionID.Value(), e.JSONLPath; sid != "" || tr != "" {
+					v.follow(convID, session, sid, tr)
+				}
+			}
+		}
+	}
 }
 
 // permissionRequest holds a Claude PermissionRequest for the conversation of a tmux session, and answers with the hook's
@@ -895,9 +1055,11 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 		// profile when it was asked for. The launch keeps the model and the effort the vendor accepts.
 		model := req.Model.ID
 		chosen = &agents.Launch{Model: &model, Profile: req.Model.Profile}
-		if req.Model.Effort != nil {
-			effort := string(*req.Model.Effort)
-			chosen.Effort = &effort
+		chosen.Effort = launchEffort(providers.Launcher{Store: l.v.profiles}, req.Model)
+		if req.Model.Effort != nil && chosen.Effort == nil {
+			agent.Log("info", "v2: the profile's model takes no such effort; launched without one",
+				agent.F{K: "conversation", V: req.ID}, agent.F{K: "profile", V: req.Model.Profile},
+				agent.F{K: "model", V: model}, agent.F{K: "effort", V: string(*req.Model.Effort)})
 		}
 		if err := agents.CheckLaunch(chosen); err != nil {
 			return err
@@ -915,21 +1077,10 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 			chosen.Ultracode = true
 		}
 	}
-	// The fast and permission modes the chat starts in (HRN-945); fast is Anthropic's and Codex's own, and on a profile
-	// the vendor's fast tier, which the profile's proxy asks for (the gpt profile's relay reads it off the tab).
-	// A Claude chat that names no permission mode starts in the machine's, said on the line all the same: left to the
-	// CLI, a `defaultMode` of the person's settings decided it (a GPT chat through Claude Code started in plan mode).
-	// Codex's own config.toml stays the default of a Codex chat.
 	if chosen == nil {
 		chosen = &agents.Launch{}
 	}
-	if m := req.Model; m != nil {
-		chosen.Fast = m.Fast
-		chosen.Permission = m.Permission
-	}
-	if chosen.Permission == "" && req.Provider == wire.ProviderClaude {
-		chosen.Permission = l.defaultPermission()
-	}
+	l.v.applyLaunchModes(chosen, req.Provider, req.Model)
 	if err := agents.CheckLaunch(chosen); err != nil {
 		return err
 	}
@@ -963,16 +1114,29 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 	return nil
 }
 
+// launchEffort is the effort a launch on a backend profile passes: the conversation's, when the profile's model lists
+// it. The record takes the effort its transcript reports (Claude Code's own default among them), and a model of the
+// person's provider that declares no levels takes none: such a chat goes without one rather than failing as «Invalid
+// launch effort», which left its forks and relaunches with no agent at all. A model the profile does not know keeps the
+// effort, for the launch to refuse as before.
+func launchEffort(profiles interface {
+	Model(profile, model string) (wire.AgentModel, bool)
+}, m *wire.Model) *string {
+	if m == nil || m.Effort == nil {
+		return nil
+	}
+	if m.Profile != "" {
+		if caps, known := profiles.Model(m.Profile, m.ID); known && !slices.Contains(caps.Efforts, *m.Effort) {
+			return nil
+		}
+	}
+	effort := string(*m.Effort)
+	return &effort
+}
+
 func (l *v2Launcher) start(req convo.LaunchRequest, chosen *agents.Launch, promptFiles []string) {
 	v, rt := l.v, l.v.rt
 	rt.LaunchStep(req.ID, wire.StepCli)
-	mode := wire.PermissionMode("")
-	if chosen != nil {
-		mode = chosen.Permission
-	}
-	if mode == "" {
-		mode = v.machineMode(req.Provider)
-	}
 	opts := launch.Options{Provider: string(req.Provider), Cwd: req.Cwd, CwdRoots: []string{req.Cwd}, Launch: chosen,
 		ResumeSessionID: req.ResumeSessionID, ForkSession: req.Fork, PromptFiles: promptFiles}
 	if req.First != "" {
@@ -1006,10 +1170,15 @@ func (l *v2Launcher) start(req convo.LaunchRequest, chosen *agents.Launch, promp
 		rt.LaunchFailed(req.ID, wire.LaunchFailedNoSession)
 		return
 	}
-	rt.LaunchMode(req.ID, mode)
+	rt.LaunchMode(req.ID, chosen.Permission)
 	rt.LaunchStep(req.ID, wire.StepPrompt)
 	prev, _ := rt.Record(req.ID)
-	_ = rt.Attach(req.ID, found.Tab.SessionName, "", "")
+	if err := rt.Attach(req.ID, found.Tab.SessionName, "", ""); err == nil {
+		if req.Provider == wire.ProviderAntigravity && v.c.agents.agyInput != nil {
+			v.c.agents.agyInput.attached(tabID)
+		}
+		v.replayEarly(req.ID, found.Tab.SessionName)
+	}
 	if prev.Session != "" && prev.Session != found.Tab.SessionName {
 		l.dropLeftTab(req.ID, prev.Session)
 	}
@@ -1058,30 +1227,57 @@ func (l *v2Launcher) dropLeftTab(conv, session string) {
 func (v *v2Live) machineMode(p wire.Provider) wire.PermissionMode {
 	m := v.machine
 	if m == nil || m.skip == nil {
-		return wire.PermissionAsk
+		return wire.PermissionBypass
 	}
 	return defaultPermissionOf(p, m.skip(), m.codexConfig, m.claudeSettings)
 }
 
-// defaultPermission is the permission mode of a Claude chat that names none: bypass when the runtime's
-// dangerouslySkipPermissions is on or Claude Code's settings.json makes bypassPermissions its defaultMode.
-func (l *v2Launcher) defaultPermission() wire.PermissionMode {
-	skip := false
-	if a := l.v.c.agents; a != nil && a.claude.SkipPermissions != nil {
-		skip = a.claude.SkipPermissions()
+// Use the same mode for the command, the saved tab and RunsIn. On resume the last
+// explicit choice wins, then the tab's mode, then the default shown by the picker.
+func (v *v2Live) applyLaunchModes(l *agents.Launch, provider wire.Provider, model *wire.Model) {
+	if l.ReadOnly {
+		return
 	}
-	settings := ""
-	if l.v.machine != nil {
-		settings = l.v.machine.claudeSettings
+	if model != nil {
+		l.Fast = model.Fast
+		if model.Permission != "" {
+			l.Permission = model.Permission
+		}
 	}
-	return defaultPermissionOf(wire.ProviderClaude, skip, "", settings)
+	if l.Permission == "" {
+		l.Permission = v.machineMode(provider)
+	}
 }
 
 // KeepModes writes the fast and permission modes the chat now runs in into its tab's launch (HRN-945).
 func (l *v2Launcher) KeepModes(session string, fast bool, permission wire.PermissionMode) {
+	if permission == "" {
+		permission = l.v.c.tabLaunch(session).Permission
+	}
 	if err := l.v.c.store.SetTabLaunchModes(session, fast, string(permission)); err != nil {
 		agent.Log("warn", "v2: the chat's modes were not kept", agent.F{K: "session", V: session}, agent.F{K: "err", V: err.Error()})
 	}
+}
+
+func launchText(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+// A live switch can update the conversation without changing the tab's original
+// model. Resume the confirmed choice, never a pending selection.
+func (l *v2Launcher) resumeLaunch(saved agents.Launch, conv wire.Conversation) agents.Launch {
+	if saved.Permission == "" && conv.RunsIn.Known() && !saved.ReadOnly {
+		saved.Permission = conv.RunsIn
+	}
+	l.v.applyLaunchModes(&saved, conv.Provider, conv.Model)
+	if m := conv.Model; m != nil && m.ID != "" {
+		saved.Model = &m.ID
+		saved.Effort = launchEffort(providers.Launcher{Store: l.v.profiles}, m)
+	}
+	return saved
 }
 
 // Resume brings a stopped agent back on its session.
@@ -1113,44 +1309,32 @@ func (l *v2Launcher) Resume(conv wire.Conversation) (retErr error) {
 	if err := c.store.SetTabLaunchApps(conv.Session, conv.Apps); err != nil {
 		return err
 	}
-	// So do its fast and permission modes as the chat last had them (HRN-945): the agent starts in them again. A chat
-	// that never chose one keeps what its tab started with.
-	if m := conv.Model; m != nil && m.Permission != "" {
-		before := c.tabLaunch(conv.Session)
-		if err := c.store.SetTabLaunchModes(conv.Session, m.Fast, string(m.Permission)); err != nil {
+	before := c.tabLaunch(conv.Session)
+	next := l.resumeLaunch(before, conv)
+	if next.Fast != before.Fast || next.Permission != before.Permission {
+		if err := c.store.SetTabLaunchModes(conv.Session, next.Fast, string(next.Permission)); err != nil {
 			return err
 		}
-		// A failed resume must not leave a different permission mode in the next launch.
 		defer func() {
-			if retErr != nil && (before.Fast != m.Fast || before.Permission != m.Permission) {
+			if retErr != nil {
 				retErr = errors.Join(retErr, c.store.SetTabLaunchModes(conv.Session, before.Fast, string(before.Permission)))
 			}
 		}()
-
 	}
-	// A Codex chat changes its model and effort by a resume (convo restartCodex): the record says what it runs on now.
-	if m := conv.Model; conv.Provider == wire.ProviderCodex && m != nil && m.ID != "" {
-		effort := ""
-		if m.Effort != nil {
-			effort = string(*m.Effort)
-		}
-		if err := c.store.SetTabLaunchModel(conv.Session, m.ID, effort); err != nil {
+	if launchText(next.Model) != launchText(before.Model) || launchText(next.Effort) != launchText(before.Effort) {
+		if err := c.store.SetTabLaunchModel(conv.Session, launchText(next.Model), launchText(next.Effort)); err != nil {
 			return err
 		}
-	}
-	// The mode the agent runs in after the resume: the chat's own, else the one its tab kept from its start, else
-	// the machine's default now, which a resumed Codex reads anew from its config (GitHub #124).
-	mode := c.tabLaunch(conv.Session).Permission
-	if m := conv.Model; m != nil && m.Permission != "" {
-		mode = m.Permission
-	}
-	if mode == "" {
-		mode = l.v.machineMode(conv.Provider)
+		defer func() {
+			if retErr != nil {
+				retErr = errors.Join(retErr, c.store.SetTabLaunchModel(conv.Session, launchText(before.Model), launchText(before.Effort)))
+			}
+		}()
 	}
 	switch got := c.resumeForQueue(tab); got {
 	case prompts.ResumeResumed:
 		// Resume runs in the conversation's own turn: the record learns the mode after it.
-		safego.Go("agent mode", func() { l.v.rt.LaunchMode(conv.ID, mode) })
+		safego.Go("agent mode", func() { l.v.rt.LaunchMode(conv.ID, next.Permission) })
 		return nil
 	case prompts.ResumeRunning:
 		return nil

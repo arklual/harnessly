@@ -11,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/ly-solutions/harnessly/internal/hub/link"
+	"github.com/ly-solutions/harnessly/internal/hub/machinelog"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/safego"
@@ -292,6 +293,7 @@ func (s *Service) dispatch(ctx context.Context, l *link.Link, m store.Machine, e
 		if json.Unmarshal(ev.Raw, &e) != nil || e.Job.ID == "" {
 			return
 		}
+		machinelog.Job(s.log, m, e.Job)
 		if raw, ok := normalized(e.Job); ok {
 			s.PublishJob(m, raw)
 		}
@@ -300,6 +302,7 @@ func (s *Service) dispatch(ctx context.Context, l *link.Link, m store.Machine, e
 		if json.Unmarshal(ev.Raw, &e) != nil || e.Login.ID == "" {
 			return
 		}
+		machinelog.Login(s.log, m, e.Login)
 		clean, refused := CleanLogin(e.Login, m.ID)
 		if len(refused) > 0 {
 			s.log.Warn("login fields refused", "machine", m.ID, "provider", clean.Provider, "fields", refused)
@@ -388,6 +391,33 @@ func (s *Service) dispatch(ctx context.Context, l *link.Link, m store.Machine, e
 			}
 			if _, err := l.Call(ctx, hubproto.OpPushAPNsResult, res); err != nil {
 				s.log.Warn("push.apns.result not delivered", "machine", m.ID, "error", err)
+			}
+		})
+	case hubproto.EventNotifyCall:
+		raw := ev.Raw
+		safego.Go("machines notify.call", func() {
+			var in struct {
+				RequestID string `json:"requestId"`
+				Action    string `json:"action"`
+			}
+			if json.Unmarshal(raw, &in) != nil || in.RequestID == "" {
+				return
+			}
+			// The hub has no shared Telegram bot of its own (Telegram reaches the person through their connectors or
+			// per-machine bots in Settings → Notifications). Answer immediately so the runtime never stalls until timeout.
+			res := hubproto.NotifyResult{RequestID: in.RequestID, Status: http.StatusBadRequest, Body: json.RawMessage(`{"error":"unknown action"}`)}
+			switch in.Action {
+			case "status":
+				res.Status = http.StatusOK
+				res.Body = json.RawMessage(`{"enabled":false}`)
+			case "link", "unlink", "instruction", "send":
+				res.Status = http.StatusNotFound
+				res.Body = json.RawMessage(`{"error":"no-shared"}`)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if _, err := l.Call(ctx, hubproto.OpNotifyResult, res); err != nil {
+				s.log.Warn("notify.result not delivered", "machine", m.ID, "error", err)
 			}
 		})
 	case hubproto.EventTbotJoin:

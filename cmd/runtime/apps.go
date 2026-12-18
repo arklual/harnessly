@@ -94,6 +94,23 @@ func voiceGuardCommand(dataDir string) string {
 	return ""
 }
 
+// designHookCommand is the hooks of a chat that edits a design (`harnessly hook design-work|design-verify`); "" adds none.
+func designHookCommand() string {
+	if bin := appCLIBin(); bin != "" {
+		return agents.ShellQuote(bin) + " hook"
+	}
+	return ""
+}
+
+// readGuardCommand is the read step's hook (`harnessly hook read-guard`, HRN-2007); "" keeps read-only chats in the
+// restricted mode.
+func readGuardCommand() string {
+	if bin := appCLIBin(); bin != "" {
+		return agents.ShellQuote(bin) + " hook read-guard"
+	}
+	return ""
+}
+
 // roleGuardCommand is the role hook of every Codex chat (`harnessly hook role-guard`, internal/chatrole); "" adds none.
 // A Claude Code chat has it inside its voice guard.
 func roleGuardCommand(dataDir string) string {

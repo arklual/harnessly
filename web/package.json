@@ -19,7 +19,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "e2e:smoke": "playwright test e2e/next.spec.ts -g \"ts (1|2|3|3c|3c3|3c3b|4)[.] \" && playwright test e2e/standalone-hub-free.spec.ts e2e/native-account-selection.spec.ts e2e/connections-phone.spec.ts"
+    "e2e:smoke": "playwright test e2e/next.spec.ts -g \"ts (1|2|3|3c|3c3|3c3b|4)[.] \" && playwright test e2e/standalone-hub-free.spec.ts e2e/native-account-selection.spec.ts e2e/connections-phone.spec.ts e2e/automation-workflow.spec.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -37,6 +37,7 @@
     "@git-diff-view/react": "^0.1.8",
     "@huggingface/transformers": "^4.3.2",
     "@lezer/highlight": "^1.2.5",
+    "@noble/hashes": "^2.4.0",
     "@xterm/addon-clipboard": "0.2.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-unicode11": "0.9.0",

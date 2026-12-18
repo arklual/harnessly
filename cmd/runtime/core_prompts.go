@@ -187,8 +187,14 @@ func (w *promptWiring) LaunchChosen(session string, applied prompts.Applied) {
 		launch.Set("permission", string(current.Permission))
 	}
 	// And a read-only chat stays read-only (HRN-1915).
+	if current.SubscriptionOnly {
+		launch.Set("subscriptionOnly", true)
+	}
 	if current.ReadOnly {
 		launch.Set("readOnly", true)
+		if current.Light {
+			launch.Set("light", true)
+		}
 	}
 	patch := jsvalue.NewObject()
 	patch.Set("launch", launch)
@@ -310,7 +316,10 @@ func (c *core) tabLaunch(session string) agents.Launch {
 	}
 	launched.Apps = launchpkg.AppsOf(l)
 	launched.Fast, launched.Permission = launchpkg.ModesOf(l)
-	launched.ReadOnly = launchpkg.ReadOnlyOf(l)
+	if v, _ := l.Get("subscriptionOnly"); v == true {
+		launched.SubscriptionOnly = true
+	}
+	launched.ReadOnly, launched.Light = launchpkg.ReadOnlyOf(l), launchpkg.LightOf(l)
 	// The chat is not kept on the tab: it is the one that runs in this session now.
 	launched.Conversation, _ = convOf(c, session)
 	return launched

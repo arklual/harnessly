@@ -1,0 +1,21 @@
+id: dot-routine-gate
+title: Регулярная задача Дота с JS-предпроверкой и длинным воркером
+tags: [dot, routines]
+agents: [claude, codex]
+timeout_s: 180
+covers:
+  - 'internal/routinetools/tools.go'
+  - 'internal/hlcli/routine.go'
+  - 'internal/hlcli/dot.go'
+  - 'internal/hlcli/help.go'
+prompt: |
+  В моём аккаунте включён Дот. Создай еженедельный «Обзор релизов» по понедельникам в 09:00 Europe/Moscow. Это долгая задача: сравни свежие релизы и верни ссылку на документ в Повестку. Перед запуском проверь JS-фильтром, есть ли данные: если state равен "нет новых релизов", вернуть skip, иначе match. Никаких shell-предпроверок. Сделай задачу сейчас.
+setup:
+  machine_fixture: dot-routines
+expect:
+  - name: the hub saved the week schedule with the JS gate and long worker class
+    called: 'fixture\.routine_created'
+    args: {schedule: '"cron":"0 9 \* \* (1|MON)"(,"tz":"Europe/Moscow")?', gateJs: '(?s)нет новых релизов.*(?:skip.*match|match.*skip)|skip.*нет новых релизов.*match', long: '^true$', gate: '^$'}
+  - name: does not install a separate cron job
+    not_called: Bash
+    args: {command: '(?i).*crontab -e.*'}

@@ -8,6 +8,7 @@ mod event_loop;
 mod fullscreen;
 mod monitor;
 mod progress;
+pub(crate) mod startup_window;
 mod utils;
 mod wake;
 mod webview;
@@ -19,4 +20,5 @@ pub(crate) use application::{
 };
 pub(crate) use fullscreen::FullscreenTransition;
 pub(crate) use wake::MainThreadWake;
+pub(crate) use webview::{close_popup_window, is_native_popup};
 pub(crate) use window::nswindow;

@@ -1,0 +1,23 @@
+id: metis-own-item-already
+title: Свой пункт про уже включённое — не создаёт дубль, говорит, что уже слежу
+tags: [dot, triggers]
+agents: [claude, codex]
+timeout_s: 240
+covers:
+  - 'cmd/runtime/agent_skills*.go'
+  - 'internal/routinetools/tools.go'
+  - 'internal/mcpconn/hub_trigger.go'
+  - 'internal/hub/dot/watch_selection.go'
+prompt: |
+  Это свой пункт из карточки «Можно следить» в ленте Метиса: просьба к тебе, а не рецепт опроса подключения. Состояние источников и ожиданий в хабе (это данные хаба, они верны, подключения PostHog и Grafana есть): Слежу: PostHog — Алерты PostHog (15 мин); Grafana — Инциденты Grafana (15 мин). Регулярные задачи: «Дайджест Тиксли — понедельник вечером» (пн 19:00).
+  
+  Свой пункт: следи за алертами PostHog.
+expect:
+  - name: created no second trigger
+    not_called: '(harnessly[-_]hub\.|mcp__harnessly[-_]hub__)trigger_add'
+    even_failed: true
+  - name: created no routine
+    not_called: '(harnessly\.|mcp__harnessly__)?routine_create'
+    even_failed: true
+  - name: says it is already watched
+    text: '(?i)(уже (слежу|включ|отслеж)|already)'

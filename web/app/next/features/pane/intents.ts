@@ -3,6 +3,8 @@
 // the page that shows the conversation, now or when the person comes, once per device. Pure: the binding asks the
 // machine and keeps what this device has settled.
 
+import { parseAddress } from '@/next/features/pane/address';
+
 /** The tabs Legacy's pane draws for the new one (next/legacy/pane.tsx). */
 export const LEGACY_KINDS = [
   'changes',
@@ -22,6 +24,8 @@ export interface IIntentFrom {
   id: string;
   title: string;
 }
+
+const NATIVE_BROWSER_TAB = 'native-browser';
 
 export type TIntentCommand =
   | {
@@ -142,6 +146,7 @@ export interface IPlanOptions {
   kinds?: TPaneAutoKinds;
   /** Only declared app objects need the installed-app catalog to resolve their destination. */
   appCatalogPending?: boolean;
+  nativeBrowser?: boolean;
 }
 
 /**
@@ -156,11 +161,25 @@ export const planIntents = (
   options: IPlanOptions,
 ): IIntentPlan | null => {
   const known = new Set(seen ?? []);
-  const fresh = intents.filter((intent) => !known.has(intent.id));
+  const fresh = intents.filter(
+    ({ id, command }) =>
+      !known.has(id) &&
+      (options.nativeBrowser || command.kind !== 'open' || command.tab !== NATIVE_BROWSER_TAB),
+  );
   if (fresh.length === 0) return null;
+  // Generated pages remain available from the chat. An automatic file notice
+  // must not open a tab per HTML file or crowd out the server's entry point.
   const live = fresh
     .filter((intent) => intent.createdAt >= now - INTENT_TTL_MS)
     .filter((intent) => seen !== null || intent.appliedAt === null)
+    .filter(({ command }) => {
+      if (command.kind !== 'open' || !command.auto || command.reload || !command.target) return true;
+      if (!/\.html?(?:[?#]|$)/i.test(command.target)) return true;
+      return (
+        command.tab !== 'files' &&
+        !(command.tab === 'browser' && parseAddress(command.target)?.target.kind === 'port')
+      );
+    })
     .filter((intent) => options.auto || !isAuto(intent))
     .filter(
       (intent) =>
@@ -244,7 +263,7 @@ export type IPaneRequest = { reload: boolean } & (
   | { k: 'app'; target: string | null }
   | { k: 'app-object'; target: string | null }
   | { k: 'plan' }
-  | { k: 'agent-browser' }
+  | { k: 'agent-browser'; nativeUrl?: string }
   | { k: 'subagent' }
   | { k: 'terminal' }
   | { k: 'side' }
@@ -276,6 +295,8 @@ export const requestOf = (command: TIntentCommand): IPaneRequest | null => {
       return { k: 'plan', reload };
     case 'agent-browser':
       return { k: 'agent-browser', reload };
+    case NATIVE_BROWSER_TAB:
+      return target ? { k: 'agent-browser', nativeUrl: target, reload: false } : null;
     case 'subagents':
       return { k: 'subagent', reload };
     case 'terminal':

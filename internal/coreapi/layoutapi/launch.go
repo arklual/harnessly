@@ -2,6 +2,7 @@ package layoutapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -16,6 +17,8 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/agents/codex"
 	"github.com/ly-solutions/harnessly/internal/apptask"
+	"github.com/ly-solutions/harnessly/internal/automationdef"
+	"github.com/ly-solutions/harnessly/internal/dotexec"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/launch"
@@ -34,6 +37,7 @@ type Launch struct {
 	Headlines *launch.Headlines
 	// MachineAgent: the request is the machine agent's own (loopback, its session).
 	MachineAgent func(*http.Request) bool
+	ProviderStop func(string) (bool, int64)
 	// SessionCreated is a tmux session's start, epoch seconds (0 when unknown).
 	SessionCreated func(session string) int64
 	// CodexArgs are the arguments the Codex launcher gets for codex itself.
@@ -59,6 +63,8 @@ type Launch struct {
 	// runs' environment files. nil or "": this runtime continues no chat.
 	Continue  func(ctx context.Context, conv, runID, text string) wire.CmdResult
 	RunEnvDir string
+	// DotExec runs a read-only Dot prompt on Codex or Antigravity (HRN-2109). nil: the machine agent runs it itself.
+	DotExec func(ctx context.Context, req dotexec.Request) (dotexec.Result, error)
 }
 
 // LaunchRoutes are the launch slice's routes: starting conversations, documents, evals, side chats and Codex lines.
@@ -81,8 +87,58 @@ func (a *api) launchTable() []entry {
 	}
 	add(p+"/conversations", true, func(c *call) { a.conversations(c, false) })
 	add(p+"/conversations/opus-first", false, func(c *call) { a.conversations(c, true) })
-	add(p+"/automations/start", false, a.automationStart)
+	add(p+"/automations/start", false, func(c *call) { a.automationStart(c, false) })
+	add(p+"/automations/start-v1", false, func(c *call) { a.automationStart(c, true) })
+	add(p+"/automations/catalog-v1", false, func(c *call) {
+		if !a.l.MachineAgent(c.r) {
+			c.fail(403, "Forbidden")
+			return
+		}
+		if c.r.Method != http.MethodGet {
+			c.methodNotAllowed("GET")
+			return
+		}
+		impl, ok := a.d.Agents.(interface {
+			AutomationModels() []automationdef.ModelChoice
+		})
+		if !ok {
+			c.fail(501, "Catalog unavailable")
+			return
+		}
+		b, err := json.Marshal(impl.AutomationModels())
+		if err != nil {
+			c.fail(500, "Catalog unavailable")
+			return
+		}
+		c.raw(200, b)
+	})
+	add(p+"/automations/background-route-v1", false, func(c *call) {
+		if !a.l.MachineAgent(c.r) {
+			c.fail(403, "Forbidden")
+			return
+		}
+		if c.r.Method != "GET" {
+			c.methodNotAllowed("GET")
+			return
+		}
+		_, _, g := a.d.Agents.SelectTier("balanced", true, "gpt")
+		_, _, q := a.d.Agents.SelectTier("balanced", true, "qwen")
+		c.reply(200, jsvalue.NewObject("backgroundRouteV1", true, "backgroundGPT", g == "", "backgroundQwen", q == ""))
+	})
+	add(p+"/automations/provider-stop", false, func(c *call) {
+		if !a.machineAgentPost(c) {
+			return
+		}
+		id, _ := c.str("conversationId")
+		if !wire.ValidConvID(id) || a.l.ProviderStop == nil {
+			c.fail(400, "unknown automation conversation")
+			return
+		}
+		limited, reset := a.l.ProviderStop(id)
+		c.reply(200, jsvalue.NewObject("limited", limited, "resetAt", reset))
+	})
 	add(p+"/automations/send", false, a.automationSend)
+	add(p+dotexec.Route, false, a.dotExec)
 	add(p+"/docs/deliver", false, a.docsDeliver)
 	add(p+"/docs/resolve-pane", false, a.docsResolvePane)
 	add(p+"/eval/start", false, a.evalStart)
@@ -230,9 +286,26 @@ func (a *api) machineAgentPost(c *call) bool {
 const SafetyReadOnlyDraft = "read_only_draft"
 
 // POST <platform>/automations/start: the automation's Claude conversation, tagged as one.
-func (a *api) automationStart(c *call) {
+func (a *api) automationStart(c *call, versioned bool) {
 	if !a.machineAgentPost(c) {
 		return
+	}
+	route, _ := c.str("backgroundRoute")
+	_, specified := c.field("backgroundRoute")
+	ordinary, _ := c.field("ordinaryThread")
+	from := appFrom(c)
+	tier, _ := c.str("tier")
+	if versioned || specified {
+		if !versioned || from == nil || from.App != "dot" || !fromHidden(c) || ordinary == true || tier == "" || (route != "auto" && route != "fallback" && route != "claude" && route != "gpt" && route != "qwen") {
+			c.fail(400, "invalid background route")
+			return
+		}
+	}
+	if ordinary == true {
+		if key, _ := c.str("threadKey"); key != "" {
+			a.startMetisThread(c, key)
+			return
+		}
 	}
 	pv, _ := c.field("prompt")
 	prompt, isStr := pv.(string)
@@ -240,22 +313,36 @@ func (a *api) automationStart(c *call) {
 		c.fail(400, msgEmptyAutomation.String())
 		return
 	}
-	model := any("sonnet")
-	if m, ok := c.str("model"); ok {
-		model = m
+	mode, _ := c.str("safetyMode")
+	readOnly := mode == SafetyReadOnlyDraft
+	provider := agents.Claude
+	var choice *agents.Launch
+	var refusal string
+	if tier, ok := c.str("tier"); ok && tier != "" {
+		if route == "" && from != nil && from.App == "dot" && fromHidden(c) {
+			route = "auto"
+		}
+		provider, choice, refusal = a.d.Agents.SelectTier(tier, readOnly, route)
+	} else {
+		model := any("sonnet")
+		if m, ok := c.str("model"); ok {
+			model = m
+		}
+		choice, refusal = a.d.Agents.ValidateLaunch(agents.Claude, model, nil)
 	}
-	choice, refusal := a.d.Agents.ValidateLaunch(agents.Claude, model, nil)
 	if refusal != "" {
 		c.fail(400, refusal)
 		return
 	}
 	// A run fed by someone else's words (the hub's Dot on an outside letter or chat, HRN-1915) starts able only to read:
 	// the CLI's restricted mode, not words of the prompt.
-	if mode, _ := c.str("safetyMode"); mode == SafetyReadOnlyDraft {
+	if readOnly {
 		if choice == nil {
 			choice = &agents.Launch{}
 		}
 		choice.ReadOnly = true
+		light, _ := c.field("light")
+		choice.Light = light == true
 	}
 	cwd, _ := c.str("cwd")
 	var env []launch.EnvEntry
@@ -273,11 +360,79 @@ func (a *api) automationStart(c *call) {
 		}
 	}
 	ws, _ := c.str("workspaceId")
-	conv := a.start(c, launch.Options{Provider: agents.Claude, WorkspaceID: ws, Prompt: &prompt, Launch: choice, Cwd: cwd, Env: env,
-		Meta: automationMeta(appFrom(c), fromHidden(c))})
+	from, hidden := appFrom(c), fromHidden(c)
+	meta := automationMeta(from, hidden)
+	if ordinary, _ := c.field("ordinaryThread"); ordinary == true && !hidden && from != nil && from.App == "dot" {
+		meta = jsvalue.NewObject("from", jsvalue.NewObject("app", from.App, "label", from.Label, "title", from.Title))
+	}
+	conv := a.start(c, launch.Options{Provider: provider, WorkspaceID: ws, Prompt: &prompt, Launch: choice, Cwd: cwd, Env: env,
+		Meta: meta})
 	if conv != nil {
+		if hidden && from != nil && from.App == "dot" {
+			if v, _ := c.field("timeoutSec"); v != nil {
+				if seconds, ok := v.(float64); ok && seconds >= 1 && seconds <= 2700 {
+					for _, entry := range a.d.Store.WorkspaceTabs() {
+						if entry.Tab.String("id") == conv.String("id") {
+							a.stopHiddenRunAfter(entry.Tab.String("sessionName"), time.Duration(seconds)*time.Second)
+							break
+						}
+					}
+				}
+			}
+		}
 		c.reply(201, jsvalue.NewObject("conversationId", conv.String("id")))
 	}
+}
+
+// startMetisThread creates the same idle Claude conversation as a new chat. The
+// runtime delivers its source context with the next user prompt, after model selection.
+func (a *api) startMetisThread(c *call, key string) {
+	from := appFrom(c)
+	contextText, _ := c.str("threadContext")
+	lookup, _ := c.field("threadLookup")
+	if from == nil || from.App != "dot" || fromHidden(c) || len(key) > 64 || !wire.ValidConvID("tab-"+key) ||
+		(lookup != true && len(contextText) == 0) || len(contextText) > 16000 {
+		c.fail(http.StatusBadRequest, "Invalid Metis thread")
+		return
+	}
+	for _, entry := range a.d.Store.WorkspaceTabs() {
+		if entry.Tab.Object(a.d.Store.MetaKey()).String("metisThreadKey") == key {
+			c.reply(http.StatusOK, jsvalue.NewObject("conversationId", entry.Tab.String("id")))
+			return
+		}
+	}
+	if lookup == true {
+		c.fail(http.StatusNotFound, "Metis thread not found")
+		return
+	}
+	provider, choice, refusal := a.d.Agents.SelectTier("balanced", false, "")
+	if refusal != "" {
+		c.fail(http.StatusBadRequest, refusal)
+		return
+	}
+	meta := jsvalue.NewObject(
+		"from", jsvalue.NewObject("app", from.App, "label", from.Label, "title", from.Title),
+		"metisThreadKey", key, "metisThreadContext", contextText,
+	)
+	if conv := a.start(c, launch.Options{Provider: provider, Launch: choice, Meta: meta}); conv != nil {
+		c.reply(http.StatusCreated, jsvalue.NewObject("conversationId", conv.String("id")))
+	}
+}
+
+// stopHiddenRunAfter only stops the original tmux session, never a later session reusing the name.
+func (a *api) stopHiddenRunAfter(session string, timeout time.Duration) {
+	if session == "" || a.l.SessionCreated == nil {
+		return
+	}
+	created := a.l.SessionCreated(session)
+	if created == 0 {
+		return
+	}
+	time.AfterFunc(timeout, func() {
+		if a.l.SessionCreated(session) == created {
+			a.d.Tmux.KillSession(session)
+		}
+	})
 }
 
 // automationMeta is an automation chat's metadata: its mode, and the hub's mark of the run when it sent one (HRN-1284),
@@ -561,6 +716,26 @@ func (c *call) launchShape() (*agents.Launch, bool) {
 	l, ok := agents.ReadProfileLaunchShape(profile, model, effort)
 	if ok && l != nil {
 		l.Profile = profile
+	}
+	if raw, present := c.field("permission"); present {
+		mode, valid := raw.(string)
+		if !valid || !wire.PermissionMode(mode).Known() {
+			return nil, false
+		}
+		if l == nil {
+			l = &agents.Launch{}
+		}
+		l.Permission = wire.PermissionMode(mode)
+	}
+	if raw, present := c.field("fast"); present {
+		fast, valid := raw.(bool)
+		if !valid {
+			return nil, false
+		}
+		if l == nil {
+			l = &agents.Launch{}
+		}
+		l.Fast = fast
 	}
 	// The apps on in the chat (the launcher script tells them as it was typed); each is checked by shape.
 	if raw, present := c.field("apps"); present && raw != nil {
