@@ -3,16 +3,10 @@
 # profile agent, the CLI), arklual (the patched runtime of the hx-arklual space). See FORK.md.
 name: klodik bin
 
+# Started by a tag bin/<kind>/<version>, e.g. bin/fork/0.16.687+fish.1 (workflow_dispatch needs the file on main).
 on:
-  workflow_dispatch:
-    inputs:
-      kind:
-        description: fork, hub or arklual
-        required: true
-        default: fork
-      version:
-        description: version stamped into the binaries (0.16.687+fish.1)
-        required: true
+  push:
+    tags: ['bin/**']
 
 permissions:
   contents: read
@@ -21,8 +15,7 @@ jobs:
   bin:
     runs-on: ubuntu-latest
     env:
-      KIND: ${{ inputs.kind }}
-      V: ${{ inputs.version }}
+      KIND: ${{ github.ref_name }}
       CGO_ENABLED: '0'
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +32,9 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
         working-directory: web
+      - name: kind and version from the tag
+        run: |
+          t="${GITHUB_REF_NAME#bin/}"; echo "KIND=${t%%/*}" >> "$GITHUB_ENV"; echo "V=${t#*/}" >> "$GITHUB_ENV"
       - name: page
         working-directory: web
         run: |
@@ -72,6 +68,6 @@ jobs:
           cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: bin-${{ inputs.kind }}
+          name: bin-${{ env.KIND }}
           path: out
           retention-days: 3
