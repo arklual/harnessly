@@ -116,6 +116,7 @@ let kept: typeof library | null = library;
 let gateway: IProjectAccess | null = null;
 
 import DesignlySite from '@/next/bindings/designly-site';
+import { machinesStore, type MachineView } from '@/next/stores/machines';
 import { openPreview } from '@/next/core/net/preview';
 // The older panels' opener is the other writer of the slot stamp: the test crosses the interfaces on purpose.
 // eslint-disable-next-line no-restricted-imports
@@ -430,6 +431,13 @@ describe('DesignlySite page switch', () => {
 it('opens a verified owner’s source without adding a machine to the address', async () => {
   kept = null;
   gateway = { role: 'owner', ownerWorkMachine: 'other-personal-vm' } as IProjectAccess;
+  machinesStore.set('other-personal-vm', {
+    machine: { id: 'other-personal-vm' },
+    runtime: 'v2',
+    epoch: null,
+    features: [],
+    limits: null,
+  } as unknown as MachineView);
   machineLibrary.mockImplementation((machine) =>
     Promise.resolve(machine === 'other-personal-vm' ? library : { ...library, designs: [] }),
   );
@@ -441,7 +449,22 @@ it('opens a verified owner’s source without adding a machine to the address', 
     expect(screen.getByTestId('src')).toBeTruthy();
   } finally {
     machineLibrary.mockImplementation(() => Promise.resolve(shown));
+    machinesStore.delete('other-personal-vm');
   }
+});
+
+// A page one runtime serves under the hub (/m/<id>/) knows its machine only as «local»: the hub's id of the work
+// machine is none of its machines, and the design stays on the page's machine, whose features (the dictation of a
+// deck's recording) the page has.
+it('keeps the page’s machine when the owner’s work machine is not one the page knows', async () => {
+  kept = null;
+  gateway = { role: 'owner', ownerWorkMachine: 'hub-id-of-this-runtime' } as IProjectAccess;
+  machineLibrary.mockClear();
+  await act(async () => {
+    mount();
+  });
+  expect(machineLibrary).not.toHaveBeenCalledWith('hub-id-of-this-runtime');
+  expect(machineLibrary).toHaveBeenCalledWith(M);
 });
 
 describe('DesignlySite mode', () => {
