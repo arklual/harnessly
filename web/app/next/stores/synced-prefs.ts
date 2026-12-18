@@ -35,6 +35,7 @@ export const SYNCED_PREFS = [
   'hx-looks',
   'hx-widgets',
   'hx-folders',
+  'hx-inbox',
   'hx.picker.quick',
 ] as const;
 export type TSyncedPref = (typeof SYNCED_PREFS)[number];

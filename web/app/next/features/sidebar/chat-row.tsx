@@ -1,3 +1,5 @@
+import { formatWhen } from '@/next/i18n/format';
+import { archiveAction, changeMark, Snooze, wakeLabel } from './inbox-actions';
 import ChatOffline from '@/next/features/sidebar/chat-offline';
 import type { ConvId } from '@/next/protocol/v2';
 import { memo, useState, type KeyboardEvent } from 'react';
@@ -149,6 +151,12 @@ export interface IChatRowProps {
   enter?: IRowEnter;
   /** Set on a chat that delegated chats: whether they show under it. */
   kidsOpen?: boolean;
+  /** The inbox names where the chat lives (its project or app) after the title; absent elsewhere. */
+  tag?: string;
+  inboxNow?: number;
+  stored?: 'later' | 'archived';
+  wake?: number;
+  due?: boolean;
 }
 
 export interface IRowEnter {
@@ -174,7 +182,15 @@ const ChatRow = ({
   handlers,
   enter,
   kidsOpen,
+  tag,
+  inboxNow,
+  stored,
+  wake,
+  due,
 }: IChatRowProps) => {
+  const [snooze, setSnooze] = useState(0);
+  const inbox = inboxNow !== undefined;
+  const archive = archiveAction(chat, inbox, !!stored);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuMount, setMenuMount] = useState<TMenuMount>(MENU_MOUNT.none);
   /** A right click opened the menu at this point; null when «…» did. */
@@ -198,6 +214,8 @@ const ChatRow = ({
       data-voice={voice ? (voice.closing ? 'out' : 'on') : undefined}
       data-terminal={chat.terminal ? undefined : 'off'}
       data-chat={chat.id}
+      data-inbox-row={inbox || undefined}
+      data-snoozing={!!snooze || undefined}
       data-launch={chat.launch ? '' : undefined}
       data-busy={busy || undefined}
       data-slow={pending === PENDING.slow || undefined}
@@ -241,14 +259,38 @@ const ChatRow = ({
           type="button"
           className="hx-item__open"
           data-tip={label ? `${chat.title} · ${label}` : chat.title}
-          onClick={() => handlers.open(chat.id)}
+          onClick={() => {
+            if (due) changeMark(chat.id, 0);
+            handlers.open(chat.id);
+          }}
         >
           {voice && (
             <span className="hx-item__voice-head">
               <VoiceHead state={HEAD_OF_LOOK[voice.look]} kind={mascot} />
             </span>
           )}
-          <span className="hx-item__title">{chat.launch ? chat.launch.model : chat.title}</span>
+          {inbox ? (
+            <span className="hx-inbox-copy">
+              <span className="hx-inbox-line">
+                <span className="hx-item__title">{chat.launch?.model ?? chat.title}</span>
+                <span className="hx-inbox-time">
+                  {formatWhen(Math.max(chat.lastActivityAt, chat.lastPromptAt), inboxNow)}
+                </span>
+              </span>
+              <span className="hx-inbox-line hx-inbox-detail">
+                {tag && <span className="hx-item__tag">{tag}</span>}
+                <span className="hx-item__title">
+                  {wake
+                    ? wakeLabel(wake)
+                    : due
+                      ? t('next.sidebar.inbox.due')
+                      : (label ?? chat.preview ?? t('next.sidebar.inbox.idle'))}
+                </span>
+              </span>
+            </span>
+          ) : (
+            <span className="hx-item__title">{chat.launch?.model ?? chat.title}</span>
+          )}
         </button>
       ) : (
         <RenameField
@@ -268,6 +310,20 @@ const ChatRow = ({
         >
           <Icon name="chevron-right" size="sm" />
         </button>
+      )}
+      {showMenu && variant !== ROW_VARIANT.delegated && (
+        <span className="hx-inbox-actions">
+          {inbox && !stored && <Snooze id={chat.id} open={snooze} setOpen={setSnooze} />}
+          <button
+            type="button"
+            data-settle=""
+            title={archive.label}
+            aria-label={archive.label}
+            onClick={archive.onClick}
+          >
+            <Icon name={archive.icon} size="sm" />
+          </button>
+        </span>
       )}
       <span className="hx-item__end">
         <ChatOffline conv={chat.id as ConvId} />
@@ -308,6 +364,7 @@ const ChatRow = ({
               setMenuAt(null);
               handlers.renameStart(chat.id);
             }}
+            extras={variant === ROW_VARIANT.delegated ? undefined : [archive]}
             onPin={() => handlers.pin(chat)}
             onLook={() => openLookEditor({ k: 'chat', id: chat.id })}
             onPlace={(groupId) => handlers.place(chat, groupId)}

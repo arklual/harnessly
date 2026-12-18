@@ -130,6 +130,7 @@ export interface IComposerProps {
    * Enter: send, or into the queue while the agent works (it goes when the agent finishes its turn); Ctrl+Enter or the
    * «Now» button: into the working agent's turn (it reads the message after its current step).
    */
+  onBackgroundSubmit?: () => void;
   onSubmit: (mode: TSendMode, keepQueue?: boolean) => void;
   mode: ComposerMode;
   /** Words for the empty field in place of the mode's own (a chat held on its usage limit says when a message goes). */
@@ -471,7 +472,7 @@ const Composer = (props: IComposerProps) => {
     enabled: !recording,
   });
   const { remember: rememberPrompt } = history;
-  const send = (sendMode: TSendMode, keepSteps = false) => {
+  const send = (sendMode: TSendMode, keepSteps = false, background = false) => {
     // While the voice is on, the typed words are said to it: it answers out loud (and in the feed).
     if (voice && value.trim() && !hasNotes && !props.automation?.intent) {
       voice.typed(value.trim());
@@ -483,7 +484,8 @@ const Composer = (props: IComposerProps) => {
     // Where the text stands, for the bubble that grows out of it; a send that is refused leaves the text and the place unused.
     if (row) launchFrom(boxOf(row), value, keepSteps);
     sentRef.current = { text: value, at: Date.now() };
-    if (keepSteps) onSubmit(sendMode, true);
+    if (background && props.onBackgroundSubmit) props.onBackgroundSubmit();
+    else if (keepSteps) onSubmit(sendMode, true);
     else onSubmit(sendMode);
   };
   const submit = (sendMode: TSendMode) => {
@@ -600,7 +602,7 @@ const Composer = (props: IComposerProps) => {
       const mode = action === KEY_ACTION.queue ? 'queue' : immediate ? 'now' : defaultSend;
       if (recording) {
         if (!recording.busy) stopAndSend(mode, working && immediate);
-      } else if (canSend) send(mode, working && immediate);
+      } else if (canSend) send(mode, working && immediate, immediate);
     }
   };
 

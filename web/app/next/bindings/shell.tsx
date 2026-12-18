@@ -134,6 +134,8 @@ import {
 } from '@/next/features/shell/screen-machine';
 import { keptBudget } from '@/next/features/shell/kept-budget';
 import { usePhone } from '@/next/ui/use-media';
+import InboxProject from '@/next/features/sidebar/inbox-project';
+import { useFolderPrefs, SIDEBAR_LAYOUT } from '@/next/features/sidebar/folder-prefs';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import { useBuiltInApps } from '@/next/bindings/use-builtin-apps';
 import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
@@ -1493,6 +1495,7 @@ const Shell = ({ owner }: IShellProps) => {
     [model.active, model.startMachines, pickMachine],
   );
   // A project picked for the next chat that the list no longer has is no pick.
+  const inboxMode = useFolderPrefs().layout === SIDEBAR_LAYOUT.inbox;
   const newChatInto = model.projects?.find((project) => project.id === newChatProject) ?? null;
   const newChatName = newChatInto?.name ?? null;
   const into = useMemo(
@@ -1999,7 +2002,7 @@ const Shell = ({ owner }: IShellProps) => {
             greeting={homeStage.greeting}
             fromChat={screens.before === ROUTE.chat}
             onResume={resumeDialog.show}
-            into={into}
+            into={inboxMode ? null : into}
             setup={
               <>
                 <ApprovalNotice />
@@ -2012,6 +2015,7 @@ const Shell = ({ owner }: IShellProps) => {
             composer={(hello) => (
               <HomeComposer
                 above={hello}
+                backgroundEnabled={inboxMode}
                 machine={startOn}
                 conversations={model.conversations}
                 projectId={newChatInto?.id ?? null}
@@ -2026,6 +2030,14 @@ const Shell = ({ owner }: IShellProps) => {
                 }}
                 below={
                   <>
+                    {inboxMode && (
+                      <InboxProject
+                        projects={model.projects ?? NO_PROJECTS}
+                        selected={newChatInto}
+                        pick={(id) => newChatProjectStore.set(id)}
+                        create={projectDialog.show}
+                      />
+                    )}
                     <HomeTools tools={homeTools} />
                     <HomeSlots machine={startOn} />
                   </>

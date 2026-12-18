@@ -22,6 +22,7 @@ export const CHAT_STATUS = {
 export type TChatStatus = (typeof CHAT_STATUS)[keyof typeof CHAT_STATUS];
 
 export interface ISidebarChat {
+  preview?: string;
   id: string;
   title: string;
   status: TChatStatus;

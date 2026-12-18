@@ -2054,3 +2054,126 @@ html[data-theme='dark'] .hx-metis-mark {
     transition: none;
   }
 }
+
+/* The inbox layout of the chat list (features/sidebar/group.ts, inboxOf): one list across the projects. */
+.hx-group__count {
+  font-variant-numeric: tabular-nums;
+  color: var(--hx-fg-4, var(--hx-fg-3));
+}
+.hx-group[data-inbox='attention'] > .hx-group__label {
+  color: var(--hx-fg-2);
+}
+/* A row of the inbox names its project after the title, quietly, and gives way to the title when the row is narrow. */
+.hx-item__tag {
+  margin-left: var(--hx-space-2);
+  flex: 0 1 auto;
+  max-width: 40%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--hx-text-xs);
+  color: var(--hx-fg-3);
+}
+
+.hx-item[data-inbox-row] {
+  min-height: 56px;
+  color: var(--hx-fg-1);
+}
+.hx-inbox-copy {
+  flex: 1;
+  min-width: 0;
+}
+.hx-inbox-line {
+  display: flex;
+  gap: var(--hx-space-2);
+  align-items: baseline;
+}
+.hx-inbox-time,
+.hx-inbox-detail,
+.hx-inbox-clear {
+  font-size: var(--hx-text-xs);
+  color: var(--hx-fg-3);
+}
+.hx-inbox-detail {
+  margin-top: 4px;
+}
+.hx-inbox-detail .hx-item__tag {
+  margin: 0;
+  color: var(--hx-fg-2);
+}
+.hx-inbox-clear {
+  padding: var(--hx-space-3);
+}
+.hx-inbox-actions {
+  position: relative;
+  display: none;
+  z-index: 1;
+}
+.hx-item:is(:hover, :focus-within, [data-snoozing]) .hx-inbox-actions {
+  display: flex;
+}
+.hx-inbox-actions button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--hx-fg-2);
+  background: none;
+  border: none;
+  border-radius: var(--hx-radius-sm);
+  cursor: pointer;
+}
+.hx-inbox-actions button:hover {
+  background: var(--hx-shell-hover);
+  color: var(--hx-fg-1);
+}
+.hx-pop-pos > .hx-inbox-menu {
+  position: relative;
+  width: 264px;
+}
+@media (hover: none) {
+  .hx-item[data-inbox-row] .hx-inbox-actions {
+    display: flex;
+  }
+}
+@media (min-width: 761px) {
+  .hx-app[data-side='closed'] :is(.hx-inbox-copy, .hx-inbox-actions, .hx-inbox-clear) {
+    display: none;
+  }
+}
+.hx-inbox-project {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--hx-space-2);
+  margin: var(--hx-space-2) auto;
+  max-width: var(--hx-feed-max);
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-inbox-project .hx-btn {
+  min-width: 0;
+  max-width: 50%;
+}
+.hx-inbox-results {
+  max-height: min(36dvh, 320px);
+  overflow-y: auto;
+}
+.hx-inbox-find {
+  color: var(--cm-fg);
+  background: var(--cm-hl);
+  border: 0;
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  font: inherit;
+}
+@media (hover: none), (max-width: 760px) {
+  .hx-inbox-project > span {
+    display: none;
+  }
+  .hx-inbox-project .hx-btn {
+    max-width: 100%;
+  }
+}

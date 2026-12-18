@@ -1,6 +1,11 @@
 import { Menu } from '@base-ui/react/menu';
 import { openLookEditor } from '@/next/features/looks/store';
-import { peekedChats, useFolderPrefs } from '@/next/features/sidebar/folder-prefs';
+import {
+  peekedChats,
+  setFolderPrefs,
+  SIDEBAR_LAYOUT,
+  useFolderPrefs,
+} from '@/next/features/sidebar/folder-prefs';
 import ProjectHead from '@/next/features/sidebar/project-head';
 import {
   keepProjectOrder,
@@ -30,6 +35,7 @@ import { t } from '@/next/i18n';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { useDelayed as useDelayedFlag } from '@/next/ui/skeleton';
 import usePendingList from '@/next/ui/use-pending-list';
+import { useInboxMarks, partitionInbox } from './inbox-state';
 import ChatRow, {
   type IFavSlot,
   type IRowEnter,
@@ -74,10 +80,15 @@ import {
   DAY_GROUP,
   dayGroupOf,
   folderRows,
+  holdInbox,
   holdSections,
+  INBOX,
+  inboxLayout,
+  inboxOf,
   sectionsOf,
   sidebarLayout,
   type TDayGroup,
+  type TInbox,
 } from '@/next/features/sidebar/group';
 import type { TShownLayout } from '@/next/core/steady-order';
 import type { IWorkingDesign } from '@/next/features/designly/working';
@@ -140,6 +151,16 @@ const KIDS_SHOWN_BY: ReadonlySet<TChatStatus> = new Set([
   CHAT_STATUS.perm,
   CHAT_STATUS.plan,
 ]);
+
+const INBOX_LABEL: Record<TInbox, string> = {
+  attention: t('next.sidebar.inbox.attention'),
+  working: t('next.sidebar.inbox.working'),
+  recent: t('next.sidebar.inbox.recent'),
+  older: t('next.sidebar.inbox.older'),
+};
+
+/** The inbox sections folded until the person opens them: the older chats are out of the way. */
+const INBOX_FOLDED: ReadonlySet<TInbox> = new Set([INBOX.older, INBOX.working]);
 
 const DAY_LABEL: Record<TDayGroup, string> = {
   [DAY_GROUP.today]: t('next.sidebar.today'),
@@ -819,7 +840,12 @@ const Sidebar = ({
   // HRN-1387. The person asked for a change: the favorites' next move slides (favorites-section.tsx); a failure moves
   // nothing, so it is taken back.
   // HRN-1446. The layout the list holds while the pointer or the keyboard is in it (holdSections below).
-  const [held, setHeld] = useState<TShownLayout | null>(null);
+  // Both layouts are held, so a switch of the list's layout while the pointer is in it finds its own.
+  const [held, setHeld] = useState<{
+    folders: TShownLayout;
+    inbox: TShownLayout;
+    marks: ReadonlyMap<string, number>;
+  } | null>(null);
   const movingRef = useRef(false);
   const run = useCallback(
     (key: string, failure: string, action: () => Promise<unknown>): Promise<boolean> => {
@@ -1001,20 +1027,50 @@ const Sidebar = ({
     [projects, projectOrder],
   );
   const projectIds = useMemo(() => orderedProjects.map(({ id }) => id), [orderedProjects]);
+  const marks = useInboxMarks();
+  const { active, later, archived, due } = useMemo(
+    () => partitionInbox(chats ?? [], marks, now),
+    [chats, marks, now],
+  );
+  const [expanded, setExpanded] = useState({ later: false, archived: false });
   const natural = useMemo(
-    () => (chats === null ? null : sectionsOf(chats, orderedProjects, now)),
-    [chats, orderedProjects, now],
+    () => (chats === null ? null : sectionsOf(active, orderedProjects, now)),
+    [chats, active, orderedProjects, now],
+  );
+  const folderPrefs = useFolderPrefs();
+  const inboxMode = folderPrefs.layout === SIDEBAR_LAYOUT.inbox;
+  const naturalInbox = useMemo(
+    () =>
+      natural === null || !inboxMode ? null : inboxOf(natural, now, { working: folderPrefs.working, due }),
+    [natural, inboxMode, now, folderPrefs.working, due],
   );
   // HRN-1446. While the pointer or the keyboard is in the list, its rows hold their places (group.ts, holdSections).
   const [pointerIn, setPointerIn] = useState(false);
   const [keysIn, setKeysIn] = useState(false);
   const holding = pointerIn || keysIn;
-  if (holding && held === null && natural !== null) setHeld(sidebarLayout(natural));
+  if (holding && held?.marks !== marks && natural !== null)
+    setHeld({
+      marks,
+      folders: sidebarLayout(natural),
+      inbox: inboxLayout(naturalInbox ?? inboxOf(natural, now, { working: folderPrefs.working, due })),
+    });
   else if (!holding && held !== null) setHeld(null);
   const sections = useMemo(
-    () => (natural === null || !holding ? natural : holdSections(natural, held)),
+    () => (natural === null || !holding ? natural : holdSections(natural, held?.folders ?? null)),
     [natural, holding, held],
   );
+  const inbox = useMemo(
+    () => (naturalInbox === null || !holding ? naturalInbox : holdInbox(naturalInbox, held?.inbox ?? null)),
+    [naturalInbox, holding, held],
+  );
+  const [inboxChoice, setInboxChoice] = useState<ReadonlyMap<TInbox, boolean>>(new Map());
+  // A row of the inbox names where the chat lives: its project, or the app that started it.
+  const tagOf = useMemo(() => {
+    if (!inboxMode || !folderPrefs.tag) return null;
+    const names = new Map((projects ?? []).map((project) => [project.id, project.name] as const));
+    return (chat: ISidebarChat): string | undefined =>
+      (chat.projectId !== null ? names.get(chat.projectId) : undefined) ?? chat.from?.label;
+  }, [inboxMode, folderPrefs.tag, projects]);
 
   // The ChatGPT chats join the chats of their day; a day with only them shows too.
   const daysWithGpt = useMemo(() => {
@@ -1029,8 +1085,8 @@ const Sidebar = ({
   }, [sections, gpt?.rows, now]);
 
   const favView = useMemo(
-    () => (chats === null || favorites === null ? EMPTY_VIEW : favoritesOf(chats, favorites)),
-    [chats, favorites],
+    () => (chats === null || favorites === null ? EMPTY_VIEW : favoritesOf(active, favorites)),
+    [chats, active, favorites],
   );
   // The groups for the menus, and where each favorite chat stands: both keep their identity while the view does.
   const favGroups = useKeptItems(
@@ -1133,7 +1189,13 @@ const Sidebar = ({
     };
   }, [hasCopyLink, hasNewTab, hasTerminal, hasStopTerminal, hasFork, hasContinue, hasMoveVm, hasConnect]);
 
-  const renderRow = (chat: ISidebarChat, variant: TRowVariant, enter?: IRowEnter, open?: boolean) => (
+  const renderRow = (
+    chat: ISidebarChat,
+    variant: TRowVariant,
+    enter?: IRowEnter,
+    open?: boolean,
+    stored?: 'later' | 'archived',
+  ) => (
     <ChatRow
       key={chat.id}
       enter={enter}
@@ -1149,6 +1211,11 @@ const Sidebar = ({
       slot={slots.get(chat.id) ?? null}
       handlers={handlers}
       kidsOpen={open}
+      tag={tagOf?.(chat)}
+      inboxNow={inboxMode ? now : undefined}
+      stored={stored}
+      wake={stored === 'later' ? marks.get(chat.id) : undefined}
+      due={due.has(chat.id)}
     />
   );
 
@@ -1313,8 +1380,6 @@ const Sidebar = ({
     },
   });
 
-  const folderPrefs = useFolderPrefs();
-
   const projectOpen = (id: string, chatsOfProject: readonly ISidebarChat[]) =>
     projectChoice.get(id) ?? chatsOfProject.some((chat) => chat.id === currentId);
 
@@ -1374,6 +1439,116 @@ const Sidebar = ({
 
   // Day groups share one cascade, a label and its chats in a row, as the design staggers them.
   let cascade = 0;
+
+  // The switch between the two layouts of the list, on the label above it; the rows lay out anew under the pointer.
+  const switchLayout = () => {
+    setHeld(null);
+    setFolderPrefs({ layout: inboxMode ? SIDEBAR_LAYOUT.folders : SIDEBAR_LAYOUT.inbox });
+  };
+  const layoutSwitch = (
+    <button
+      type="button"
+      className="hx-nav__add"
+      aria-label={inboxMode ? t('next.sidebar.layout.toFolders') : t('next.sidebar.layout.toInbox')}
+      title={inboxMode ? t('next.sidebar.layout.toFolders') : t('next.sidebar.layout.toInbox')}
+      onClick={switchLayout}
+    >
+      <Icon name={inboxMode ? 'folders' : 'inbox'} size="sm" />
+    </button>
+  );
+  const newProject = actions.onNewProject && (
+    <button
+      type="button"
+      className="hx-nav__add"
+      aria-label={t('next.sidebar.newProject')}
+      title={t('next.sidebar.newProject')}
+      onClick={actions.onNewProject}
+    >
+      <Icon name="plus" size="sm" />
+    </button>
+  );
+  const storedGroup = (kind: 'later' | 'archived') => {
+    const rows = kind === 'later' ? later : archived;
+    if (!rows.length) return null;
+    const title =
+      kind === 'later'
+        ? t('next.sidebar.inbox.later')
+        : inboxMode
+          ? t('next.sidebar.inbox.settled')
+          : t('next.sidebar.inbox.archive');
+    const open = expanded[kind];
+    return (
+      <section className="hx-group" data-inbox={kind} aria-label={title} aria-expanded={open}>
+        <button
+          type="button"
+          className="hx-group__label"
+          aria-expanded={open}
+          onClick={() => setExpanded((prev) => ({ ...prev, [kind]: !open }))}
+        >
+          {title}
+          <span className="hx-group__count">{rows.length}</span>
+          <Icon name="chevron-down" size="sm" className="hx-group__chev" />
+        </button>
+        {open && (
+          <div className="hx-group__body">
+            <div>{rows.map((chat) => renderRow(chat, ROW_VARIANT.item, undefined, undefined, kind))}</div>
+          </div>
+        )}
+      </section>
+    );
+  };
+  useEffect(() => {
+    if (!inboxMode || !inbox) return;
+    const keys = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        !(e.target instanceof HTMLElement) ||
+        e.target.closest(
+          'input,textarea,select,[contenteditable],[role="textbox"],[role="dialog"],[role="menu"],.xterm',
+        ) ||
+        document.querySelector('[aria-modal="true"],[role="menu"]')
+      )
+        return;
+      const rows = inbox
+        .filter((s) => inboxChoice.get(s.id) ?? !INBOX_FOLDED.has(s.id))
+        .flatMap((s) => s.chats);
+      const i = rows.findIndex((c) => c.id === currentId);
+      if (e.key === 'j' || e.key === 'k') {
+        const row = rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'j' ? 1 : -1)))];
+        if (row) {
+          e.preventDefault();
+          onOpen(row.id);
+        }
+      } else if (i >= 0 && (e.key === 'e' || e.key === 's')) {
+        const row = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-chat]') ?? []).find(
+          (el) => el.dataset.chat === currentId,
+        );
+        row?.querySelector<HTMLButtonElement>(e.key === 'e' ? '[data-settle]' : '[data-snooze]')?.click();
+      }
+    };
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, [inboxMode, inbox, inboxChoice, currentId, onOpen]);
+  // The ChatGPT chats join the inbox's recent ones, or its older ones past the week.
+  const inboxShown =
+    inbox === null
+      ? []
+      : [INBOX.attention, INBOX.recent, INBOX.older, INBOX.working]
+          .map((id) => ({
+            id,
+            chats: inbox.find((section) => section.id === id)?.chats ?? [],
+            gptRows: (gpt?.rows ?? []).filter((row) =>
+              id === INBOX.older
+                ? dayGroupOf(row.updatedAt, now) === DAY_GROUP.older
+                : id === INBOX.recent && dayGroupOf(row.updatedAt, now) !== DAY_GROUP.older,
+            ),
+          }))
+          .filter((section) => section.chats.length > 0 || section.gptRows.length > 0);
 
   return (
     <aside
@@ -1533,7 +1708,65 @@ const Sidebar = ({
 
         {people}
 
-        {sections && sections.apps.length > 0 && (
+        {inboxMode && sections && (
+          <section className="hx-inbox" aria-label={t('next.sidebar.inbox.label')}>
+            <div className="hx-group__label hx-group__label--static hx-enter" data-enter="up" data-eb="480">
+              {t('next.sidebar.inbox.label')}
+              <span className="hx-spacer" />
+              {layoutSwitch}
+              {newProject}
+            </div>
+            {!inboxShown.some((s) => s.id === INBOX.attention || s.id === INBOX.recent) && (
+              <div className="hx-inbox-clear">{t('next.sidebar.inbox.clear')}</div>
+            )}
+            {inboxShown.map(({ id, chats: ofSection, gptRows }) => {
+              const open = inboxChoice.get(id) ?? !INBOX_FOLDED.has(id);
+              const head = cascade;
+              cascade += 1 + ofSection.length;
+              return (
+                <section
+                  key={id}
+                  className="hx-group"
+                  data-inbox={id}
+                  aria-expanded={open}
+                  aria-label={INBOX_LABEL[id]}
+                >
+                  <button
+                    type="button"
+                    className="hx-group__label hx-enter"
+                    data-enter="up"
+                    data-eb="560"
+                    data-i={Math.min(head, 24)}
+                    aria-expanded={open}
+                    onClick={() => setInboxChoice((current) => new Map(current).set(id, !open))}
+                  >
+                    {INBOX_LABEL[id]}
+                    <span className="hx-group__count">{ofSection.length + gptRows.length}</span>
+                    <Icon name="chevron-down" size="sm" className="hx-group__chev" />
+                  </button>
+                  {!open && id !== INBOX.older && (
+                    <div className="hx-nav__peek">
+                      {renderRows(
+                        ofSection.filter((chat) => chat.id === currentId),
+                        ROW_VARIANT.item,
+                      )}
+                    </div>
+                  )}
+                  <div className="hx-group__body" inert={!open}>
+                    <div>
+                      {renderRows(ofSection, ROW_VARIANT.item, (i) => ({ base: '560', index: head + 1 + i }))}
+                      {gpt &&
+                        gptRows.map((row) => (
+                          <GptRow key={row.id} row={row} current={row.id === gpt.current} gpt={gpt} />
+                        ))}
+                    </div>
+                  </div>
+                </section>
+              );
+            })}
+          </section>
+        )}
+        {!inboxMode && sections && sections.apps.length > 0 && (
           <section aria-label={t('next.sidebar.appChats')}>
             <div className="hx-group__label hx-group__label--static hx-enter" data-enter="up" data-eb="470">
               {t('next.sidebar.appSection')}
@@ -1581,22 +1814,13 @@ const Sidebar = ({
           </section>
         )}
 
-        {sections && (sections.projects.length > 0 || actions.onNewProject) && (
+        {!inboxMode && sections && (sections.projects.length > 0 || actions.onNewProject) && (
           <section aria-label={t('next.sidebar.projects')} data-empty={sections.projects.length === 0}>
             <div className="hx-group__label hx-group__label--static hx-enter" data-enter="up" data-eb="480">
               {t('next.sidebar.projects')}
               <span className="hx-spacer" />
-              {actions.onNewProject && (
-                <button
-                  type="button"
-                  className="hx-nav__add"
-                  aria-label={t('next.sidebar.newProject')}
-                  title={t('next.sidebar.newProject')}
-                  onClick={actions.onNewProject}
-                >
-                  <Icon name="plus" size="sm" />
-                </button>
-              )}
+              {layoutSwitch}
+              {newProject}
             </div>
             {sections.projects.map(({ project, chats: inProject }, i) => {
               const open = projectOpen(project.id, inProject);
@@ -1650,37 +1874,40 @@ const Sidebar = ({
         )}
 
         <div className="hx-recent" data-drop="recent">
-          {daysWithGpt.map(({ group, chats: ofDay, gptRows }) => {
-            const open = !foldedDays.has(group);
-            const head = cascade;
-            cascade += 1 + ofDay.length;
-            return (
-              <section key={group} className="hx-group" aria-expanded={open} aria-label={DAY_LABEL[group]}>
-                <button
-                  type="button"
-                  className="hx-group__label hx-enter"
-                  data-enter="up"
-                  data-eb="560"
-                  data-i={Math.min(head, 24)}
-                  aria-expanded={open}
-                  onClick={() => toggleDay(group)}
-                >
-                  {DAY_LABEL[group]}
-                  <Icon name="chevron-down" size="sm" className="hx-group__chev" />
-                </button>
-                <div className="hx-group__body" inert={!open}>
-                  <div>
-                    {renderRows(ofDay, ROW_VARIANT.item, (i) => ({ base: '560', index: head + 1 + i }))}
-                    {gpt &&
-                      gptRows.map((row) => (
-                        <GptRow key={row.id} row={row} current={row.id === gpt.current} gpt={gpt} />
-                      ))}
+          {!inboxMode &&
+            daysWithGpt.map(({ group, chats: ofDay, gptRows }) => {
+              const open = !foldedDays.has(group);
+              const head = cascade;
+              cascade += 1 + ofDay.length;
+              return (
+                <section key={group} className="hx-group" aria-expanded={open} aria-label={DAY_LABEL[group]}>
+                  <button
+                    type="button"
+                    className="hx-group__label hx-enter"
+                    data-enter="up"
+                    data-eb="560"
+                    data-i={Math.min(head, 24)}
+                    aria-expanded={open}
+                    onClick={() => toggleDay(group)}
+                  >
+                    {DAY_LABEL[group]}
+                    <Icon name="chevron-down" size="sm" className="hx-group__chev" />
+                  </button>
+                  <div className="hx-group__body" inert={!open}>
+                    <div>
+                      {renderRows(ofDay, ROW_VARIANT.item, (i) => ({ base: '560', index: head + 1 + i }))}
+                      {gpt &&
+                        gptRows.map((row) => (
+                          <GptRow key={row.id} row={row} current={row.id === gpt.current} gpt={gpt} />
+                        ))}
+                    </div>
                   </div>
-                </div>
-              </section>
-            );
-          })}
+                </section>
+              );
+            })}
         </div>
+        {storedGroup('later')}
+        {storedGroup('archived')}
       </div>
 
       <div className="hx-user hx-enter" data-enter="up" data-eb="820" data-health={machine?.health}>

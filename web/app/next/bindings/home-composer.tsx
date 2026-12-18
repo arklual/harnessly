@@ -75,6 +75,7 @@ import { Button } from '@/next/ui/button';
 const FIRST_SEND_TIMEOUT_MS = 30_000;
 
 interface IFirstSend {
+  background?: boolean;
   text: string;
   talk: boolean;
   first: NonNullable<NewConversation['first']>;
@@ -109,6 +110,7 @@ export const startFolder = (
 };
 
 interface IHomeComposerProps {
+  backgroundEnabled?: boolean;
   machine: MachineId | null;
   conversations: readonly Conversation[] | null;
   /** The project the chat starts in (picked in the sidebar); without one it starts in the usual folder. */
@@ -150,6 +152,7 @@ const createFailed = (f: OpFailure, place: NewConversation['where']) => {
 };
 
 const HomeComposer = ({
+  backgroundEnabled = false,
   machine,
   conversations,
   projectId = null,
@@ -328,7 +331,7 @@ const HomeComposer = ({
   );
 
   const onSubmit = useCallback(
-    (queued?: IFirstSend) => {
+    (queued?: IFirstSend, background = false) => {
       if (creating || waiting.current?.phase === 'waiting') return;
       // The voice button asked (VoiceStart): the chat starts empty unless something is typed, and its field begins the talk.
       const talk = queued?.talk ?? talkRef.current;
@@ -361,6 +364,7 @@ const HomeComposer = ({
       }
       if (intent && !written.trim() && !uploads.ready.length && !refs.length && !mentions.length) return;
       const message = queued ?? {
+        background: background && !talk,
         text: written,
         talk,
         first: {
@@ -378,7 +382,7 @@ const HomeComposer = ({
         return;
       }
       if (queueWhenSilent && onQueued) {
-        queueFirst(machine, onQueued, message);
+        queueFirst(machine, message.background ? noChat : onQueued, message);
         return;
       }
       const first = message.first;
@@ -397,9 +401,17 @@ const HomeComposer = ({
       if (choice) rememberChoice(choice);
       const on = machine;
       // The chat's screen opens now, with its first message and the agent starting; the machine's answer gives it its id.
-      const key = onStarting ? beginStartingChat(hasFirst ? written.trim() : '') : null;
+      const key =
+        onStarting && !message.background ? beginStartingChat(hasFirst ? written.trim() : '') : null;
       if (key && onStarting) onStarting(key);
-      const opened = (id: ConvId) => (key ? startingChatMade(key, id) : onCreated(id));
+      const opened = (id: ConvId) => {
+        if (key) startingChatMade(key, id);
+        else if (message.background)
+          toast(t('next.sidebar.inbox.started'), {
+            action: { label: t('next.sidebar.inbox.open'), onClick: () => onCreated(id) },
+          });
+        else onCreated(id);
+      };
       const failed = () => {
         setCreating(false);
         if (key) startingChatFailed(key);
@@ -639,7 +651,8 @@ const HomeComposer = ({
             value={sendWait?.message.text ?? text}
             onChange={editText}
             onSubmit={submitCurrent}
-            sending={isWaiting}
+            onBackgroundSubmit={backgroundEnabled && !plainTalk ? () => onSubmit(undefined, true) : undefined}
+            sending={isWaiting || (backgroundEnabled && creating)}
             sendStatus={isWaiting ? t('next.newChat.waitingToSend') : undefined}
             automation={
               plainTalk || (adminOnly && !intent)
