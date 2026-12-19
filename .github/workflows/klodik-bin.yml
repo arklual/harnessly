@@ -1,0 +1,73 @@
+# The fork's binaries are built here: the machine and arklual-dev have no room for the Go compiler of the runtime
+# (one package wants more than 3.5 GB). kind: fork (runtime + CLI of klodik), hub (hub, the machines' dist, the
+# profile agent, the CLI), arklual (the patched runtime of the hx-arklual space). See FORK.md.
+name: klodik bin
+
+# Started by a tag bin/<kind>/<version>, e.g. bin/fork/0.16.687+fish.1 (workflow_dispatch needs the file on main).
+on:
+  push:
+    tags: ['bin/**']
+
+permissions:
+  contents: read
+
+jobs:
+  bin:
+    runs-on: ubuntu-latest
+    env:
+      KIND: ${{ github.ref_name }}
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - name: kind and version from the tag
+        run: |
+          t="${GITHUB_REF_NAME#bin/}"; echo "KIND=${t%%/*}" >> "$GITHUB_ENV"; echo "V=${t#*/}" >> "$GITHUB_ENV"
+      - name: page
+        working-directory: web
+        run: |
+          if [ "$KIND" = arklual ]; then
+            pnpm exec vitest run app/next/bindings/designly-site.test.tsx app/next/features/designly/deck/recorder.test.ts app/next/features/composer/voice-start.test.ts
+          fi
+          if [ "$KIND" = hub ]; then pnpm build:hub; fi
+          pnpm build
+      - name: binaries
+        run: |
+          set -e
+          P=github.com/ly-solutions/harnessly/internal
+          LD="-s -w -X $P/agent.BuildVersion=$V -X $P/hlcli.Version=$V -X $P/hub/buildinfo.Version=$V"
+          mkdir -p out
+          case "$KIND" in
+            fork)
+              go build -trimpath -tags webui -ldflags "$LD" -o out/runtime ./cmd/runtime
+              go build -trimpath -ldflags "$LD" -o out/harnessly ./cmd/harnessly ;;
+            hub)
+              go build -trimpath -tags "hubui webui" -ldflags "$LD" -o out/hub ./cmd/hub
+              go build -trimpath -tags webui -ldflags "$LD" -o out/runtime-linux-amd64 ./cmd/runtime
+              go build -trimpath -ldflags "$LD" -o out/agent-linux-amd64 ./cmd/agent
+              cp out/agent-linux-amd64 out/profile-agent
+              go build -trimpath -ldflags "$LD" -o out/harnessly-cli ./cmd/harnessly
+              install -m755 deploy/install/install.sh out/install.sh ;;
+            arklual)
+              go test ./internal/design -run 'Deck'
+              go build -trimpath -tags webui -ldflags "$LD" -o out/arklual-runtime-linux-amd64 ./cmd/runtime ;;
+            *) echo "unknown kind $KIND"; exit 1 ;;
+          esac
+          cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ env.KIND }}
+          path: out
+          retention-days: 3
