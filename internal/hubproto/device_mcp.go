@@ -97,3 +97,13 @@ func DeviceMCPGrant(name string) string {
 	}
 	return ""
 }
+
+// AnyOSDeviceTool says whether a tool is served by Harnessly Desktop on any system, not only by the Mac's agent: the
+// Freefall tools run on macOS, Linux and Windows alike.
+func AnyOSDeviceTool(name string) bool {
+	switch name {
+	case "computer_task", "computer_task_status", "computer_observe", "computer_stop":
+		return true
+	}
+	return false
+}

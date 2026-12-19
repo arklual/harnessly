@@ -2,6 +2,7 @@ package desktoptools
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -85,5 +86,36 @@ func TestLaptopBrowserUsesOnlyTheAgentsOwningMac(t *testing.T) {
 	online = true
 	if got := code(tools.Call(t.Context(), "mac_browser_open", args)); got != hubproto.DeviceNeedsPermission || calls != 1 {
 		t.Fatalf("remote permission response: %s (%d calls)", got, calls)
+	}
+}
+
+func TestFreefallToolsReachHarnesslyDesktopOnAnySystem(t *testing.T) {
+	var called string
+	tools := Tools{
+		Conversation: "trusted-chat",
+		Devices: func(context.Context) ([]hubproto.DeviceInfo, string) {
+			return []hubproto.DeviceInfo{
+				{ID: "linux-desktop", OS: "linux", Online: true, Tools: []string{"chrome_open", "computer_task"}},
+			}, ""
+		},
+		CallDevice: func(_ context.Context, device, _, tool string, _ *jsvalue.Object) *jsvalue.Object {
+			called = device + " " + tool
+			return jsvalue.NewObject()
+		},
+	}
+	tools.Call(t.Context(), "computer_task", jsvalue.NewObject("text", "look at the screen"))
+	if called != "linux-desktop computer_task" {
+		t.Fatalf("the Freefall tool must reach a Linux desktop: %q", called)
+	}
+	called = ""
+	tools.Call(t.Context(), "computer_snapshot", jsvalue.NewObject("app", "x"))
+	if called == "linux-desktop computer_snapshot" {
+		t.Fatal("the Mac agent's tools stay on Macs")
+	}
+	for _, raw := range tools.Tools() {
+		tool := raw.(*jsvalue.Object)
+		if tool.String("name") == "computer_task" && !strings.Contains(tool.String("description"), "Linux") {
+			t.Fatal("computer_task must not be described as Mac-only")
+		}
 	}
 }

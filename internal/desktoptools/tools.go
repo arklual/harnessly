@@ -26,14 +26,18 @@ var catalog = func() []*jsvalue.Object {
 	for _, v := range value.([]any) {
 		tool := v.(*jsvalue.Object)
 		scope := "Files on the person's Mac (файлы на ноутбуке человека). "
-		if strings.HasPrefix(tool.String("name"), "computer_") {
+		deviceHint := "ID of the paired Mac. May be omitted when exactly one online Mac offers this tool."
+		if hubproto.AnyOSDeviceTool(tool.String("name")) {
+			scope = "The person's own computer through Harnessly Desktop on macOS, Linux or Windows (компьютер человека). "
+			deviceHint = "ID of the person's Harnessly Desktop. May be omitted when exactly one online device offers this tool."
+		} else if strings.HasPrefix(tool.String("name"), "computer_") {
 			scope = "Control the person's Mac (управление Маком). "
 		}
 		tool.Set("description", scope+tool.String("description"))
 		schema, _ := tool.Get("inputSchema")
 		properties, _ := schema.(*jsvalue.Object).Get("properties")
 		properties.(*jsvalue.Object).Set("device", jsvalue.NewObject(
-			"type", "string", "description", "ID of the paired Mac. May be omitted when exactly one online Mac offers this tool.",
+			"type", "string", "description", deviceHint,
 		))
 		tools = append(tools, tool)
 	}
@@ -112,7 +116,7 @@ func (t Tools) Call(ctx context.Context, name string, args *jsvalue.Object) *jsv
 	}
 	macs := make([]hubproto.DeviceInfo, 0, len(devices))
 	for _, available := range devices {
-		if available.OS == "macos" {
+		if available.OS == "macos" || hubproto.AnyOSDeviceTool(operation) {
 			macs = append(macs, available)
 		}
 	}

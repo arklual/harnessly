@@ -584,7 +584,9 @@ func (s *Service) agentCall(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if in.MacOnly {
-		ds = slices.DeleteFunc(ds, func(dev store.Device) bool { return dev.OS != "macos" })
+		ds = slices.DeleteFunc(ds, func(dev store.Device) bool {
+			return dev.OS != "macos" && !hubproto.AnyOSDeviceTool(in.Tool)
+		})
 	}
 	if in.MacOnly && mcpGrant != "" && len(ds) == 0 && in.Conversation != "" && len(in.Conversation) <= 128 &&
 		validDeviceCallKey(in.IdempotencyKey, in.DeadlineUnixMS) && s.d.Now().Before(time.UnixMilli(in.DeadlineUnixMS)) {
