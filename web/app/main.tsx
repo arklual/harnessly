@@ -92,34 +92,40 @@ const useBootstrap = (): [TPhase, () => void] => {
     void localPass.then(() => {
       if (!alive) return;
       const waitMs = appConfig().bootWaitMs ?? undefined;
-      stop = loadBootstrap((signal) => appFetch('/api/platform/bootstrap', { signal }), {
-        onData: (body, meanwhile) => {
-          if (!meanwhile) {
-            useWorkspaceStore.getState().hydrate(body.initialWorkspace as IWorkspaceInitialData | undefined);
-            useConfigStore.getState().hydrate(body.initialConfig as IConfigInitialData | undefined);
-          }
-          setPhase({ kind: 'ready', boot: body });
+      stop = loadBootstrap(
+        (signal) => appFetch('/api/platform/bootstrap', { signal }),
+        {
+          onData: (body, meanwhile) => {
+            if (!meanwhile) {
+              useWorkspaceStore
+                .getState()
+                .hydrate(body.initialWorkspace as IWorkspaceInitialData | undefined);
+              useConfigStore.getState().hydrate(body.initialConfig as IConfigInitialData | undefined);
+            }
+            setPhase({ kind: 'ready', boot: body });
+          },
+          onSignedOut: (res) => {
+            // The hub answers a request without its session with a redirect to its sign-in page.
+            const hubUrl = appConfig().hubUrl;
+            if (hubUrl && toHubSignIn(hubUrl)) return;
+            // If the redirect loop guard tripped (res.redirected with status 200) or we got 401, fall through to the
+            // sign-in screen instead of leaving the page stuck in `checking` (HRN-2199).
+            if (res.status !== 401 && !res.redirected) return;
+            void auth
+              .state()
+              .catch(() => ({ needsSetup: false, requiresAuth: false }))
+              .then((state) => {
+                if (alive)
+                  setPhase({
+                    kind: 'signed-out',
+                    needsSetup: state.needsSetup,
+                    requiresAuth: state.requiresAuth,
+                  });
+              });
+          },
         },
-        onSignedOut: (res) => {
-          // The hub answers a request without its session with a redirect to its sign-in page.
-          const hubUrl = appConfig().hubUrl;
-          if (hubUrl && toHubSignIn(hubUrl)) return;
-          // If the redirect loop guard tripped (res.redirected with status 200) or we got 401, fall through to the
-          // sign-in screen instead of leaving the page stuck in `checking` (HRN-2199).
-          if (res.status !== 401 && !res.redirected) return;
-          void auth
-            .state()
-            .catch(() => ({ needsSetup: false, requiresAuth: false }))
-            .then((state) => {
-              if (alive)
-                setPhase({
-                  kind: 'signed-out',
-                  needsSetup: state.needsSetup,
-                  requiresAuth: state.requiresAuth,
-                });
-            });
-        },
-      }, { waitMs });
+        { waitMs },
+      );
     });
     return () => {
       alive = false;

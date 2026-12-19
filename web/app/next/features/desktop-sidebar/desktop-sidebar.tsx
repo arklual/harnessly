@@ -211,7 +211,8 @@ const DesktopSidebar = () => {
   useEffect(() => {
     if (!editing) return;
     openLookEditor(null);
-    const owner = merger.ownerOfId(editing.id);
+    // The scope «all» names no folder or chat: it goes to the primary server.
+    const owner = editing.k === 'all' ? null : merger.ownerOfId(editing.id);
     if (owner) void sidebarCall(owner.server, META.look, [{ ...editing, id: owner.id }], true);
     else void merger.callPrimary(META.look, [editing], true);
   }, [editing, merger]);
