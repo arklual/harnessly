@@ -2133,3 +2133,12 @@ html:has(.hx-app) body {
 .hx-approval .hx-hello__resume {
   margin: 0;
 }
+
+/* Harnessly Desktop draws its shared sidebar beside the page (bindings/desktop-publish.ts): the page has no column for
+   one, the window and its strip of tabs take the whole width whatever the rail or the peek would say. */
+.hx-app.hx-app[data-sidebar='none'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.hx-app.hx-app[data-sidebar='none'] > :is(.hx-main, .hx-app__tabs) {
+  grid-column: 1;
+}

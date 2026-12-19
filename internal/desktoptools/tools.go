@@ -59,6 +59,10 @@ func (t Tools) Instructions() string {
 	}
 	return "Use mac_browser_* for the browser panel on the person's Mac, computer_* for their Mac's apps and input, " +
 		"and files_* for their Mac's files. With one eligible online Mac, omit device. " +
+		"When the computer offers computer_task, hand it the whole goal in plain words in one call and follow it with " +
+		"computer_task_status (waitSeconds up to 50) until outcome is set; bring a needs_input question to the person; " +
+		"computer_observe looks at the screen and computer_stop stops the task. Use computer_snapshot and computer_click " +
+		"step by step only when computer_task is not offered. " +
 		"If a call returns needs_permission with a requestId, tell the person to approve the card and wait; " +
 		"use a new call after approval. Keep the requested device even if it is unavailable."
 }

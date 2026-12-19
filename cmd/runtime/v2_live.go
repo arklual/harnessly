@@ -309,6 +309,12 @@ func newV2Live(d deps, c *core) *v2Live {
 		sc.cwdOf = func(session string) string { return machine.SessionDir(c.cfg.Tmux, session) }
 	}
 	v.srv.SideChat = sc.Serve
+	plan := &v2ComputerPlan{record: v.rt.Record, dataDir: d.DataDir, home: d.Home, runtimeFile: os.Getenv("RUNTIME_SIDE_CHAT_CONFIG"),
+		envDir: agentEnvDir(d.DataDir)}
+	if c.agents != nil && c.agents.codexArgs.Profiles != nil {
+		plan.profiles = c.agents.codexArgs.Profiles
+	}
+	v.srv.ComputerPlan = plan.Serve
 	if c.launcher != nil && c.agents != nil {
 		if svc := newV2Move(d, v.rt, v.machine, moveStore); svc != nil {
 			if svc.Resume = newChatResume(d); svc.Resume != nil {

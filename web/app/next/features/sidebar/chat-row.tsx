@@ -258,7 +258,7 @@ const ChatRow = ({
         <button
           type="button"
           className="hx-item__open"
-          data-tip={label ? `${chat.title} · ${label}` : chat.title}
+          data-tip={[chat.title, label, chat.hub].filter(Boolean).join(' · ')}
           onClick={() => {
             if (due) changeMark(chat.id, 0);
             handlers.open(chat.id);
@@ -278,6 +278,7 @@ const ChatRow = ({
                 </span>
               </span>
               <span className="hx-inbox-line hx-inbox-detail">
+                {chat.hub && <span className="hx-item__hub">{chat.hub}</span>}
                 {tag && <span className="hx-item__tag">{tag}</span>}
                 <span className="hx-item__title">
                   {wake
@@ -289,7 +290,10 @@ const ChatRow = ({
               </span>
             </span>
           ) : (
-            <span className="hx-item__title">{chat.launch?.model ?? chat.title}</span>
+            <>
+              <span className="hx-item__title">{chat.launch?.model ?? chat.title}</span>
+              {chat.hub && <span className="hx-item__hub">{chat.hub}</span>}
+            </>
           )}
         </button>
       ) : (

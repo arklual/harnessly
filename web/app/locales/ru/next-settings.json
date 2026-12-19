@@ -777,6 +777,7 @@
   "next.settings.agent.advanced": "Для опытных",
   "next.settings.agent.advancedSub": "запасная модель, прокси, правила, переменные, безопасность",
   "next.settings.look.theme": "Тема",
+  "next.settings.look.desktopOwn": "В Harnessly Desktop тема, акцент и фоны свои: они хранятся в приложении и не синхронизируются с браузером.",
   "next.settings.look.accent": "Акцент",
   "next.settings.look.liveBg": "Живой фон",
   "next.settings.look.allThemes": "Все темы и фоны",

@@ -91,6 +91,9 @@ func DeviceMCPGrant(name string) string {
 	case "computer_list_apps", "computer_snapshot", "computer_click", "computer_type", "computer_zoom",
 		"computer_acquire", "computer_release", "computer_ground", "computer_batch", "computer_shortcuts":
 		return GrantScreen
+	case "computer_task", "computer_task_status", "computer_observe", "computer_stop":
+		// A whole task handed to the Freefall agent on the person's computer (docs: computer-freefall).
+		return GrantScreen
 	}
 	return ""
 }

@@ -42,3 +42,16 @@ func TestDeviceDialFromTheShell(t *testing.T) {
 		t.Fatalf("own dial: %v", err)
 	}
 }
+
+// The tools that hand a whole task to the Freefall agent on the person's computer go under the screen grant, beside
+// the step-by-step computer_* tools; an unknown computer_ name is not let through.
+func TestFreefallComputerToolsNeedTheScreenGrant(t *testing.T) {
+	for _, name := range []string{"computer_task", "computer_task_status", "computer_observe", "computer_stop", "computer_snapshot"} {
+		if got := DeviceMCPGrant(name); got != GrantScreen {
+			t.Fatalf("%s: grant %q", name, got)
+		}
+	}
+	if got := DeviceMCPGrant("computer_drive"); got != "" {
+		t.Fatalf("computer_drive must not be granted: %q", got)
+	}
+}

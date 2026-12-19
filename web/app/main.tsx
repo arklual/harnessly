@@ -40,6 +40,8 @@ const Docs = lazy(() =>
 // saves the round trips of a whole batch of files; a person who turns out to be signed out has it in the cache.
 const loadShell = () => import('@/next/entry');
 const NextShell = lazy(loadShell);
+// Harnessly Desktop's shared sidebar of all its servers: a page of its own, which loads nothing of a server.
+const DesktopSidebar = lazy(() => import('@/next/features/desktop-sidebar/desktop-sidebar'));
 // The interface's states on mock data (?dev=<name> opens next/dev/<name>-gallery.tsx).
 const GALLERIES: Record<string, ComponentType> = Object.fromEntries(
   Object.entries(import.meta.glob<{ default: ComponentType }>('./next/dev/*-gallery.tsx')).map(
@@ -89,6 +91,7 @@ const useBootstrap = (): [TPhase, () => void] => {
     // On this computer's loopback a pass from the hub becomes the session first (HRN-1806); elsewhere it is no wait.
     void localPass.then(() => {
       if (!alive) return;
+      const waitMs = appConfig().bootWaitMs ?? undefined;
       stop = loadBootstrap((signal) => appFetch('/api/platform/bootstrap', { signal }), {
         onData: (body, meanwhile) => {
           if (!meanwhile) {
@@ -116,7 +119,7 @@ const useBootstrap = (): [TPhase, () => void] => {
                 });
             });
         },
-      });
+      }, { waitMs });
     });
     return () => {
       alive = false;
@@ -152,6 +155,12 @@ const BootReady = () => {
 /** The development gallery needs no runtime, so it comes before signing in and loading. */
 const Entry = () => {
   const { query } = useRouter();
+  if (appConfig().desktop?.role === 'sidebar')
+    return (
+      <Suspense fallback={null}>
+        <DesktopSidebar />
+      </Suspense>
+    );
   const gallery = typeof query.dev === 'string' ? GALLERIES[query.dev] : undefined;
   if (gallery)
     return (

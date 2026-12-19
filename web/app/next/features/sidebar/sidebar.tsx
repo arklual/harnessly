@@ -252,6 +252,8 @@ export interface ISidebarProps {
   brand: string;
   /** Where the hub is for this person: the name at the top then opens the product switcher (hub / workspace). */
   hubHref?: string | null;
+  /** What stands at the top in place of the name and its switcher (Harnessly Desktop: the servers and machines). */
+  brandSlot?: ReactNode;
   /** null while the list loads (a skeleton after 150 ms); [] is an empty list. */
   chats: readonly ISidebarChat[] | null;
   projects: readonly ISidebarProject[] | null;
@@ -307,6 +309,9 @@ export interface ISidebarProps {
    *  absent, the menu does not move. Rejects when it was not taken. */
   onNav?: (nav: NavSettings) => Promise<unknown>;
   ref?: Ref<HTMLElement>;
+  /** Where an id of the lists belongs when they join several sources (Harnessly Desktop's shared sidebar of all
+   *  servers): a chat's menus offer the projects and the favorites' groups of its own source only. Absent: one source. */
+  scopeOf?: (id: string) => string | null;
 }
 
 /** What the rail's menu carries by hand (HRN-1512): a main button, an app under «Приложения». */
@@ -315,6 +320,8 @@ type TNavDrag = (typeof NAV_DRAG)[keyof typeof NAV_DRAG];
 const NAV_DRAGS: readonly TNavDrag[] = [NAV_DRAG.top, NAV_DRAG.app];
 
 const DEFAULT_NAV: NavSettings = { order: [], hidden: [], apps: [] };
+/** A source with no projects or groups of its own (scopeOf). */
+const NO_SCOPED: readonly never[] = [];
 
 /** An app of harnessly's own under «Приложения», always there (the «Ревью кода»). */
 export interface ISidebarBuiltin {
@@ -798,6 +805,7 @@ const ProfileButton = ({
 const Sidebar = ({
   brand,
   hubHref = null,
+  brandSlot = null,
   chats: chatsIn,
   projects,
   favorites = NO_FAVORITES,
@@ -831,6 +839,7 @@ const Sidebar = ({
   nav = DEFAULT_NAV,
   onNav,
   ref,
+  scopeOf,
 }: ISidebarProps) => {
   countRender('sidebar');
   // A chat free itself while its delegated chats work shows that it waits for them.
@@ -1093,6 +1102,19 @@ const Sidebar = ({
     useMemo(() => favView.groups.map(({ id, name }) => ({ id, name })), [favView]),
     favGroupKey,
   );
+  // The projects and groups a chat's menus offer, by the source of its id (one list for all with a single source).
+  const scoped = useMemo(() => {
+    if (!scopeOf) return null;
+    const by = <T extends { id: string }>(list: readonly T[]) => {
+      const out = new Map<string | null, T[]>();
+      for (const item of list) {
+        const scope = scopeOf(item.id);
+        out.set(scope, [...(out.get(scope) ?? []), item]);
+      }
+      return out;
+    };
+    return { projects: by(projects ?? []), groups: by(favGroups) };
+  }, [scopeOf, projects, favGroups]);
   const slots = useMemo(() => {
     const out = new Map<string, IFavSlot>();
     for (const chat of [...favView.groups.flatMap((group) => group.chats), ...favView.loose]) {
@@ -1205,9 +1227,9 @@ const Sidebar = ({
       pending={pending.get(chat.id)}
       fresh={fresh.has(chat.id)}
       rename={renameOf(renaming, chat.id)}
-      projects={projects}
+      projects={scoped ? (scoped.projects.get(scopeOf?.(chat.id) ?? null) ?? NO_SCOPED) : projects}
       actions={actions}
-      favGroups={favGroups}
+      favGroups={scoped ? (scoped.groups.get(scopeOf?.(chat.id) ?? null) ?? NO_SCOPED) : favGroups}
       slot={slots.get(chat.id) ?? null}
       handlers={handlers}
       kidsOpen={open}
@@ -1578,11 +1600,12 @@ const Sidebar = ({
             <Icon name="panel-left" />
           </button>
         </span>
-        {hubHref ? (
-          <ProductSwitcher brand={brand} hubHref={hubHref} />
-        ) : (
-          <span className="hx-brand__name">{brand}</span>
-        )}
+        {brandSlot ??
+          (hubHref ? (
+            <ProductSwitcher brand={brand} hubHref={hubHref} />
+          ) : (
+            <span className="hx-brand__name">{brand}</span>
+          ))}
         {offline && <OfflineMark label={t('next.offline.hint')} tone="chip" />}
         <RolloutMark />
         <LocalMark />

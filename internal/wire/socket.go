@@ -66,6 +66,12 @@ type Server struct {
 	// to w, and the refusals of its own (unsupported, no-session, busy); it returns nil once it has written anything.
 	// convo.ErrNotFound: the conversation is not here. nil: POST /api/v2/conversations/{id}/side-chat is a 404.
 	SideChat func(w http.ResponseWriter, r *http.Request, conv string) error
+	// ComputerPlan answers one planning step of the Freefall agent on the person's computer with the conversation's
+	// own subscription (docs: computer-freefall, «Desktop → runtime»): an NDJSON stream of {"type":"delta","text"},
+	// then {"type":"done"} or {"type":"error","message","code"}, written to w with the refusals of its own. It returns
+	// nil once it has written anything; convo.ErrNotFound: the conversation is not here. nil: POST
+	// /api/v2/conversations/{id}/computer/plan is a 404.
+	ComputerPlan func(w http.ResponseWriter, r *http.Request, conv string) error
 	// Rewind says what a rewind to one of the person's messages would do and shows what a rewind left behind; nil:
 	// .../rewind and .../rewinds/{n}/turns are 404s.
 	Rewind RewindSource

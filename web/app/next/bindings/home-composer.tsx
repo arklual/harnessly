@@ -12,6 +12,7 @@ import { useBeta } from '@/next/stores/beta';
 import { launchModel, type IModelChoice } from '@/next/features/composer/agents';
 import { choiceKey, launchPrompt, toggleChoice } from '@/next/features/composer/multi-model';
 import { createConversation, setConversationApps, type NewConversation } from '@/next/commands';
+import { useLocalBrowserAhead, withLocalBrowser } from '@/next/lib/native/local-browser';
 import { failureText } from '@/next/bindings/outcome';
 import type { OpFailure } from '@/next/stores/ops';
 import { useAgentLimits, useMachineLimits } from '@/next/bindings/use-limits';
@@ -265,6 +266,7 @@ const HomeComposer = ({
   };
   const limits = useAgentLimits(machine, limitsOwnerOf(choice), choice?.model);
   const allLimits = useMachineLimits(machine);
+  useLocalBrowserAhead(machine);
   const accounts = useProviderAccounts({
     provider: choice?.provider ?? null,
     profile: choice?.profile ?? null,
@@ -446,6 +448,10 @@ const HomeComposer = ({
       // GitHub #112: a file attached under a hub is in the hub's store (hub:<sha>); the machine that makes the chat
       // takes its copy from there, so it does not matter which machine the chat lands on.
       function send(target: MachineId, place: NewConversation['where']) {
+        // Harnessly Desktop: the browser of this computer goes with the prompt (lib/native/local-browser.ts).
+        const firstOut = first.text.trim()
+          ? { ...first, text: withLocalBrowser(target, null, first.text) }
+          : first;
         if (choice && companions.length > 0 && !talk) {
           // One chat on each model, each in a worktree of its own, grouped under the prompt.
           const launch = { id: uuidv7(), prompt: launchPrompt(written) };
@@ -457,7 +463,7 @@ const HomeComposer = ({
               model: pick.model
                 ? launchModel({ ...pick, model: pick.model, permission: choice.permission ?? null })
                 : null,
-              first,
+              first: firstOut,
               launch,
               worktree: true,
             }),
@@ -493,7 +499,7 @@ const HomeComposer = ({
           provider: choice?.provider ?? 'claude',
           ...(choice?.profile ? { profile: choice.profile } : {}),
           model: choice?.model ? launchModel({ ...choice, model: choice.model }) : null,
-          ...(hasFirst ? { first } : {}),
+          ...(hasFirst ? { first: firstOut } : {}),
         });
         void created.done.then((st) => {
           if (st.k === 'failed') {

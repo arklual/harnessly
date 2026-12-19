@@ -773,6 +773,7 @@
   "next.settings.agent.advanced": "Advanced",
   "next.settings.agent.advancedSub": "fallback, proxy, rules, env, security",
   "next.settings.look.theme": "Theme",
+  "next.settings.look.desktopOwn": "In Harnessly Desktop the theme, accent and backgrounds are the app’s own: they are not synced with the browser.",
   "next.settings.look.accent": "Accent",
   "next.settings.look.liveBg": "Live background",
   "next.settings.look.allThemes": "All themes & backgrounds",

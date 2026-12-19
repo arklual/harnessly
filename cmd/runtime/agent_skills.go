@@ -377,6 +377,13 @@ const desktopPromptText = "## The person's Mac\n\n" +
 	"For a site in the person's browser panel use `mac_browser_open` with its HTTP(S) URL. Use `mac_browser_*` for browser actions, " +
 	"`computer_*` for the Mac's apps, windows and input, and `files_*` for its files. Omit device when exactly one online Mac offers the tool. " +
 	"The ordinary chrome_* tools without device are the agent machine's browser. Keep the requested Mac when a call is refused. " +
+	"To do something in the person's apps, prefer `computer_task` when it is offered: one call with the whole goal in plain words " +
+	"(\"открой Заметки и создай заметку «Список покупок» с молоком и хлебом\"), not a click at a time; a local agent on their " +
+	"computer sees the screen and does the steps. Then call `computer_task_status` with its taskId and `waitSeconds` 45 again " +
+	"until `outcome` is set: `completed` (report what was done), `stopped`, or `needs_input` (ask the person its question in the chat, " +
+	"then start a new `computer_task` with their answer). `computer_observe` shows the screen now, `computer_stop` stops the task " +
+	"when the person asks or it goes wrong. Use `computer_snapshot`, `computer_click` and the other step-by-step tools only when " +
+	"`computer_task` is not offered or refused. " +
 	"A `needs_permission` result with requestId means there is an approval card. Ask the person to decide, then issue a new call after they approve. " +
 	"`devices_off` means devices are switched off on the hub. If the result has `desktopRequest`, tell the person to decide on the enable card. " +
 	"The original call can continue after approval while it is still waiting. " +

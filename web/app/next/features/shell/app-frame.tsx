@@ -19,6 +19,8 @@ export interface IAppFrameProps {
   drawerOpen: boolean;
   onDrawerChange: (open: boolean) => void;
   sidebar: ReactNode;
+  /** Harnessly Desktop draws the sidebar beside the page (its shared sidebar): the window takes the whole width. */
+  sidebarless?: boolean;
   /** The strip of tabs over the window (null: none, the window takes the whole height). */
   tabs?: ReactNode;
   /** The main window: header, stage. */
@@ -48,6 +50,7 @@ const AppFrame = ({
   drawerOpen,
   onDrawerChange,
   sidebar,
+  sidebarless = false,
   tabs = null,
   children,
   aside = null,
@@ -102,8 +105,10 @@ const AppFrame = ({
         data-full={full || undefined}
         data-play={play}
         data-hidden={hidden || undefined}
+        data-sidebar={sidebarless ? 'none' : undefined}
       >
-        <DesktopWorkspaceSwitch />
+        {/* Under the desktop's shared sidebar the servers are listed there: no switcher of the page's own. */}
+        {!sidebarless && <DesktopWorkspaceSwitch />}
         <div ref={scrimRef} className="hx-scrim" aria-hidden="true" onClick={() => onDrawerChange(false)} />
         {sidebar}
         {tabs && (

@@ -2177,3 +2177,22 @@ html[data-theme='dark'] .hx-metis-mark {
     max-width: 100%;
   }
 }
+
+/* Harnessly Desktop's shared sidebar of several servers: the server a chat is on, quietly after its title. */
+.hx-item__hub {
+  flex: 0 0 auto;
+  max-width: 76px;
+  margin-left: var(--hx-space-2);
+  padding: 0 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+  font-size: var(--hx-text-xs);
+  line-height: 16px;
+  color: var(--hx-fg-3);
+  background: color-mix(in srgb, var(--hx-fg-3) 12%, transparent);
+}
+.hx-inbox-detail .hx-item__hub {
+  margin-left: 0;
+}

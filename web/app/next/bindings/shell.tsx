@@ -78,6 +78,8 @@ import { BrowserLoginAskHost } from '@/next/bindings/browser-login-asks';
 import { SecretAskHost } from '@/next/bindings/safe-asks';
 import { useNotices, useTabNoticeCount } from '@/next/bindings/notices';
 import { useDesktopShell } from '@/next/bindings/desktop-shell';
+import { useDesktopPublish, useSharedSidebar } from '@/next/bindings/desktop-publish';
+import DesktopWhere from '@/next/bindings/desktop-where';
 import { useDesktopGateDraft } from '@/next/bindings/desktop-gate-draft';
 import { useTurnSummaries } from '@/next/bindings/turn-summary';
 import SmartNoticeHost, { noticeQuiet } from '@/next/bindings/smart-notice';
@@ -121,7 +123,7 @@ import Greeting from '@/next/features/shell/greeting';
 import { ApprovalNotice } from './approval-notice';
 import { MachineSetup } from '@/next/bindings/machine-setup';
 import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
-import { PeopleBlock } from '@/next/bindings/asks';
+import { PeopleBlock, type IPeopleShare } from '@/next/bindings/asks';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useShellKeys } from '@/next/bindings/shell-keys';
 import { keepScreensOnPhone, OpenTabContext, TabScopeContext, useTabs, useTopTabs } from '@/next/stores/tabs';
@@ -1083,6 +1085,12 @@ const Shell = ({ owner }: IShellProps) => {
     },
   });
 
+  // Harnessly Desktop's shared sidebar lists this page's chats beside those of its other servers: none of its own here
+  // (it is published below, with the props of the sidebar this page would draw).
+  const sharedSidebar = useSharedSidebar();
+  // «People» of that sidebar: its rows go there as data, their dialog opens here.
+  const [peopleShare, setPeopleShare] = useState<IPeopleShare | null>(null);
+
   useDesktopGateDraft(currentId && isConvId(currentId) ? currentId : null);
 
   // The chat in sight, the open one or the one beside an app's page: its replies are no news.
@@ -1616,6 +1624,30 @@ const Shell = ({ owner }: IShellProps) => {
     />
   );
 
+  // Harnessly Desktop says where a new chat goes (features/desktop-sidebar/hub-menu.tsx): the machines of this server,
+  // and a pick there is both the machine in front and the next chat's.
+  const desktopMachines = useMemo(
+    () => ({
+      list: model.startMachines,
+      current: startOn,
+      onPick: (id: string) => {
+        newChatMachineStore.set(id);
+        void pickMachine(id);
+      },
+    }),
+    [model.startMachines, startOn, pickMachine],
+  );
+
+  // Under the shared sidebar of Harnessly Desktop the very sidebar above is drawn there, from its props.
+  useDesktopPublish({
+    shared: sharedSidebar,
+    chats: shownChats,
+    projects: model.projects,
+    current: currentId,
+    navigate,
+    sidebar: sharedSidebar ? { ...sidebar.props, people: peopleShare, $machines: desktopMachines } : null,
+  });
+
   // Under the start page's field: where else the window goes.
   const toolOf = (id: string, icon: string, label: string, next: TRoute): IHomeTool => ({
     id,
@@ -1832,6 +1864,7 @@ const Shell = ({ owner }: IShellProps) => {
       <SecretAskHost machine={boot.k === 'ready' ? model.active : null} />
       <PdfProgressView />
       <ToastHost />
+      {sharedSidebar && <PeopleBlock machine={noMachines ? null : model.active} onShare={setPeopleShare} />}
       <RolloutBanner />
       <InstallOffer />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
@@ -1915,7 +1948,8 @@ const Shell = ({ owner }: IShellProps) => {
     <RailFrame
       drawerOpen={drawerOpen}
       onDrawerChange={setDrawerOpen}
-      sidebar={sidebar}
+      sidebar={sharedSidebar ? null : sidebar}
+      sidebarless={sharedSidebar}
       tabs={tabs.strip}
       aside={
         isSettings ? null : (
@@ -2003,6 +2037,7 @@ const Shell = ({ owner }: IShellProps) => {
             fromChat={screens.before === ROUTE.chat}
             onResume={resumeDialog.show}
             into={inboxMode ? null : into}
+            where={<DesktopWhere machines={desktopMachines} />}
             setup={
               <>
                 <ApprovalNotice />

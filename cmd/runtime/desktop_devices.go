@@ -16,9 +16,18 @@ import (
 	"github.com/ly-solutions/harnessly/internal/mcpserver"
 )
 
+// desktopCallBudget is how long a call to a paired device may take. computer_task_status waits on the device up to 50
+// seconds for a task's outcome, so it gets nearly the hub's whole minute (hub/devices callTimeout).
+func desktopCallBudget(tool string) time.Duration {
+	if tool == "computer_task_status" {
+		return 58 * time.Second
+	}
+	return 45 * time.Second
+}
+
 func desktopDevice(dataDir string, macOnly bool) func(context.Context, string, string, string, *jsvalue.Object) *jsvalue.Object {
 	return func(ctx context.Context, device, conversation, tool string, args *jsvalue.Object) *jsvalue.Object {
-		deadline := time.Now().Add(45 * time.Second)
+		deadline := time.Now().Add(desktopCallBudget(tool))
 		if end, ok := ctx.Deadline(); ok && end.Before(deadline) {
 			deadline = end
 		}

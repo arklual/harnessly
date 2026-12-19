@@ -33,6 +33,7 @@ import { smartKey } from '@/next/features/settings/smart-section';
 import SettingsAgent from '@/next/bindings/settings-agent';
 import { TakesPage } from '@/next/bindings/settings-takes';
 import { useHasExtensions } from '@/next/features/app-views/slot-pages';
+import DesktopSection, { useDesktopShell } from '@/next/features/settings/desktop-section';
 import { ThemesSubPage } from '@/next/features/settings/interface-page';
 import SettingsShell, {
   parentSectionOf,
@@ -63,6 +64,8 @@ const useClock = () => {
   }, []);
   return now;
 };
+
+const HIDDEN_OUTSIDE_DESKTOP: readonly SettingsSection[] = ['desktop'];
 
 const SubBack = ({ label, onBack }: { label: string; onBack: () => void }) => (
   <button type="button" className="hx-set__subback" onClick={onBack}>
@@ -109,6 +112,8 @@ const SettingsScreen = ({
   const changes = useSettingChanges(machine, now);
   const hasExtensions = useHasExtensions(machine);
   const phone = usePhone();
+  // «Приложение» is Harnessly Desktop's own: a browser (and the page until the shell answers) does not list it.
+  const desktop = useDesktopShell();
   const antigravity = view?.machine.agents.find((agent) => agent.provider === 'antigravity');
   const pages = useAgentPages(machine, {
     claude: active === 'claude' || active === 'models' || active === 'env',
@@ -343,6 +348,7 @@ const SettingsScreen = ({
         <AsksSettingsPage machine={machine} />
       </>
     );
+  else if (active === 'desktop') body = <DesktopSection />;
   else if (active === 'hosts')
     body = (
       <HostsSettingsPage
@@ -366,6 +372,7 @@ const SettingsScreen = ({
       pageOpen={section !== null}
       title={pageTitle}
       hideTitle={active === 'hosts' && pageTitle !== undefined}
+      hidden={desktop ? undefined : HIDDEN_OUTSIDE_DESKTOP}
       changed={changedSections}
       modelKids={modelKids}
       hostKids={hostKids}
