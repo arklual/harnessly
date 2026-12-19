@@ -9,15 +9,14 @@
 import { appConfig } from '@/platform/config';
 import { PREF_WRITE_EVENT } from '@/next/core/pref-write';
 import { nativeShell, type INativeShell } from '@/next/lib/native/native';
-import {
-  keepPrefsElsewhere,
-  readLocal,
-  writeLocal,
-  type TSyncedPref,
-} from '@/next/stores/synced-prefs';
+import { keepPrefsElsewhere, readLocal, writeLocal, type TSyncedPref } from '@/next/stores/synced-prefs';
 
 /** The look's keys: the theme (platform/theme.tsx), the palette over it, and the person's looks (features/looks). */
-export const APPEARANCE_PREFS = ['hl-theme', 'hl-palette', 'hx-looks'] as const satisfies readonly TSyncedPref[];
+export const APPEARANCE_PREFS = [
+  'hl-theme',
+  'hl-palette',
+  'hx-looks',
+] as const satisfies readonly TSyncedPref[];
 type TAppearancePref = (typeof APPEARANCE_PREFS)[number];
 
 const isAppearance = (key: string): key is TAppearancePref =>
