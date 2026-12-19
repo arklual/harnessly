@@ -141,7 +141,10 @@ const usePushBridge = (): void => {
     let left = false;
     void nativeShell().then((native) => {
       if (left) return;
-      if ((native?.shell.os === 'macos' || native?.shell.kind === 'electron') && native.has('notify.show.v2')) {
+      if (
+        (native?.shell.os === 'macos' || native?.shell.kind === 'electron') &&
+        native.has('notify.show.v2')
+      ) {
         // The Mac app and the Electron desktop app (any OS) own notification permission, delivery, and the badge:
         // the Electron app's gateway serves no service worker of the server, so browser push cannot start there.
         usePushStore.setState({ state: 'unsupported' });
