@@ -114,7 +114,8 @@ func advertisedMCPTools(dev store.Device) []string {
 
 func allowedMCPTool(g hubproto.DeviceGrants, name string) bool {
 	grant := hubproto.DeviceMCPGrant(name)
-	if grant == hubproto.GrantScreen {
+	// The Mac agent's low-level computer_* tools also drive apps and the clipboard; the Freefall tools (any-OS) need the screen only.
+	if grant == hubproto.GrantScreen && !hubproto.AnyOSDeviceTool(name) {
 		return g.Screen && g.Apps && g.Clipboard
 	}
 	return g.Has(grant)
