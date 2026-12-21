@@ -35,6 +35,8 @@ export interface IDesktopState {
   theme: 'light' | 'dark' | null;
   active: { server: string | null; chat: string | null };
   servers: IDesktopServer[];
+  /** The width of the sidebar's column the desktop lays out, in px (null: an older desktop, the stylesheet's). */
+  sidebarWidth: number | null;
 }
 
 export const EMPTY_STATE: IDesktopState = {
@@ -42,6 +44,7 @@ export const EMPTY_STATE: IDesktopState = {
   theme: null,
   active: { server: null, chat: null },
   servers: [],
+  sidebarWidth: null,
 };
 
 const STATES = new Set<string>(Object.values(SERVER_STATE));
@@ -77,6 +80,10 @@ export const parseDesktopState = (raw: unknown): IDesktopState => {
     servers: list(s.servers)
       .map(serverOf)
       .filter((v): v is IDesktopServer => v !== null),
+    sidebarWidth:
+      typeof s.sidebarWidth === 'number' && Number.isFinite(s.sidebarWidth) && s.sidebarWidth > 0
+        ? Math.round(s.sidebarWidth)
+        : null,
   };
 };
 

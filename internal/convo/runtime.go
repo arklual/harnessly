@@ -858,6 +858,30 @@ func (r *Runtime) InputTurnStarted(id string) error {
 	})
 }
 
+// InputNow updates live turn progress streamed from a structured channel (e.g. Antigravity ACP) before the
+// transcript flushes the current step to disk.
+func (r *Runtime) InputNow(id string, live wire.Now) error {
+	a := r.actor(id)
+	if a == nil {
+		return ErrNotFound
+	}
+	return r.on(a, func(c *conv, now time.Time) {
+		if c.rec.State.K != wire.StateWorking {
+			return
+		}
+		if live.Action == nil && live.Thought == nil && live.Word == nil {
+			c.liveNow = nil
+		} else {
+			cp := live
+			c.liveNow = &cp
+		}
+		if c.fd.Now("", ms(now)) == nil {
+			c.read(now)
+		}
+		c.updateNow(now)
+	})
+}
+
 // InputTurnEnded is the end of a turn as the conversation's structured channel tells it: failed says the turn ended on
 // an error, detail what the agent said of it.
 func (r *Runtime) InputTurnEnded(id string, failed bool, detail string) error {

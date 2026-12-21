@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { MainFieldArea, OneFieldRoot } from '@/next/features/composer/one-field';
 import { PortalContext } from '@/next/ui/portal';
 import useDrawerSwipe from '@/next/features/shell/use-drawer-swipe';
 import useSideMotion from '@/next/features/shell/use-side-motion';
 import useRailPeek from '@/next/features/shell/use-rail-peek';
+import useSidebarResize, {
+  paintSidebarWidth,
+  readSidebarWidth,
+  writeSidebarWidth,
+} from '@/next/features/shell/use-sidebar-width';
 import { PRESENCE } from '@/next/ui/presence';
 import { useCssTips } from '@/next/ui/css-tips';
 import { usePhone } from '@/next/ui/use-media';
@@ -66,7 +71,16 @@ const AppFrame = ({
   const bodyRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   useDrawerSwipe({ app: appRef, scrim: scrimRef }, drawer === 'open', onDrawerChange);
-  useSideMotion({ app: appRef, main: mainRef, body: bodyRef, strip: stripRef }, rail);
+  // The width the person dragged the sidebar's edge to, kept on this device (null: the design's).
+  const [sideWidth, setSideWidth] = useState<number | null>(readSidebarWidth);
+  useLayoutEffect(() => paintSidebarWidth(appRef.current, sideWidth), [sideWidth]);
+  const resize = useSidebarResize(appRef, {
+    onCommit: (width) => {
+      writeSidebarWidth(width);
+      setSideWidth(width);
+    },
+  });
+  useSideMotion({ app: appRef, main: mainRef, body: bodyRef, strip: stripRef }, rail, sideWidth);
   // The folded sidebar opens over the window under a resting pointer: it is drawn open (data-side) while the grid
   // keeps the rail's column (data-peek); folding back, it is the rail again, narrowing over the window.
   const peek = useRailPeek(appRef, rail);
@@ -111,6 +125,14 @@ const AppFrame = ({
         {!sidebarless && <DesktopWorkspaceSwitch />}
         <div ref={scrimRef} className="hx-scrim" aria-hidden="true" onClick={() => onDrawerChange(false)} />
         {sidebar}
+        {!sidebarless && (
+          <div
+            className="hx-side-split"
+            aria-hidden="true"
+            onPointerDown={resize.onPointerDown}
+            onDoubleClick={resize.onDoubleClick}
+          />
+        )}
         {tabs && (
           <div ref={stripRef} className="hx-app__tabs">
             {tabs}

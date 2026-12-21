@@ -2142,3 +2142,48 @@ html:has(.hx-app) body {
 .hx-app.hx-app[data-sidebar='none'] > :is(.hx-main, .hx-app__tabs) {
   grid-column: 1;
 }
+/* The sidebar's right edge: dragged, it sets the sidebar's width (use-sidebar-width.ts); a double click gives the
+   design's back. A thin line shows under the pointer; the open sidebar only, not its rail, its peek or the phone. */
+.hx-side-split {
+  display: none;
+}
+@media not all and (max-width: 900px) {
+  .hx-app[data-side='open']:not([data-peek]) > .hx-side-split {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--hx-sidebar-w) - 6px);
+    z-index: 30;
+    display: block;
+    width: 10px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .hx-side-split::after {
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    left: 4px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--hx-fg-3, currentColor);
+    opacity: 0;
+    content: '';
+    transition: opacity var(--hx-dur-md, 160ms) var(--hx-ease-out, ease-out);
+  }
+  .hx-side-split:hover::after {
+    opacity: 0.35;
+    transition-delay: 120ms;
+  }
+  .hx-app[data-sdrag] > .hx-side-split::after {
+    opacity: 0.6;
+    transition-delay: 0s;
+  }
+}
+.hx-app[data-sdrag] {
+  cursor: col-resize;
+  user-select: none;
+}
+.hx-app[data-sdrag] iframe {
+  pointer-events: none;
+}

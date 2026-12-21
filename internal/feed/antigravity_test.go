@@ -221,3 +221,42 @@ func TestAntigravityAskQuestionAnswerOpensNewTurn(t *testing.T) {
 		t.Fatalf("signals missing gate-resolved=%v or user=%v", sawResolved, sawUser)
 	}
 }
+
+func TestAntigravityMidStepMessages(t *testing.T) {
+	const start = "2026-01-01T10:00:00Z"
+	const result = "2026-01-01T10:03:00Z"
+	user := func(at string) string {
+		return `{"source":"USER_EXPLICIT","type":"USER_INPUT","content":"change direction","created_at":"` + at + `"}` + "\n"
+	}
+	first := user(start) +
+		`{"source":"MODEL","step_index":1,"type":"PLANNER_RESPONSE","tool_calls":[{"name":"write_file","args":{"TargetFile":"/tmp/report.html"}}]}` + "\n" +
+		`{"source":"MODEL","step_index":2,"type":"GENERIC","content":"saved","created_at":"` + result + `"}` + "\n"
+	mid := user("2026-01-01T10:01:00Z") + user("2026-01-01T10:02:00Z")
+	for _, next := range []string{result, "2026-01-01T10:04:00Z", ""} {
+		for _, chunks := range [][]string{{first, mid}, {first + mid}} {
+			b := newBuilder("test", wire.ProviderAntigravity)
+			var offset int64
+			users := 0
+			for _, chunk := range chunks {
+				for _, e := range transcript.ParseAntigravityContentAt(chunk, offset) {
+					for _, sig := range b.add(e, offset).signals {
+						if sig.K == SignalTurnEnded {
+							t.Fatal("mid-step prompt ended the running turn")
+						}
+						if sig.K == SignalUser {
+							users++
+						}
+					}
+				}
+				offset += int64(len(chunk))
+			}
+			if len(b.turns) != 1 || users != 3 || b.open == nil {
+				t.Fatalf("turns=%d users=%d", len(b.turns), users)
+			}
+			b.add(transcript.ParseAntigravityContentAt(user(next), offset)[0], offset)
+			if len(b.turns) != 2 {
+				t.Fatalf("lost next turn at %q", next)
+			}
+		}
+	}
+}

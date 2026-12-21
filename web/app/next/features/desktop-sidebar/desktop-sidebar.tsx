@@ -6,7 +6,7 @@
 // sidebar, not a phone's, however narrow its column (wide.ts).
 import '@/next/styles/order';
 import './desktop-sidebar.css';
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import { PeopleSection } from '@/next/features/asks/people-section';
 import { openLookEditor, useLookEditing } from '@/next/features/looks/store';
@@ -29,6 +29,7 @@ import { createMerger, inboxOf, MIRRORED_PREFS, PREF, type TSidebarCall } from '
 import { paintSkin, parseSkin } from './skin';
 import { installWide } from './wide';
 import { META } from './wire';
+import useSidebarResize, { paintSidebarWidth } from '@/next/features/shell/use-sidebar-width';
 import HubMenu, { type IHubChoice } from './hub-menu';
 
 installWide();
@@ -221,6 +222,19 @@ const DesktopSidebar = () => {
   const portalRef = useRef<HTMLDivElement>(null);
   useCssTips(rootRef);
   useOverlay(portalRef);
+  // The column's width is the desktop's (desktop.state sidebarWidth): the edge's drag lays this page over the whole
+  // window meanwhile, as an open menu does, and hands the width to the desktop when the pointer is let go.
+  useLayoutEffect(() => paintSidebarWidth(rootRef.current, state.sidebarWidth), [state.sidebarWidth]);
+  const resize = useSidebarResize(rootRef, {
+    // The desktop keeps the window's share itself (main.cjs): here only the sidebar's own bounds hold.
+    viewport: () => Number.MAX_SAFE_INTEGER,
+    onStart: () => void desktopCall('sidebar.overlay', { open: true }),
+    onCommit: (width) => {
+      void desktopCall('sidebar.width', { width }).finally(() => {
+        if (!portalRef.current?.childElementCount) void desktopCall('sidebar.overlay', { open: false });
+      });
+    },
+  });
   const [play, setPlay] = useState<(typeof PLAY)[keyof typeof PLAY]>(PLAY.wait);
   useEffect(() => {
     window.__hlBootDone?.();
@@ -293,6 +307,15 @@ const DesktopSidebar = () => {
           onToggleRail={noop}
           onCloseDrawer={noop}
         />
+        {/* An older desktop sends no width and cannot take one: no edge to drag then. */}
+        {state.sidebarWidth !== null && (
+          <div
+            className="hx-side-split"
+            aria-hidden="true"
+            onPointerDown={resize.onPointerDown}
+            onDoubleClick={resize.onDoubleClick}
+          />
+        )}
         <ToastHost />
         <div ref={portalRef} className="hx-portal" />
       </div>

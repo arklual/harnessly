@@ -35,7 +35,14 @@ describe('parseDesktopState', () => {
       theme: null,
       active: { server: null, chat: null },
       servers: [],
+      sidebarWidth: null,
     });
+  });
+
+  it('reads the width of the sidebar the desktop lays out', () => {
+    expect(parseDesktopState({ sidebarWidth: 300.4 }).sidebarWidth).toBe(300);
+    expect(parseDesktopState({ sidebarWidth: -1 }).sidebarWidth).toBeNull();
+    expect(parseDesktopState({ sidebarWidth: '300' }).sidebarWidth).toBeNull();
   });
 });
 
