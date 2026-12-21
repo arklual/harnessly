@@ -7,11 +7,11 @@
 Ветка `klodik`: релизный тег апстрима и сверху наши коммиты. Старые базы лежат ветками `klodik-<версия>`, а то, что
 реально стояло на машине, отмечено тегами `klodik-v<версия>-fish.<n>`.
 
-База: GitLab `main` 09146da51 (2026-12-22, без тега), версия `0.425.0+fish.<n>.main.09146da5`. С 0.420.x апстрим ведёт вторую
+База: GitLab `main` 6e7a5ca87 (2026-12-22, без тега), версия `0.425.0+fish.<n>.main.6e7a5ca8`. С 0.420.x апстрим ведёт вторую
 нумерацию релизов без `v` (`0.420.3` = `v0.16.687`); база берётся по ней. На GitHub апстрим лежит сжатыми коммитами
 `klodik-base-v<версия>` (дерево равно тегу, родитель — прошлая база): в истории GitLab есть бинарник на 163 МБ
 (`5f591f761`, удалён в `452218201`), и GitHub такой push не принимает. Наши патчи при следующем переезде —
-`klodik-base-main-09146da5..klodik` (без тега база зовётся по коммиту). Без дефиса после `X.Y.Z`: `X.Y.Z-что-то`
+`klodik-base-main-6e7a5ca8..klodik` (без тега база зовётся по коммиту). Без дефиса после `X.Y.Z`: `X.Y.Z-что-то`
 по semver предрелиз, меньше `X.Y.Z`, и страница предлагает «обновиться» до той же базы. Прошлые базы: 24d6bb708 — ветка `klodik-main-24d6bb70`; 0.422.0 — ветка `klodik-0.422.0`, тег `klodik-v0.422.0-fish.1`; v0.16.687 — ветка `klodik-0.16.687`, теги `klodik-v0.16.687-fish.1`, `bin/fork/0.16.687+fish.2`; v0.16.550 — ветка
 `klodik-0.16.550` (бывший `klodik`), теги `klodik-v0.16.550-fish.1`…`-fish.3`; Прошлые базы: v0.16.534 — ветка `klodik-0.16.534`, теги `klodik-v0.16.534-fish.1` (с `feat(people)`) и `-fish.2`; v0.16.516 — ветка `klodik-0.16.516`, тег `klodik-v0.16.516-fish.1`; v0.16.399 (с GitHub) — ветка `klodik-fish7`, тег `klodik-v0.16.399-fish.7`; v0.16.397 —
 ветки `klodik-0.16.397`, `klodik-antigravity` (стоял как `0.16.397+fish.5`); v0.16.355 —
@@ -88,7 +88,7 @@ v0.16.154 (откачен из-за багов) — `klodik-0.16.154`; v0.16.86 
     git tag bin/fork/X.Y.Z+fish.1 && git push origin bin/fork/X.Y.Z+fish.1   # и bin/hub/X.Y.Z, bin/arklual/X.Y.Z
     gh run download <id> -R arklual/harnessly -n bin-fork -D ~/.cache/klodik-release/X.Y.Z/fork   # SHA256SUMS внутри
     # хаб: ветки klodik-hub-X.Y.Z и klodik-arklual-X.Y.Z на klodik-base-vX.Y.Z; выкат — скрипты в
-    # ~/.cache/klodik-release/0.16.687/ (hub-install.sh от root, fork-install.sh) с бэкапом и откатом
+    # ~/.cache/klodik-release/main-6e7a5ca8/ (сначала hub-install.sh от root, потом fork-install.sh) с бэкапом и откатом
     install -m755 fork/runtime ~/.local/bin/harnessly-runtime
     install -m755 fork/harnessly ~/.local/bin/harnessly              # браузеру нужна команда `harnessly browser`
     printf '{"version": "X.Y.Z+fish.1", "commit": "<sha>"}\n' > ~/.local/share/harnessly/release.json
