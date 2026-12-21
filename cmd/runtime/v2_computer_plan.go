@@ -28,8 +28,9 @@ import (
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
-// v2ComputerPlan is one planning step of the Freefall agent on the person's computer (docs: computer-freefall,
-// «Desktop → runtime»). Harnessly Desktop sends the step's prompt with the person's session through the hub, and the
+// v2ComputerPlan is one planning step of an agent that acts on the person's computer. Freefall in Harnessly Desktop
+// used it and is gone (docs/computer-policy-reference.md); the route stays for the live session that grows from it.
+// The desktop sends the step's prompt with the person's session through the hub, and the
 // conversation that set the task answers it with its own provider and account: one call of the model with no tools, MCP
 // servers, hooks or saved session, in an empty folder, its text streamed back as NDJSON. One step runs per conversation
 // at a time. Neither the prompt nor its pictures go into any log.
@@ -538,20 +539,30 @@ func (p *v2ComputerPlan) askClaude(ctx context.Context, c planCall, onDelta func
 // claudeProfileSettings is a settings file of the step on the chat's profile: the profile's own (the same file its chat
 // starts with, made from the runtime's hooks.json) with its hooks taken out.
 func (p *v2ComputerPlan) claudeProfileSettings(c planCall) (string, error) {
-	if p.profiles == nil {
-		return "", errors.New("no profiles on this machine")
-	}
-	file, err := p.profiles.ClaudeSettings(c.Profile, c.Model, filepath.Join(p.dataDir, "hooks.json"))
+	body, err := p.claudeProfileJSON(c.Profile, c.Model)
 	if err != nil {
 		return "", err
+	}
+	path := filepath.Join(c.Dir, "settings.json")
+	return path, os.WriteFile(path, body, 0o600)
+}
+
+// claudeProfileJSON is the settings of a call on the chat's profile: the profile's env, key helper and model, hooks off.
+func (p *v2ComputerPlan) claudeProfileJSON(profile, model string) ([]byte, error) {
+	if p.profiles == nil {
+		return nil, errors.New("no profiles on this machine")
+	}
+	file, err := p.profiles.ClaudeSettings(profile, model, filepath.Join(p.dataDir, "hooks.json"))
+	if err != nil {
+		return nil, err
 	}
 	raw, err := os.ReadFile(file)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var settings map[string]any
 	if err := json.Unmarshal(raw, &settings); err != nil {
-		return "", err
+		return nil, err
 	}
 	own := map[string]any{"disableAllHooks": true}
 	for _, k := range []string{"env", "apiKeyHelper", "model"} {
@@ -560,8 +571,7 @@ func (p *v2ComputerPlan) claudeProfileSettings(c planCall) (string, error) {
 		}
 	}
 	body, _ := json.Marshal(own)
-	path := filepath.Join(c.Dir, "settings.json")
-	return path, os.WriteFile(path, body, 0o600)
+	return body, nil
 }
 
 // --- Codex ---

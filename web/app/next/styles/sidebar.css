@@ -452,6 +452,10 @@ a.hx-brand__name {
   .hx-item[data-chat] > .hx-item__end > * {
     pointer-events: auto;
   }
+  /* The status lies on the place of «…» and lets the click through to the row. */
+  .hx-item[data-chat] > .hx-item__end > .hx-item__more ~ .hx-chat-status {
+    pointer-events: none;
+  }
   .hx-item[data-chat] .hx-item__more {
     visibility: hidden;
     transition:

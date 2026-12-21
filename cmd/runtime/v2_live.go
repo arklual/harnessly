@@ -31,6 +31,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/handoff"
 	"github.com/ly-solutions/harnessly/internal/launch"
 	"github.com/ly-solutions/harnessly/internal/limits"
+	"github.com/ly-solutions/harnessly/internal/livesession"
 	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/machine"
 	"github.com/ly-solutions/harnessly/internal/msgindex"
@@ -82,6 +83,8 @@ type v2Live struct {
 	profiles *providers.Store
 	// work registers the chats' work in git (chat_work.go).
 	work *chatwork.Observer
+	// live are the chats' live sessions (v2_live_session.go); nil when the runtime cannot run them.
+	live *livesession.Manager
 
 	ready    atomic.Bool
 	settled  atomic.Bool // the first take-over of the tabs and projects is done (chats_ready.go)
@@ -315,6 +318,23 @@ func newV2Live(d deps, c *core) *v2Live {
 		plan.profiles = c.agents.codexArgs.Profiles
 	}
 	v.srv.ComputerPlan = plan.Serve
+	if c.agents != nil {
+		checker := c.agents.checker
+		v.live = newLiveSessions(v, plan, c.agents.codexArgs.MCP.URL, func(p wire.Provider) bool {
+			if checker == nil {
+				return false
+			}
+			res := checker.Runtime()
+			switch p {
+			case wire.ProviderClaude:
+				return res.Claude.LoggedIn
+			case wire.ProviderCodex:
+				return res.Codex.LoggedIn
+			}
+			return false
+		})
+		v.srv.ComputerLive = v.serveComputerLive
+	}
 	if c.launcher != nil && c.agents != nil {
 		if svc := newV2Move(d, v.rt, v.machine, moveStore); svc != nil {
 			if svc.Resume = newChatResume(d); svc.Resume != nil {
@@ -615,6 +635,9 @@ func (v *v2Live) stop() {
 	v.ready.Store(false)
 	if v.notebooks != nil {
 		v.notebooks.Close()
+	}
+	if v.live != nil {
+		v.live.Close()
 	}
 	if v.cancel != nil {
 		v.cancel()

@@ -855,3 +855,10 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     JSON `{error, code}` with a status: 400 `bad_request`, 404, 409 `busy`, 413 `too_large`, 422 `unsupported`, 429
     `quota`, 503 `unavailable`, 504 `timeout`, 502 `failed`. Refused to other origins (item 41). Harnessly Desktop sends it
     with the person's session through the hub (docs of the desktop app: computer-freefall).
+80. **Deleting a project.** `project.delete {id, chats}` removes a project of the machine. `chats` says what becomes of its
+    conversations: `keep` moves them out to the common list, `delete` deletes them as `conversation.delete` with `force`
+    does (a working agent is stopped, each may be restored for its 7 days, out of any project). An unknown id is
+    `refused{not-found}`; else each conversation goes first, as its own upsert or removal, and the answer is `accepted` on
+    `convs` at the seq of `project_removed {id}`. The folder and its files stay. Only a page that names the cap
+    (`?caps=projectremoved` on the socket) gets the event: any other page gets a `conversation_removed` of
+    `tab-<project id>`, a conversation it does not hold, and shows the project until it is loaded again.

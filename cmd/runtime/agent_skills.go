@@ -374,19 +374,15 @@ const routinesPromptText = "## Routines and automations / Автоматизац
 // window closed (HRN-1900, docs/hub/devices.md).
 const desktopPromptText = "## The person's Mac\n\n" +
 	"When asked to do something \"на моём ноутбуке\", \"у меня на Маке\", or on the person's own Mac, use the Mac MCP tools. " +
-	"For a site in the person's browser panel use `mac_browser_open` with its HTTP(S) URL. Use `mac_browser_*` for browser actions, " +
-	"`computer_*` for the Mac's apps, windows and input, and `files_*` for its files. Omit device when exactly one online Mac offers the tool. " +
+	"For a site in the person's browser panel use `mac_browser_open` with its HTTP(S) URL. Use `mac_browser_*` for browser actions " +
+	"and `files_*` for its files. Omit device when exactly one online Mac offers the tool. " +
 	"The ordinary chrome_* tools without device are the agent machine's browser. Keep the requested Mac when a call is refused. " +
-	"To do something in the person's apps, prefer `computer_task` when it is offered: one call with the whole goal in plain words " +
-	"(\"открой Заметки и создай заметку «Список покупок» с молоком и хлебом\"), not a click at a time; a local agent on their " +
-	"computer sees the screen and does the steps. Then call `computer_task_status` with its taskId and `waitSeconds` 45 again " +
-	"until `outcome` is set: `completed` (report what was done), `stopped`, or `needs_input` (ask the person its question in the chat, " +
-	"then start a new `computer_task` with their answer). On a Linux computer pass `app` with mode background, the app's name " +
-	"as its accessibility knows it (\"Telegram\", \"Files\"): the agent acts only inside that app's window. If the result says " +
-	"the person must pick the window, tell them to pick that app's window in the screen-sharing dialog, then call `computer_task` " +
-	"again. `computer_observe` shows the screen now, `computer_stop` stops the task " +
-	"when the person asks or it goes wrong. Use `computer_snapshot`, `computer_click` and the other step-by-step tools only when " +
-	"`computer_task` is not offered or refused. " +
+	"To do something in the apps of the person's own computer (Harnessly Desktop on macOS, Linux or Windows) give the whole goal to " +
+	"`computer_task` in one call, in the person's words: a live session of this machine sees the screen and does the steps, and you are " +
+	"woken with the outcome, so do not poll. It asks a question (needs_input): answer with `computer_task_reply`, asking the person when " +
+	"only they know. `computer_stop` stops it. The person approves an important action in a Harnessly dialog on that computer. " +
+	"When computer_task is refused because no computer is connected or control of it is off, say so and how to turn it on (Harnessly " +
+	"Desktop, «Управление компьютером»), and do not stand in for it with the browser, a shell or another machine. " +
 	"A `needs_permission` result with requestId means there is an approval card. Ask the person to decide, then issue a new call after they approve. " +
 	"`devices_off` means devices are switched off on the hub. If the result has `desktopRequest`, tell the person to decide on the enable card. " +
 	"The original call can continue after approval while it is still waiting. " +

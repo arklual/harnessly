@@ -48,6 +48,8 @@ export interface OrgRef {
   name: string;
   /** A member connects a machine of their own (HRN-1695); false when the organization's admin turned it off. */
   memberMachines?: boolean;
+  /** The organization's logo as a data: address; none: harnessly's own. */
+  markUrl?: string;
 }
 
 export interface TenantRef {

@@ -1,5 +1,5 @@
-// Package desktoptools exposes the browser, files and computer tools of a
-// person's paired Mac to a trusted conversation.
+// Package desktoptools exposes the browser and files tools of a person's
+// paired Mac to a trusted conversation.
 package desktoptools
 
 import (
@@ -27,12 +27,6 @@ var catalog = func() []*jsvalue.Object {
 		tool := v.(*jsvalue.Object)
 		scope := "Files on the person's Mac (файлы на ноутбуке человека). "
 		deviceHint := "ID of the paired Mac. May be omitted when exactly one online Mac offers this tool."
-		if hubproto.AnyOSDeviceTool(tool.String("name")) {
-			scope = "The person's own computer through Harnessly Desktop on macOS, Linux or Windows (компьютер человека). "
-			deviceHint = "ID of the person's Harnessly Desktop. May be omitted when exactly one online device offers this tool."
-		} else if strings.HasPrefix(tool.String("name"), "computer_") {
-			scope = "Control the person's Mac (управление Маком). "
-		}
 		tool.Set("description", scope+tool.String("description"))
 		schema, _ := tool.Get("inputSchema")
 		properties, _ := schema.(*jsvalue.Object).Get("properties")
@@ -61,14 +55,8 @@ func (t Tools) Instructions() string {
 	if !t.configured() {
 		return ""
 	}
-	return "Use mac_browser_* for the browser panel on the person's Mac, computer_* for their Mac's apps and input, " +
-		"and files_* for their Mac's files. With one eligible online Mac, omit device. " +
-		"When the computer offers computer_task, hand it the whole goal in plain words in one call and follow it with " +
-		"computer_task_status (waitSeconds up to 50) until outcome is set; bring a needs_input question to the person; " +
-		"on Linux pass app (the app's name) with mode background, and when the result says the person must pick the window, " +
-		"ask them to pick that app's window in the screen-sharing dialog and call computer_task again; " +
-		"computer_observe looks at the screen and computer_stop stops the task. Use computer_snapshot and computer_click " +
-		"step by step only when computer_task is not offered. " +
+	return "Use mac_browser_* for the browser panel on the person's Mac and files_* for their Mac's files. " +
+		"With one eligible online Mac, omit device. " +
 		"If a call returns needs_permission with a requestId, tell the person to approve the card and wait; " +
 		"use a new call after approval. Keep the requested device even if it is unavailable."
 }
@@ -118,7 +106,7 @@ func (t Tools) Call(ctx context.Context, name string, args *jsvalue.Object) *jsv
 	}
 	macs := make([]hubproto.DeviceInfo, 0, len(devices))
 	for _, available := range devices {
-		if available.OS == "macos" || hubproto.AnyOSDeviceTool(operation) {
+		if available.OS == "macos" {
 			macs = append(macs, available)
 		}
 	}

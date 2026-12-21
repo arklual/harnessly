@@ -11,6 +11,8 @@ import { t } from '@/next/i18n';
 interface ILink {
   machine: string;
   hint: string;
+  /** The agents may control this computer too (computer_task): the chat's live session is readied ahead. */
+  computer: boolean;
 }
 
 let link: ILink | null = null;
@@ -46,7 +48,7 @@ export const prepareLocalBrowser = (machine: string | null): void => {
     .then((answer) => {
       if (asking?.machine === machine) asking = null;
       if (answer.ok && typeof answer.hint === 'string' && answer.hint.trim()) {
-        link = { machine, hint: answer.hint.trim() };
+        link = { machine, hint: answer.hint.trim(), computer: answer.computer === true };
         lastError = null;
       } else if (answer.error && !QUIET.has(answer.error)) lastError = { machine, text: answer.error };
     })
@@ -54,6 +56,9 @@ export const prepareLocalBrowser = (machine: string | null): void => {
       if (asking?.machine === machine) asking = null;
     });
 };
+
+/** This computer is linked for the machine and its agents may control it. */
+export const localComputerLinked = (machine: string): boolean => link?.machine === machine && link.computer;
 
 /**
  * The prompt as it goes: with the hint of the browser of this computer when it is linked for the machine, its chat let

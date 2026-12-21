@@ -131,6 +131,7 @@ import { useDelayed } from '@/next/ui/skeleton';
 import { countRender } from '@/next/core/perf-journal';
 import { nothingToSend } from '@/next/features/composer/nothing-to-send';
 import { useLocalBrowserAhead, withLocalBrowser } from '@/next/lib/native/local-browser';
+import { useLiveSessionAhead } from '@/next/features/chat/live-session-ahead';
 
 const rowOf = (m: MessageView): QueueRow => ({
   clientId: m.clientId,
@@ -233,6 +234,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   });
   const bridged = agyBridgedOf(machineView);
   useLocalBrowserAhead(machine);
+  useLiveSessionAhead(machine, conv);
   const connection = useConnection(machine);
   const queue = useQueue(conv);
   const gates = useGates(conv);

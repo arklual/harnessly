@@ -249,6 +249,10 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 		s.computerPlan(w, r, parts[0])
 		return
 	}
+	if (len(parts) == 3 || len(parts) == 4) && parts[1] == "computer" && parts[2] == "live" {
+		s.computerLive(w, r, parts[0], parts[3:])
+		return
+	}
 	if len(parts) == 2 && parts[1] == "handoff-draft" {
 		s.handoffDraft(w, r, parts[0])
 		return

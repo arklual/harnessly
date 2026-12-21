@@ -26,7 +26,7 @@ export interface IDesktopServer {
 }
 
 export interface IDesktopComputer {
-  /** This build carries Freefall. */
+  /** This build carries the executor (Cua Driver). */
   available: boolean;
   enabled: boolean;
   running: boolean;
@@ -46,7 +46,7 @@ const readComputer = (v: unknown): IDesktopComputer | null =>
 export interface IDesktopState {
   mode: TSidebarMode;
   browser: TAgentBrowser;
-  /** Control of this computer by the agents through Freefall: null when the desktop does not say (an older one). */
+  /** Control of this computer by the agents (Cua Driver): null when the desktop does not say (an older one). */
   computer: IDesktopComputer | null;
   active: { server: string | null };
   servers: IDesktopServer[];

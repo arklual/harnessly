@@ -160,7 +160,7 @@ describe('Settings → Desktop app', () => {
     );
   });
 
-  it('turns control of this computer on only where the build has Freefall', async () => {
+  it('turns control of this computer on only where the build has the executor', async () => {
     const computer = { available: true, enabled: false, running: false, error: null };
     const call = vi.fn(async (_method: string, params: unknown) =>
       (params as { op: string }).op === 'state' ? { ...STATE, computer } : undefined,

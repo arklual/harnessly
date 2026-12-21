@@ -284,7 +284,7 @@ type Deps struct {
 	startResumes chan struct{}
 	MachineID    string
 	Publisher    Publisher
-	// ProjectsChanged is told the machine's whole project list after a project was made or changed (HRN-1422); it must
+	// ProjectsChanged is told the machine's whole project list after a project was made, changed or deleted (HRN-1422); it must
 	// not block. nil: nobody listens.
 	ProjectsChanged func([]wire.Project)
 	Machine         Machine
