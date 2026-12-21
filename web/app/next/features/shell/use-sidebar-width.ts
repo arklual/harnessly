@@ -2,7 +2,13 @@
 // frame and data-sdrag holds the page still meanwhile; a double click gives the design's width back. The page keeps
 // the width per device (localStorage); Harnessly Desktop's shared sidebar hands it to the desktop instead, which lays
 // its column out.
-import { useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from 'react';
 
 export const SIDEBAR_MIN_W = 200;
 export const SIDEBAR_MAX_W = 480;
