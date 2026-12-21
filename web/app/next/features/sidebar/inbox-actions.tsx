@@ -17,7 +17,7 @@ export function changeMark(id: string, value: number, notice?: string) {
 export function archiveAction(chat: ISidebarChat, inbox: boolean, restore: boolean) {
   return {
     key: 'inbox',
-    icon: restore ? 'undo-2' : inbox ? 'check' : 'inbox',
+    icon: restore ? 'undo-2' : inbox ? 'check' : 'archive',
     label: restore
       ? t('next.sidebar.inbox.restore')
       : inbox

@@ -871,6 +871,12 @@ func (r *Runtime) InputTurnEnded(id string, failed bool, detail string) error {
 			return
 		}
 		c.read(now)
+		if !failed && c.rec.Provider == wire.ProviderAntigravity && c.rec.State.K == wire.StateWaitingQuestion {
+			// Antigravity ends session/prompt right after emitting ask_question and waits for the answer in the next
+			// session/prompt: keep the question card open instead of closing it as turn-ended.
+			c.observe(now)
+			return
+		}
 		in := c.stopInput("")
 		if failed {
 			in = agentstate.Input{K: agentstate.StopFailure, TurnFailure: wire.TurnFailedUnknown, TurnDetail: detail}

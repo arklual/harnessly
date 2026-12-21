@@ -123,10 +123,10 @@ func TestComputerPlanServe(t *testing.T) {
 		"tab-other":  {ID: "tab-other", Provider: "gemini"},
 	}
 	release := make(chan struct{})
-	var got planCall
+	started := make(chan planCall, 1)
 	p := &v2ComputerPlan{record: func(id string) (wire.Conversation, bool) { c, ok := chats[id]; return c, ok },
 		run: func(ctx context.Context, c planCall, onDelta func(string)) error {
-			got = c
+			started <- c
 			if st, err := os.Stat(c.Dir); err != nil || !st.IsDir() {
 				t.Errorf("no empty folder: %v", err)
 			}
@@ -158,9 +158,11 @@ func TestComputerPlanServe(t *testing.T) {
 	}
 	first := make(chan *httptest.ResponseRecorder)
 	go func() { first <- post("tab-claude", planBody(t)) }()
-	deadline := time.Now().Add(5 * time.Second)
-	for got.Dir == "" && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	var got planCall
+	select {
+	case got = <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("plan did not start")
 	}
 	if w := post("tab-claude", planBody(t)); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"busy"`) {
 		t.Fatalf("a second step at once: %d %s", w.Code, w.Body.String())

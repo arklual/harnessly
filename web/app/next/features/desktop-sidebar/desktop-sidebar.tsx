@@ -211,8 +211,9 @@ const DesktopSidebar = () => {
   useEffect(() => {
     if (!editing) return;
     openLookEditor(null);
-    const owner = merger.ownerOfId(editing.id);
-    if (owner) void sidebarCall(owner.server, META.look, [{ ...editing, id: owner.id }], true);
+    const owner = 'id' in editing ? merger.ownerOfId(editing.id) : null;
+    if (owner && 'id' in editing)
+      void sidebarCall(owner.server, META.look, [{ ...editing, id: owner.id }], true);
     else void merger.callPrimary(META.look, [editing], true);
   }, [editing, merger]);
 

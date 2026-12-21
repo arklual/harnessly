@@ -119,3 +119,39 @@ func TestFreefallToolsReachHarnesslyDesktopOnAnySystem(t *testing.T) {
 		}
 	}
 }
+
+func TestComputerTaskTakesTheAppItActsIn(t *testing.T) {
+	var got *jsvalue.Object
+	tools := Tools{
+		Conversation: "trusted-chat",
+		Devices: func(context.Context) ([]hubproto.DeviceInfo, string) {
+			return []hubproto.DeviceInfo{{ID: "linux-desktop", OS: "linux", Online: true, Tools: []string{"computer_task"}}}, ""
+		},
+		CallDevice: func(_ context.Context, _, _, _ string, args *jsvalue.Object) *jsvalue.Object {
+			got = args
+			return jsvalue.NewObject()
+		},
+	}
+	for _, raw := range tools.Tools() {
+		tool := raw.(*jsvalue.Object)
+		if tool.String("name") != "computer_task" {
+			continue
+		}
+		schema, _ := tool.Get("inputSchema")
+		properties, _ := schema.(*jsvalue.Object).Get("properties")
+		app, ok := properties.(*jsvalue.Object).Get("app")
+		if !ok {
+			t.Fatal("computer_task must take app")
+		}
+		if app.(*jsvalue.Object).String("type") != "string" || !strings.Contains(app.(*jsvalue.Object).String("description"), "Linux") {
+			t.Fatalf("app must be a string described for Linux background: %s", jsvalue.Stringify(app, ""))
+		}
+		if extra, _ := schema.(*jsvalue.Object).Get("additionalProperties"); extra != false {
+			t.Fatal("computer_task keeps additionalProperties false")
+		}
+	}
+	tools.Call(t.Context(), "computer_task", jsvalue.NewObject("text", "open the chat", "mode", "background", "app", "Telegram"))
+	if got == nil || got.String("app") != "Telegram" || got.String("mode") != "background" {
+		t.Fatalf("app must reach the device unchanged: %v", got)
+	}
+}

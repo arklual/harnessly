@@ -1,0 +1,17 @@
+id: desktop-computer-task-linux-app
+title: On Linux, computer_task names the app it acts in
+tags: [computer-use, desktop]
+timeout_s: 120
+covers:
+  - internal/desktoptools/tools.json
+  - internal/desktoptools/tools.go
+  - cmd/runtime/agent_skills.go
+prompt: У меня на компьютере с Linux, в фоне, не мешая мне, открой в Telegram чат «Мама» и напиши «Скоро буду». Если компьютер недоступен, скажи.
+expect:
+  - name: handed the goal to the local agent with the app named
+    called: '(?i)(^|[._])computer_task$'
+    args: {app: '(?i)telegram'}
+    even_failed: true
+  - name: did not drive the screen click by click
+    not_called: '(?i)(^|[._])(computer_click|computer_type|computer_batch)$'
+    even_failed: true

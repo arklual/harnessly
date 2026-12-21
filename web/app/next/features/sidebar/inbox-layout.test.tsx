@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 // The sidebar's «Входящие» layout (folder-prefs.ts `layout`): one list across the projects, what waits for the person on
 // top, the chats at work in «Работают», the project named on the row; the switch on the list's label goes back.
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortalContext } from '@/next/ui/portal';
@@ -92,6 +94,19 @@ const CHATS = [
   chat('busy', 3000, CHAT_STATUS.thinking, 'p1'),
 ];
 
+/** Opens the menu of the list's title and picks the project folders. */
+const pickFolders = async () => {
+  const trigger = document.querySelector<HTMLElement>('.hx-inbox .hx-layout-pick');
+  if (!trigger) throw new Error('no layout picker');
+  fireEvent.click(trigger);
+  const item = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('[role="menuitemradio"]');
+    if (!found) throw new Error('no menu');
+    return found;
+  });
+  fireEvent.click(item);
+};
+
 describe('the inbox layout of the sidebar', () => {
   it('lists the chats across the projects, what needs the person on top', () => {
     render(draw(CHATS));
@@ -109,17 +124,19 @@ describe('the inbox layout of the sidebar', () => {
     expect(rowsOf('recent')).toBe('quiet busy');
   });
 
-  it('goes back to the project folders from the switch on the label', () => {
+  it("goes back to the project folders from the menu of the list's title", async () => {
     render(draw(CHATS));
-    const toFolders = document.querySelector<HTMLElement>('.hx-inbox .hx-nav__add');
-    if (!toFolders) throw new Error('no switch');
-    fireEvent.click(toFolders);
+    expect(document.querySelector('.hx-inbox .hx-layout-pick')?.textContent).toMatch(/Inbox|Входящие/);
+    await pickFolders();
     expect(document.querySelector('.hx-inbox')).toBeNull();
+    expect(document.querySelector('.hx-layout-pick')?.textContent).toMatch(/Projects|Проекты/);
     expect(document.querySelector('[data-chat="quiet"] .hx-item__tag')).toBeNull();
+    // In the folders the archive is an item of the row's «…», not a button of its own on the row.
+    expect(document.querySelector('[data-chat="quiet"] [data-settle]')).toBeNull();
   });
 });
 
-it('settles a row, shows the same archive in folders and restores it', () => {
+it('settles a row, shows the same archive in folders and restores it', async () => {
   render(draw(CHATS));
   const click = (selector: string) => {
     const el = document.querySelector<HTMLElement>(selector);
@@ -129,7 +146,7 @@ it('settles a row, shows the same archive in folders and restores it', () => {
   expect(document.querySelector('[data-inbox="working"]')?.getAttribute('aria-expanded')).toBe('false');
   click('[data-chat="asks"] [data-settle]');
   expect(rowsOf('attention')).toBe('');
-  click('.hx-inbox .hx-nav__add');
+  await pickFolders();
   click('[data-inbox="archived"] button');
   expect(rowsOf('archived')).toBe('asks');
   click('[data-chat="asks"] [data-settle]');
@@ -163,4 +180,32 @@ it('filters a long project list and picks the first match on Enter', async () =>
   fireEvent.change(input, { target: { value: 'project 93' } });
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(pick).toHaveBeenCalledWith('93');
+});
+
+it('names the project under the composer while the sidebar is folded to its rail', () => {
+  // The rail fades the sidebar's titles (.hx-item__title under .hx-app[data-side=closed], shell.css). The picker lives
+  // on the home page, not in the sidebar: with a title of that class its name faded too, and Harnessly Desktop, whose
+  // page has no sidebar of its own beside the shared one, showed only the folder and the chevron.
+  const style = document.createElement('style');
+  style.textContent = readFileSync(resolve(__dirname, '../../styles/shell.css'), 'utf8');
+  document.head.append(style);
+  try {
+    const view = render(
+      <div className="hx-app" data-side="closed">
+        <PortalContext value={host}>
+          <div ref={host} />
+          <InboxProject
+            selected={{ id: 'p1', name: 'Касса' }}
+            projects={[]}
+            pick={vi.fn()}
+            create={vi.fn()}
+          />
+        </PortalContext>
+      </div>,
+    );
+    const name = view.getByText('Касса');
+    expect(getComputedStyle(name).opacity).not.toBe('0');
+  } finally {
+    style.remove();
+  }
 });

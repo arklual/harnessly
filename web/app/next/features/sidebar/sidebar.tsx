@@ -107,6 +107,7 @@ import {
 import type { NavSettings } from '@/next/stores/me';
 import MenuPanel, { MenuRoot, useMenuActions } from '@/next/ui/menu-panel';
 import { toast } from '@/next/ui/toast';
+import LayoutPicker from '@/next/features/sidebar/layout-picker';
 import ProductSwitcher from '@/next/features/sidebar/product-switcher';
 import OfflineMark from '@/next/ui/offline-mark';
 import MetisMark, { METIS_RU_NAME } from '@/next/ui/metis-mark';
@@ -1462,22 +1463,13 @@ const Sidebar = ({
   // Day groups share one cascade, a label and its chats in a row, as the design staggers them.
   let cascade = 0;
 
-  // The switch between the two layouts of the list, on the label above it; the rows lay out anew under the pointer.
-  const switchLayout = () => {
+  // The switch between the two layouts of the list is its title; the rows lay out anew under the pointer.
+  const switchLayout = (toInbox: boolean) => {
+    if (toInbox === inboxMode) return;
     setHeld(null);
-    setFolderPrefs({ layout: inboxMode ? SIDEBAR_LAYOUT.folders : SIDEBAR_LAYOUT.inbox });
+    setFolderPrefs({ layout: toInbox ? SIDEBAR_LAYOUT.inbox : SIDEBAR_LAYOUT.folders });
   };
-  const layoutSwitch = (
-    <button
-      type="button"
-      className="hx-nav__add"
-      aria-label={inboxMode ? t('next.sidebar.layout.toFolders') : t('next.sidebar.layout.toInbox')}
-      title={inboxMode ? t('next.sidebar.layout.toFolders') : t('next.sidebar.layout.toInbox')}
-      onClick={switchLayout}
-    >
-      <Icon name={inboxMode ? 'folders' : 'inbox'} size="sm" />
-    </button>
-  );
+  const layoutPicker = <LayoutPicker inbox={inboxMode} onPick={switchLayout} />;
   const newProject = actions.onNewProject && (
     <button
       type="button"
@@ -1734,9 +1726,8 @@ const Sidebar = ({
         {inboxMode && sections && (
           <section className="hx-inbox" aria-label={t('next.sidebar.inbox.label')}>
             <div className="hx-group__label hx-group__label--static hx-enter" data-enter="up" data-eb="480">
-              {t('next.sidebar.inbox.label')}
+              {layoutPicker}
               <span className="hx-spacer" />
-              {layoutSwitch}
               {newProject}
             </div>
             {!inboxShown.some((s) => s.id === INBOX.attention || s.id === INBOX.recent) && (
@@ -1840,9 +1831,8 @@ const Sidebar = ({
         {!inboxMode && sections && (sections.projects.length > 0 || actions.onNewProject) && (
           <section aria-label={t('next.sidebar.projects')} data-empty={sections.projects.length === 0}>
             <div className="hx-group__label hx-group__label--static hx-enter" data-enter="up" data-eb="480">
-              {t('next.sidebar.projects')}
+              {layoutPicker}
               <span className="hx-spacer" />
-              {layoutSwitch}
               {newProject}
             </div>
             {sections.projects.map(({ project, chats: inProject }, i) => {

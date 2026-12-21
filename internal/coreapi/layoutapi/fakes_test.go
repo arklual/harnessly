@@ -163,9 +163,9 @@ func (s *fakeStatus) AgentTab(session string) string { return s.agentTabs[sessio
 func (s *fakeStatus) Rescan()                        { s.rescans++ }
 
 type fakeAgents struct {
-	unavailable map[string]*Unavailable
-	started     []StartRequest
-	start       StartResult
+	unavailable          map[string]*Unavailable
+	started              []StartRequest
+	start                StartResult
 	autoResumed          int
 	selectTier           func(tier string, readOnly bool, route string) (string, *agents.Launch, string)
 	selectPromptProvider func() (string, *agents.Launch, string)

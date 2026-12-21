@@ -381,7 +381,10 @@ const desktopPromptText = "## The person's Mac\n\n" +
 	"(\"открой Заметки и создай заметку «Список покупок» с молоком и хлебом\"), not a click at a time; a local agent on their " +
 	"computer sees the screen and does the steps. Then call `computer_task_status` with its taskId and `waitSeconds` 45 again " +
 	"until `outcome` is set: `completed` (report what was done), `stopped`, or `needs_input` (ask the person its question in the chat, " +
-	"then start a new `computer_task` with their answer). `computer_observe` shows the screen now, `computer_stop` stops the task " +
+	"then start a new `computer_task` with their answer). On a Linux computer pass `app` with mode background, the app's name " +
+	"as its accessibility knows it (\"Telegram\", \"Files\"): the agent acts only inside that app's window. If the result says " +
+	"the person must pick the window, tell them to pick that app's window in the screen-sharing dialog, then call `computer_task` " +
+	"again. `computer_observe` shows the screen now, `computer_stop` stops the task " +
 	"when the person asks or it goes wrong. Use `computer_snapshot`, `computer_click` and the other step-by-step tools only when " +
 	"`computer_task` is not offered or refused. " +
 	"A `needs_permission` result with requestId means there is an approval card. Ask the person to decide, then issue a new call after they approve. " +

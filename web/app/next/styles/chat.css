@@ -151,6 +151,11 @@
   gap: var(--hx-space-5);
   padding-bottom: var(--hx-space-6);
 }
+/* An outgoing message that faded out leaves its wrapper with only an empty actions row: collapse it so it adds no gap. */
+.hx-turnwrap:empty,
+.hx-turnwrap:has(> .hx-rewindable:only-child > .hx-rewindable__acts:only-child:empty) {
+  display: none;
+}
 /* The turn a search result pointed at: a soft wash of the accent that settles back (ease-out). */
 .hx-turnwrap[data-reveal='true'] {
   animation: hx-reveal 1800ms var(--hx-ease-out);

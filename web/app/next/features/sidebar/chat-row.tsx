@@ -315,7 +315,9 @@ const ChatRow = ({
           <Icon name="chevron-right" size="sm" />
         </button>
       )}
-      {showMenu && variant !== ROW_VARIANT.delegated && (
+      {/* In the folders the archive is an item of «…»: a button of its own came up under the pointer and took clicks
+          meant for the chat. The inbox keeps its quick «settle» and «snooze», an archived row its «restore». */}
+      {showMenu && variant !== ROW_VARIANT.delegated && (inbox || stored) && (
         <span className="hx-inbox-actions">
           {inbox && !stored && <Snooze id={chat.id} open={snooze} setOpen={setSnooze} />}
           <button

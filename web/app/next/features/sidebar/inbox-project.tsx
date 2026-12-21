@@ -38,7 +38,9 @@ export default function InboxProject({
         trigger={
           <button type="button" className="hx-btn" data-size="sm" data-variant="ghost">
             <Icon name="folder" size="sm" />
-            <span className="hx-item__title">{selected?.name ?? t('next.sidebar.inbox.project')}</span>
+            <span className="hx-inbox-project__name">
+              {selected?.name ?? t('next.sidebar.inbox.project')}
+            </span>
             <Icon name="chevron-down" size="sm" />
           </button>
         }

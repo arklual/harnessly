@@ -90,7 +90,7 @@ func TestPPTXRichFeaturesAndOfficeValidation(t *testing.T) {
 		H:     1080,
 		Lang:  "ru-RU",
 		Theme: &pptxThemeSpec{
-			Name:    "Ticksly",
+			Name:    "Acme",
 			Major:   "Inter",
 			Minor:   "Inter",
 			DK1:     "#101118",

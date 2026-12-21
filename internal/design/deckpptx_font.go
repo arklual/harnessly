@@ -114,31 +114,31 @@ func ttfToEOT(ttf []byte, family, style string, weight uint32, italic bool, sf *
 	}
 
 	// Fixed 82-byte prefix before Padding1
-	w32(0)                 // EOTSize (patched at end)
-	w32(uint32(len(ttf)))  // FontDataSize
-	w32(0x00020002)        // Version 2.2
-	w32(0)                 // Flags: uncompressed, unobfuscated
-	hdr.Write(panose[:])   // FontPANOSE (10 bytes)
-	hdr.WriteByte(0x01)    // Charset: DEFAULT_CHARSET
+	w32(0)                // EOTSize (patched at end)
+	w32(uint32(len(ttf))) // FontDataSize
+	w32(0x00020002)       // Version 2.2
+	w32(0)                // Flags: uncompressed, unobfuscated
+	hdr.Write(panose[:])  // FontPANOSE (10 bytes)
+	hdr.WriteByte(0x01)   // Charset: DEFAULT_CHARSET
 	if italic {
 		hdr.WriteByte(1)
 	} else {
 		hdr.WriteByte(0)
 	}
-	w32(weight)            // Weight
-	w16(0)                 // fsType: 0 (installable embedding)
-	w16(0x504C)            // MagicNumber: "LP"
+	w32(weight) // Weight
+	w16(0)      // fsType: 0 (installable embedding)
+	w16(0x504C) // MagicNumber: "LP"
 	for _, r := range uniRange {
 		w32(r)
 	}
 	for _, r := range cpRange {
 		w32(r)
 	}
-	w32(checkSumAdj)       // CheckSumAdjustment
-	w32(0)                 // Reserved1
-	w32(0)                 // Reserved2
-	w32(0)                 // Reserved3
-	w32(0)                 // Reserved4
+	w32(checkSumAdj) // CheckSumAdjustment
+	w32(0)           // Reserved1
+	w32(0)           // Reserved2
+	w32(0)           // Reserved3
+	w32(0)           // Reserved4
 
 	wStr(famB)
 	wStr(styB)
