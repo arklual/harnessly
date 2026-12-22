@@ -28,14 +28,15 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/imagegen"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
+	"github.com/ly-solutions/harnessly/internal/limits"
 	"github.com/ly-solutions/harnessly/internal/livesession"
 	"github.com/ly-solutions/harnessly/internal/looks"
+	"github.com/ly-solutions/harnessly/internal/mcpconn"
 	"github.com/ly-solutions/harnessly/internal/mcpserver"
 	"github.com/ly-solutions/harnessly/internal/mediagen"
 	"github.com/ly-solutions/harnessly/internal/paneauto"
 	"github.com/ly-solutions/harnessly/internal/panel"
 	"github.com/ly-solutions/harnessly/internal/proc"
-	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/routinetools"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -50,7 +51,8 @@ import (
 const delegationSweep = 2 * time.Second
 
 func newDelegation(v *v2Live, settings wire.RuntimeSettingsStore) *delegation.Service {
-	return &delegation.Service{
+	defaults := subagentDefaultFor(v.d.DataDir)
+	svc := &delegation.Service{
 		Convs:       v.rt,
 		CentralRead: v.centralHistoryRead,
 		Settings: func() wire.DelegationSettings {
@@ -59,27 +61,26 @@ func newDelegation(v *v2Live, settings wire.RuntimeSettingsStore) *delegation.Se
 			}
 			return settings.RuntimeSettings().DelegationOf()
 		},
-		Models: v.machine.modelsOf,
-		ProfileModels: func(profile string) []string {
-			_, _, models, _ := providers.Launcher{Store: v.profiles}.Lookup(profile)
-			return models
-		},
-		Profiles: func(p wire.Provider) []delegation.Profile {
-			var out []delegation.Profile
-			for _, pr := range providers.Presets() {
-				if pr.Via != p || v.profiles == nil || !v.profiles.Ready(pr.ID) {
-					continue
-				}
-				ids := make([]string, len(pr.Models))
-				for i, m := range pr.Models {
-					ids[i] = m.ID
-				}
-				out = append(out, delegation.Profile{ID: pr.ID, Models: ids})
+		Models:   v.machine.modelsOf,
+		Profiles: delegationProfiles(v.profiles),
+		Account:  v.machine.accountBlocked,
+		LimitReset: func(p wire.Provider) time.Time {
+			now := time.Now()
+			if at := limits.ExhaustedReset(v.c.limits.Read()[string(p)], float64(now.Unix())); at > 0 {
+				return time.Unix(int64(at), 0)
 			}
-			return out
+			return time.Time{}
 		},
-		Self:  peerSelf(os.Getenv),
-		Roles: roleMarker(v),
+		Reach:      profileReach(extProvidersFor(v.d)),
+		AnsweredBy: v.rt.AnsweredBy,
+		DefaultMix: defaults.mixFor,
+		SetDefaultMix: proposeSubagentDefault(v.d, func(conv string) string {
+			rec, _ := v.rt.Record(conv)
+			return rec.Title
+		}),
+		Self:    peerSelf(os.Getenv),
+		Roles:   roleMarker(v),
+		MCPRead: mcpconn.ReadOnlyNamedCall,
 		Permission: func(conv string) wire.PermissionMode {
 			rec, ok := v.rt.Record(conv)
 			if !ok {
@@ -103,10 +104,13 @@ func newDelegation(v *v2Live, settings wire.RuntimeSettingsStore) *delegation.Se
 			agent.Log("warn", msg, fs...)
 		},
 	}
+	usable := svc.Usable
+	defaults.check.Store(&usable)
+	return svc
 }
 
 // cliDelegate is `harnessly tab create -t claude-code|codex-cli --prompt …` run in the terminal of a chat: the work goes
-// to a chat nested under that chat, as delegate_task makes it, not to a loose tab of the workspace (HRN-828). The chat
+// to a chat nested under that chat, as delegate_task makes it, not to a loose tab of the workspace. The chat
 // is the one that runs in the terminal the command names (the CLI sends its tmux session, as peers send does); a command
 // from a terminal that is no chat's gets layoutapi.ErrNoParent and the tab is made the old way.
 // roleMarker marks the agent of a chat with its role (internal/chatrole) by the tmux session it runs in, for the PreToolUse
@@ -142,7 +146,7 @@ func roleMarker(v *v2Live) delegation.RoleMarker {
 	}
 }
 
-// planTasks are a chat's plan for the pane (GET …/tasks): its agent's own task list, then its team's (HRN-1527).
+// planTasks are a chat's plan for the pane (GET …/tasks): its agent's own task list, then its team's.
 func (v *v2Live) planTasks(ctx context.Context, id string) ([]wire.Task, error) {
 	own, err := v.rt.Tasks(ctx, id)
 	if err != nil || v.delegation == nil {
@@ -166,7 +170,7 @@ func (c *core) cliDelegate(ctx context.Context, req layoutapi.DelegateRequest) (
 	if parent == "" {
 		return layoutapi.DelegateResult{}, &layoutapi.ErrNoParent{Reason: "this terminal is not the agent of a chat (a plain terminal tab), so there is no chat to nest the new one under"}
 	}
-	rec, err := v.delegation.Delegate(ctx, parent, delegation.Task{Provider: wire.Provider(req.Provider), Model: req.Model, Profile: req.Profile,
+	rec, notes, err := v.delegation.DelegateNoted(ctx, parent, delegation.Task{Provider: wire.Provider(req.Provider), Model: req.Model, Profile: req.Profile,
 		Effort: wire.Effort(req.Effort), Prompt: req.Prompt, Title: req.Title, Notify: req.Notify, Test: req.Test})
 	if err != nil {
 		var refusal *delegation.Refusal
@@ -175,9 +179,12 @@ func (c *core) cliDelegate(ctx context.Context, req layoutapi.DelegateRequest) (
 		}
 		return layoutapi.DelegateResult{}, err
 	}
-	res := layoutapi.DelegateResult{ChatID: rec.ID, ParentID: parent, Provider: string(rec.Provider)}
+	res := layoutapi.DelegateResult{ChatID: rec.ID, ParentID: parent, Provider: string(rec.Provider), Notes: notes}
 	if rec.Model != nil {
 		res.Model = rec.Model.ID
+		if rec.Model.Profile != "" {
+			res.Model = rec.Model.Profile + "/" + res.Model
+		}
 	}
 	return res, nil
 }
@@ -232,7 +239,7 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 			notices.Name = rec.Title
 		}
 		// The agent of a chat with apps stays in its wall: a chat it started or wrote to would run outside.
-		// The widgets under the right column (HRN-1511): a sandboxed view with no permission, so a walled agent makes them too.
+		// The widgets under the right column: a sandboxed view with no permission, so a walled agent makes them too.
 		widgets := sidewidget.Tools{S: sideWidgetService(v.d), Chat: id}
 		look := looks.Tools{Inbox: lookInbox, Caller: id}
 		if launch, walled := v.d.CLI.AgentOf(r); walled {
@@ -247,7 +254,7 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 			pics.Media = clips
 			return toolsets{hand, pics, clips, place, notices, widgets, look}
 		}
-		// Only a chat that works in a video project carries the video's tools (HRN-580).
+		// Only a chat that works in a video project carries the video's tools.
 		video := design.VideoTools{L: designAPI(v.d).L}
 		if rec, ok := v.rt.Record(id); ok {
 			video.Project = video.L.VideoProjectOf(rec.Cwd)
@@ -264,7 +271,7 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 			}
 			return status, raw, err
 		}}
-		// So does a chat that works in a 3D scene project (HRN-1680).
+		// So does a chat that works in a 3D scene project.
 		scene := design.SceneTools{L: video.L}
 		if rec, ok := v.rt.Record(id); ok {
 			scene.Project = scene.L.SceneProjectOf(rec.Cwd)
@@ -387,7 +394,7 @@ const callerKept = 30 * time.Second
 
 func (c *callerCache) of(r *http.Request) (string, string) {
 	conv, why := c.lookup(r)
-	// The journal's line of this request learns the chat (HRN-976).
+	// The journal's line of this request learns the chat.
 	journal.SetChat(r.Context(), conv)
 	return conv, why
 }

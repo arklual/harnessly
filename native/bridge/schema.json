@@ -281,11 +281,11 @@
       "result": "void"
     },
     "browser.local.prepare": {
-      "doc": "Harnessly Desktop links the browser of this computer to the page's server for the agents of a machine, as the person starts writing a prompt (a gesture in the window in front). The answer says whether it is ready and, when it is, the hint to put under the prompt (the device the agent is to use), with computer: true when the agents may also control this computer; else why not, in words.",
+      "doc": "Harnessly Desktop links the browser of this computer to the page's server for the agents of a machine, as the person starts writing a prompt (a gesture in the window in front). The answer says whether it is ready and, when it is, the hint to put under the prompt (the device the agent is to use) (naming computer_task when they may also control this computer); else why not, in words.",
       "params": {
         "machine": "string"
       },
-      "result": "{ ok: boolean; device?: string; computer?: boolean; hint?: string; error?: string }"
+      "result": "{ ok: boolean; device?: string; hint?: string; error?: string }"
     },
     "browser.local.allow": {
       "doc": "A prompt the person just sent with the hint of browser.local.prepare: its chat (null for a new chat not made yet) may use the browser of this computer.",

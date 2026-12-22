@@ -1,12 +1,37 @@
 // The chats our agent delegated to other agents (the runtime's delegate_task, internal/delegation): each stands as a
 // card under the turn that started it, with the chat's live state, and opens on a click.
 import { createContext } from 'react';
-import type { Conversation, MadeFrom, MadeItem, TurnOutput } from '@/next/protocol/v2';
+import { AGENT_NAMES, modelName, pickerAgentOf } from '@/next/features/composer/agents';
+import type {
+  Conversation,
+  MachineAgent,
+  MadeFrom,
+  MadeItem,
+  Provider,
+  TurnOutput,
+} from '@/next/protocol/v2';
 
 /** The chats this chat delegated, oldest first; empty for a chat that delegated none. */
 export const DelegatedChats = createContext<readonly Conversation[]>([]);
 
-/** What the delegated chats made, each thing marked with the subchat it came through (HRN-1450). */
+/** What an agent runs on: a model of its CLI's own account, or of a backend profile. */
+export interface IRunsOn {
+  provider: Provider;
+  profile?: string | null;
+  model?: string | null;
+  effort?: string | null;
+}
+
+/** What it runs on in the words of the model picker: the model, its effort, and whose it is — two providers of one
+ *  machine can have the same model. */
+export const runsOn = (agents: readonly MachineAgent[], on: IRunsOn): string => {
+  const agent = pickerAgentOf(agents, on.provider, on.profile ?? null);
+  const whose = agent?.name ?? on.profile ?? AGENT_NAMES[on.provider].name;
+  const model = agent ? modelName(agent, on.model ?? null) : (on.model ?? whose);
+  return [model, on.effort, whose === model ? null : whose].filter(Boolean).join(' · ');
+};
+
+/** What the delegated chats made, each thing marked with the subchat it came through. */
 export const SubchatsMade = createContext<readonly MadeItem[]>([]);
 /** What the chat's helpers made, by the key of the chat's turn it shows in (bindings/inherited-made.ts liftedByTurn). */
 export const LiftedMade = createContext<ReadonlyMap<string, readonly ILiftedOutput[]>>(new Map());

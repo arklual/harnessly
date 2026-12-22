@@ -15,6 +15,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/apps"
+	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/egress"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/journal"
@@ -73,7 +74,7 @@ type appView struct {
 	// have no value yet: the app is «ждёт секрет».
 	Setup   bool     `json:"setup"`
 	Waiting []string `json:"waiting"`
-	// AppState is ready, waiting, failed or disabled, with the reason the page says in words (HRN-693).
+	// AppState is ready, waiting, failed or disabled, with the reason the page says in words.
 	apps.AppState
 	// WaitingConnections are the connections (catalog ids) the app's servers name that the person has not made or not
 	// signed in to: the app is «ждёт вход», its «О приложении» offers «Подключить». Its chat does not fail; those servers
@@ -90,15 +91,15 @@ type appView struct {
 	Dir         string `json:"dir,omitempty"`
 	InstalledAt int64  `json:"installedAt"`
 	UpdatedAt   int64  `json:"updatedAt"`
-	// Access is everything the app reaches, from the most dangerous, in the person's words (HRN-849).
+	// Access is everything the app reaches, from the most dangerous, in the person's words.
 	Access []apps.Access `json:"access"`
-	// Granted are the keys of Access the app is given now: each of them can be taken back alone (HRN-965).
+	// Granted are the keys of Access the app is given now: each of them can be taken back alone.
 	Granted []string `json:"granted"`
 	// Consent: the install waits for the person to agree to all of Access (a first install nobody clicked through).
 	Consent bool `json:"consent,omitempty"`
-	// PermissionsOff: the apps' permissions are off on this machine (HRN-1022), so the page shows no rights of the app.
+	// PermissionsOff: the apps' permissions are off on this machine, so the page shows no rights of the app.
 	PermissionsOff bool `json:"permissionsOff,omitempty"`
-	// AskedIn is the chat whose agent installed what waits for consent: its card shows there (HRN-915).
+	// AskedIn is the chat whose agent installed what waits for consent: its card shows there.
 	AskedIn string `json:"askedIn,omitempty"`
 	// Pending is a newer version that reaches more and waits for the person's word; its Access is only what it adds.
 	Pending *pendingView `json:"pending,omitempty"`
@@ -130,13 +131,13 @@ type appViewEntry struct {
 	Icon    string   `json:"icon,omitempty"`
 	Order   int      `json:"order,omitempty"`
 	Objects []string `json:"objects,omitempty"`
-	// Pinned: the app's tab beside a document of its type made of a site (HRN-1152).
+	// Pinned: the app's tab beside a document of its type made of a site.
 	Pinned bool `json:"pinned,omitempty"`
 	// Feed: the day feed the page draws the start page's stage from itself (docs/apps/day-feed.md).
 	Feed string `json:"feed,omitempty"`
 	// FeedPath: the feed through this runtime (routes_apps_feed.go), when the machine signs it in; the page reads it there.
 	FeedPath string `json:"feedPath,omitempty"`
-	// Widget: how a view of the chat's right column (the side target, HRN-1511) is drawn and fed.
+	// Widget: how a view of the chat's right column (the side target) is drawn and fed.
 	Widget *apps.ViewWidget `json:"widget,omitempty"`
 }
 
@@ -225,7 +226,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 		}
 	}
 	v.InstructionsBytes = apps.InstructionsBytes(a)
-	// What the install reaches now: a dev install's folder as it is, where its consent is read from too (HRN-913).
+	// What the install reaches now: a dev install's folder as it is, where its consent is read from too.
 	if apps.PermissionsOn() {
 		v.Access = a.AccessNow()
 		v.Granted = a.GrantedKeys()
@@ -293,7 +294,14 @@ func appRoutes(d deps, c *core) []gate.Route {
 	installShareGate(d, reg)
 	liveAppsOf.init(reg, c)
 	sideWidgetChatOf.Store(&chats.ofSession)
-	return append(appRouteList(d, reg, version, chats), chatRoutes(d, chats)...)
+	routes := append(appRouteList(d, reg, version, chats), chatRoutes(d, chats)...)
+	routes = append(routes, chatAnswerRoute(d, gateAnswersOf(c)))
+	return append(routes, subagentModelRoutes(d, func() *delegation.Service {
+		if v := c.v2.Load(); v != nil {
+			return v.delegation
+		}
+		return nil
+	})...)
 }
 
 // decisionRate is how many decisions a launch may journal in a minute.
@@ -390,7 +398,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		secretJSON(w, http.StatusOK, map[string]any{"apps": views, "viewPort": port, "agentWalled": agentWalled(reg.Root), "slots": slots, "safeMode": reg.SafeMode(), "permissionsOff": !apps.PermissionsOn()})
 	}
 
-	// safeMode turns every app but the environment's pinned ones off for the chats that start from now (HRN-700). The
+	// safeMode turns every app but the environment's pinned ones off for the chats that start from now. The
 	// person's page only: an agent cannot turn it off to get its apps back.
 	safeMode := func(w http.ResponseWriter, r *http.Request) {
 		if sameorigin.Refuse(w, r) {
@@ -485,11 +493,11 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		var b struct {
 			Dir string `json:"dir"`
 			// Archive is a .hlapp to install instead of a folder (absolute path); Sig the path of its signature, none:
-			// <archive>.sig when that file is there (HRN-966).
+			// <archive>.sig when that file is there.
 			Archive string `json:"archive"`
 			Sig     string `json:"sig"`
 			Dev     bool   `json:"dev"`
-			// Session is the CLI's tab: the chat whose agent installs, where the consent card shows (HRN-915).
+			// Session is the CLI's tab: the chat whose agent installs, where the consent card shows.
 			Session string `json:"session"`
 		}
 		if !readSecretBody(r, &b) || !strings.HasPrefix(b.Dir, "/") && !strings.HasPrefix(b.Archive, "/") {
@@ -777,7 +785,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			return
 		}
 		// An app that waits for the person's consent cannot be turned on in a chat: the answer says what it waits for and
-		// where the person gives the word (HRN-913).
+		// where the person gives the word.
 		if a, err := reg.Find(b.ID); b.On && err == nil && a.NeedsConsent() {
 			secretJSON(w, http.StatusConflict, map[string]any{"error": "consent", "access": apps.AccessCodes(a.WaitingAccess()), "where": apps.ConsentWhere(b.ID)})
 			return
@@ -817,7 +825,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		// An app over the chat's budget is still on: the answer says so, and the person decides what to take off.
 		answer := map[string]any{"conversation": conv, "apps": next}
 		if b.On {
-			// Whether the agent that runs has the app now or with its next start, and why (HRN-1114): the command says
+			// Whether the agent that runs has the app now or with its next start, and why: the command says
 			// which, and does not send the person to restart an agent that already has the tools.
 			live := liveAppsOf.changeIsLive(rec, next)
 			answer["live"] = live
@@ -839,7 +847,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		secretJSON(w, http.StatusOK, answer)
 	}
 
-	// explain: why an app is on or off, layer by layer (HRN-699) — the machine, the team, its setup, how it turns on, the
+	// explain: why an app is on or off, layer by layer — the machine, the team, its setup, how it turns on, the
 	// chat of the calling tab and the wall. A read: the agent of a chat with apps may ask it too.
 	explain := func(w http.ResponseWriter, r *http.Request) {
 		if !cliOK(w, r, http.MethodGet) {
@@ -851,7 +859,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			return
 		}
 		in := apps.ExplainInput{ID: id, HostVersion: version}
-		// Every install, a dev one that waits for consent and one turned off too: explain says why it is off (HRN-913).
+		// Every install, a dev one that waits for consent and one turned off too: explain says why it is off.
 		if a, err := reg.Find(id); err == nil {
 			in.App = &a
 			in.ViewLog, _ = reg.ViewLog(id, apps.ViewLogMax)
@@ -880,7 +888,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 	}
 
 	routes := append(appBridgeRoutes(d, reg, storage, viewServer, chats), appAskRoutes(d, appAsks)...)
-	// The commands of app windows are kept in a journal on the disk, so a restart of the runtime loses none (HRN-1117).
+	// The commands of app windows are kept in a journal on the disk, so a restart of the runtime loses none.
 	// Without the file (it cannot be made) they live in memory, as they did.
 	if d.DataDir != "" {
 		if err := appPages.OpenCommands(filepath.Join(d.DataDir, apps.PageCommandsFile)); err != nil {

@@ -48,7 +48,11 @@ func (l *Library) StrictOn(project string) string {
 			explicit = false
 		}
 	}
-	// A project on a kit is checked in strict mode unless it says "strict": false (HRN-1563).
+	// Slides are not made of an application's components: a kit with no slide layouts does not bind them.
+	if pin, ok := l.KitPinOf(project); ok && l.IsSlides(project) && !l.kitHasSlides(pin.ID) {
+		return ""
+	}
+	// A project on a kit is checked in strict mode unless it says "strict": false.
 	if c, err := l.strictCanvas(project); err == nil && (c.Strict || explicit) {
 		return "kit"
 	}

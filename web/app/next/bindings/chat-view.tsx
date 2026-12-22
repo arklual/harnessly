@@ -54,7 +54,7 @@ import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
 import { hub, useConversationChannel } from '@/next/core/realtime/hub';
 import AppBackground from '@/next/features/app-views/background';
-import type { ConvId, Conversation, MachineId, TurnOutput } from '@/next/protocol/v2';
+import type { ConvId, Conversation, MachineAgent, MachineId, TurnOutput } from '@/next/protocol/v2';
 import { sameItems, useAll } from '@/next/core/store';
 import { useFeedKinds } from '@/next/stores/feed-kinds';
 import { downloadUrl, viewUrl } from '@/next/features/pane/delivered';
@@ -74,6 +74,7 @@ import { convOfRef, parsePeer, PeerActions, type IPeerActions } from '@/next/fea
 import { AskSource, type IAskSource } from '@/next/features/asks/parse';
 import { AppViewHost, type IAppViewHost } from '@/next/features/app-views/host';
 import PostedCards from '@/next/features/app-views/posted';
+import SubagentModel from '@/next/bindings/subagent-model';
 import { AutomationWidget } from '@/next/bindings/automation-chat';
 import { RoutineResultCard, RoutineStartCard } from '@/next/features/app-views/routines-app/cards';
 import { useIsRunChat } from '@/next/features/app-views/routines-app/store';
@@ -134,6 +135,7 @@ interface IGateOfProps {
 
 /** How finely the subchats' activity asks again for what they made. */
 const MOVED_STEP_MS = 10_000;
+const NO_AGENTS: readonly MachineAgent[] = [];
 
 /** A permission's card in the steps of its turn: the answer it was given stays on it as the person's choice. */
 const GateOf = ({ machine, conv, permissionId, onOpenTerminal }: IGateOfProps) => {
@@ -209,7 +211,7 @@ const ChatView = ({
   const me = useMe();
   const reveal = useReveal(conv);
   const shown = useFeedKinds();
-  // A file the agent hands over in this chat is saved at once, the card stays to open it (HRN-1423).
+  // A file the agent hands over in this chat is saved at once, the card stays to open it.
   const deliveredHref = useCallback(
     (output: TurnOutput) => downloadUrl(machine, output.ref, output),
     [machine],
@@ -256,7 +258,7 @@ const ChatView = ({
   const wait = useDeadline(items === null && !notFound);
   const failedReason = linkReason(connection) ?? t('next.load.noAnswer');
   // Offline, a chat this device did not keep cannot come: it says so at once, and opens by itself once the network is
-  // back (HRN-1803).
+  // back.
   const offline = useOffline();
   const offlineMissing = offline && items === null && !notFound;
   // The feed drawn from the browser's copy until the runtime's snapshot (or the end of its replay) comes; while the
@@ -328,7 +330,7 @@ const ChatView = ({
   );
 
   const imageHost = useMemo<IImageHost>(() => ({ machine, conv }), [machine, conv]);
-  // An ```html mockup of the feed goes on to Sinopia Studio beside this chat (HRN-1553).
+  // An ```html mockup of the feed goes on to Sinopia Studio beside this chat.
   const mockupHost = useMemo<IMockupHost>(
     () => ({
       machine,
@@ -418,11 +420,11 @@ const ChatView = ({
     () => subchatTree.filter((c) => c.parentId === conv).sort((a, b) => a.createdAt - b.createdAt),
     [subchatTree, conv],
   );
-  // The chats below the subchats that wait for the person: their cards here say so (HRN-1634).
+  // The chats below the subchats that wait for the person: their cards here say so.
   const below = useMemo(() => waitingBelow(subchatTree, conv), [subchatTree, conv]);
   // What the subchats made: their merge requests under a finished task, the rest under each card «Поручено»; asked
-  // again as the subchats move, so the card fills while they work (HRN-1450): at most once in ten seconds of their
-  // steps, not on each one (HRN-1875).
+  // again as the subchats move, so the card fills while they work: at most once in ten seconds of their
+  // steps, not on each one.
   const subchatsMoved = `${agentState?.k ?? ''}|${delegated.map((c) => `${c.id}:${c.state.k}:${Math.floor(c.lastActivityAt / MOVED_STEP_MS)}`).join(',')}`;
   const subchatsMade = useInheritedMade(
     machine,
@@ -431,7 +433,7 @@ const ChatView = ({
     subchatsMoved,
   );
   const inherited = useMemo(() => inheritedMrs(subchatsMade), [subchatsMade]);
-  // What the helpers made shows in this chat's own turns (HRN-1633): the person works here, not in the subchats.
+  // What the helpers made shows in this chat's own turns: the person works here, not in the subchats.
   const lifted = useMemo(
     () =>
       liftedByTurn(
@@ -600,7 +602,7 @@ const ChatView = ({
                                     onOpenRef={
                                       onOpenFile || onOpenRef
                                         ? (kind, label, href) => {
-                                            // A chat the answer names opens as its row in the sidebar does (HRN-1541).
+                                            // A chat the answer names opens as its row in the sidebar does.
                                             if (kind === 'chat') goTo({ kind: ROUTE.chat, id: label });
                                             else if (kind === 'file' && !href)
                                               onOpenFile?.(label.replace(/:\d+$/, ''));
@@ -648,6 +650,13 @@ const ChatView = ({
                                             key={`live:${machine}/${conv}`}
                                             machine={machine}
                                             conversation={conv}
+                                          />
+                                          <SubagentModel
+                                            key={`subagents:${machine}/${conv}`}
+                                            machine={machine}
+                                            conv={conv}
+                                            agents={agents ?? NO_AGENTS}
+                                            beat={agentState?.k ?? ''}
                                           />
                                           <ChatDock
                                             conv={conv}

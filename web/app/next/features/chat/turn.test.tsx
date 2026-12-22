@@ -134,6 +134,7 @@ it('shows a live connection retry instead of a generic thought', () => {
   ).toBeTruthy();
   view.rerender(<TurnView item={live} open machineName="vm" handlers={handlers} />);
   expect(view.getByText(t('next.now.starting'))).toBeTruthy();
+  expect(view.container.querySelector('.hx-now__rail')).toBeNull();
 });
 
 it('retains the work behind keyboard steering but leaves ordinary sends folded', () => {

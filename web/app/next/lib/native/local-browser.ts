@@ -48,7 +48,9 @@ export const prepareLocalBrowser = (machine: string | null): void => {
     .then((answer) => {
       if (asking?.machine === machine) asking = null;
       if (answer.ok && typeof answer.hint === 'string' && answer.hint.trim()) {
-        link = { machine, hint: answer.hint.trim(), computer: answer.computer === true };
+        // The hint names computer_task exactly when the agents may control this computer (Harnessly Desktop writes it).
+        const hint = answer.hint.trim();
+        link = { machine, hint, computer: hint.includes('computer_task') };
         lastError = null;
       } else if (answer.error && !QUIET.has(answer.error)) lastError = { machine, text: answer.error };
     })

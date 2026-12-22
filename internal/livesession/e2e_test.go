@@ -101,11 +101,11 @@ func startBridge(t *testing.T, desktop string) *bridge {
 	t.Cleanup(func() {
 		stdin.Close()
 		done := make(chan struct{})
-		go func() { cmd.Wait(); close(done) }()
+		go func() { _ = cmd.Wait(); close(done) }()
 		select {
 		case <-done:
 		case <-time.After(10 * time.Second):
-			cmd.Process.Kill()
+			_ = cmd.Process.Kill()
 		}
 	})
 	select {
@@ -123,7 +123,7 @@ func (b *bridge) write(v any) {
 	raw, _ := json.Marshal(v)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.in.Write(append(raw, '\n'))
+	_, _ = b.in.Write(append(raw, '\n'))
 }
 
 // call is the hub's and cmd/runtime's part of a device call (hub/devices callMCP, desktop_devices.go).
@@ -223,7 +223,7 @@ func newE2E(t *testing.T) *e2e {
 			w.Header().Set("Content-Type", "application/json")
 		}
 		w.WriteHeader(status)
-		w.Write(body)
+		_, _ = w.Write(body)
 	})
 	web := httptest.NewServer(mux)
 	t.Cleanup(web.Close)
@@ -298,7 +298,7 @@ func xedit(t *testing.T, name, text string) (string, *exec.Cmd) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	time.Sleep(1200 * time.Millisecond)
 	return file, cmd
 }
@@ -358,7 +358,7 @@ func (s *e2e) numbers(t *testing.T, kind string, ok bool, task Task) e2eNumbers 
 	t.Logf("%s", raw)
 	if out := os.Getenv("LIVE_E2E_OUT"); out != "" {
 		if f, err := os.OpenFile(out, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-			f.Write(append(raw, '\n'))
+			_, _ = f.Write(append(raw, '\n'))
 			f.Close()
 		}
 	}
@@ -417,7 +417,7 @@ func TestE2ESave(t *testing.T) {
 		if !ok {
 			t.Errorf("run %d: the file holds %q; %s", i+1, saved, task.Summary)
 		}
-		app.Process.Kill()
+		_ = app.Process.Kill()
 		time.Sleep(300 * time.Millisecond)
 	}
 	t.Logf("saved %d of %d, median %d ms", good, runs, median(totals).Milliseconds())
