@@ -609,13 +609,13 @@ const Composer = (props: IComposerProps) => {
   const cancelHint = useKeyHint('composer.cancelDictation');
   const stopHint = useKeyHint('composer.stopAgent');
 
-  // The hint of the next message: in an empty field nothing else speaks from, at rest or while working.
+  // The hint of the next message: in an empty field nothing else speaks from, at rest or in a new chat (never while working, HRN-2243).
   const offered =
     props.suggestion &&
     value === '' &&
     !hasContent &&
     attachments.length === 0 &&
-    (mode === 'idle' || mode === 'stopped' || mode === 'working') &&
+    (mode === 'idle' || mode === 'stopped' || mode === 'new') &&
     !recording &&
     !bar &&
     !voice &&
@@ -630,6 +630,7 @@ const Composer = (props: IComposerProps) => {
     if (!offered) return;
     taken.current = offered.text;
     onChange(offered.text);
+    offered.onTake?.();
     offered.onDone();
     fieldRef.current?.focus({ preventScroll: true });
   };
@@ -638,8 +639,10 @@ const Composer = (props: IComposerProps) => {
     const { key, shiftKey, ctrlKey, metaKey, altKey, nativeEvent } = event;
     if (!offered || nativeEvent.isComposing || shiftKey || ctrlKey || metaKey || altKey) return false;
     if (key === 'Tab') takeSuggestion();
-    else if (key === 'Escape') offered.onDone();
-    else return false;
+    else if (key === 'Escape') {
+      offered.onDismiss?.();
+      offered.onDone();
+    } else return false;
     event.preventDefault();
     event.stopPropagation();
     return true;

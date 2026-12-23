@@ -119,13 +119,13 @@ func TestTheModelMakesTheHintWhenTheAgentHasNone(t *testing.T) {
 
 func TestNoHintWhereItMustNotBe(t *testing.T) {
 	for name, set := range map[string]func(h *hintRig){
-		"native only":          func(h *hintRig) { h.mode = wire.NextPromptNative },
-		"near the plan's end":  func(h *hintRig) { h.spare = false },
-		"the model failed":     func(h *hintRig) { h.err = errors.New("boom") },
-		"nothing to add":       func(h *hintRig) { h.answer = "Да, продолжай дальше" },
-		"a secret":             func(h *hintRig) { h.answer = "Впиши s3cr3t в конфиг" },
-		"the last message":     func(h *hintRig) { h.answer = "сделай форму оплаты!" },
-		"a turn long finished": func(h *hintRig) { h.tick(hintFresh + time.Minute) },
+		"native only":         func(h *hintRig) { h.mode = wire.NextPromptNative },
+		"near the plan's end": func(h *hintRig) { h.spare = false },
+		"the model failed":    func(h *hintRig) { h.err = errors.New("boom") },
+		"nothing to add":      func(h *hintRig) { h.answer = "Да, продолжай дальше" },
+		"a secret":            func(h *hintRig) { h.answer = "Впиши s3cr3t в конфиг" },
+		"the last message":    func(h *hintRig) { h.answer = "сделай форму оплаты!" },
+		"a turn too old":      func(h *hintRig) { h.tick(hintReturnMax + time.Hour) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHintRig(t)
@@ -248,40 +248,31 @@ func TestUsefulHint(t *testing.T) {
 	}
 }
 
-func TestWorkingHintAndUpgradeOnTurnDone(t *testing.T) {
+func TestWorkingTurnRefusesSuggestAndReturnChatUsesReturnAfter(t *testing.T) {
 	h := newHintRig(t)
 	h.tick(time.Second)
 	h.user("Добавь поддержку возвратов")
 	h.tick(time.Second)
-	// Running turn: suggest asks immediately with Working=true and broader history + title.
-	h.answer = "После реализации возвратов добавь тесты на частичный возврат"
-	if res := h.suggest(); res.R != wire.ResultAccepted {
-		t.Fatalf("%+v", res)
+	// Running turn: working hints are disabled by default (HRN-2243).
+	if res := h.suggest(); res.R != wire.ResultRefused || res.Code != wire.RefuseBadRequest {
+		t.Fatalf("expected working suggest refused, got %+v", res)
 	}
-	h.tick(time.Second)
-	if len(h.asks) != 1 || !h.asks[0].Working || h.asks[0].Title == "" || len(h.asks[0].History) != 1 ||
-		h.asks[0].History[0].Message != "Сделай форму оплаты" || len(h.asks[0].History[0].Replies) != 1 {
-		t.Fatalf("unexpected working ask: %+v", h.asks)
+	if len(h.asks) != 0 {
+		t.Fatalf("expected no model calls while working, got %+v", h.asks)
 	}
-	if p := h.record().NextPrompt; p == nil || p.Text != h.answer {
-		t.Fatalf("working hint not set: %+v", p)
-	}
-	// Turn finishes: working hint stays visible, and a new suggest upgrades it even within hintGap.
 	h.say("Возвраты готовы, но вебхук пока не проверял")
 	h.turnEnd()
-	h.tick(time.Second)
-	if p := h.record().NextPrompt; p == nil {
-		t.Fatal("working hint should remain visible until upgraded")
-	}
+	// Returning to the chat after >30 min generates a chat_return hint scoped to this chat's work.
+	h.tick(hintFresh + 15*time.Minute)
 	h.answer = "Проверь обработку вебхука возврата и напиши тест"
 	if res := h.suggest(); res.R != wire.ResultAccepted {
 		t.Fatalf("%+v", res)
 	}
-	h.waited()
-	if len(h.asks) != 2 || h.asks[1].Working {
-		t.Fatalf("expected post-turn upgrade ask: %+v", h.asks)
+	h.tick(time.Second)
+	if len(h.asks) != 1 || h.asks[0].ReturnAfter <= hintFresh || h.asks[0].FirstMessage != "Сделай форму оплаты" {
+		t.Fatalf("expected chat_return ask with goal and ReturnAfter, got %+v", h.asks)
 	}
 	if p := h.record().NextPrompt; p == nil || p.Text != h.answer {
-		t.Fatalf("upgraded hint not set: %+v", p)
+		t.Fatalf("return hint not set: %+v", p)
 	}
 }

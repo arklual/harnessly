@@ -133,7 +133,7 @@ import { REFS_MAX, type MessageRef } from '@/next/protocol/v2';
 import { limitPlaceholder } from '@/next/features/chat/limit';
 import { machineNow } from '@/next/core/clock';
 import { useDraftParts, useDraftText } from '@/next/bindings/use-draft';
-import { hintView, useNextPrompt } from '@/next/bindings/next-prompt';
+import { hintView, reportChatPromptSent, useNextPrompt } from '@/next/bindings/next-prompt';
 import { useFieldStash } from '@/next/bindings/use-stash';
 import { agyBridgedOf, limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
@@ -571,6 +571,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         (extra?.notes?.notes.length ?? 0) +
         (fileChip ? 1 : 0);
       if (nothingToSend({ text, attached })) return;
+      reportChatPromptSent(conv, text);
       const word = text.trim().split(/\s/, 1)[0] ?? '';
       const byCommand =
         provider === 'claude' && word.startsWith('/')

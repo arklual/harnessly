@@ -135,27 +135,56 @@ func TestAHintIsAskedOfTheChatsProviderAndNoMoreThanTheHourLets(t *testing.T) {
 	}
 }
 
-func TestWorkingHintIncludesTitleAndHistory(t *testing.T) {
-	s, calls := smallFake("Прогони тесты на новом роуте\n", nil)
+func TestStructuredHintActionContextAndStopWhenDone(t *testing.T) {
+	s, calls := smallFake(`{"prompt":"Посмотри упавший тест e2e и поправь селектор","confidence":0.86,"reason":"blocker","safety_class":"local_edit"}`, nil)
 	ask := convo.SuggestAsk{
-		Provider: wire.ProviderCodex,
-		Title:    "Оплата и возвраты",
-		Working:  true,
-		Message:  "добавь возвраты",
+		Provider:      wire.ProviderCodex,
+		Title:         "Оплата и возвраты",
+		FirstMessage:  "Сделай форму оплаты и возвраты",
+		ActionContext: "ERROR pnpm test:e2e: button not found",
+		ReturnAfter:   2 * time.Hour,
+		Message:       "добавь возвраты",
+		Replies:       []string{"Возвраты готовы"},
 		History: []convo.SuggestTurn{
 			{Message: "сделай форму оплаты", Replies: []string{"Форма готова"}},
 		},
 	}
 	got, err := s.Suggest(ask)
-	if err != nil || got != "Прогони тесты на новом роуте" {
+	if err != nil || got != "Посмотри упавший тест e2e и поправь селектор" {
 		t.Fatalf("%q %v", got, err)
 	}
 	c := (*calls)[0]
 	prompt := c.Req.Messages[0].Blocks[0].Text
-	if !strings.Contains(c.Req.System, "still working") ||
-		!strings.Contains(prompt, "<title>\nОплата и возвраты\n</title>") ||
-		!strings.Contains(prompt, "<earlier-answer>\nФорма готова\n</earlier-answer>") {
-		t.Fatalf("unexpected working prompt/system:\nsystem=%q\nprompt=%q", c.Req.System, prompt)
+	if !strings.Contains(prompt, "<goal>\nСделай форму оплаты и возвраты\n</goal>") ||
+		!strings.Contains(prompt, "<action-context>\nERROR pnpm test:e2e: button not found\n</action-context>") ||
+		!strings.Contains(prompt, "<return-after>") {
+		t.Fatalf("unexpected prompt:\n%s", prompt)
+	}
+	// Stop when done or low confidence.
+	for _, out := range []string{
+		`{"prompt":"Что-то ещё","confidence":0.9,"reason":"done","safety_class":"read_only"}`,
+		`{"prompt":"Может проверим","confidence":0.4,"reason":"check","safety_class":"read_only"}`,
+	} {
+		sf, _ := smallFake(out, nil)
+		if got, err := sf.Suggest(ask); err != nil || got != "" {
+			t.Errorf("expected suppression for %s, got %q err=%v", out, got, err)
+		}
+	}
+}
+
+func TestDesignTitleNamesProjectFromBrief(t *testing.T) {
+	s, calls := smallFake("«Презентация Acme».\n", nil)
+	got, err := s.DesignTitle(convo.TitleAsk{
+		Provider: wire.ProviderCodex,
+		First:    "Привет, надо сделать презентацию про Acme для инвесторов",
+	}, wire.DesignSlides)
+	if err != nil || got != "Презентация Acme" {
+		t.Fatalf("%q %v", got, err)
+	}
+	c := (*calls)[0]
+	prompt := c.Req.Messages[0].Blocks[0].Text
+	if !strings.Contains(prompt, "<kind>\nslides\n</kind>") || !strings.Contains(prompt, "Acme") {
+		t.Fatalf("unexpected design title prompt: %q", prompt)
 	}
 }
 

@@ -211,7 +211,7 @@
       "required": ["provider"],
       "additionalProperties": false,
       "properties": {
-        "provider": {"enum": ["claude", "codex", "off", "auto"]},
+        "provider": {"enum": ["claude", "codex", "antigravity", "off", "auto"]},
         "model": {"type": "string"}
       }
     },

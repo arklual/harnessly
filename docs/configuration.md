@@ -197,7 +197,7 @@ unknown screens, foreign input, permission dialogs and a shell block automated d
 When native chats are on and the runtime knows its harnessly CLI (`HARNESSLY_BIN`, or the CLI beside the runtime), a
 native chat runs as `harnessly antigravity-acp`: a bridge to the official CLI's Agent Client Protocol (`agy acp`), as ACP
 clients drive it, instead of its terminal UI. The bridge owns the ACP session, draws the conversation in
-the chat's terminal (the person can type there: Enter sends, Escape stops the turn, y/a/n answer an approval) and
+the chat's terminal and
 listens on a socket of the tab (`<data>/antigravity-input/<tab>.sock`; a private folder in the temporary folder when
 the data folder's path is too long for a unix socket). Over it the runtime:
 
@@ -208,6 +208,12 @@ the data folder's path is too long for a unix socket). Over it the runtime:
   offers the model families of `agy models` with their levels, and `canSwitchModel` is on;
 - learns the session and its transcript from the bridge itself (ACP fires no `SessionStart`/`Stop` hooks), and every
   turn's end; reconnecting after a runtime restart ends a turn that finished meanwhile.
+
+In the terminal, Enter sends a message. Type `/` to see commands, then use ↑/↓ and Enter, or open `/model`, `/effort` or `/mode`
+directly with Enter or Tab. Use ↑/↓ or a number to highlight a row and Enter to apply it. Escape closes settings.
+Outside settings Escape stops the turn. Approval prompts start on Decline. With an empty draft, y allows once,
+a always allows when offered, and n declines. With a draft, move the selection with an arrow before confirming.
+The card and the terminal answer the same request.
 
 No folder-trust dialog stands in the way of a launch. When the `harnessly-native` plugin is not installed, the bridge
 gives the session the harnessly MCP server itself, so an `agy` update that drops the plugin no longer drops the tools.

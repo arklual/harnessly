@@ -69,6 +69,7 @@ import { openConnectProvider } from '@/next/bindings/connect-provider';
 import { ROUTE, goTo } from '@/next/routes/routes';
 import { REFS_MAX } from '@/next/protocol/v2';
 import { settled } from '@/next/bindings/outcome';
+import { reportNewChatPromptSent, useTargetPrompt } from '@/next/bindings/target-prompt';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 import { Button } from '@/next/ui/button';
@@ -515,6 +516,7 @@ const HomeComposer = ({
         });
         void created.conversation.then((id) => {
           if (!id) return;
+          reportNewChatPromptSent(text, id);
           automationIntents.delete(NEW_CHAT);
           clearDraft(NEW_CHAT);
           clearMentions(NEW_CHAT);
@@ -642,6 +644,20 @@ const HomeComposer = ({
   const isWaiting = sendWait?.phase === 'waiting';
 
   const srcOf = useCallback((item: { id: string }) => (machine ? uploadSrc(machine, item) : null), [machine]);
+  const targetSuggestion = useTargetPrompt({
+    enabled:
+      !plainTalk &&
+      !intent &&
+      !isWaiting &&
+      !creating &&
+      text === '' &&
+      uploads.attachments.length === 0 &&
+      refs.length === 0 &&
+      mentions.length === 0,
+    projectId: projectId ?? null,
+    cwd: kept,
+    machineId: effectiveMachine,
+  });
 
   return (
     <AttachmentSrc.Provider value={srcOf}>
@@ -679,6 +695,7 @@ const HomeComposer = ({
                   }
             }
             mode="new"
+            suggestion={targetSuggestion}
             onStop={() => Promise.resolve()}
             placeholder={plainTalk ? t('next.kind.talkPlaceholder') : undefined}
             // A talk puts the pill and the limits away (they fold, composer.tsx Tuck), not out of the field at once.

@@ -10,6 +10,10 @@ export interface IComposerSuggestion {
   text: string;
   /** The person took the hint or put it away: it does not come back. */
   onDone: () => void;
+  /** Optional telemetry hook fired when the person accepts the hint with Tab/tap. */
+  onTake?: () => void;
+  /** Optional telemetry hook fired when the person explicitly dismisses the hint with Esc. */
+  onDismiss?: () => void;
 }
 
 /** The hints a screen reader was told of. */

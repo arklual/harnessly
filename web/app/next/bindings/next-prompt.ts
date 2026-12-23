@@ -1,20 +1,25 @@
 // The hint of the next message in a chat's empty field. The chat's record carries it (nextPrompt): Claude Code's own
-// suggestion, or one a small model of the chat's provider made because this page asked. The page asks once a turn, only
-// for the chat on the screen, with an empty field and nothing that asks or waits; the machine decides whether a hint is
-// worth a call (its setting, the plan's limit, the pace) and may give none.
+// suggestion, or one a small model of the chat's provider made because this page asked. Hints while working are
+// disabled by default (HRN-2243). Returning to a chat after >30m asks for a chat_return hint scoped to that chat.
 import { useEffect, useMemo } from 'react';
 import { suggestPrompt } from '@/next/commands';
 import { machineNow } from '@/next/core/clock';
 import { createKeyedStore, useKey } from '@/next/core/store';
 import type { IComposerSuggestion } from '@/next/features/composer/suggestion';
 import type { Conversation } from '@/next/protocol/v2';
+import {
+  markSuggestionDismissed,
+  markSuggestionTaken,
+  reportPromptSubmitted,
+  trackSuggestionShown,
+  updateSuggestionVisibility,
+} from '@/next/bindings/prompt-telemetry';
 
-/** The machine makes no hint for a turn that ended longer ago (internal/convo/suggest.go, hintFresh). */
+/** After 30m a finished turn is treated as returning to the chat (chat_return); beyond 7d no auto hint is asked. */
 const FRESH_MS = 30 * 60_000;
+const RETURN_MAX_MS = 7 * 24 * 60 * 60_000;
 /** A person who goes on writing at once needs no hint: it is asked for after this. */
 export const ASK_AFTER_MS = 1500;
-/** While the agent is working, wait a little longer so very quick turns do not spend an extra call. */
-export const ASK_AFTER_WORKING_MS = 4000;
 
 /** The turns this page asked about, and the ones whose hint was taken or put away: neither comes back. */
 const asked = new Set<string>();
@@ -28,15 +33,13 @@ const muteKey = (c: Pick<Conversation, 'machineId' | 'provider'>) => `${c.machin
 
 const REST: ReadonlySet<string> = new Set(['idle', 'ready', 'stopped']);
 
-/** The chat's last turn as the hint's key, if the chat stands where a hint may be shown; null otherwise. */
+/** The chat's last turn as the hint's key, if the chat stands at rest where a hint may be shown; null otherwise. */
 export const hintTurnOf = (c: Conversation | undefined): string | null => {
   const turn = c?.lastTurn;
-  if (!c || !turn || c.gate !== null || c.queue.count > 0) return null;
+  if (!c || !turn || turn.status !== 'done' || turn.endedAt === null) return null;
+  if (!REST.has(c.state.k) || c.gate !== null || c.queue.count > 0 || (c.bgAgents ?? 0) > 0) return null;
   if (c.limited || c.terminalFailure || c.parentId || c.test) return null;
-  if (turn.status === 'live' && c.state.k === 'working') return `${c.id}:${turn.id}:working`;
-  if (turn.status === 'done' && turn.endedAt !== null && REST.has(c.state.k) && (c.bgAgents ?? 0) === 0)
-    return `${c.id}:${turn.id}`;
-  return null;
+  return `${c.id}:${turn.id}`;
 };
 
 /** What of the record a hint depends on (useConversationOn). */
@@ -53,7 +56,6 @@ export const useNextPrompt = (
   mayAsk: boolean,
 ): IComposerSuggestion | null => {
   const key = hintTurnOf(record);
-  const working = key?.endsWith(':working') ?? false;
   const done = useKey(doneStore, key) === true;
   const hint = record?.nextPrompt;
   const text = key !== null && hint && hint.turnId === record?.lastTurn?.id ? hint.text : null;
@@ -63,20 +65,21 @@ export const useNextPrompt = (
   const mute = record ? muteKey(record) : '';
   const turnId = record?.lastTurn?.id ?? null;
   const endedAt = record?.lastTurn?.endedAt ?? null;
-  const wanted = free && mayAsk && !done && key !== null && (text === null || (!working && !asked.has(key)));
+  const provider = record?.provider ?? undefined;
+  const model = record?.model?.id ?? undefined;
+  const by = hint?.by;
+  const wanted = free && mayAsk && !done && text === null && key !== null;
+
   useEffect(() => {
-    if (!wanted || key === null || !machine || !conv || !turnId) return undefined;
-    if (!working && endedAt === null) return undefined;
+    if (!wanted || key === null || !machine || !conv || !turnId || endedAt === null) return undefined;
     if (asked.has(key)) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const delay = working ? ASK_AFTER_WORKING_MS : ASK_AFTER_MS;
     // A page nobody looks at asks for nothing until it is looked at.
     const arm = () => {
       clearTimeout(timer);
       if (document.visibilityState === 'hidden') return;
       timer = setTimeout(() => {
-        if (asked.has(key)) return;
-        if (!working && endedAt !== null && machineNow(machine) - endedAt > FRESH_MS) return;
+        if (asked.has(key) || machineNow(machine) - endedAt > RETURN_MAX_MS) return;
         if ((muted.get(mute) ?? 0) > Date.now()) return;
         asked.add(key);
         void suggestPrompt(machine, conv, turnId).done.then((end) => {
@@ -88,7 +91,7 @@ export const useNextPrompt = (
               : failure.code === 'http' && !end.retryable;
           if (never) muted.set(mute, Date.now() + MUTE_MS);
         });
-      }, delay);
+      }, ASK_AFTER_MS);
     };
     arm();
     document.addEventListener('visibilitychange', arm);
@@ -96,15 +99,49 @@ export const useNextPrompt = (
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', arm);
     };
-  }, [wanted, key, working, machine, conv, turnId, endedAt, mute]);
+  }, [wanted, key, machine, conv, turnId, endedAt, mute]);
+
+  // Track real visibility & dwell time for every displayed suggestion (both native harness and model, HRN-2244).
+  useEffect(() => {
+    if (!free || done || key === null || text === null || !conv || !turnId) return undefined;
+    const isReturn = endedAt !== null && machine !== null && machineNow(machine) - endedAt > FRESH_MS;
+    trackSuggestionShown(conv, {
+      id: `chat:${conv}:${turnId}:${by ?? 'model'}`,
+      surface: isReturn ? 'chat_return' : 'chat_reply',
+      machineId: machine ?? undefined,
+      conversationId: conv,
+      turnId,
+      source: by === 'harness' ? 'harness_native' : 'small_model',
+      provider,
+      model,
+      suggestedText: text,
+      generatedAt: Date.now(),
+    });
+    const onVis = () => updateSuggestionVisibility(conv, document.visibilityState === 'visible');
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      updateSuggestionVisibility(conv, false);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [free, done, key, text, conv, turnId, machine, endedAt, provider, model, by]);
 
   return useMemo(
     () =>
-      free && !done && key !== null && text !== null
-        ? { key, text, onDone: () => doneStore.set(key, true) }
+      free && !done && key !== null && text !== null && conv !== null
+        ? {
+            key,
+            text,
+            onDone: () => doneStore.set(key, true),
+            onTake: () => markSuggestionTaken(conv),
+            onDismiss: () => markSuggestionDismissed(conv),
+          }
         : null,
-    [free, done, key, text],
+    [free, done, key, text, conv],
   );
+};
+
+export const reportChatPromptSent = (conv: string, actualText: string): void => {
+  reportPromptSubmitted(conv, actualText, conv);
 };
 
 /** For tests: this page has asked and put away nothing. */

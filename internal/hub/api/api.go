@@ -914,6 +914,7 @@ func New(o Options) (*Hub, error) {
 	})
 	h.mountSwitches(mux)
 	h.mountConnections(mux)
+	h.mountPromptSuggestions(mux)
 	h.Proxy.Mount(mux)
 	if h.Sites != nil {
 		h.Sites.Mount(mux)

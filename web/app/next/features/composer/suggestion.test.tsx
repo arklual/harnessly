@@ -107,15 +107,15 @@ describe('the hint of the next message', () => {
     expect(shown()?.textContent).toBe(`${HINT}Tab`);
   });
 
-  it('shows while the agent is working, and Tab puts it in the field', () => {
-    render(<Host over={{ mode: 'working' }} />);
+  it('shows in a new empty chat, and does not show while the agent is working', () => {
+    const { rerender } = render(<Host over={{ mode: 'new' }} />);
     expect(shown()?.textContent).toBe(`${HINT}Tab`);
-    expect(fireEvent.keyDown(field(), { key: 'Tab' })).toBe(false);
-    expect(field().value).toBe(HINT);
+    rerender(<Host over={{ mode: 'working' }} />);
     expect(shown()).toBeNull();
   });
 
   it.each<[string, Partial<IComposerProps>]>([
+    ['the agent is working', { mode: 'working' }],
     ['the agent asks', { mode: 'answer' }],
     ['there is a draft', { value: 'mine' }],
     [
