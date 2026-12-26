@@ -226,7 +226,8 @@ const DeckRec = ({ host, machine, artifact, onFinished, onExit, onPaused }: IDec
         });
         feed.current = voice;
         voice.start();
-        if (voiceSettings().engine === 'chatgpt') pauses.current = watchPauses(voiceAudio, () => voice.rotate());
+        if (voiceSettings().engine === 'chatgpt')
+          pauses.current = watchPauses(voiceAudio, () => voice.rotate());
         setByVoice(true);
       }
       setHint(true);
