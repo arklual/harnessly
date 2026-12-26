@@ -485,8 +485,7 @@ export class PauseCutter {
   level(rms: number, now: number): boolean {
     const step = Math.max(0, Math.min(now - this.last, 1000));
     this.last = now;
-    this.floor =
-      this.floor === null || rms < this.floor ? rms : this.floor + (rms - this.floor) * FLOOR_RISE;
+    this.floor = this.floor === null || rms < this.floor ? rms : this.floor + (rms - this.floor) * FLOOR_RISE;
     const voiced = rms > Math.max(0.01, this.floor * 3);
     const quiet = rms < Math.max(0.006, this.floor * 2);
     if (voiced) {
