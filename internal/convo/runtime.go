@@ -291,6 +291,14 @@ func (r *Runtime) wake(f convFile, parked bool) *actor {
 		rec.SeenAt = rec.LastActivityAt
 	}
 	c := newConv(&r.d, rec)
+	if p := rec.PendingModel; p != nil && p.Provider != "" {
+		c.switchTo = &switchTarget{Provider: p.Provider, Model: wire.Model{ID: p.ID, Profile: p.Profile, Effort: p.Effort, Fast: p.Fast, Ultracode: p.Ultracode, Permission: p.Permission}}
+	}
+	if len(f.Previous) > 0 {
+		c.previous = f.Previous
+		c.fd.Close()
+		c.openFeed()
+	}
 	if upgradedTranscript {
 		c.dirty = true
 	}
@@ -1050,8 +1058,15 @@ func (r *Runtime) Attach(id, session, transcriptPath, agentSessionID string) err
 		r.mu.Unlock()
 	}
 	return r.on(a, func(c *conv, now time.Time) {
-		if session != "" {
+		// A lookup started before the cutover may return after its process exited.
+		for _, past := range c.previous {
+			if agentSessionID != "" && agentSessionID == past.SessionID || transcriptPath != "" && transcriptPath == past.Path {
+				return
+			}
+		}
+		if session != "" && session != c.rec.Session {
 			c.rec.Session = session
+			c.markDesktop()
 		}
 		if agentSessionID != "" {
 			c.rec.AgentSessionID = agentSessionID
@@ -1070,7 +1085,12 @@ func (r *Runtime) Attach(id, session, transcriptPath, agentSessionID string) err
 			first := c.rec.TranscriptPath == "" || c.fd == nil || c.fd.Size() == 0
 			c.rec.TranscriptPath = transcriptPath
 			c.openFeed()
-			c.feedUpdateOf(c.fd.Load(), first, true, now)
+			update := c.fd.Load()
+			// A just-created empty file exposes only the retained history.
+			// None of those old entries may acknowledge this launch's first job.
+			if len(c.previous) == 0 || c.fd.Size() > previousBytes(c.previous) {
+				c.feedUpdateOf(update, first, true, now)
+			}
 		}
 		c.dirty = true
 		c.observe(now)
@@ -1082,7 +1102,7 @@ func (r *Runtime) Attach(id, session, transcriptPath, agentSessionID string) err
 func (c *conv) file() convFile {
 	rec := c.rec
 	rec.NotSavedSince = 0 // says what the disk does now, never what it did before a restart
-	return convFile{Conv: rec, Session: c.rec.Session, TranscriptPath: c.rec.TranscriptPath,
+	return convFile{Previous: c.previous, Conv: rec, Session: c.rec.Session, TranscriptPath: c.rec.TranscriptPath,
 		AgentSessionID: c.rec.AgentSessionID, Person: c.rec.Person, HandoffArtifact: c.handoffArtifact,
 		HandoffArtifactClientID: c.handoffArtifactClientID, MetisThreadContext: c.metisThreadContext, Outbox: c.box.State(), Questions: c.questions(), Permissions: c.permissions(),
 		DeletedAt: c.deletedAt, Rewinds: c.rewinds, Left: c.left, Rest: c.rest(), LostAtWork: c.lostAtWork, Titles: c.titles}
@@ -1688,6 +1708,9 @@ func (r *Runtime) route(device, person string, cmd wire.Command, finish func(wir
 	// when it is done.
 	switch m := cmd.(type) {
 	case wire.ModelCmd:
+		if m.Provider != "" {
+			return r.on(a, func(c *conv, now time.Time) { finish(c.requestSwitch(m, person, now)) })
+		}
 		return r.on(a, func(c *conv, now time.Time) { c.model(m, finish, now) })
 	case wire.BgStopCmd:
 		return r.on(a, func(c *conv, now time.Time) { c.bgStop(m, finish, now) })
@@ -2177,7 +2200,7 @@ func (r *Runtime) openConv(rec wire.Conversation, req LaunchRequest, first *wire
 		res = wire.Accepted(wire.ChannelConvs, c.convsSeq())
 		if first != nil {
 			c.send(wire.SendCmd{OpID: first.ClientID, ClientID: first.ClientID, ConversationID: id, Text: first.Text,
-				AttachmentIDs: first.AttachmentIDs, Refs: first.Refs, Mode: wire.ModeQueue, Kind: wire.KindPrompt}, now)
+				AttachmentIDs: first.AttachmentIDs, Refs: first.Refs, Desktop: first.Desktop, Mode: wire.ModeQueue, Kind: wire.KindPrompt}, now)
 			// The first message goes with the launch, as the agent's first prompt: the starting terminal takes no keys
 			// for a while and drops what is typed into it, a prompt of the command line it does not.
 			// A first message with places carries nothing: their block is under its words, which the launch line lacks.

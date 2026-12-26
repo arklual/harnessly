@@ -56,6 +56,15 @@ describe('the machine channel of a chat the copy keeps', () => {
     expect(waitsForCentral('a', 'tab-1')).toBe(false);
   });
 
+  it('never resumes another machine from a namesake chat in the copy', async () => {
+    keep();
+    const other = chat(['c:e1#0']);
+    other.value.machineId = 'b';
+    net.getPage.mockResolvedValue(other);
+    await noteCentralCursor('a', 'tab-1');
+    expect(resumeOf('a', 'conv:tab-1').lastEntryId).toBeNull();
+  });
+
   it('does not wait for a runtime whose snapshot after an entry leaves out the turns it does not touch', () => {
     keep();
     machinesStore.set('a', { features: [] } as never);

@@ -274,6 +274,7 @@ html[data-theme='dark'] .hx-dock,
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.hx-composer__nextsource,
 .hx-composer__next kbd {
   flex: none;
   margin-top: 2px;

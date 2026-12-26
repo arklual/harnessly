@@ -250,7 +250,7 @@ func (s *Service) checkKeyed(ctx context.Context, srv Server) (Server, error) {
 		}
 		tok, err := s.accessToken(ctx, srv.ID, false)
 		if err != nil {
-			return s.update(srv.ID, func(x *Server) error {
+			return s.updateCheck(ctx, srv, func(x *Server) error {
 				s.applyCheck(x, nil, err)
 				x.Problem = managedProblemOf(provider, err)
 				return nil
@@ -273,13 +273,10 @@ func (s *Service) checkKeyed(ctx context.Context, srv Server) (Server, error) {
 			if lerr != nil {
 				cerr = lerr
 			} else {
-				var p *localProc
-				if p, cerr = runner.get(ctx, srv.ID, s.localSpecOf(srv, env)); cerr == nil {
-					tools, cerr = p.tools(ctx)
-				}
+				tools, cerr = s.checkLocal(ctx, srv, env)
 			}
 		}
-		return s.update(srv.ID, func(x *Server) error {
+		return s.updateCheck(ctx, srv, func(x *Server) error {
 			s.applyCheck(x, tools, cerr)
 			x.Problem = managedProblemOf(provider, cerr)
 			return nil
@@ -287,8 +284,8 @@ func (s *Service) checkKeyed(ctx context.Context, srv Server) (Server, error) {
 	}
 	env, err := s.localEnvOf(srv)
 	if err != nil {
-		return s.update(srv.ID, func(x *Server) error {
-			x.State, x.CheckedAt = StateSignIn, s.now().UTC()
+		return s.updateCheck(ctx, srv, func(x *Server) error {
+			s.applyCheck(x, nil, ErrSignInRequired)
 			return nil
 		})
 	}
@@ -302,12 +299,9 @@ func (s *Service) checkKeyed(ctx context.Context, srv Server) (Server, error) {
 			cerr = fmt.Errorf("%w: HTTP 401", ErrSignInExpired)
 		}
 	} else {
-		var p *localProc
-		if p, cerr = runner.get(ctx, srv.ID, s.localSpecOf(srv, env)); cerr == nil {
-			tools, cerr = p.tools(ctx)
-		}
+		tools, cerr = s.checkLocal(ctx, srv, env)
 	}
-	return s.update(srv.ID, func(x *Server) error {
+	return s.updateCheck(ctx, srv, func(x *Server) error {
 		s.applyCheck(x, tools, cerr)
 		x.Problem = problemOf(cerr)
 		return nil

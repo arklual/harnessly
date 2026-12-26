@@ -57,7 +57,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		writeJSON(w, http.StatusOK, Hello{Proto: Proto, Version: s.Version, Features: s.Features})
+		writeJSON(w, http.StatusOK, Hello{Proto: Proto, Version: s.Version, Features: featuresFor(s.Features, CapsOf(r))})
 	case p == "machines":
 		s.machines(w, r)
 	case p == "me":

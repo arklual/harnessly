@@ -245,6 +245,13 @@ const DeckGuest = ({
   useEffect(() => {
     if (ready) post({ type: 'tk:deck-step', n: step });
   }, [step, ready, slide?.src]);
+  // A cached slide (or the slides behind the recording) must not keep playing off screen.
+  const liveSrc = inSlides ? slide?.src : undefined;
+  useEffect(() => {
+    for (const [src, el] of elements.current) {
+      el.contentWindow?.postMessage({ type: 'tk:deck-live', on: src === liveSrc }, '*');
+    }
+  }, [liveSrc]);
   // Turns the board's deck mode on and tells it what the page is doing; again whenever its script says it is there. A
   // board loaded ahead is told the same, so that it says when it is drawn, and is not picking.
   const sync = (src: string | undefined = slide?.src) => {
@@ -252,6 +259,7 @@ const DeckGuest = ({
     postTo(src, { type: 'tk:deck', on: true, mode: 'guest' });
     postTo(src, { type: 'tk:pick', on: src === slide?.src && picking });
     postTo(src, { type: 'tk:hold', on: comments !== null });
+    postTo(src, { type: 'tk:deck-live', on: src === liveSrc });
   };
   useEffect(() => {
     if (loaded) post({ type: 'tk:pick', on: picking });

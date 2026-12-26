@@ -152,6 +152,16 @@ func ParseNiceness(raw string, set bool) int {
 // server; then the config is re-read on that server. The server this may start is not niced (the pane shell is): it
 // answers every command of the runtime, each with a few seconds to do it.
 func (t *Tmux) CreateSession(name string, cols, rows int, cwd string) error {
+	return t.createSession(name, name, cols, rows, cwd)
+}
+
+// StageSession starts a detached pane for an existing tab, with that tab's
+// identity. Nothing in the workspace layout points at the temporary session.
+func (t *Tmux) StageSession(name, tabSession, cwd string) error {
+	return t.createSession(name, tabSession, 120, 40, cwd)
+}
+
+func (t *Tmux) createSession(name, tabSession string, cols, rows int, cwd string) error {
 	// A Connect device's folder is not here: the pane's shell starts at home, its agent on the device.
 	if cwd == "" || remote.Is(cwd) {
 		cwd = t.cfg.Home
@@ -161,7 +171,7 @@ func (t *Tmux) CreateSession(name string, cols, rows int, cwd string) error {
 	if t.cfg.ConfigFile != "" {
 		args = append(args, "-f", t.cfg.ConfigFile)
 	}
-	args = append(args, "new-session", "-d", "-s", name, "-x", strconv.Itoa(cols), "-y", strconv.Itoa(rows), t.shellLaunchCommand(append(t.paneEnv(name), "HARNESSLY_SESSION="+name)))
+	args = append(args, "new-session", "-d", "-s", name, "-x", strconv.Itoa(cols), "-y", strconv.Itoa(rows), t.shellLaunchCommand(append(t.paneEnv(tabSession), "HARNESSLY_SESSION="+tabSession)))
 	program := "tmux"
 	// The server this may start, and every pane on it, is what the OOM killer should take before the runtime.
 	program, args = oomguard.Unprotected(program, args...)

@@ -4706,6 +4706,10 @@
   color: var(--hx-fg-3);
   font-size: 11px;
 }
+/* A manual reload can hold its splash beyond the frame's ready event. */
+.hx-vparea:has(> .hx-site__loading-layer:not(:empty)) ~ .hx-phonepill {
+  visibility: hidden;
+}
 /* The phone's pill (HRN-674): beside a phone or a tablet, level with its top, standing up (phone-pill.tsx); lying along
    the phone's top where its right has no room. Dragged like the zoom pill (floating-pill.tsx). */
 .hx-phonepill {

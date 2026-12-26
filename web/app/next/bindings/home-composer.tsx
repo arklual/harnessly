@@ -36,20 +36,16 @@ import KindSwitch, {
 import type { IModelPickerProps } from '@/next/features/composer/model-picker';
 import { useGptExtra } from '@/next/bindings/use-gpt-extra';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
-import { clearDraft, NEW_CHAT } from '@/next/stores/drafts';
+import { NEW_CHAT } from '@/next/stores/drafts';
+import { firstDraft } from '@/next/bindings/first-draft';
+import { onReadsForgotten } from '@/next/stores/kept-reads';
 import { queueChat } from '@/next/commands/queued-chats';
 import { beginStartingChat, startingChatFailed, startingChatMade } from '@/next/commands/starting-chats';
 import { newChatChoiceStore } from '@/next/stores/new-chat';
 import { createStore, useStore } from '@/next/core/store';
 import { useDraftField } from '@/next/bindings/use-draft';
 import { useFieldStash } from '@/next/bindings/use-stash';
-import {
-  clearMentions,
-  MENTION_KIND,
-  removeMention,
-  useMentions,
-  withMentions,
-} from '@/next/stores/mentions';
+import { MENTION_KIND, removeMention, useMentions, withMentions } from '@/next/stores/mentions';
 import { useMachine, agyBridgedOf, DEFAULT_LIMITS, limitsOf } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
 import VoiceStart from '@/next/features/voice-live/voice-start';
@@ -69,7 +65,7 @@ import { openConnectProvider } from '@/next/bindings/connect-provider';
 import { ROUTE, goTo } from '@/next/routes/routes';
 import { REFS_MAX } from '@/next/protocol/v2';
 import { settled } from '@/next/bindings/outcome';
-import { reportNewChatPromptSent, useTargetPrompt } from '@/next/bindings/target-prompt';
+import { newChatScope, reportNewChatPromptSent, useTargetPrompt } from '@/next/bindings/target-prompt';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 import { Button } from '@/next/ui/button';
@@ -195,12 +191,10 @@ const HomeComposer = ({
     },
     [read, setText],
   );
-  const gptExtra = useGptExtra(machine, text, () => editText(''));
   // «Задача | Разговор» over the field: a talk sends the words to a plain chat with a model instead of an agent.
   const kind = useChatKind();
   // A talk on the voice has its bar at the top of the screen: the switch gives it the place.
   const voiceNow = useVoiceNow();
-  const plainTalk = kind === CHAT_KIND.talk && gptExtra !== null;
   const changeKind = (next: typeof kind) => {
     if (waiting.current) updateWait(null);
     if (next === CHAT_KIND.talk) automationIntents.delete(NEW_CHAT);
@@ -209,6 +203,13 @@ const HomeComposer = ({
   useKindKey(field, kind, changeKind);
   const { choice, agents, onPick, signIn, targetMachine, machineFor } = useStartChoice(machine);
   const effectiveMachine = targetMachine ?? machine;
+  const gptExtra = useGptExtra(
+    machine,
+    text,
+    () => editText(''),
+    JSON.stringify([kind, effectiveMachine, projectId, choice?.provider, choice?.model, choice?.profile]),
+  );
+  const plainTalk = kind === CHAT_KIND.talk && gptExtra !== null;
   const effectiveMachineView = useMachine(effectiveMachine);
   // The apps picked in «+» for the chat to be: turned on in it as soon as the machine has made it.
   const [apps, setApps] = useState<string[]>([]);
@@ -225,6 +226,17 @@ const HomeComposer = ({
   const submitRef = useRef<(message?: IFirstSend) => void>(() => undefined);
   /** The next submit is the voice button's (VoiceStart): it starts the talk in the chat it makes. */
   const talkRef = useRef(false);
+  useLayoutEffect(() => {
+    const stop = onReadsForgotten(() => {
+      updateWait(null);
+      setCreating(false);
+      talkRef.current = false;
+      setApps([]);
+    });
+    return () => {
+      stop();
+    };
+  }, [updateWait]);
   useEffect(() => {
     if (mentions.length > 0 || intent) field.current?.focus();
     // Only on arrival: a chip added or removed later leaves the focus where the person put it.
@@ -316,6 +328,7 @@ const HomeComposer = ({
       }
       setCreating(true);
       if (choice) rememberChoice(choice);
+      const owner = firstDraft(message.text);
       void queueChat(on, {
         where,
         provider: choice?.provider ?? 'claude',
@@ -323,15 +336,13 @@ const HomeComposer = ({
         model: choice?.model ? launchModel({ ...choice, model: choice.model }) : null,
         first: { text: message.first.text, refs: message.first.refs },
       }).then((res) => {
+        if (!owner.current()) return;
         setCreating(false);
         if (!res.ok) {
           toast(t('next.queuedChat.notQueued'), { tone: 'error' });
           return;
         }
-        automationIntents.delete(NEW_CHAT);
-        clearDraft(NEW_CHAT);
-        clearMentions(NEW_CHAT);
-        uploads.reset();
+        owner.clear(uploads.reset);
         toast(t('next.queuedChat.queued'), { tone: 'info' });
         done(res.item.id);
       });
@@ -339,6 +350,7 @@ const HomeComposer = ({
     [files, uploads, companions, projectId, resolveProject, cwd, choice],
   );
 
+  const targetScope = newChatScope(effectiveMachine, projectId, cwd);
   const onSubmit = useCallback(
     (queued?: IFirstSend, background = false) => {
       if (creating || waiting.current?.phase === 'waiting') return;
@@ -409,6 +421,7 @@ const HomeComposer = ({
       setCreating(true);
       if (choice) rememberChoice(choice);
       const on = effectiveMachine;
+      const owner = firstDraft(written);
       // The chat's screen opens now, with its first message and the agent starting; the machine's answer gives it its id.
       const key =
         onStarting && !message.background ? beginStartingChat(hasFirst ? written.trim() : '') : null;
@@ -429,6 +442,7 @@ const HomeComposer = ({
         resolveProject(projectId, on).then(
           (own) => send(on, { projectId: own }),
           (err: Error) => {
+            if (!owner.current()) return;
             failed();
             toast(t('next.newChat.failed'), { tone: 'error', description: err.message });
           },
@@ -455,9 +469,10 @@ const HomeComposer = ({
       // GitHub #112: a file attached under a hub is in the hub's store (hub:<sha>); the machine that makes the chat
       // takes its copy from there, so it does not matter which machine the chat lands on.
       function send(target: MachineId, place: NewConversation['where']) {
+        if (!owner.current()) return;
         // Harnessly Desktop: the browser of this computer goes with the prompt (lib/native/local-browser.ts).
         const firstOut = first.text.trim()
-          ? { ...first, text: withLocalBrowser(target, null, first.text) }
+          ? { ...first, ...withLocalBrowser(target, null, first.text) }
           : first;
         if (choice && companions.length > 0 && !talk) {
           // One chat on each model, each in a worktree of its own, grouped under the prompt.
@@ -478,19 +493,18 @@ const HomeComposer = ({
           void Promise.all(
             started.map(async (one) => {
               const [st, id] = await Promise.all([one.done, one.conversation]);
-              if (st.k === 'failed') createFailed(st.failure, place);
+              if (owner.current() && st.k === 'failed') createFailed(st.failure, place);
               return id;
             }),
           ).then((ids) => {
+            if (!owner.current()) return;
             const made = ids.find((id): id is ConvId => !!id);
             if (!made) {
               failed();
               return;
             }
-            automationIntents.delete(NEW_CHAT);
-            clearDraft(NEW_CHAT);
-            clearMentions(NEW_CHAT);
-            uploads.reset();
+            reportNewChatPromptSent(targetScope, written, made);
+            owner.clear(uploads.reset);
             turnOnApps(
               target,
               ids.filter((id): id is ConvId => !!id),
@@ -509,18 +523,15 @@ const HomeComposer = ({
           ...(hasFirst ? { first: firstOut } : {}),
         });
         void created.done.then((st) => {
-          if (st.k === 'failed') {
+          if (owner.current() && st.k === 'failed') {
             failed();
             createFailed(st.failure, place);
           }
         });
         void created.conversation.then((id) => {
-          if (!id) return;
-          reportNewChatPromptSent(text, id);
-          automationIntents.delete(NEW_CHAT);
-          clearDraft(NEW_CHAT);
-          clearMentions(NEW_CHAT);
-          uploads.reset();
+          if (!id || !owner.current()) return;
+          reportNewChatPromptSent(targetScope, written, id);
+          owner.clear(uploads.reset);
           turnOnApps(target, [id]);
           setCreating(false);
           // The new chat's field takes the ask as it comes on screen (voice-live.tsx).
@@ -531,6 +542,7 @@ const HomeComposer = ({
     },
     [
       effectiveMachine,
+      targetScope,
       machineFor,
       intent,
       adminOnly,
@@ -647,6 +659,13 @@ const HomeComposer = ({
   const targetSuggestion = useTargetPrompt({
     enabled:
       !plainTalk &&
+      !adminOnly &&
+      !!effectiveMachineView &&
+      effectiveMachineView.machine.mine !== false &&
+      !allMachinesOff &&
+      !queueWhenSilent &&
+      !signIn &&
+      !voiceNow &&
       !intent &&
       !isWaiting &&
       !creating &&
@@ -655,7 +674,7 @@ const HomeComposer = ({
       refs.length === 0 &&
       mentions.length === 0,
     projectId: projectId ?? null,
-    cwd: kept,
+    cwd,
     machineId: effectiveMachine,
   });
 

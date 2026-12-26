@@ -329,6 +329,9 @@ func BackgroundReserved(d Data, now float64) bool {
 		if at == 0 {
 			at = orZero(d["ts"])
 		}
+		if reset := num(w["resets_at"]); reset > 0 && reset <= now {
+			continue
+		}
 		if at <= now && num(w["used_percentage"]) > 70 {
 			return true
 		}

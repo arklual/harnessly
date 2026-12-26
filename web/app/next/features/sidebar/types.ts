@@ -77,8 +77,9 @@ export interface ISidebarLaunch {
   id: string;
   /** The prompt, as the group's name. */
   prompt: string;
-  /** The model's name, as the chat's name inside the group. */
+  /** The model's name, as the chat's name inside the group until the person names it. */
   model: string;
+  named?: boolean;
 }
 
 export interface ISidebarProject {

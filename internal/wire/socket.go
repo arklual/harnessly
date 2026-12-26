@@ -470,8 +470,8 @@ func (s *Server) hello(ctx context.Context, c *client) bool {
 		c.kill(websocket.StatusInternalError, "no machine")
 		return false
 	}
-	c.send(WelcomeFrame{Proto: Proto, Epoch: s.Hub.Epoch(), ServerTime: time.Now().UnixMilli(), Machine: snap.Machine,
-		Features: s.Features, Limits: s.Limits})
+	c.send(WelcomeFrame{Proto: Proto, Epoch: s.Hub.Epoch(), ServerTime: time.Now().UnixMilli(), Machine: MachineFor(snap.Machine, c.caps),
+		Features: featuresFor(s.Features, c.caps), Limits: s.Limits})
 	return true
 }
 

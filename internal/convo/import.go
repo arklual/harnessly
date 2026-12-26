@@ -26,6 +26,9 @@ type ImportTab struct {
 	// the first that is there. The tab's own title and name are not in it: they are what the terminal shows (the
 	// agent's process, the folder), not what the chat is about. A conversation with none is named by its first message.
 	Title string
+	// A Codex hook's preview is a fallback when the rollout is not available yet.
+	// Unlike a title, it must never overwrite a chat or block automatic naming.
+	promptPreview string
 	// Pane is the tab's terminal title, kept only to recognise it as a name an earlier import took by mistake.
 	Pane string
 	// Name is the tab's own name, "Claude Code" until the person renames it.
@@ -67,6 +70,12 @@ func TabFromLayout(tab *jsvalue.Object, cwd, metaKey string) (ImportTab, bool) {
 		t.Provider = wire.ProviderClaude
 	case "codex-cli":
 		t.Provider = wire.ProviderCodex
+		// Codex updates its legacy summary on each prompt. Only a verified
+		// preview can stand in for the missing first message, never for a rename.
+		if codexPromptTitle(t.Title, str(tab, "lastUserMessage")) {
+			t.promptPreview = titleOf(t.Title)
+		}
+		t.Title = ""
 	default:
 		return ImportTab{}, false
 	}
@@ -130,18 +139,18 @@ func (r *Runtime) RetitleImported(t ImportTab) {
 	title := titleOf(t.Title)
 	retitle := func(c *conv, now time.Time) {
 		c.launchUltracode = t.LaunchUltracode // the tab's launch is Legacy's to remember, and may be read again
+		if c.titles.At != 0 || c.titles.Person {
+			return // a title chosen here or in the agent supersedes the legacy tab
+		}
 		if title == "" {
 			// A chat an earlier import named by the terminal's label (the agent's process, the folder) gets its first message.
 			if c.rec.TitleSource == wire.TitleFromAgent && c.labelTitled(t) {
 				if first, _ := c.firstExchange(); first != "" {
-					c.rec.Title, c.rec.TitleSource = titleOf(first), wire.TitleFromFirstMessage
+					c.rec.Title, c.rec.TitleSource = ruleTitle(firstMessageTitle(first)), wire.TitleFromFirstMessage
 					c.recResult(now)
 				}
 			}
 			return
-		}
-		if c.titles.At != 0 {
-			return // named here since: the tab's title is older news
 		}
 		fromName := c.rec.TitleSource == wire.TitleFromUser && c.rec.Title == t.Name
 		if c.rec.Title == title || c.rec.TitleSource != wire.TitleFromAgent && !fromName {
@@ -239,6 +248,9 @@ func (r *Runtime) Import(tabs []ImportTab, queues map[string][]outbox.LegacyItem
 			TitleSource: wire.TitleFromAgent, CreatedAt: created, LastActivityAt: created, LastPromptAt: created, SeenAt: ms(now),
 			State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1,
 			Session: t.Session, TranscriptPath: t.TranscriptPath, AgentSessionID: t.AgentSessionID}
+		if t.Provider == wire.ProviderCodex && rec.Title == "" {
+			rec.TitleSource = wire.TitleFromFirstMessage
+		}
 		rec.Test = t.Test
 		if t.From != nil {
 			rec.From = t.From
@@ -266,7 +278,9 @@ func (r *Runtime) Import(tabs []ImportTab, queues map[string][]outbox.LegacyItem
 			c.lastTurn()
 			if c.rec.Title == "" {
 				if first, _ := c.firstExchange(); first != "" {
-					c.rec.Title, c.rec.TitleSource = titleOf(first), wire.TitleFromFirstMessage
+					c.rec.Title, c.rec.TitleSource = ruleTitle(firstMessageTitle(first)), wire.TitleFromFirstMessage
+				} else if t.promptPreview != "" {
+					c.rec.Title, c.rec.TitleSource = t.promptPreview, wire.TitleFromFirstMessage
 				}
 			}
 			c.change(c.box.Import(items, now), now)

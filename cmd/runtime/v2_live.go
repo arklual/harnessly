@@ -153,6 +153,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	features = append(features, wire.FeatureDrafts)
 	// The queue's messages can be put in another order (queue.move).
 	features = append(features, wire.FeatureQueueMove)
+	// A prompt from Harnessly Desktop names its device aside (send.desktop), and the chat's hooks tell the agent.
+	features = append(features, wire.FeatureDesktopOrigin)
 	// A chat's terminal can be stopped (terminal.stop), and idle ones stop by themselves (runtime-settings): tmux's.
 	if c.cfg.Tmux != nil {
 		features = append(features, wire.FeatureTerminalStop)
@@ -162,6 +164,9 @@ func newV2Live(d deps, c *core) *v2Live {
 	// A conversation can be forked, merged back and handed to another agent: the agents are started here.
 	if c.launcher != nil && c.agents != nil {
 		features = append(features, wire.FeatureFork, wire.FeatureHandoff)
+		if c.cfg.Tmux != nil {
+			features = append(features, wire.FeatureModelSwitch)
+		}
 	}
 	// A chat held on its usage limit goes on at the reset, and one a restart cut short goes on (runtime-settings).
 	features = append(features, wire.FeatureAutoContinue)
@@ -257,11 +262,13 @@ func newV2Live(d deps, c *core) *v2Live {
 	summarizer.models = v.machine.modelsOf
 	summarizer.plan = plan
 	small := newV2Small(plan, v.machine.modelsOf)
+	small.hintsRunner = bgRunnerFor(d)
+	small.spare = planSpare(c.limits.Read, profileCacheFor(d.DataDir).Read)
 	var noticesRT atomic.Pointer[convo.Runtime]
 	notices := newChatNotices(c, &noticesRT)
 	var projects atomic.Pointer[projectsFeed]
-	v.rt = convo.New(convo.Deps{PersonOf: design.PersonIn, ProjectsChanged: func(list []wire.Project) { projects.Load().changed(); memoryProjects(list) }, Notify: notices.notice, Moves: moveStore, Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, SessionAccount: noteSessionAccount(d.DataDir, v.profiles), MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter, Input: inputsOf(c), Handoffs: handoffs,
-		Uploads: v2Uploads{up: uploads, hub: hubUploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg, flows: &workflows.Reader{}}, Meta: &sessionmeta.Reader{Index: c.transcripts}, Transcripts: c.transcripts, Shots: &shots.Reader{Index: c.transcripts}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir, imagesDir(d), mediaDir(d), codexImagesDir(d), antigravityBrainDir(d)}, Titler: small.Title, AutoTitles: func() bool { return runtimeSettings.RuntimeSettings().AutoTitles != wire.Off }, SessionName: codexSessionName(d.Home), Spare: planSpare(c.limits.Read, profileCacheFor(d.DataDir).Read), NextPrompt: func() wire.NextPromptMode { return runtimeSettings.RuntimeSettings().NextPrompt }, Suggester: small.Suggest, Secret: looksSecret, Summarizer: turnSummarizer(d.DataDir, summarizer.Summarize), SummaryModel: func() *wire.NoticeSummaryModel { return runtimeSettings.RuntimeSettings().NoticeSummary }, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot, FolderGone: folderGone,
+	v.rt = convo.New(convo.Deps{DesktopMark: desktopMarker(d.DataDir), PersonOf: design.PersonIn, ProjectsChanged: func(list []wire.Project) { projects.Load().changed(); memoryProjects(list) }, Notify: notices.notice, Moves: moveStore, Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, SessionAccount: noteSessionAccount(d.DataDir, v.profiles), MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter, Input: inputsOf(c), Handoffs: handoffs,
+		Uploads: v2Uploads{up: uploads, hub: hubUploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg, flows: &workflows.Reader{}}, Meta: &sessionmeta.Reader{Index: c.transcripts}, Transcripts: c.transcripts, Shots: &shots.Reader{Index: c.transcripts}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir, imagesDir(d), mediaDir(d), codexImagesDir(d), antigravityBrainDir(d)}, Titler: small.Title, AutoTitles: func() bool { return runtimeSettings.RuntimeSettings().AutoTitles != wire.Off }, SessionName: codexSessionName(d.Home), Spare: small.spare, NextPrompt: func() wire.NextPromptMode { return runtimeSettings.RuntimeSettings().NextPrompt }, Suggester: small.Suggest, Secret: looksSecret, Summarizer: turnSummarizer(d.DataDir, summarizer.Summarize), SummaryModel: func() *wire.NoticeSummaryModel { return runtimeSettings.RuntimeSettings().NoticeSummary }, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot, FolderGone: folderGone,
 		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
 		IdleFloor: idleFloor, MemoryShort: memoryShort, PressureStop: pressureFloor, LegacyLife: !sessionOwnerOn(os.Getenv),
 		TerminalOff: chatGuard.Off,
@@ -1082,8 +1089,9 @@ func permissionInput(tool *string, input any) any {
 
 // v2Launcher starts and resumes the agents of v2 conversations through the core's starter.
 type v2Launcher struct {
-	v        *v2Live
-	starting atomic.Int32
+	v         *v2Live
+	starting  atomic.Int32
+	preparing sync.Map // original session → *stagedProvider
 	// promptFiles are the instruction files a launch in a folder takes, set by the one who creates the conversation
 	// (the design library's) for the folder it is made in; Launch takes them.
 	promptFiles sync.Map // cwd → []string

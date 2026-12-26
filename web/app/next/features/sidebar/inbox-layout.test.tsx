@@ -166,6 +166,24 @@ it('snoozes from the row and can bring it back early', async () => {
   expect(rowsOf('recent')).toBe('quiet');
 });
 
+it('keeps the older chats folded between what is put off and what is done with', async () => {
+  const quiet = (id: string, at: number) => chat(id, at, CHAT_STATUS.none);
+  const view = render(
+    draw([...CHATS, quiet('old', 8 * 86_400_000), quiet('done', 2000), quiet('put-off', 1500)]),
+  );
+  const at = (selector: string) => view.container.querySelector<HTMLElement>(selector)!;
+  fireEvent.click(at('[data-chat="done"] [data-settle]'));
+  fireEvent.click(at('[data-chat="put-off"] [data-snooze]'));
+  fireEvent.click((await view.findByRole('dialog')).querySelector('.hx-cmenu__item')!);
+  expect(
+    [...view.container.querySelectorAll<HTMLElement>('[data-inbox]')].map((el) => el.dataset.inbox),
+  ).toEqual(['attention', 'recent', 'working', 'later', 'older', 'archived']);
+  expect(rowsOf('older')).toBe('old');
+  expect(at('[data-inbox="older"]').getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(at('[data-inbox="older"] button'));
+  expect(at('[data-inbox="older"]').getAttribute('aria-expanded')).toBe('true');
+});
+
 it('filters a long project list and picks the first match on Enter', async () => {
   const pick = vi.fn();
   const projects = Array.from({ length: 100 }, (_, i) => ({ id: String(i), name: 'Project ' + i }));

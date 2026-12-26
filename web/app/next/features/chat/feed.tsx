@@ -23,9 +23,11 @@ import {
   ESTIMATED_TURN_PX,
   feedWindow,
   OVERSCAN,
+  rangeForKeys,
   VIRTUAL_FROM,
   type IFeedWindow,
 } from '@/next/features/chat/feed-window';
+import { warmMarkdown } from '@/next/features/chat/md';
 import { shortModelName } from '@/next/features/composer/agents';
 import { RefContext, type IRefContext } from '@/next/features/chat/ref-chip';
 import { docPathsOf } from '@/next/features/chat/refs';
@@ -404,6 +406,15 @@ const Feed = (props: IFeedProps) => {
   });
 
   const keys = useMemo(() => (items ?? []).map((item) => item.key), [items]);
+  const latestKeys = useRef(keys);
+  useLayoutEffect(() => {
+    latestKeys.current = keys;
+  }, [keys]);
+  // Loading history and loading its renderer are independent. In particular
+  // don't wait for the full conversation snapshot before starting the latter.
+  useEffect(() => {
+    warmMarkdown();
+  }, []);
   const virtual = keys.length >= VIRTUAL_FROM;
 
   // The drawn slice: indices from the key range, spacers from the measured heights of what is not drawn.
@@ -414,9 +425,7 @@ const Feed = (props: IFeedProps) => {
     bottom: 0,
   };
   if (virtual && range) {
-    const start = Math.max(0, keys.indexOf(range.startKey));
-    const endIndex = range.endKey === null ? keys.length : keys.indexOf(range.endKey) + 1;
-    const end = endIndex <= start ? keys.length : endIndex;
+    const { start, end } = rangeForKeys(keys, range);
     const view = heights.view();
     let top = 0;
     for (let index = 0; index < start; index += 1) top += view.get(keys[index]) ?? ESTIMATED_TURN_PX;
@@ -549,10 +558,11 @@ const Feed = (props: IFeedProps) => {
 
   /** Re-reads which turns to draw for the scroll position; renders only when the viewport nears the drawn edge. */
   const rewindow = useCallback(() => {
-    cancelAnimationFrame(frame.current);
+    if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
       const scroller = scrollerRef.current;
-      const list = (latest.current.items ?? []).map((item) => item.key);
+      const list = latestKeys.current;
       // On the way back to the reader's place the window is the place's, not the bottom's the feed opened at.
       if (!scroller || list.length < VIRTUAL_FROM || goingBack.current) return;
       const next = feedWindow(
@@ -579,6 +589,14 @@ const Feed = (props: IFeedProps) => {
       );
     });
   }, [heights]);
+
+  useLayoutEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+    },
+    [],
+  );
 
   // Turns drawn for the first time above the viewport take their real height in place of the spacer's estimate; the
   // difference goes to the scroll position, so what the reader sees stays put (Safari has no scroll anchoring).
@@ -856,6 +874,8 @@ const Feed = (props: IFeedProps) => {
   const handlers = useMemo<ITurnHandlers>(
     () => ({
       onToggle: toggle,
+      turnTerminal: props.turnTerminal,
+      stepsVersion: props.stepsVersion,
       onLoadSteps: (turnId) => latest.current.onLoadSteps?.(turnId) ?? Promise.resolve(false),
       onContinueTurn: (turnId) => latest.current.onContinueTurn(turnId),
       onRetryTurn: (turnId) => latest.current.onRetryTurn(turnId),
@@ -865,7 +885,7 @@ const Feed = (props: IFeedProps) => {
       renderGate: (permissionId) => latest.current.renderGate?.(permissionId) ?? null,
       onForkTurn: canFork ? (turnId) => latest.current.onForkTurn?.(turnId) ?? Promise.resolve() : undefined,
     }),
-    [toggle, canFork],
+    [toggle, canFork, props.stepsVersion, props.turnTerminal],
   );
 
   const shown = props.shown ?? SHOWN_BY_DEFAULT;

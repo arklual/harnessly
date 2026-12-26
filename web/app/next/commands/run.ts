@@ -147,12 +147,10 @@ function execute(opId: string): OpHandle {
         opsStore.patch(opId, (st) => (st?.k === 'pending' ? { ...st, stage: 'effect' } : st));
         // The effect shows on the socket; a socket that is down shows it after the resume. The wait has the
         // command's term too, so a button never spins longer than cmdTimeoutMs past the answer.
-        let timer: unknown;
-        await Promise.race([
-          client.waitSeq(outcome.ch, outcome.seq),
-          new Promise((resolve) => (timer = clock.setTimeout(() => resolve('late'), limits.cmdTimeoutMs))),
-        ]);
-        clock.clearTimeout(timer);
+        const effect = await client.waitSeq(outcome.ch, outcome.seq, limits.cmdTimeoutMs);
+        // A missing last upsert (e.g. a rename) makes no sequence gap until the next event. Repair
+        // the list now, without replaying a command the runtime already accepted.
+        if (effect === 'late' && outcome.ch === 'convs') client.resnapshot('convs');
       }
       const final = { k: 'done', op: s.op, machine: s.machine, result: outcome, at: clock.now() } as const;
       opsStore.set(opId, final);

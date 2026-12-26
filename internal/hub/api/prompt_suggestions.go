@@ -4,11 +4,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/dot"
@@ -16,12 +14,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
-var promptSecretRE = regexp.MustCompile(`(?i)(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,}|AKIA[0-9A-Z]{16}|Bearer\s+[A-Za-z0-9._-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----)`)
-
-const (
-	maxPromptEventBodyBytes = 32 << 10
-	maxPromptTextRunes      = 1000
-)
+const maxPromptEventBodyBytes = 32 << 10
 
 func (h *Hub) mountPromptSuggestions(mux *http.ServeMux) {
 	mux.Handle("POST /api/prompt-suggestions/events", h.Auth.Require(h.handlePromptSuggestionEvent))
@@ -30,18 +23,18 @@ func (h *Hub) mountPromptSuggestions(mux *http.ServeMux) {
 }
 
 type promptSuggestionEventReq struct {
-	ID             string   `json:"id"`
-	MachineID      string   `json:"machineId,omitempty"`
-	ConversationID string   `json:"conversationId,omitempty"`
-	TurnID         string   `json:"turnId,omitempty"`
-	ProjectID      string   `json:"projectId,omitempty"`
-	Surface        string   `json:"surface,omitempty"`
-	Source         string   `json:"source,omitempty"`
-	Provider       string   `json:"provider,omitempty"`
-	Model          string   `json:"model,omitempty"`
-	SourceRef      string   `json:"sourceRef,omitempty"`
-	SuggestedText  string   `json:"suggestedText,omitempty"`
-	ActualText     string   `json:"actualText,omitempty"`
+	ID             string `json:"id"`
+	MachineID      string `json:"machineId,omitempty"`
+	ConversationID string `json:"conversationId,omitempty"`
+	TurnID         string `json:"turnId,omitempty"`
+	ProjectID      string `json:"projectId,omitempty"`
+	Surface        string `json:"surface,omitempty"`
+	Source         string `json:"source,omitempty"`
+	Provider       string `json:"provider,omitempty"`
+	Model          string `json:"model,omitempty"`
+	SourceRef      string `json:"sourceRef,omitempty"`
+	// Older pages may send suggestedText and actualText. Intentionally omit
+	// both so even those clients cannot persist the contents of the field.
 	Confidence     *float64 `json:"confidence,omitempty"`
 	SafetyClass    string   `json:"safetyClass,omitempty"`
 	SkipReason     string   `json:"skipReason,omitempty"`
@@ -75,8 +68,6 @@ func (h *Hub) handlePromptSuggestionEvent(w http.ResponseWriter, r *http.Request
 		req.GeneratedAt = now
 	}
 	surface := sanitizePromptSurface(req.Surface)
-	suggested := redactPromptText(req.SuggestedText)
-	actual := redactPromptText(req.ActualText)
 
 	rec := store.PromptSuggestion{
 		ID:             req.ID,
@@ -90,8 +81,6 @@ func (h *Hub) handlePromptSuggestionEvent(w http.ResponseWriter, r *http.Request
 		Provider:       strings.TrimSpace(req.Provider),
 		Model:          strings.TrimSpace(req.Model),
 		SourceRef:      strings.TrimSpace(req.SourceRef),
-		SuggestedText:  suggested,
-		ActualText:     actual,
 		Confidence:     req.Confidence,
 		SafetyClass:    strings.TrimSpace(req.SafetyClass),
 		SkipReason:     strings.TrimSpace(req.SkipReason),
@@ -116,6 +105,7 @@ func (h *Hub) handlePromptSuggestionEvent(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Hub) handlePromptSuggestionStats(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	w.Header().Set("Cache-Control", "private, no-store")
 	days := 30
 	if raw := r.URL.Query().Get("days"); raw != "" {
 		if v, err := strconv.Atoi(raw); err == nil && v > 0 && v <= 365 {
@@ -129,7 +119,7 @@ func (h *Hub) handlePromptSuggestionStats(w http.ResponseWriter, r *http.Request
 	}
 	threshold := dot.CalibratePromptThreshold(stats)
 	affinity, _ := dot.SourceAffinity(r.Context(), h.db.S(), p.User.ID, sinceMs)
-	summary, _ := dot.BuildPreferenceSummary(r.Context(), h.db.S(), p.User.ID, sinceMs)
+	summary := dot.PromptPreferenceSummary(stats)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"days":                days,
 		"stats":               stats,
@@ -141,6 +131,7 @@ func (h *Hub) handlePromptSuggestionStats(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Hub) handlePromptSuggestionTarget(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	w.Header().Set("Cache-Control", "private, no-store")
 	q := r.URL.Query()
 	limit := 3
 	if raw := q.Get("limit"); raw != "" {
@@ -178,17 +169,4 @@ func sanitizePromptSurface(s string) string {
 	default:
 		return store.PromptSurfaceChatReply
 	}
-}
-
-func redactPromptText(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
-	}
-	s = promptSecretRE.ReplaceAllString(s, "[REDACTED]")
-	if utf8.RuneCountInString(s) > maxPromptTextRunes {
-		runes := []rune(s)
-		s = string(runes[:maxPromptTextRunes])
-	}
-	return s
 }

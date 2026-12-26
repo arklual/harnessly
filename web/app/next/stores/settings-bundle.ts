@@ -4,6 +4,7 @@
 // with zero skeletons and zero sidebar pop-in. Writes patch the bundle immediately so navigating
 // between Settings tabs stays instant.
 import { useEffect, useSyncExternalStore } from 'react';
+import { loadRuntimeSettings } from '@/next/features/settings/api';
 import { machineApi } from '@/next/core/net/machine';
 import type { IDesignEngine } from '@/next/features/designly/api';
 import { readExtRegistry, type IExtRegistry } from '@/next/features/settings/ext-providers-api';
@@ -18,7 +19,13 @@ import {
   type Provider,
   type RuntimeSettings,
 } from '@/next/protocol/v2';
-import { keepRead, keptRead, onReadsRestored } from '@/next/stores/kept-reads';
+import {
+  keepRead,
+  keptRead,
+  onReadsRestored,
+  onReadsForgotten,
+  readGeneration,
+} from '@/next/stores/kept-reads';
 
 export interface ISettingsBundle {
   machineId: MachineId;
@@ -124,7 +131,12 @@ const mergeBundle = (prev: ISettingsBundle | undefined, next: ISettingsBundle): 
     machineId: next.machineId,
     updatedAt: Math.max(prev.updatedAt, next.updatedAt),
     agents: { ...prev.agents, ...next.agents },
-    runtimeSettings: next.runtimeSettings ?? prev.runtimeSettings,
+    runtimeSettings: next.runtimeSettings
+      ? {
+          ...next.runtimeSettings,
+          nextPrompt: next.runtimeSettings.nextPrompt ?? prev.runtimeSettings?.nextPrompt,
+        }
+      : prev.runtimeSettings,
     extProviders: next.extProviders ?? prev.extProviders,
     smart: next.smart ?? prev.smart,
     checks: next.checks ?? prev.checks,
@@ -193,7 +205,8 @@ export function prefetchSettingsBundle(
   }
 
   const path = opts.refresh ? '/settings/bundle?refresh=1' : '/settings/bundle';
-  const req = fetch(machineApi(machine).http(path), {
+  const version = readGeneration();
+  const req: Promise<ISettingsBundle | null> = fetch(machineApi(machine).http(path), {
     credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   })
@@ -201,7 +214,7 @@ export function prefetchSettingsBundle(
       if (!res.ok) return null;
       const body: unknown = await res.json().catch(() => null);
       const parsed = parseSettingsBundle(machine, body);
-      if (!parsed) return null;
+      if (!parsed || version !== readGeneration() || inflight.get(machine) !== req) return null;
       fetchedAt.set(machine, Date.now());
       const merged = mergeBundle(getSettingsBundle(machine) ?? undefined, parsed);
       storeBundle(machine, merged);
@@ -209,7 +222,7 @@ export function prefetchSettingsBundle(
     })
     .catch(() => null)
     .finally(() => {
-      inflight.delete(machine);
+      if (inflight.get(machine) === req) inflight.delete(machine);
     });
 
   inflight.set(machine, req);
@@ -236,9 +249,47 @@ export function useSettingsBundle(machine: MachineId | null): ISettingsBundle | 
   return snap;
 }
 
-/** Test helper: resets in-memory bundle cache. */
-export function resetSettingsBundlesForTest(): void {
+// Only the mode is needed in a composer. Avoid fetching the entire settings
+// bundle (including machine diagnostics), and ask with the nextprompt cap even
+// on hubs whose cached bundle predates it. A concurrent settings save wins.
+const readingMode = new Set<MachineId>();
+
+export function usePromptMode(machine: MachineId | null, needed = true) {
+  const mode = useSyncExternalStore(
+    subscribe,
+    () => (machine ? getSettingsBundle(machine)?.runtimeSettings?.nextPrompt : undefined),
+    () => undefined,
+  );
+  useEffect(() => {
+    if (!machine || !needed || mode || readingMode.has(machine)) return;
+    const version = readGeneration();
+    readingMode.add(machine);
+    void loadRuntimeSettings(machine)
+      .then((res) => {
+        if (
+          version === readGeneration() &&
+          'ok' in res &&
+          res.value.nextPrompt &&
+          !getSettingsBundle(machine)?.runtimeSettings?.nextPrompt
+        )
+          patchBundleRuntime(machine, res.value);
+      })
+      .finally(() => {
+        if (version === readGeneration()) readingMode.delete(machine);
+      });
+  }, [machine, needed, mode]);
+  return mode;
+}
+
+function resetSettingsBundles(): void {
+  readingMode.clear();
   bundles.clear();
   fetchedAt.clear();
   inflight.clear();
 }
+
+onReadsForgotten(() => {
+  resetSettingsBundles();
+  emit();
+});
+export const resetSettingsBundlesForTest = resetSettingsBundles;

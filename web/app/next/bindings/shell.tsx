@@ -203,9 +203,19 @@ import LearnPage from '@/next/features/learn/learn-page';
 import ChatGptScreen from '@/next/features/chatgpt/chat-screen';
 import { askVoiceStart, markWakeStart, voiceNow } from '@/next/features/voice-live/field';
 import VoiceLayer from '@/next/features/voice-live/voice-layer';
-import { gptChatsChanged, useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
-import { gptIdOf } from '@/next/features/chatgpt/voice-bridge';
-import { deleteChat as deleteGptChat, renameChat as renameGptChat } from '@/next/features/chatgpt/api';
+import {
+  gptChatsChanged,
+  renameGptChat,
+  useGptChats,
+  useGptSession,
+  useGptSignedIn,
+} from '@/next/features/chatgpt/store';
+import { gptTabKey } from '@/next/features/chatgpt/model';
+import { gptTargetOf } from '@/next/features/chatgpt/voice-bridge';
+import Router from '@/platform/router';
+import { readGeneration } from '@/next/stores/kept-reads';
+import { forgetGptDraft } from '@/next/features/chatgpt/drafts';
+import { deleteChat as deleteGptChat } from '@/next/features/chatgpt/api';
 import AppsIntro from '@/next/features/builtin-apps/apps-intro';
 import LearnWelcome from '@/next/features/learn/learn-welcome';
 import TourOverlay from '@/next/features/tour/tour-overlay';
@@ -699,12 +709,21 @@ interface IChatCalls {
   openOutput: ComponentProps<typeof ChatView>['onOpenOutput'];
   openRef: ComponentProps<typeof ChatView>['onOpenRef'];
   showBackground: ComponentProps<typeof ChatView>['onShowBackground'];
-  openTerminal: ComponentProps<typeof ChatView>['onOpenTerminal'];
 }
 
 /** One kept chat: its props do not change while it waits hidden, so the shell drawing again leaves it be. */
 const KeptChat = memo(
-  ({ conv, machine, calls }: { conv: ConvId; machine: MachineId; calls: { current: IChatCalls | null } }) => (
+  ({
+    conv,
+    machine,
+    calls,
+    terminal,
+  }: {
+    conv: ConvId;
+    machine: MachineId;
+    calls: { current: IChatCalls | null };
+    terminal: ReturnType<typeof useAgentTerminal>['target'];
+  }) => (
     <ChatView
       conv={conv}
       machine={machine}
@@ -712,7 +731,8 @@ const KeptChat = memo(
       onOpenOutput={(...args) => calls.current?.openOutput?.(...args)}
       onOpenRef={(...args) => calls.current?.openRef?.(...args)}
       onShowBackground={(...args) => calls.current?.showBackground?.(...args)}
-      onOpenTerminal={() => calls.current?.openTerminal?.()}
+      turnTerminal={terminal}
+      onOpenTerminal={terminal?.kind === 'agent' ? terminal.open : null}
       onRetryLoad={() => {
         // The channel is asked again: the feed's own error is cleared by the next snapshot.
         hub.client(machine)?.reconnectNow();
@@ -851,7 +871,8 @@ const Shell = ({ owner }: IShellProps) => {
   // «Hub first» (Settings → Beta): the runtime is a place to work with agents; Tasks, MR and Help are gone, Management
   // lives in the hub.
   const { hubFirst } = useBeta();
-  const tabs = useShellTabs(useTabChats(), useTopTabs() && !phone);
+  const tabChats = useTabChats();
+  const tabs = useShellTabs(tabChats, useTopTabs() && !phone);
   const name = (me.k === 'ready' ? me.me.name : null) ?? appConfig().people[login] ?? null;
 
   // While the profile loads there is no name to show: the footer draws a placeholder, not the login.
@@ -985,7 +1006,10 @@ const Shell = ({ owner }: IShellProps) => {
   // A chat's terminal on its page, and on an open design the terminal of the design's chat.
   // A design's chat keeps its terminal in its own column, under its field: the design's view gives the slot.
   const [termSlot, setTermSlot] = useState<HTMLElement | null>(null);
-  const term = useAgentTerminal(route.kind === ROUTE.chat ? (record ?? null) : (designRecord ?? null));
+  const term = useAgentTerminal(
+    route.kind === ROUTE.chat ? (record ?? null) : (designRecord ?? null),
+    route.kind === ROUTE.chat,
+  );
   // The pane is made further down; the column's «Документы» opens through it once it is there.
   const openOutputRef = useRef<((output: TurnOutput) => void) | null>(null);
   const present = stageId !== null && chatMachine !== null;
@@ -1018,13 +1042,14 @@ const Shell = ({ owner }: IShellProps) => {
   // A machine picked in the sidebar while a chat of another one is on screen: the screen goes to the picked machine's
   // start page (its tab, or a new one), so the list, the machine card and the screen are of one machine. Else the open
   // chat would stay with the other machine's list beside it, and the next switch to it would swap the whole list back.
+  const talkMachine = route.kind === ROUTE.chatgpt ? (route.machine ?? model.active) : null;
   const { pickMachine: pickActive } = model;
   const pickMachine = useCallback(
     async (id: string) => {
       await pickActive(id);
-      if (machineSwitchLeavesChat(chatMachine, id)) navigate({ kind: ROUTE.home });
+      if (machineSwitchLeavesChat(talkMachine ?? chatMachine, id)) navigate({ kind: ROUTE.home });
     },
-    [pickActive, chatMachine, navigate],
+    [pickActive, talkMachine, chatMachine, navigate],
   );
 
   // A chat the list does not have: wait for it, then say it is not there instead of a skeleton for ever.
@@ -1345,7 +1370,7 @@ const Shell = ({ owner }: IShellProps) => {
   const pane = useRightPane(
     paneArgs.conv,
     machineName,
-    term.reveal,
+    term.target ?? null,
     paneStrip,
     paneArgs.beside,
     paneArgs.design,
@@ -1371,7 +1396,6 @@ const Shell = ({ owner }: IShellProps) => {
       openOutput: pane.openOutput,
       openRef: pane.openRef,
       showBackground: bg.show,
-      openTerminal: term.reveal,
     };
   });
   // A full-screen design has no chat page around it: its chat opens links, files and cards in the pane beside it.
@@ -1461,24 +1485,37 @@ const Shell = ({ owner }: IShellProps) => {
     route.kind,
   );
   // ChatGPT's plain chats (HRN-1442) under their own item: it shows once an account is signed in or a chat is kept.
-  const gptChats = useGptChats(noMachines ? null : model.active);
-  const gptMachine = noMachines ? null : model.active;
+  const gptMachine = noMachines ? null : (talkMachine ?? model.active);
+  const gptSession = useGptSession();
+  const gptChats = useGptChats(gptMachine, gptSession);
   const gptOn = useGptSignedIn(gptMachine);
+  const voiceTitle = (id: ConvId) => {
+    const chat = gptTargetOf(id);
+    if (chat) return tabChats.get(gptTabKey(chat.id, chat.machine))?.title ?? null;
+    return model.conversations?.find((c) => c.id === id)?.title ?? null;
+  };
   const sidebarGpt =
     gptMachine && (gptOn || (gptChats !== null && gptChats.length > 0))
       ? {
+          machine: gptMachine,
           rows: gptChats ?? [],
           current: route.kind === ROUTE.chatgpt ? route.id : null,
           onOpen: (id: string) => {
-            navigate({ kind: ROUTE.chatgpt, id });
+            navigate({ kind: ROUTE.chatgpt, id, machine: gptMachine });
             setDrawerOpen(false);
           },
-          onRename: (id: string, title: string) => renameGptChat(gptMachine, id, title).then(gptChatsChanged),
-          onDelete: (id: string) =>
-            deleteGptChat(gptMachine, id).then(() => {
-              gptChatsChanged();
-              if (route.kind === ROUTE.chatgpt && route.id === id) navigate({ kind: ROUTE.home });
-            }),
+          onRename: (id: string, title: string) => renameGptChat(gptMachine, id, title),
+          onDelete: (id: string) => {
+            const generation = readGeneration();
+            return deleteGptChat(gptMachine, id).then(() => {
+              if (generation !== readGeneration()) return;
+              forgetGptDraft(gptMachine, id);
+              gptChatsChanged(gptMachine);
+              const current = parseRoute(Router.asPath);
+              if (current.kind === ROUTE.chatgpt && current.id === id && current.machine === gptMachine)
+                navigate({ kind: ROUTE.home });
+            });
+          },
         }
       : null;
   const openAppScreen = useCallback(
@@ -1889,22 +1926,12 @@ const Shell = ({ owner }: IShellProps) => {
       <TourOverlay />
       <VoiceLayer />
       <Suspense fallback={null}>
-        <VoiceFull
-          titleOf={(id) => {
-            const gpt = gptIdOf(id);
-            if (gpt !== null) return gptChats?.find((c) => c.id === gpt)?.title ?? null;
-            return model.conversations?.find((c) => c.id === id)?.title ?? null;
-          }}
-        />
+        <VoiceFull titleOf={voiceTitle} />
         <VoiceBar
-          titleOf={(id) => {
-            const gpt = gptIdOf(id);
-            if (gpt !== null) return gptChats?.find((c) => c.id === gpt)?.title ?? null;
-            return model.conversations?.find((c) => c.id === id)?.title ?? null;
-          }}
+          titleOf={voiceTitle}
           onBack={(id) => {
-            const gpt = gptIdOf(id);
-            navigate(gpt === null ? { kind: ROUTE.chat, id } : { kind: ROUTE.chatgpt, id: gpt });
+            const gpt = gptTargetOf(id);
+            navigate(gpt === null ? { kind: ROUTE.chat, id } : { kind: ROUTE.chatgpt, ...gpt });
           }}
           at={JSON.stringify(route)}
         />
@@ -2115,7 +2142,14 @@ const Shell = ({ owner }: IShellProps) => {
           {startingOpen !== null && <StartingChatScreen chatKey={startingOpen} />}
           {keptChats.map((kept) => (
             <Activity key={kept.id} mode={kept.id === onStage?.id ? 'visible' : 'hidden'}>
-              <KeptChat conv={kept.id} machine={kept.machine} calls={chatCalls} />
+              <KeptChat
+                conv={kept.id}
+                machine={kept.machine}
+                calls={chatCalls}
+                terminal={
+                  kept.id === record?.id && kept.machine === record.machineId ? term.target : undefined
+                }
+              />
             </Activity>
           ))}
           {!placeholder && !onStage && !chatMissing && <QuietChat />}
@@ -2188,7 +2222,7 @@ const Shell = ({ owner }: IShellProps) => {
         route.kind === ROUTE.chatgpt &&
         (route.machine ?? model.active) && (
           <ChatGptScreen
-            key={`${route.machine ?? model.active}/${route.id}`}
+            key={`${gptSession}/${route.machine ?? model.active}/${route.id}`}
             machine={(route.machine ?? model.active) as MachineId}
             id={route.id}
             onOpenSettings={() => navigate({ kind: ROUTE.settings, section: 'models' })}

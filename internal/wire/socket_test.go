@@ -480,6 +480,55 @@ func TestTooManySubscriptions(t *testing.T) {
 
 // --- commands ----------------------------------------------------------------------------------------------------
 
+func TestRenameCodexReachesBothSocketsAndReconnectingPage(t *testing.T) {
+	g := newRig(t, time.Hour)
+	rt := convo.NewInline(convo.Deps{MachineID: "local", Publisher: g.hub, Store: convo.NewStore(t.TempDir())})
+	t.Cleanup(rt.Stop)
+	g.srv.Service = rt
+	const id = "tab-title"
+	if rt.Import([]convo.ImportTab{{ID: id, Provider: wire.ProviderCodex, Cwd: "/w", Title: "Earlier"}}, nil) != 1 {
+		t.Fatal("no conversation")
+	}
+	pages := []*sock{g.dial(), g.dial()}
+	for _, s := range pages {
+		s.hello()
+		s.send(wire.SubFrame{Ch: wire.ChannelConvs})
+		s.snapshot(wire.ChannelConvs)
+	}
+	for _, bad := range []any{nil, " \n ", 10} {
+		res := g.cmd(wire.OpConversationRename, map[string]any{"opId": "edit", "id": id, "title": bad})
+		if res.Code != wire.RefuseBadRequest {
+			t.Fatalf("invalid title accepted: %+v", res)
+		}
+	}
+	res := g.cmd(wire.OpConversationRename, wire.ConversationRenameCmd{OpID: "edit", ID: id, Title: "  Тарифы 🧭  "})
+	if res.R != wire.ResultAccepted || res.Ch != wire.ChannelConvs || res.Rev == nil {
+		t.Fatalf("result: %+v", res)
+	}
+	check := func(rec wire.Conversation) {
+		t.Helper()
+		if rec.ID != id || rec.Title != "Тарифы 🧭" || rec.TitleSource != wire.TitleFromUser || rec.Rev != *res.Rev {
+			t.Fatalf("record %q %q %q rev %d", rec.ID, rec.Title, rec.TitleSource, rec.Rev)
+		}
+	}
+	for _, s := range pages {
+		f, ok := s.read().(wire.EvFrame)
+		ev, upsert := f.E.(wire.ConversationUpsertEv)
+		if !ok || !upsert || f.Ch != res.Ch || f.Seq != res.Seq {
+			t.Fatalf("expected upsert at %d, got %+v", res.Seq, f)
+		}
+		check(ev.Conv)
+	}
+	again := g.dial()
+	again.hello()
+	again.send(wire.SubFrame{Ch: wire.ChannelConvs})
+	snap := again.snapshot(wire.ChannelConvs)
+	if len(snap.Convs.Conversations) != 1 {
+		t.Fatalf("snapshot: %d conversations", len(snap.Convs.Conversations))
+	}
+	check(snap.Convs.Conversations[0])
+}
+
 func TestCommandsAreIdempotentByOpID(t *testing.T) {
 	g := newRig(t, time.Hour)
 	rename := wire.ConversationRenameCmd{OpID: "op-1", ID: "tab-s4Qrea", Title: "Новое имя"}

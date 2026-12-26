@@ -279,3 +279,14 @@ func TestRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestBackgroundReserveExpiresAtReset(t *testing.T) {
+	d := Data{"seven_day": map[string]any{"used_percentage": 79.0, "resets_at": 100.0, "at": 30.0}}
+	if !BackgroundReserved(d, 99) || BackgroundReserved(d, 100) {
+		t.Fatal("expired quota window")
+	}
+	d["five_hour"] = map[string]any{"used_percentage": 80.0, "resets_at": 200.0}
+	if !BackgroundReserved(d, 101) {
+		t.Fatal("active quota window")
+	}
+}

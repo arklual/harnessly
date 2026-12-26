@@ -830,7 +830,13 @@ const DeckView = (props: IDeckViewProps) => {
         return;
       case 'text':
         if (message.html !== message.was)
-          patch({ op: 'text', tpl: message.tpl, was: message.was, html: message.html });
+          patch({
+            op: 'text',
+            tpl: message.tpl,
+            ...(message.textKey ? { textKey: message.textKey } : {}),
+            was: message.was,
+            html: message.html,
+          });
         return;
       case 'dynamic':
         toast(t('next.deck.edit.dynamic'));
@@ -1030,14 +1036,16 @@ const DeckView = (props: IDeckViewProps) => {
   // The board on screen is in the deck's mode of the screen; a board loaded later is told when it loads.
   const mode = MODE_OF[screen] ?? null;
   // The show and the recording uncover a slide's steps one by one; the editor shows them all.
+  const tellLive = () => post({ type: 'tk:deck-live', on: mode !== null, paused: mode === 'rec' && paused });
   const tellMode = () => {
     post({ type: 'tk:tweaks-host', on: true, open: false });
-    post({ type: 'tk:deck-live', on: true });
     post({ type: 'tk:images', on: imagesOn, scale: frameScale(frameRef.current) });
     if (mode !== null) post({ type: 'tk:deck', on: true, mode });
     post({ type: 'tk:pick', on: picking });
     if (stepping) post({ type: 'tk:deck-step', n: playStep });
     else if (edit) post({ type: 'tk:deck-step', n: editStep });
+    // Restore the click before unfreezing the media of a slide that was loaded ahead.
+    tellLive();
   };
   useDeckBridge(
     frameRef,
@@ -1118,6 +1126,11 @@ const DeckView = (props: IDeckViewProps) => {
     // post reads the frame on screen through a ref; only the mode changing must send it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
+  useEffect(() => {
+    tellLive();
+    // A turn or reload goes through tellMode. A pause must not reset the slide's step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, paused]);
 
   const host: IDeckPlayHost = {
     slides: deck?.slides ?? [],

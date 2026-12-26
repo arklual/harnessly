@@ -2,6 +2,7 @@ package dot
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -54,7 +55,21 @@ func TestSourceAffinityAndPreferenceSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("summary: %v", err)
 	}
-	if summary == "" {
-		t.Fatal("expected non-empty preference summary")
+	if summary == "" || strings.Contains(summary, "проверь MR") || strings.Contains(summary, "почини падающий") {
+		t.Fatal("expected aggregate preferences without chat contents")
+	}
+}
+
+func TestTargetPromptDoesNotExposeSensitiveCaseData(t *testing.T) {
+	for _, bad := range []string{
+		"private@example.com", "https://example.com/secret", "token=synthetic-fixture",
+		"unsafe\u202edirection", strings.Repeat("x ", 130) + "password: fixture",
+	} {
+		if got := buildTargetPrompt("Check", "Issue", bad); got != "" {
+			t.Fatal("sensitive case detail became a suggestion")
+		}
+	}
+	if got := buildTargetPrompt("Check", "Issue", "Issue"); got != "Check: Issue" {
+		t.Fatalf("expected one copy of the title, got %q", got)
 	}
 }

@@ -48,7 +48,7 @@ import TerminalFailureCard, { retryText } from '@/next/features/chat/terminal-fa
 import ChatDesktopRequests from '@/next/features/chat/desktop-requests';
 import ChatLiveSession from '@/next/features/chat/live-session';
 import ChatLogin, { loginLostTurn } from '@/next/bindings/chat-login';
-import type { FeedItem } from '@/next/features/chat/types';
+import type { ChatTerminal, FeedItem } from '@/next/features/chat/types';
 import { ChatTerminalContext } from '@/next/features/terminal/chat-terminal';
 import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
@@ -119,6 +119,7 @@ interface IChatViewProps {
   pendingItems?: FeedItem[] | null;
   /** Opens the chat's terminal on the agent's pane (a gate the page could not decide); null while it has none. */
   onOpenTerminal?: (() => void) | null;
+  turnTerminal?: ChatTerminal;
   /** What stands before the first turn and scrolls with them: the thing the chat is about (the day's opened item). */
   lead?: ReactNode;
 }
@@ -180,6 +181,7 @@ const ChatView = ({
   dockExtra = null,
   pendingItems = null,
   onOpenTerminal = null,
+  turnTerminal,
   lead,
 }: IChatViewProps) => {
   useConversationChannel(machine, conv);
@@ -237,7 +239,10 @@ const ChatView = ({
     if (!before || loadingOlder) return;
     setLoadingOlder(true);
     void loadOlderTurns(machine, conv, before)
-      .then((res) => setOlderFailed('ok' in res ? null : pageText(res)))
+      .then((res) => {
+        if (!('ok' in res) && res.r === 'refused' && res.code === 'conflict') return;
+        setOlderFailed('ok' in res ? null : pageText(res));
+      })
       .finally(() => setLoadingOlder(false));
   }, [machine, conv, before, loadingOlder]);
 
@@ -269,6 +274,8 @@ const ChatView = ({
     (turnId: string) => {
       const attempt = (): Promise<boolean> =>
         loadEntries(machine, conv, turnId).then((res) => {
+          // A rewind or an account switch retired this turn while the page was in flight.
+          if (!('ok' in res) && res.r === 'refused' && res.code === 'conflict') return false;
           if (!('ok' in res))
             toast(t('next.feed.stepsFailed'), {
               tone: 'error',
@@ -611,7 +618,9 @@ const ChatView = ({
                                           }
                                         : undefined
                                     }
+                                    turnTerminal={turnTerminal}
                                     onLoadSteps={onLoadSteps}
+                                    stepsVersion={`${machine}/${conv}/${restored}/${feed?.source ?? ''}`}
                                     onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
                                     onRetryTurn={(turnId) =>
                                       resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))

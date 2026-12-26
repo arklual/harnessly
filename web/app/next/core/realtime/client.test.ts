@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetResume } from '@/next/core/realtime/cursors';
+import { asOffline } from '@/next/stores/central';
+import { veilConversation } from '@/next/stores/conversation-merge';
 import { hub } from '@/next/core/realtime/hub';
 import {
   BACKOFF_MS,
@@ -88,6 +91,56 @@ describe('RealtimeClient', () => {
     expect(entryStore.get(key(CONV, 'x:30001#0'))).toBe(kept);
     expect(feedStore.get(CONV)!.rows).toBe(rowsBefore);
     release();
+  });
+
+  it('restores a veiled list and replaced feed on the same epoch without waiting for another event', async () => {
+    const { rt, m } = await bootFake();
+    hub.openConversation(m, CONV);
+    await settle();
+    rt.emit(CH, step(1));
+    const original = conversationsStore.get(CONV)!;
+    rt.dropAll();
+    veilConversation(CONV, asOffline);
+    forgetResume(m, 'convs');
+    forgetResume(m, CH);
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]);
+    const sent = subs(lastSocket(rt));
+    expect(sent.find((f) => f.ch === CH)).toEqual({ f: 'sub', ch: CH });
+    expect(sent.find((f) => f.ch === 'convs')).toEqual({ f: 'sub', ch: 'convs' });
+    expect(sent.find((f) => f.ch === 'machine')).toHaveProperty('afterSeq');
+    expect(conversationsStore.get(CONV)).toMatchObject({ state: original.state, queue: original.queue });
+  });
+
+  it('repairs a forgotten list when a stalled socket wakes without a new welcome', async () => {
+    const { rt, m } = await bootFake();
+    const s = lastSocket(rt);
+    rt.silence();
+    await vi.advanceTimersByTimeAsync(STALE_MS);
+    expect(conn(m).k).toBe('stale');
+    forgetResume(m, 'convs');
+    s.silent = false;
+    s.deliver({ f: 'pong', t: 1 });
+    expect(conn(m).k).toBe('live');
+    expect(subs(s).slice(2)).toEqual([{ f: 'sub', ch: 'convs' }]);
+  });
+
+  it('honours a resnapshot requested while the link was down', async () => {
+    const { rt, m } = await bootFake();
+    rt.dropAll();
+    hub.client(m)!.resnapshot('convs');
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]);
+    expect(subs(lastSocket(rt)).find((f) => f.ch === 'convs')).toEqual({ f: 'sub', ch: 'convs' });
+  });
+
+  it('does not release a replacement subscription from an old screen', async () => {
+    const { rt, m } = await bootFake();
+    const first = hub.openConversation(m, CONV);
+    lastSocket(rt).deliver({ f: 'error', ch: CH, code: 'bad-channel' });
+    const second = hub.openConversation(m, CONV);
+    first();
+    expect(hub.client(m)!.isSubscribed(CH)).toBe(true);
+    second();
+    expect(hub.client(m)!.isSubscribed(CH)).toBe(false);
   });
 
   it('backs off 3 → 6 → 12 → 20 → 20 s with ±20 % jitter, and welcome resets it', async () => {

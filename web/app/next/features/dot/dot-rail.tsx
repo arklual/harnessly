@@ -18,6 +18,7 @@ import type {
   IRailLink,
   IRailPerson,
 } from '@/next/features/dot/api';
+import { runKind, safeHref as safeReportUrl } from '@/next/features/routines/presentation';
 import Icon from '@/next/ui/icon';
 import '@/next/features/dot/dot-rail.css';
 
@@ -46,33 +47,29 @@ interface IActiveTip {
   state: 'open' | 'closing';
 }
 
-interface ICronCard {
-  id: string;
-  runId: string;
+interface ICronTarget {
   ruleId: string;
+  run?: IDotRoutineRun;
+  read: boolean;
+}
+
+interface ICronCard extends ICronTarget {
   name: string;
   line: string;
   warn: boolean;
   sub: string;
   text?: string;
   artifacts?: IRailArtifact[];
-  machineId?: string;
-  conversationId?: string;
   atMs: number;
-  scheduled?: boolean;
 }
 
-interface ICronHistRow {
+interface ICronHistRow extends ICronTarget {
   id: string;
   name: string;
   time: string;
   line: string;
   warn: boolean;
-  read: boolean;
   tip: ITipData;
-  machineId?: string;
-  conversationId?: string;
-  firstUrl?: string;
 }
 
 interface ICronHistGroup {
@@ -81,6 +78,8 @@ interface ICronHistGroup {
 }
 
 export interface IDotRailProps {
+  /** The parent remounts this rail when its account or machine changes. */
+  storageScope?: string | null;
   rail: IDotRail | null;
   /** The day could not be read: said so, never «a free day». */
   railFailed?: boolean;
@@ -89,10 +88,13 @@ export interface IDotRailProps {
   runs: IDotRoutineRun[];
   /** The routines could not be read (HRN-2133): said so, never «no routines». */
   routinesFailed?: boolean;
+  /** One or more histories are limited to the statuses in the list. */
+  runsFailed?: boolean;
   selectedDate?: string | null;
   onChangeDate?: (date: string | null) => void;
   onOpenMessage: (messageId: string) => void;
-  onOpenRunChat?: (machineId: string, conversationId: string) => void;
+  onOpenRunChat?: (machineId: string, conversationId: string) => boolean | void;
+  onOpenRoutine?: (id: string, run?: string) => void;
   onDismissAlert: (caseId: string) => Promise<void> | void;
   onSnoozeAlert: (caseId: string, until: number) => Promise<void> | void;
 }
@@ -196,26 +198,50 @@ function personHash(name: string): number {
   return (name.charCodeAt(0) + name.length) % 5;
 }
 
+const runLabels = {
+  ok: 'Готово',
+  quiet: 'Без изменений',
+  failed: 'Ошибка запуска',
+  review: 'Нужна проверка',
+  skipped: 'Пропуск',
+  running: 'Выполняется',
+  queued: 'В очереди',
+};
+
 function parseRunSummary(run: IDotRoutineRun): {
+  kind: ReturnType<typeof runKind>;
   line: string;
   body?: string;
   warn: boolean;
   artifacts?: IRailArtifact[];
 } {
   const res = run.result;
-  const warn = run.outcome === 'failed' || run.status === 'failed' || Boolean(run.error || res?.error);
-  const rawSummary = (res?.summary || run.summary || res?.error || run.error || '').trim();
-  const firstLine = rawSummary.split('\n', 1)[0] || (run.outcome === 'quiet' ? 'Без изменений' : 'Готово');
-  const artifacts: IRailArtifact[] | undefined = res?.artifacts?.length
-    ? res.artifacts.map((a) => ({ title: a.title, meta: a.meta || a.kind, url: a.url }))
+  const kind = runKind(run);
+  const summary = res?.summary?.trim() || run.summary?.trim();
+  const error = run.errorHint?.trim() || res?.error?.trim() || run.error?.trim();
+  const normal = kind === 'ok' || kind === 'quiet';
+  const warn = kind === 'failed' || kind === 'review' || Boolean(error);
+  const body = [...new Set([error, summary, res?.body?.trim()].filter(Boolean))].join('\n\n');
+  const line =
+    normal && !warn
+      ? body || runLabels[kind]
+      : [normal ? runLabels.failed : runLabels[kind], error || summary].filter(Boolean).join(' · ');
+  const artifacts: IRailArtifact[] | undefined = Array.isArray(res?.artifacts)
+    ? res.artifacts.map((a) => ({ title: a.title, meta: a.meta || a.kind, url: safeReportUrl(a.url) }))
     : undefined;
   return {
-    line: firstLine,
-    body: rawSummary || res?.body?.trim() || undefined,
+    kind,
+    line: line.split(/\r?\n/, 1)[0],
+    body: body || undefined,
     warn,
     artifacts,
   };
 }
+
+const nextStart = (r: IDotRoutine) => {
+  const at = Date.parse(r.next?.[0] ?? '');
+  return Number.isFinite(at) ? at : Infinity;
+};
 
 function shiftDayKey(dayKey: string, deltaDays: number): string {
   const parts = dayKey.split('-').map(Number);
@@ -255,34 +281,36 @@ function railDayHeading(dayKey: string, nowMs: number, tz?: string): string {
 const NO_ROUTINES: IDotRoutine[] = [];
 
 export function DotRail({
+  storageScope,
   rail,
   railFailed = false,
   routines: loadedRoutines,
   runs,
   routinesFailed = false,
+  runsFailed = false,
   selectedDate,
   onChangeDate,
   onOpenMessage,
   onOpenRunChat,
+  onOpenRoutine,
   onDismissAlert,
   onSnoozeAlert,
 }: IDotRailProps) {
   const routines = loadedRoutines ?? NO_ROUTINES;
+  const foldKey = storageScope ? `${FOLD_STORAGE_KEY}:${storageScope}` : FOLD_STORAGE_KEY;
+  const readKey = storageScope ? `${CRON_READ_STORAGE_KEY}:${storageScope}` : CRON_READ_STORAGE_KEY;
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [folded, setFolded] = useState<Record<string, boolean>>(() =>
-    readJsonRecord<boolean>(FOLD_STORAGE_KEY),
-  );
+  const [folded, setFolded] = useState<Record<string, boolean>>(() => readJsonRecord<boolean>(foldKey));
   const [alOff, setAlOff] = useState<Record<string, boolean>>({});
   const [crHist, setCrHist] = useState(false);
-  const [crRead, setCrRead] = useState<Record<string, boolean>>(() =>
-    readJsonRecord<boolean>(CRON_READ_STORAGE_KEY),
-  );
+  const [crRead, setCrRead] = useState<Record<string, boolean>>(() => readJsonRecord<boolean>(readKey));
   const [tip, setTip] = useState<IActiveTip | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const tlRef = useRef<HTMLDivElement>(null);
   const tlNowRef = useRef<HTMLDivElement>(null);
   const crvRef = useRef<HTMLDivElement>(null);
+  const historyAnchor = useRef<{ id: string; top: number } | null>(null);
   const tlInRef = useRef(false);
   const tlTimerRef = useRef<number | null>(null);
   const tlAnimRef = useRef<number | null>(null);
@@ -326,13 +354,16 @@ export function DotRail({
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
-  const toggleFold = useCallback((key: string) => {
-    setFolded((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      writeJsonRecord(FOLD_STORAGE_KEY, next);
-      return next;
-    });
-  }, []);
+  const toggleFold = useCallback(
+    (key: string) => {
+      setFolded((prev) => {
+        const next = { ...prev, [key]: !prev[key] };
+        writeJsonRecord(foldKey, next);
+        return next;
+      });
+    },
+    [foldKey],
+  );
 
   const tipClose = useCallback((immediate = false) => {
     if (tipTimerRef.current !== null) window.clearTimeout(tipTimerRef.current);
@@ -435,16 +466,11 @@ export function DotRail({
 
     const sortedRuns = [...runs].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
     for (const run of sortedRuns) {
-      if (!ruleById.has(run.ruleId) && !run.summary && !run.result?.summary) continue;
-      if (run.status === 'running' || run.status === 'queued' || run.status === 'dispatched') {
-        activeRuns.push(run);
-        continue;
-      }
-      if (run.status === 'skipped') continue;
-      finishedRuns.push(run);
-      if (!latestByRule.has(run.ruleId)) {
-        latestByRule.set(run.ruleId, run);
-      }
+      if (!ruleById.has(run.ruleId)) continue;
+      const kind = runKind(run);
+      if (!latestByRule.has(run.ruleId)) latestByRule.set(run.ruleId, run);
+      if (kind === 'running' || kind === 'queued') activeRuns.push(run);
+      else finishedRuns.push(run);
     }
 
     const cards: ICronCard[] = [];
@@ -452,47 +478,56 @@ export function DotRail({
       const rule = ruleById.get(ruleId);
       const name = rule?.name ?? 'Регулярная задача';
       const parsed = parseRunSummary(run);
-      const atMs = Date.parse(run.finishedAt || run.createdAt) || nowMs;
+      const atMs = Date.parse(run.createdAt);
       cards.push({
-        id: ruleId,
-        runId: run.id,
+        run,
         ruleId,
         name,
-        line: parsed.line,
+        line: rule?.enabled ? parsed.line : `На паузе · ${parsed.line}`,
         warn: parsed.warn,
         sub: relativeDayTime(atMs, nowMs),
         text: parsed.body,
         artifacts: parsed.artifacts,
-        machineId: run.machineId,
-        conversationId: run.conversationId,
+        read:
+          parsed.kind === 'running' ||
+          parsed.kind === 'queued' ||
+          parsed.kind === 'skipped' ||
+          !!crRead[run.id],
         atMs,
       });
     }
     cards.sort((a, b) => {
-      const ra = crRead[a.runId] ? 1 : 0;
-      const rb = crRead[b.runId] ? 1 : 0;
-      if (ra !== rb) return ra - rb;
+      if (a.read !== b.read) return a.read ? 1 : -1;
       return b.atMs - a.atMs;
     });
-    // Include enabled scheduled routines that have no recent finished run in `runs` (e.g. weekly digests or brand-new crons).
-    const unshownEnabled = routines
-      .filter((r) => r.enabled && !latestByRule.has(r.id))
-      .sort((a, b) => Date.parse(a.next?.[0] ?? '') - Date.parse(b.next?.[0] ?? ''));
-    for (const r of unshownEnabled) {
-      const nextMs = r.next && r.next.length > 0 ? Date.parse(r.next[0]) : Number.NaN;
-      const nextLabel = Number.isFinite(nextMs) ? mskWeekdayTimeFmt.format(nextMs) : 'по расписанию';
+    // Paused and event-driven rules can legitimately have no start time and no history.
+    const unshown = routines
+      .filter((r) => !latestByRule.has(r.id))
+      .sort((a, b) => Number(b.enabled) - Number(a.enabled) || nextStart(a) - nextStart(b));
+    for (const r of unshown) {
+      const nextMs = nextStart(r);
+      const nextLabel = Number.isFinite(nextMs) ? mskWeekdayTimeFmt.format(nextMs) : '';
       const words = r.routine?.words?.trim();
+      const state = !r.enabled
+        ? 'На паузе'
+        : nextLabel
+          ? `Следующий запуск: ${nextLabel}`
+          : r.routine?.workflow?.listen || (r.trigger?.source && r.trigger.source !== 'schedule')
+            ? 'Ждёт события'
+            : 'Нет данных о следующем запуске';
       cards.push({
-        id: r.id,
-        runId: `next:${r.id}`,
         ruleId: r.id,
         name: r.name,
-        line: words ? `${words} · ${nextLabel}` : `Следующий запуск: ${nextLabel}`,
-        warn: false,
-        sub: `Запустится ${nextLabel}`,
-        text: words || 'Регулярная задача ждёт следующего запуска по расписанию.',
+        line: !r.enabled
+          ? [state, r.pausedReason].filter(Boolean).join(' · ')
+          : words
+            ? [words, nextLabel].filter(Boolean).join(' · ')
+            : state,
+        warn: Boolean(r.pausedReason),
+        sub: state,
+        text: r.pausedReason || words,
         atMs: Number.isFinite(nextMs) ? nextMs : nowMs,
-        scheduled: true,
+        read: true,
       });
     }
 
@@ -505,33 +540,34 @@ export function DotRail({
       const rule = ruleById.get(run.ruleId);
       const name = rule?.name ?? 'Регулярная задача';
       const atMs = Date.parse(run.createdAt) || nowMs;
-      const started = mskTimeFmt.format(atMs);
+      const parsed = parseRunSummary(run);
+      const started = `${parsed.kind === 'queued' ? 'В очереди' : 'Идёт'} с ${mskTimeFmt.format(atMs)}`;
       inFlightRows.push({
         id: `run:${run.id}`,
+        ruleId: run.ruleId,
+        run,
         name,
-        time: 'идёт',
-        line: run.summary || `Идёт с ${started}`,
-        warn: false,
-        read: false,
-        machineId: run.machineId,
-        conversationId: run.conversationId,
+        time: mskTimeFmt.format(atMs),
+        line: parsed.line,
+        warn: parsed.warn,
+        read: true,
         tip: {
           id: `run:${run.id}`,
           kind: 'task',
           title: name,
-          sub: `Идёт с ${started}`,
-          text: run.summary || 'Задача выполняется прямо сейчас.',
+          sub: started,
+          text: parsed.body,
         },
       });
     }
     const scheduledRoutines = routines
-      .filter((r) => r.enabled && !activeRuleIds.has(r.id) && r.next && r.next.length > 0)
-      .sort((a, b) => Date.parse(a.next?.[0] ?? '') - Date.parse(b.next?.[0] ?? ''));
+      .filter((r) => r.enabled && !activeRuleIds.has(r.id) && Number.isFinite(nextStart(r)))
+      .sort((a, b) => nextStart(a) - nextStart(b));
     for (const r of scheduledRoutines.slice(0, 6)) {
-      const nextMs = Date.parse(r.next![0]);
-      const nextLabel = Number.isFinite(nextMs) ? mskWeekdayTimeFmt.format(nextMs) : 'по расписанию';
+      const nextLabel = mskWeekdayTimeFmt.format(nextStart(r));
       inFlightRows.push({
         id: `next:${r.id}`,
+        ruleId: r.id,
         name: r.name,
         time: nextLabel,
         line: r.routine?.words || 'Ждёт запуска',
@@ -555,19 +591,19 @@ export function DotRail({
       const rule = ruleById.get(run.ruleId);
       const name = rule?.name ?? 'Регулярная задача';
       const parsed = parseRunSummary(run);
-      const atMs = Date.parse(run.finishedAt || run.createdAt) || nowMs;
+      // The list only has createdAt. Loading a report finished after midnight must not move this row.
+      const atMs = Date.parse(run.createdAt);
       const dayTitle = dayGroupLabel(atMs, nowMs);
       const rows = byDay.get(dayTitle) ?? [];
       rows.push({
         id: `hist:${run.id}`,
+        ruleId: run.ruleId,
+        run,
         name,
         time: mskTimeFmt.format(atMs),
         line: parsed.line,
         warn: parsed.warn,
-        read: !!crRead[run.id],
-        machineId: run.machineId,
-        conversationId: run.conversationId,
-        firstUrl: parsed.artifacts?.[0]?.url,
+        read: parsed.kind === 'skipped' || !!crRead[run.id],
         tip: {
           id: `hist:${run.id}`,
           kind: parsed.warn ? 'find' : 'doc',
@@ -590,13 +626,30 @@ export function DotRail({
     };
   }, [routines, runs, crRead, nowMs]);
 
+  const showHistory = crHist && cronGroups.length > 0;
+  const routineNotice = routinesFailed
+    ? routines.length
+      ? 'Не удалось обновить задачи. Показаны предыдущие данные.'
+      : 'Не удалось загрузить регулярные задачи'
+    : runsFailed
+      ? 'Не удалось загрузить всю историю запусков'
+      : null;
   // Keep the two-pane routines slider height synced with the active pane.
   useLayoutEffect(() => {
     const v = crvRef.current;
     if (!v) return;
-    const pane = v.querySelector<HTMLElement>(crHist ? '[data-pane="hist"]' : '[data-pane="main"]');
+    const pane = v.querySelector<HTMLElement>(showHistory ? '[data-pane="hist"]' : '[data-pane="main"]');
     if (pane) v.style.height = `${pane.offsetHeight}px`;
-  }, [crHist, cronCards, cronGroups, folded.cron]);
+    const anchor = historyAnchor.current;
+    const history = pane?.querySelector<HTMLElement>('.hx-dot-crh');
+    if (!history || !anchor) return;
+    const row = Array.from(history.querySelectorAll<HTMLElement>('[data-history-id]')).find(
+      (item) => item.dataset.historyId === anchor.id,
+    );
+    if (row)
+      history.scrollTop += row.getBoundingClientRect().top - history.getBoundingClientRect().top - anchor.top;
+    else historyAnchor.current = null;
+  }, [showHistory, cronCards, cronGroups, folded.cron]);
 
   const openArtifact = useCallback(
     (art: IRailArtifact) => {
@@ -638,9 +691,9 @@ export function DotRail({
   );
 
   const handleCronClick = useCallback(
-    (card: ICronCard) => {
+    ({ ruleId, run, read }: ICronTarget) => {
       tipClose(true);
-      if (!crRead[card.runId]) {
+      if (run && !read) {
         const v = crvRef.current;
         const before: Record<string, number> = {};
         if (v) {
@@ -648,8 +701,8 @@ export function DotRail({
             if (el.dataset.id) before[el.dataset.id] = el.getBoundingClientRect().top;
           });
         }
-        const nextRead = { ...crRead, [card.runId]: true };
-        writeJsonRecord(CRON_READ_STORAGE_KEY, nextRead);
+        const nextRead = { ...crRead, [run.id]: true };
+        writeJsonRecord(readKey, nextRead);
         setCrRead(nextRead);
         requestAnimationFrame(() => {
           if (!v) return;
@@ -666,14 +719,23 @@ export function DotRail({
           });
         });
       }
-      const firstHref = safeHref(card.artifacts?.[0]?.url);
-      if (card.machineId && card.conversationId && onOpenRunChat) {
-        onOpenRunChat(card.machineId, card.conversationId);
-      } else if (firstHref) {
+      const artifacts = run?.result?.artifacts;
+      const firstHref = Array.isArray(artifacts) && artifacts.map((a) => safeReportUrl(a.url)).find(Boolean);
+      if (
+        run?.machineId &&
+        run.conversationId &&
+        onOpenRunChat &&
+        onOpenRunChat(run.machineId, run.conversationId) !== false
+      )
+        return;
+      // A workflow session is a group of runs, not a chat id. Open the selected turn's report.
+      if (firstHref && !run?.sessionId && !run?.conversationId) {
         window.open(firstHref, '_blank', 'noopener,noreferrer');
+      } else {
+        onOpenRoutine?.(ruleId, run?.id);
       }
     },
-    [crRead, onOpenRunChat, tipClose],
+    [crRead, readKey, onOpenRunChat, onOpenRoutine, tipClose],
   );
 
   const railTZ = rail?.tz || 'Europe/Moscow';
@@ -905,22 +967,22 @@ export function DotRail({
             <Icon name="chevron-down" size="sm" className="hx-dot-rw__ch" />
           </button>
           <div className="hx-dot-rw__b" inert={folded.cron || undefined}>
-            {cronCards.length === 0 && cronGroups.length === 0 ? (
-              <p className="hx-dot-rw__q">
-                {routinesFailed
-                  ? 'Не удалось загрузить регулярные задачи'
-                  : loadedRoutines
-                    ? 'Регулярных задач пока нет'
-                    : 'Загрузка…'}
+            {routineNotice && (
+              <p className="hx-dot-rw__q" role="status">
+                {routineNotice}
               </p>
+            )}
+            {routines.length === 0 ? (
+              !routineNotice && (
+                <p className="hx-dot-rw__q">{loadedRoutines ? 'Регулярных задач пока нет' : 'Загрузка…'}</p>
+              )
             ) : (
-              <div className="hx-dot-crv" ref={crvRef} data-hist={crHist || undefined}>
+              <div className="hx-dot-crv" ref={crvRef} data-hist={showHistory || undefined}>
                 <div className="hx-dot-crv__track">
-                  <div className="hx-dot-crv__pane" data-pane="main">
+                  <div className="hx-dot-crv__pane" data-pane="main" inert={showHistory}>
                     {cronCards.map((c) => {
-                      const isRead = Boolean(c.scheduled) || !!crRead[c.runId];
                       const tipData: ITipData = {
-                        id: `cr:${c.runId}`,
+                        id: `cr:${c.run?.id ?? c.ruleId}`,
                         kind: c.warn ? 'find' : 'doc',
                         title: c.name,
                         sub: c.sub,
@@ -929,11 +991,11 @@ export function DotRail({
                       };
                       return (
                         <div
-                          key={c.id}
+                          key={c.ruleId}
                           className="hx-dot-cr"
-                          data-id={c.id}
+                          data-id={c.ruleId}
                           data-k={c.warn ? 'warn' : undefined}
-                          data-read={isRead || undefined}
+                          data-read={c.read || undefined}
                           role="button"
                           tabIndex={0}
                           onClick={() => handleCronClick(c)}
@@ -948,7 +1010,7 @@ export function DotRail({
                         >
                           <b>
                             <span className="hx-dot-cr__name">{c.name}</span>
-                            {!isRead && (
+                            {!c.read && (
                               <i className="hx-dot-cr__new" title="Не читал" aria-label="Не читал" />
                             )}
                           </b>
@@ -970,7 +1032,7 @@ export function DotRail({
                       </button>
                     )}
                   </div>
-                  <div className="hx-dot-crv__pane" data-pane="hist">
+                  <div className="hx-dot-crv__pane" data-pane="hist" inert={!showHistory}>
                     <button
                       type="button"
                       className="hx-dot-crh__back"
@@ -982,7 +1044,21 @@ export function DotRail({
                       <Icon name="chevron-left" size="sm" />
                       История запусков
                     </button>
-                    <div className="hx-dot-crh">
+                    <div
+                      className="hx-dot-crh"
+                      onScroll={(event) => {
+                        const history = event.currentTarget;
+                        const top = history.getBoundingClientRect().top;
+                        const row =
+                          history.scrollTop > 0 &&
+                          Array.from(history.querySelectorAll<HTMLElement>('[data-history-id]')).find(
+                            (item) => item.getBoundingClientRect().bottom > top,
+                          );
+                        historyAnchor.current = row
+                          ? { id: row.dataset.historyId!, top: row.getBoundingClientRect().top - top }
+                          : null;
+                      }}
+                    >
                       {cronGroups.map((g) => (
                         <div key={g.title}>
                           <div className="hx-dot-crh__g">{g.title}</div>
@@ -990,25 +1066,16 @@ export function DotRail({
                             <div
                               key={r.id}
                               className="hx-dot-cr"
+                              data-history-id={r.id}
                               data-k={r.warn ? 'warn' : undefined}
                               data-read={r.read || undefined}
                               role="button"
                               tabIndex={0}
-                              onClick={() => {
-                                tipClose(true);
-                                if (r.machineId && r.conversationId && onOpenRunChat) {
-                                  onOpenRunChat(r.machineId, r.conversationId);
-                                } else {
-                                  const href = safeHref(r.firstUrl);
-                                  if (href) window.open(href, '_blank', 'noopener,noreferrer');
-                                }
-                              }}
+                              onClick={() => handleCronClick(r)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
                                   e.preventDefault();
-                                  if (r.machineId && r.conversationId && onOpenRunChat) {
-                                    onOpenRunChat(r.machineId, r.conversationId);
-                                  }
+                                  handleCronClick(r);
                                 }
                               }}
                               onMouseEnter={(e) => tipOpen(r.tip, e)}
@@ -1133,6 +1200,7 @@ export function DotRail({
                     key={`${art.title}-${i}`}
                     type="button"
                     className="hx-dot-tp__art"
+                    disabled={!art.messageId && !safeHref(art.url)}
                     onClick={() => openArtifact(art)}
                   >
                     <Icon name="file-text" size="sm" />

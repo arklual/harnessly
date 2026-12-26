@@ -288,11 +288,18 @@ export type TDeckPatchOp = (typeof DECK_PATCH_OP)[keyof typeof DECK_PATCH_OP];
 /**
  * A hand edit written into the board's source; `tpl` is the element's `data-dc-tpl`. A text op's `was` is the text
  * the person saw; a style, move or reset op's `was` is the element's fingerprint from the board's hover, select or
- * drag message. A mismatch is refused as `changed` unless exactly one element matches.
+ * drag message. Text edits require the same slot or a unique source id, plus matching original words.
  */
 export type TDeckPatch =
   /** `style`, when set, goes on the same element in the same write (a hand edit's size and colour). */
-  | { op: 'text'; tpl: number; was: string; html: string; style?: Record<string, string | null> }
+  | {
+      op: 'text';
+      tpl: number;
+      textKey?: string;
+      was: string;
+      html: string;
+      style?: Record<string, string | null>;
+    }
   /** null removes the property. */
   | { op: 'style'; tpl: number; was: string; style: Record<string, string | null> }
   /** Board pixels, written as `translate` in cqw; in px when the board says the block sits in a container (`px`). */

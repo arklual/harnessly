@@ -61,7 +61,7 @@ interface KpiMeta {
   delta: DeltaKind;
 }
 
-/** docs/hub/analytics.md, the table of the twelve. */
+/** docs/hub/analytics.md, the table of KPIs. */
 export const KPI: Record<ApiKpi, KpiMeta> = {
   money_per_mr: {
     id: 'moneyPerMr',
@@ -552,10 +552,25 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
     const win = chartWindow(period, isoDay(new Date()));
     const shift = daysBetween(period.from, compare.from);
     const before = { from: addDays(win.from, shift), to: addDays(win.to, shift) };
+    const current = contractGet<KpiSeriesResponse>(path, {
+      scope,
+      ...win,
+      by: 'day',
+      split: 'team',
+      markers: 'details',
+    });
+    // The comparison uses only the points. Older hubs ignore markers and need the extra
+    // request for change kinds only when the current series actually has markers.
     const [now, was, changes] = await Promise.all([
-      contractGet<KpiSeriesResponse>(path, { scope, ...win, by: 'day', split: 'team' }),
-      contractGet<KpiSeriesResponse>(path, { scope, ...before, by: 'day' }),
-      contractGet<ChangesResponse>(orgPath(c.org, '/changes'), { scope, ...win }),
+      current,
+      shift === 0
+        ? current
+        : contractGet<KpiSeriesResponse>(path, { scope, ...before, by: 'day', markers: 'none' }),
+      current.then(({ markers }) =>
+        markers.some((m) => !m.kind)
+          ? contractGet<ChangesResponse>(orgPath(c.org, '/changes'), { scope, ...win })
+          : null,
+      ),
     ]);
     const days = now.points.map((p) => p.day);
     // A bucket of too few sessions is a gap in the line, never a zero.
@@ -569,7 +584,7 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
     const at = days.indexOf(period.to);
     const periodTo = at < 0 ? Math.max(0, days.length - 1) : at;
     const previous = was.points.map((p) => value(p.value));
-    const byId = new Map(changes.changes.map((ch) => [ch.id, ch]));
+    const byId = new Map(changes?.changes.map((ch) => [ch.id, ch]));
     return {
       kpi,
       days,
@@ -580,13 +595,13 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
       periodFrom,
       periodTo,
       markers: now.markers.flatMap((m): Marker[] => {
-        const index = days.indexOf(m.at.slice(0, 10));
+        const index = days.indexOf(m.day ?? m.at.slice(0, 10));
         if (index < 0) return [];
-        const ch = byId.get(m.changeId);
+        const ch = m.kind ? m : byId.get(m.changeId);
         return [
           {
             id: m.changeId,
-            kind: ch ? CHANGE_KIND[ch.kind] : 'tool',
+            kind: ch?.kind ? CHANGE_KIND[ch.kind] : 'tool',
             title: m.title,
             index,
             detail: ch ? metaOf(ch) : undefined,

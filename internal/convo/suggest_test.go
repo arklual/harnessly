@@ -1,6 +1,7 @@
 package convo
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -25,6 +26,9 @@ func newHintRig(t *testing.T) *hintRig {
 	h.deps = func(d *Deps) {
 		d.NextPrompt = func() wire.NextPromptMode { return h.mode }
 		d.Suggester = func(ask SuggestAsk) (string, error) {
+			if !h.spare {
+				return "", ErrHintReserve
+			}
 			h.asks = append(h.asks, ask)
 			return h.answer, h.err
 		}
@@ -274,5 +278,127 @@ func TestWorkingTurnRefusesSuggestAndReturnChatUsesReturnAfter(t *testing.T) {
 	}
 	if p := h.record().NextPrompt; p == nil || p.Text != h.answer {
 		t.Fatalf("return hint not set: %+v", p)
+	}
+}
+
+func TestHintRetryOnceAndOnlyWhileCurrent(t *testing.T) {
+	for _, mode := range []string{"success", "failure", "stale"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newHintRig(t)
+			h.err = errors.New("timeout")
+			h.suggest()
+			h.waited()
+			if len(h.asks) != 1 {
+				t.Fatal(len(h.asks))
+			}
+			if mode == "success" {
+				h.err = nil
+			}
+			if mode == "stale" {
+				h.user("Другой вопрос")
+				h.tick(time.Second)
+			}
+			h.tick(hintGap + time.Second)
+			h.tick(hintGap + time.Second)
+			want := 2
+			if mode == "stale" {
+				want = 1
+			}
+			if len(h.asks) != want || (h.record().NextPrompt != nil) != (mode == "success") {
+				t.Fatalf("calls=%d hint=%v", len(h.asks), h.record().NextPrompt)
+			}
+		})
+	}
+}
+
+func TestHintFallbackAfterAnUnusableNativeLine(t *testing.T) {
+	h := newHintRig(t)
+	h.poke(func(c *conv) {
+		c.ghostOnScreen("Run a check", h.clock.Now())
+		if c.rec.NextPrompt != nil {
+			t.Fatal("terminal observation without a page request")
+		}
+	})
+	h.suggest()
+	h.poke(func(c *conv) {
+		for _, bad := range []string{"Продолжай", "Use s3cr3t here", "sudo command"} {
+			c.ghostOnScreen(bad, h.clock.Now())
+		}
+		if c.rec.NextPrompt != nil || c.hint.until.IsZero() {
+			t.Fatal("a filtered native line consumed the request")
+		}
+	})
+	h.waited()
+	if len(h.asks) != 1 || h.record().NextPrompt == nil || h.record().NextPrompt.By != wire.NextPromptByModel {
+		t.Fatalf("model calls = %d, hint = %+v", len(h.asks), h.record().NextPrompt)
+	}
+}
+
+func TestHintEverywherePreservesTheProviderAndProfile(t *testing.T) {
+	for _, provider := range []wire.Provider{wire.ProviderCodex, wire.ProviderAntigravity, wire.ProviderClaude} {
+		t.Run(string(provider), func(t *testing.T) {
+			h := newHintRig(t)
+			model := &wire.Model{ID: "selected", Profile: "account"}
+			h.poke(func(c *conv) {
+				// Keep the fixture transcript and vary just the routing of the finished turn.
+				c.rec.Provider, c.rec.Model = provider, model
+			})
+			h.suggest()
+			h.suggest()
+			h.waited()
+			if len(h.asks) != 1 || h.asks[0].Provider != provider || h.asks[0].Model != model {
+				t.Fatalf("routing or deduplication: %+v", h.asks)
+			}
+			if p := h.record().NextPrompt; p == nil || p.Text != h.answer || p.By != wire.NextPromptByModel {
+				t.Fatalf("hint = %+v", p)
+			}
+		})
+	}
+}
+
+func TestHintRetriesADeadlineOnceAndKeepsTheGap(t *testing.T) {
+	h := newHintRig(t)
+	h.err = context.DeadlineExceeded
+	h.suggest()
+	h.waited()
+	if len(h.asks) != 1 || h.record().NextPrompt != nil {
+		t.Fatal("a timeout should not be an answer")
+	}
+	h.tick(hintGap)
+	h.tick(time.Second)
+	h.tick(hintGap * 2)
+	if len(h.asks) != 2 || h.record().NextPrompt != nil {
+		t.Fatalf("expected a single retry, got %d attempts", len(h.asks))
+	}
+}
+
+func TestHintActionContextHasOnlyToolKindsAndStatus(t *testing.T) {
+	h := newHintRig(t)
+	h.tick(time.Second)
+	h.user("Проверь форму")
+	h.tick(time.Second)
+	h.tool("command-1", "echo private-argument")
+	h.line(`"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"command-1","content":"private-output","is_error":true}]}`)
+	h.say("Проверка пока не прошла")
+	h.turnEnd()
+	h.tick(time.Second)
+	h.suggest()
+	h.waited()
+	if len(h.asks) != 1 || h.asks[0].ActionContext != "ERROR command" {
+		t.Fatalf("unexpected action context: %+v", h.asks)
+	}
+}
+
+func TestHintReturnReconsidersAnEmptyTurnOnlyOnce(t *testing.T) {
+	h := newHintRig(t)
+	h.answer = ""
+	h.suggest()
+	h.waited()
+	h.tick(hintFresh + time.Minute)
+	h.suggest()
+	h.suggest()
+	h.tick(time.Second)
+	if len(h.asks) != 2 || h.asks[1].ReturnAfter < hintFresh {
+		t.Fatalf("expected one return call: %+v", h.asks)
 	}
 }

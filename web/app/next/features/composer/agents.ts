@@ -240,10 +240,30 @@ export const pickerAgentOf = (
   if (profile !== null)
     return provider === 'antigravity'
       ? null
-      : (pickerAgents(agents).find((a) => a.profile === profile) ?? null);
+      : (pickerAgents(agents).find((a) => a.provider === provider && a.profile === profile) ?? null);
   const agent = agents.find((a) => a.provider === provider);
   return agent ? pickerAgent(agent) : null;
 };
+
+/** Keep the reported identity visible while the machine catalogue is missing or out of date. */
+export const chatAgent = (
+  agents: readonly MachineAgent[],
+  provider: Provider,
+  profile?: string,
+): IPickerAgent =>
+  pickerAgentOf(agents, provider, profile) ?? {
+    provider,
+    profile,
+    name: profile ?? AGENT_NAMES[provider].name,
+    short: profile ?? AGENT_NAMES[provider].short,
+    models: [],
+    canSwitch: false,
+    available: false,
+    status: 'missing',
+  };
+
+export const supportedEffort = (model: AgentModel | null, effort: Effort | null): Effort | null =>
+  effort && model?.efforts.includes(effort) ? effort : null;
 
 // A full id as Claude's transcript names it: claude-opus-5-5, claude-sonnet-5-5-20261001, the [1m] suffix.
 const FULL_ID = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/;
@@ -251,7 +271,7 @@ const FULL_ID = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/;
 /** The listed model the id is: by its id, or a full id by its family's alias (claude-opus-5-5 is «opus»). */
 export const modelOf = (agent: IPickerAgent, model: string | null): AgentModel | null => {
   const exact = agent.models.find((m) => m.id === model);
-  if (exact || !model) return exact ?? null;
+  if (exact || !model || agent.provider !== 'claude' || agent.profile) return exact ?? null;
   const family = FULL_ID.exec(model)?.[1];
   return agent.models.find((m) => m.id === family) ?? null;
 };
@@ -284,7 +304,7 @@ export const firstChoice = (agent: IPickerAgent): IModelChoice => {
     provider: agent.provider,
     ...profileOf(agent),
     model: model.id,
-    effort: native ? connectionEffort(model) : model.defaultEffort,
+    effort: supportedEffort(model, native ? connectionEffort(model) : model.defaultEffort),
     ultracode: false,
   };
 };
@@ -311,7 +331,7 @@ export const withModel = (choice: IModelChoice, agent: IPickerAgent, model: Agen
   provider: agent.provider,
   ...profileOf(agent),
   model: model.id,
-  effort: choice.effort && model.efforts.includes(choice.effort) ? choice.effort : model.defaultEffort,
+  effort: supportedEffort(model, choice.effort) ?? supportedEffort(model, model.defaultEffort),
   ultracode: choice.ultracode && model.ultracode === true,
   ...modesOf(choice, model),
 });

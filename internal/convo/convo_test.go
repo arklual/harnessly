@@ -854,8 +854,8 @@ func TestTabFromLayout(t *testing.T) {
 		t.Fatalf("claude tab: %+v %v", got, ok)
 	}
 	codex := jsvalue.NewObject("id", "tab-x2", "panelType", "codex-cli",
-		"agentState", jsvalue.NewObject("providerId", "codex", "sessionId", "s-1", "jsonlPath", "/c.jsonl"))
-	if got, ok := TabFromLayout(codex, "/w", "meta"); !ok || got.TranscriptPath != "/c.jsonl" || got.AgentSessionID != "s-1" {
+		"agentState", jsvalue.NewObject("providerId", "codex", "sessionId", "s-1", "jsonlPath", "/c.jsonl", "summary", "Привет, братан"))
+	if got, ok := TabFromLayout(codex, "/w", "meta"); !ok || got.Title != "" || got.TranscriptPath != "/c.jsonl" || got.AgentSessionID != "s-1" {
 		t.Fatalf("codex tab: %+v", got)
 	}
 	if _, ok := TabFromLayout(jsvalue.NewObject("id", "tab-x3", "panelType", "terminal"), "/w", "meta"); ok {

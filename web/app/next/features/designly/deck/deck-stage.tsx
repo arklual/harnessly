@@ -228,6 +228,8 @@ const DeckStage = ({
   useEffect(() => {
     const away = prevSrc.current;
     prevSrc.current = src;
+    // B → a still loading C → B needs a new live message even though C was never promoted.
+    if (away !== src) promoted.current = null;
     const left = away === null ? undefined : elements.current.get(away);
     if (left && away !== null && away !== src) {
       onAway?.(left, away);

@@ -953,7 +953,11 @@ func (p *Proxy) answerRedirect(w *trackedWriter, r *http.Request, c *Claim, rt *
 		return true
 	}
 	nonce := newNonce()
-	writeOffer(w, nonce, offerPage(next, c.ParentOrigin, nonce))
+	pathSlot := ""
+	if c.PathPrefix != "" {
+		pathSlot = c.SlotOrigin
+	}
+	writeOffer(w, nonce, offerPage(next, c.ParentOrigin, nonce, pathSlot))
 	return true
 }
 

@@ -106,6 +106,9 @@
 .hx-turnend__why > .hx-err {
   color: var(--hx-fg-3);
 }
+.hx-turnend[data-exited] .hx-turnend__why > .hx-err {
+  color: inherit;
+}
 /* In a failed tool's card it takes the place of the output. */
 .hx-tool__out > .hx-err {
   display: block;

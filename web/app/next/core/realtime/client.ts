@@ -239,13 +239,14 @@ export class RealtimeClient {
     return () => {
       if (released) return;
       released = true;
-      this.release(ch);
+      // A refused channel may have been opened again before its old holder unmounted.
+      if (this.subs.get(ch) === sub) this.release(ch);
     };
   }
 
   /** A channel that exists from now on (conversation.create): subscribed from its first event (afterSeq 0). */
   subscribeNew(ch: Channel, epoch: string): () => void {
-    if (!this.subs.has(ch)) this.subs.set(ch, { refs: 0, cursor: { epoch, seq: 0 }, resyncing: false });
+    if (!this.subs.has(ch)) this.o.sink.noteCursor(this.machine, ch, { epoch, seq: 0 });
     return this.subscribe(ch);
   }
 
@@ -256,11 +257,11 @@ export class RealtimeClient {
   /** Asks for a held channel's snapshot again, whole (its state is doubted, not its events). */
   resnapshot(ch: Channel): void {
     const sub = this.subs.get(ch);
-    if (!sub || (this.conn.k !== 'live' && this.conn.k !== 'stale')) return;
+    if (!sub) return;
     this.o.sink.forgetResume(this.machine, ch);
     sub.cursor = null;
     sub.resyncing = false;
-    this.sendSub(ch);
+    if (this.conn.k === 'live' || this.conn.k === 'stale') this.sendSub(ch);
   }
 
   /**
@@ -277,12 +278,27 @@ export class RealtimeClient {
   }
 
   /** Resolves once the channel has shown seq (the effect of a command), or when it cannot any more. */
-  waitSeq(ch: Channel, seq: number): Promise<'seen' | 'gone'> {
+  waitSeq(ch: Channel, seq: number, timeoutMs: number): Promise<'seen' | 'gone' | 'late'> {
     const sub = this.subs.get(ch);
     if (!sub) return Promise.resolve('gone');
     if (sub.cursor && sub.cursor.epoch === this.epoch && sub.cursor.seq >= seq)
       return Promise.resolve('seen');
-    return new Promise((resolve) => this.waiters.push({ ch, seq, epoch: this.epoch, resolve }));
+    return new Promise((resolve) => {
+      const waiter: SeqWaiter = {
+        ch,
+        seq,
+        epoch: this.epoch,
+        resolve: (how) => {
+          this.o.clock.clearTimeout(timer);
+          resolve(how);
+        },
+      };
+      const timer = this.o.clock.setTimeout(() => {
+        this.waiters = this.waiters.filter((w) => w !== waiter);
+        resolve('late');
+      }, timeoutMs);
+      this.waiters.push(waiter);
+    });
   }
 
   // ---- the socket
@@ -395,7 +411,9 @@ export class RealtimeClient {
       sub.unreadable = 0;
       this.o.clock.clearTimeout(sub.retry);
       sub.retry = undefined;
-      if (!sub.cursor) sub.cursor = this.o.sink.resumeOf(this.machine, ch).cursor;
+      // The hub's offline copy may have replaced the feed or list since this socket stopped. Its old
+      // position then describes data the page no longer holds, even if the runtime kept the same epoch.
+      sub.cursor = this.o.sink.resumeOf(this.machine, ch).cursor;
       this.sendSub(ch);
     }
     this.schedulePing();
@@ -407,6 +425,8 @@ export class RealtimeClient {
     sub.cursor = { epoch: this.epoch, seq: s.seq };
     sub.resyncing = false;
     sub.refusals = 0;
+    this.o.clock.clearTimeout(sub.retry);
+    sub.retry = undefined;
     this.o.sink.snapshot(this.machine, s);
     this.o.sink.noteCursor(this.machine, s.ch, sub.cursor);
     this.settleWaiters((w) => w.ch === s.ch && w.seq <= s.seq, 'seen');
@@ -515,7 +535,6 @@ export class RealtimeClient {
     const { clock } = this.o;
     clock.clearTimeout(this.timers.stale);
     clock.clearTimeout(this.timers.dead);
-    if (this.conn.k === 'stale') this.setConn({ k: 'live', since: clock.now() });
     this.timers.stale = clock.setTimeout(() => {
       if (this.conn.k === 'live') this.setConn({ k: 'stale', since: clock.now() });
     }, STALE_MS);
@@ -524,6 +543,13 @@ export class RealtimeClient {
       this.drop();
       this.connect(1);
     }, DEAD_MS);
+    if (this.conn.k === 'stale') {
+      this.setConn({ k: 'live', since: clock.now() });
+      // A stalled socket can come back without a new welcome. Repair just the channels the copy replaced.
+      for (const [ch, sub] of this.subs) {
+        if (sub.cursor && !this.o.sink.resumeOf(this.machine, ch).cursor) this.resnapshot(ch);
+      }
+    }
   }
 
   /** Closes the socket without hearing about it. */

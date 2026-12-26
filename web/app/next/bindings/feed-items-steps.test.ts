@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ItemsBuilder } from '@/next/bindings/feed-items';
 import type { TurnItem } from '@/next/features/chat/types';
-import { applyConvSnapshot, dropConversationData } from '@/next/stores/conversation';
+import { applyConvSnapshot, applyTurnEntries, dropConversationData } from '@/next/stores/conversation';
 import type { Entry, Turn } from '@/next/protocol/v2';
 
 const CONV = 'tab-905';
@@ -79,6 +79,16 @@ describe('the steps a finished turn holds', () => {
     const item = turnOf(done(3, 1), [prompt, ran, answer]);
     expect(item.steps?.map((e) => e.id)).toEqual(['c:3#0']);
     expect(item.partial).toBe(true);
+  });
+
+  it('recovers the opener and earlier steps while the last tool is still visible', () => {
+    const live = { ...done(2, 1, 'live'), answerEntryId: null, endedAt: null, durationMs: null };
+    expect(turnOf(live, [ran]).partial).toBe(true);
+    applyTurnEntries(CONV, TURN, [prompt, said, ran]);
+    const restored = turnOf(live, [ran]);
+    expect(restored.prompt?.text).toBe('go');
+    expect(restored.steps?.map((e) => e.id)).toEqual([said.id, ran.id]);
+    expect(restored.partial).toBeUndefined();
   });
 
   it('a turn that holds every step is not', () => {

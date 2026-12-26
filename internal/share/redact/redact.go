@@ -1,4 +1,4 @@
-package share
+package redact
 
 import (
 	"math"
@@ -18,9 +18,9 @@ import (
 // value that is already a placeholder. Regular expressions are the previous runtime's, read with JavaScript's meaning
 // of \s, ".", ^ and $.
 
-// placeholder is what replaces a hidden value, in the runtime's language. The web page builds the same text
+// Placeholder is what replaces a hidden value, in the runtime's language. The web page builds the same text
 // (hl-share-redact.ts), so the two stay byte for byte equal per language.
-func placeholder(rule string) string {
+func Placeholder(rule string) string {
 	return locale.Pick("[hidden: "+rule+"]", "[скрыто: "+rule+"]")
 }
 
@@ -271,10 +271,10 @@ func (r *Redactor) applyRule(rule patternRule, text string) string {
 			r.count(rule.id)
 			if rule.keep {
 				if g := m.GroupByNumber(1); g != nil && len(g.Captures) > 0 {
-					return g.String() + placeholder(rule.id)
+					return g.String() + Placeholder(rule.id)
 				}
 			}
-			return placeholder(rule.id)
+			return Placeholder(rule.id)
 		}, -1, -1)
 		if err != nil {
 			return s
@@ -341,7 +341,7 @@ func (r *Redactor) hideKnown(text string) string {
 			break
 		}
 		b.WriteString(text[i:at])
-		b.WriteString(placeholder("known-secret"))
+		b.WriteString(Placeholder("known-secret"))
 		r.count("known-secret")
 		i = at + len(r.knownSecrets[best])
 	}
@@ -463,7 +463,7 @@ func (r *Redactor) hideHighEntropy(text string) string {
 		}
 		if j-i >= 32 && looksLikeSecret(text[i:j]) {
 			b.WriteString(text[last:i])
-			b.WriteString(placeholder("high-entropy"))
+			b.WriteString(Placeholder("high-entropy"))
 			r.count("high-entropy")
 			last = j
 		}

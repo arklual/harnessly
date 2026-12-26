@@ -59,6 +59,9 @@ func hookConfigFromEnv(configFile string) hookConfig {
 type keeperRef struct{ c *core }
 
 func (k keeperRef) HandleProviderEvent(p, s string, ev agents.Event, at *float64) bool {
+	if v := k.c.v2.Load(); v != nil && v.starter != nil && v.starter.staging(s, p, ev.AgentSession, ev.Kind == agents.SessionStart) {
+		return true
+	}
 	m := k.c.manager()
 	if m == nil {
 		return false
@@ -76,6 +79,9 @@ func (k keeperRef) HandleProviderEvent(p, s string, ev agents.Event, at *float64
 }
 
 func (k keeperRef) ApplyHookMeta(p, s string, meta status.HookMeta) (string, string, bool) {
+	if v := k.c.v2.Load(); v != nil && v.starter != nil && meta.SessionID != nil && v.starter.staging(s, p, meta.SessionID.Value(), meta.StartRollout) {
+		return "", "", false
+	}
 	if m := k.c.manager(); m != nil {
 		tab, state, ok := m.ApplyHookMeta(p, s, meta)
 		// The chat of the session follows the transcript the hook named.

@@ -1,5 +1,27 @@
 # Voice input
 
+## Live conversations with an agent
+
+Choose a provider under **Settings → Voice input → Voice mode**. The choice applies to the next call on that
+machine. The wave button in a chat starts a conversation. The chat's agent handles tasks and the voice reports
+the results. The microphone used for dictation has its own settings.
+
+- **ChatGPT subscription** uses the machine's Codex sign-in. This integration is unofficial.
+- **Gemini Live** uses `gemini-live-1`. Create a key in [Google AI Studio](https://aistudio.google.com/apikey)
+  and save it in the Gemini Live settings. You can replace or remove it there. The runtime keeps the key in
+  the machine's private provider store and sends it to Google when opening the call.
+- **OpenAI API key** uses the OpenAI key saved for speech.
+
+An explicit choice stays in effect even if the key is missing or a quota runs out. Until you choose, the previous
+ChatGPT subscription and OpenAI key fallback still apply. Saving a Gemini key on its own never starts a Gemini call.
+
+During a Gemini call, Google receives microphone audio, the conversation context (including the open chat or
+screen context, preferences and any enabled memory notes), and updates from the agent. On the free tier Google
+may use the data to improve its products. Check the [pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-live-1)
+and [your project's limits](https://aistudio.google.com/rate-limit) before using it with sensitive work.
+
+## Dictation
+
 The microphone in the message field records in the browser, the runtime turns the recording into text on the machine
 and the words appear in the field. Nothing leaves the machine: the audio is held in memory only, the text is not logged,
 and no service of ours or anyone else's is asked to recognize it.

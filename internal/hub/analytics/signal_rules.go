@@ -249,7 +249,7 @@ func (s *Service) toolErrorSignals(ctx context.Context, st store.Store, x *orgSc
 	if err != nil {
 		return nil, err
 	}
-	ks, err := kSessionsOf(ctx, st, x.loc, ss, true)
+	ks, err := kSessionsOf(ctx, st, "tool_errors", ss, true)
 	if err != nil {
 		return nil, err
 	}

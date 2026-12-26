@@ -1,10 +1,14 @@
-// Client-side lifecycle tracker for prompt suggestions (HRN-2244, HRN-2242).
-// Records real visibility (shown_at + dwell_ms), Tab/Esc interactions, and counterfactual actual_text
-// to this hub installation's /api/prompt-suggestions/events endpoint (best-effort, never blocks typing).
+// The text needed to compare a draft with its suggestion stays in this page.
+// Only the source, identifiers and outcome metrics go to this installation.
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { completeLine } from '@/next/bindings/prompt-reply';
 import { platformApi } from '@/platform/config';
+import { onReadsForgotten, readGeneration } from '@/next/stores/kept-reads';
 
 export type PromptSurface = 'chat_reply' | 'chat_return' | 'new_chat';
-
+export type PromptSource =
+  'harness_native' | 'small_model' | 'local' | 'metis_case' | 'metis_alert' | 'metis_trigger';
 export type PromptOutcome =
   | 'accepted_exact'
   | 'accepted_edited'
@@ -18,12 +22,11 @@ export interface ITargetSuggestionItem {
   id: string;
   text: string;
   surface: PromptSurface;
-  source: string;
+  source: 'metis_case' | 'metis_alert' | 'metis_trigger';
   sourceRef: string;
+  conversationId?: string;
   confidence: number;
-  safetyClass: string;
-  projectHint?: string;
-  reason?: string;
+  safetyClass: 'read_only';
   updatedAt: number;
 }
 
@@ -34,52 +37,39 @@ export interface IPromptEventPayload {
   turnId?: string;
   projectId?: string;
   surface: PromptSurface;
-  source?: string;
+  source: PromptSource;
   provider?: string;
   model?: string;
   sourceRef?: string;
-  suggestedText?: string;
-  actualText?: string;
   confidence?: number;
   safetyClass?: string;
-  skipReason?: string;
   outcome?: PromptOutcome;
   dwellMs?: number;
   timeToActionMs?: number;
   editRatio?: number;
-  generatedAt?: number;
+  generatedAt: number;
   shownAt?: number;
   resolvedAt?: number;
 }
 
 interface IActiveSuggestion {
-  id: string;
-  surface: PromptSurface;
-  machineId?: string;
-  conversationId?: string;
-  turnId?: string;
-  projectId?: string;
-  source?: string;
-  provider?: string;
-  model?: string;
-  sourceRef?: string;
-  suggestedText: string;
-  confidence?: number;
-  safetyClass?: string;
-  generatedAt: number;
-  shownAt: number;
+  meta: IPromptEventPayload;
+  text: string;
   visibleSince: number | null;
   dwellMs: number;
   takenAt: number | null;
-  resolved: boolean;
 }
 
 const activeByScope = new Map<string, IActiveSuggestion>();
+const MAX_ACTIVE = 64;
 
-const canFetch = (): boolean => typeof fetch === 'function';
+// Keys may reach a data attribute on the composer. Never put a private
+// work directory, a profile or the actual hint in the DOM as its identity.
+export const promptKey = (values: readonly unknown[]) =>
+  bytesToHex(sha256(new TextEncoder().encode(JSON.stringify(values))));
 
-export const postPromptEvent = (payload: IPromptEventPayload): void => {
-  if (!canFetch() || !payload.id) return;
+const postPromptEvent = (payload: IPromptEventPayload): void => {
+  if (typeof fetch !== 'function' || !payload.id) return;
   try {
     void fetch(`${platformApi()}/api/prompt-suggestions/events`, {
       method: 'POST',
@@ -93,188 +83,181 @@ export const postPromptEvent = (payload: IPromptEventPayload): void => {
   }
 };
 
+const validTarget = (item: unknown, surface: PromptSurface): item is ITargetSuggestionItem => {
+  if (!item || typeof item !== 'object') return false;
+  const v = item as Partial<ITargetSuggestionItem>;
+  return (
+    v.surface === surface &&
+    v.safetyClass === 'read_only' &&
+    (v.source === 'metis_case' || v.source === 'metis_alert' || v.source === 'metis_trigger') &&
+    typeof v.id === 'string' &&
+    /^[a-zA-Z0-9_:.-]{1,128}$/.test(v.id) &&
+    typeof v.sourceRef === 'string' &&
+    /^(case|trigger):[a-zA-Z0-9_.:-]{1,128}$/.test(v.sourceRef) &&
+    typeof v.confidence === 'number' &&
+    v.confidence >= 0.65 &&
+    v.confidence <= 1 &&
+    typeof v.updatedAt === 'number' &&
+    Number.isSafeInteger(v.updatedAt) &&
+    v.updatedAt > 0 &&
+    typeof v.text === 'string' &&
+    validPromptLine(v.text) &&
+    !/^[!/]/.test(v.text)
+  );
+};
+
+export const validPromptLine = (text: string): boolean =>
+  text.length <= 800 &&
+  completeLine(text) &&
+  !!text.trim() &&
+  text.trim() === text &&
+  [...text].length <= 400 &&
+  !/[\p{Cc}\p{Zl}\p{Zp}\uFFFD]/u.test(text) &&
+  !/\p{Cf}/u.test(text.replaceAll('\u200d', '')) &&
+  !/(?:https?:\/\/|-----BEGIN |[a-z]+:\/\/|(?:bearer|password|token|secret|api[_-]?key)\s*[:= ]\s*\S{6,}|(?:gh[pousr]_|glpat-|sk-)[\w-]{15,})/i.test(
+    text,
+  );
+
 export const fetchTargetSuggestions = async (params: {
   conversationId?: string | null;
   projectId?: string | null;
-  cwd?: string | null;
   limit?: number;
   signal?: AbortSignal;
 }): Promise<ITargetSuggestionItem[]> => {
-  if (!canFetch()) return [];
+  if (typeof fetch !== 'function') return [];
   const q = new URLSearchParams();
   if (params.conversationId) q.set('conversationId', params.conversationId);
-  if (params.projectId) q.set('projectId', params.projectId);
-  if (params.cwd) q.set('cwd', params.cwd);
+  else if (params.projectId) q.set('projectId', params.projectId);
   if (params.limit) q.set('limit', String(params.limit));
-  const suffix = q.toString();
   try {
-    const res = await fetch(`${platformApi()}/api/prompt-suggestions/target${suffix ? `?${suffix}` : ''}`, {
+    const res = await fetch(`${platformApi()}/api/prompt-suggestions/target?${q}`, {
       method: 'GET',
+      cache: 'no-store',
       credentials: 'same-origin',
       signal: params.signal,
     });
     if (!res.ok) return [];
-    const data = (await res.json()) as { items?: ITargetSuggestionItem[] };
-    return Array.isArray(data.items) ? data.items : [];
+    const data = (await res.json()) as { items?: unknown[] };
+    const surface = params.conversationId ? 'chat_return' : 'new_chat';
+    return Array.isArray(data.items)
+      ? data.items.filter(
+          (item): item is ITargetSuggestionItem =>
+            validTarget(item, surface) && item.conversationId === (params.conversationId ?? undefined),
+        )
+      : [];
   } catch {
     return [];
   }
 };
 
-const flushDwell = (s: IActiveSuggestion, now: number): number => {
-  if (s.visibleSince !== null) {
-    s.dwellMs += Math.max(0, now - s.visibleSince);
-    s.visibleSince = document.visibilityState === 'visible' ? now : null;
-  }
-  return s.dwellMs;
+const hide = (entry: IActiveSuggestion, now: number) => {
+  if (entry.visibleSince === null) return;
+  entry.dwellMs += Math.max(0, now - entry.visibleSince);
+  entry.visibleSince = null;
 };
 
-/** Starts tracking a displayed suggestion for a scope (conversation id or 'new_chat'). */
-export const trackSuggestionShown = (
-  scope: string,
-  meta: Omit<IActiveSuggestion, 'shownAt' | 'visibleSince' | 'dwellMs' | 'takenAt' | 'resolved'>,
-): void => {
-  const prev = activeByScope.get(scope);
-  if (prev && prev.id === meta.id) return;
-  const now = Date.now();
-  const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
-  const entry: IActiveSuggestion = {
-    ...meta,
-    shownAt: visible ? now : 0,
-    visibleSince: visible ? now : null,
-    dwellMs: 0,
-    takenAt: null,
-    resolved: false,
+/** Called by the actually offered row, after composer, popup and voice guards. */
+export const observePrompt = (scope: string, meta: IPromptEventPayload, text: string) => {
+  // The hub upserts by id alone (128 bytes). Case ids repeat on other
+  // machines, and a long conversation/turn pair may exceed the wire budget.
+  // Never include the in-memory scope (it may contain a private path) or text.
+  const id = promptKey([
+    meta.machineId,
+    meta.projectId,
+    meta.conversationId,
+    meta.turnId,
+    meta.provider,
+    meta.model,
+    meta.id,
+  ]);
+  const version = readGeneration();
+  const update = () => {
+    if (version !== readGeneration()) return;
+    const now = Date.now();
+    const prev = activeByScope.get(scope);
+    if (document.visibilityState !== 'visible') {
+      if (prev?.meta.id === id) hide(prev, now);
+      return;
+    }
+    if (prev?.meta.id === id) {
+      if (prev.visibleSince === null && prev.takenAt === null) prev.visibleSince = now;
+      return;
+    }
+    const shown = { ...meta, id, shownAt: now };
+    activeByScope.set(scope, { meta: shown, text, visibleSince: now, dwellMs: 0, takenAt: null });
+    if (activeByScope.size > MAX_ACTIVE) activeByScope.delete(activeByScope.keys().next().value!);
+    postPromptEvent(shown);
   };
-  activeByScope.set(scope, entry);
-  if (visible) {
-    postPromptEvent({
-      id: entry.id,
-      machineId: entry.machineId,
-      conversationId: entry.conversationId,
-      turnId: entry.turnId,
-      projectId: entry.projectId,
-      surface: entry.surface,
-      source: entry.source,
-      provider: entry.provider,
-      model: entry.model,
-      sourceRef: entry.sourceRef,
-      suggestedText: entry.suggestedText,
-      confidence: entry.confidence,
-      safetyClass: entry.safetyClass,
-      generatedAt: entry.generatedAt,
-      shownAt: entry.shownAt,
-    });
-  }
-};
-
-export const updateSuggestionVisibility = (scope: string, visible: boolean): void => {
-  const entry = activeByScope.get(scope);
-  if (!entry || entry.resolved) return;
-  const now = Date.now();
-  if (visible) {
-    if (entry.shownAt === 0) entry.shownAt = now;
-    if (entry.visibleSince === null) entry.visibleSince = now;
-  } else if (entry.visibleSince !== null) {
-    entry.dwellMs += Math.max(0, now - entry.visibleSince);
-    entry.visibleSince = null;
-  }
+  update();
+  document.addEventListener('visibilitychange', update);
+  return () => {
+    document.removeEventListener('visibilitychange', update);
+    const entry = activeByScope.get(scope);
+    if (entry?.meta.id === id) hide(entry, Date.now());
+  };
 };
 
 export const markSuggestionTaken = (scope: string): void => {
   const entry = activeByScope.get(scope);
-  if (!entry || entry.resolved) return;
+  if (!entry || entry.takenAt !== null) return;
+  entry.takenAt = Date.now();
+  hide(entry, entry.takenAt);
+};
+
+const resolve = (
+  scope: string,
+  entry: IActiveSuggestion,
+  outcome: PromptOutcome,
+  editRatio?: number,
+  conversationId?: string,
+) => {
   const now = Date.now();
-  flushDwell(entry, now);
-  entry.takenAt = now;
+  hide(entry, now);
+  activeByScope.delete(scope);
+  postPromptEvent({
+    ...entry.meta,
+    conversationId: conversationId ?? entry.meta.conversationId,
+    outcome,
+    dwellMs: entry.dwellMs,
+    timeToActionMs: Math.max(0, (entry.takenAt ?? now) - (entry.meta.shownAt ?? now)),
+    editRatio,
+    resolvedAt: now,
+  });
 };
 
 export const markSuggestionDismissed = (scope: string): void => {
   const entry = activeByScope.get(scope);
-  if (!entry || entry.resolved) return;
-  const now = Date.now();
-  const dwellMs = flushDwell(entry, now);
-  entry.resolved = true;
-  postPromptEvent({
-    id: entry.id,
-    machineId: entry.machineId,
-    conversationId: entry.conversationId,
-    turnId: entry.turnId,
-    projectId: entry.projectId,
-    surface: entry.surface,
-    source: entry.source,
-    provider: entry.provider,
-    model: entry.model,
-    sourceRef: entry.sourceRef,
-    suggestedText: entry.suggestedText,
-    confidence: entry.confidence,
-    safetyClass: entry.safetyClass,
-    outcome: 'dismissed_esc',
-    dwellMs,
-    timeToActionMs: entry.shownAt > 0 ? Math.max(0, now - entry.shownAt) : 0,
-    generatedAt: entry.generatedAt,
-    shownAt: entry.shownAt,
-    resolvedAt: now,
-  });
+  if (entry) resolve(scope, entry, 'dismissed_esc');
 };
 
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 
-const computeEditRatio = (suggested: string, actual: string): number => {
-  const a = norm(suggested);
-  const b = norm(actual);
-  if (!a && !b) return 0;
-  if (a === b) return 0;
-  const maxLen = Math.max(a.length, b.length);
-  if (maxLen === 0) return 0;
-  // Shared prefix/word overlap approximation for fast client-side edit distance ratio.
+export const reportPromptSubmitted = (
+  scope: string,
+  actualText: string,
+  conversationId?: string,
+): string | undefined => {
+  const entry = activeByScope.get(scope);
+  if (!entry) return;
+  const a = norm(entry.text);
+  const b = norm(actualText);
   let prefix = 0;
   while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
-  return Math.round(Math.max(0, Math.min(1, 1 - prefix / maxLen)) * 100) / 100;
-};
-
-/** Resolves the active suggestion for a scope when the user submits a prompt (with counterfactual actualText). */
-export const reportPromptSubmitted = (scope: string, actualText: string, conversationId?: string): void => {
-  const entry = activeByScope.get(scope);
-  if (!entry || entry.resolved) return;
-  const now = Date.now();
-  const dwellMs = flushDwell(entry, now);
-  entry.resolved = true;
-  const cleanActual = actualText.trim();
-  const ratio = computeEditRatio(entry.suggestedText, cleanActual);
-  let outcome: PromptOutcome;
-  if (entry.takenAt !== null) {
-    if (!cleanActual) outcome = 'accepted_abandoned';
-    else outcome = ratio <= 0.05 ? 'accepted_exact' : 'accepted_edited';
-  } else {
-    outcome = ratio <= 0.05 && cleanActual !== '' ? 'accepted_exact' : 'overridden';
-  }
-  postPromptEvent({
-    id: entry.id,
-    machineId: entry.machineId,
-    conversationId: conversationId ?? entry.conversationId,
-    turnId: entry.turnId,
-    projectId: entry.projectId,
-    surface: entry.surface,
-    source: entry.source,
-    provider: entry.provider,
-    model: entry.model,
-    sourceRef: entry.sourceRef,
-    suggestedText: entry.suggestedText,
-    actualText: cleanActual.slice(0, 1000),
-    confidence: entry.confidence,
-    safetyClass: entry.safetyClass,
-    outcome,
-    dwellMs,
-    timeToActionMs: entry.shownAt > 0 ? Math.max(0, (entry.takenAt ?? now) - entry.shownAt) : 0,
-    editRatio: ratio,
-    generatedAt: entry.generatedAt,
-    shownAt: entry.shownAt,
-    resolvedAt: now,
-  });
-  activeByScope.delete(scope);
+  const ratio = Math.round((1 - prefix / Math.max(1, a.length, b.length)) * 100) / 100;
+  const outcome =
+    a === b
+      ? 'accepted_exact'
+      : entry.takenAt === null
+        ? 'overridden'
+        : b
+          ? 'accepted_edited'
+          : 'accepted_abandoned';
+  resolve(scope, entry, outcome, ratio, conversationId);
+  return entry.meta.sourceRef;
 };
 
 export const forgetPromptTelemetry = (): void => {
   activeByScope.clear();
 };
+
+onReadsForgotten(forgetPromptTelemetry);

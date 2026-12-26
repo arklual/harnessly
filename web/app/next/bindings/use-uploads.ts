@@ -3,6 +3,7 @@
 // on silence).
 import { useCallback, useEffect, useEffectEvent, useMemo } from 'react';
 import { createKeyedStore, flush, useKey } from '@/next/core/store';
+import { onReadsForgotten } from '@/next/stores/kept-reads';
 import {
   newUploadSession,
   UPLOAD_FAILURE,
@@ -85,6 +86,13 @@ const localRows = createKeyedStore<DraftKey, ILocal[]>();
 const NO_ROWS: readonly ILocal[] = [];
 const hashQueues = new Map<DraftKey, Promise<void>>();
 const fittedImages = new WeakMap<File, { limit: number; file: File }>();
+
+onReadsForgotten(() => {
+  for (const key of [...localRows.keys()])
+    for (const row of localRows.get(key) ?? NO_ROWS) removeLocal(key, row.id);
+  hashQueues.clear();
+  contentsOf.clear();
+});
 
 function removeLocal(key: DraftKey, id: string): void {
   const rows = localRows.get(key);
@@ -204,6 +212,7 @@ export function useUploads(
         ? keepInHub(machine, file, (sent, total) => progressOf(id, sent, total, mark), abort.signal).then(
             (kept) =>
               !kept.ok &&
+              !abort.signal.aborted &&
               kept.code !== UPLOAD_FAILURE.aborted &&
               kept.code !== UPLOAD_FAILURE.tooLarge &&
               connectionStore.get(machine)?.k === 'live'
@@ -362,8 +371,10 @@ export function useUploads(
   );
 
   const reset = useCallback(() => {
-    for (const row of localRows.get(key) ?? NO_ROWS) removeLocal(key, row.id);
-  }, [key]);
+    // The creation acknowledgement belongs to the field that submitted,
+    // never to files picked later in another tab or retried in the meantime.
+    for (const row of local) if (localRows.get(key)?.includes(row)) removeLocal(key, row.id);
+  }, [key, local]);
 
   // A picture marked in the editor (features/image-edit) comes as a file picked with «+»; one marked from an
   // attachment of this field takes its place.

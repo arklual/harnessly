@@ -396,15 +396,18 @@ type DeckPatchRequest struct {
 	Artifact string `json:"artifact"`
 	Page     string `json:"page"`
 	// File names a board of the project (at its root) instead of a deck page: a canvas board has no page of its own.
-	File  string             `json:"file,omitempty"`
-	Tpl   int                `json:"tpl"`
-	Op    DeckPatchOp        `json:"op"`
-	Was   *string            `json:"was,omitempty"`
-	HTML  *string            `json:"html,omitempty"`
-	Style map[string]*string `json:"style,omitempty"`
-	X     *float64           `json:"x,omitempty"`
-	Y     *float64           `json:"y,omitempty"`
-	Unit  string             `json:"unit,omitempty"`
+	File string      `json:"file,omitempty"`
+	Tpl  int         `json:"tpl"`
+	Op   DeckPatchOp `json:"op"`
+	// TextKey is optional for older clients. A static, unique source id can
+	// follow a renumbered element. Without one only the original slot is safe.
+	TextKey string             `json:"textKey,omitempty"`
+	Was     *string            `json:"was,omitempty"`
+	HTML    *string            `json:"html,omitempty"`
+	Style   map[string]*string `json:"style,omitempty"`
+	X       *float64           `json:"x,omitempty"`
+	Y       *float64           `json:"y,omitempty"`
+	Unit    string             `json:"unit,omitempty"`
 	// image: Src is the picture's path in the project (assets/<name>-<n>.png). An img gets it as its src, any other
 	// element as a covering background-image. Prompt and Job are remembered on the element (data-gen-prompt,
 	// data-gen-job); Was is the element's fingerprint, as for style.

@@ -350,6 +350,7 @@ export interface ISidebarApps {
 
 /** The plain ChatGPT chats (HRN-1442): they stand among the chats of their day, not in a section of their own. */
 export interface ISidebarGpt {
+  machine: string;
   rows: readonly { id: string; title: string; updatedAt: number }[];
   /** The ChatGPT chat on screen. */
   current: string | null;
@@ -619,7 +620,7 @@ const GptRow = ({
 }) => {
   const title = row.title || t('next.chatgpt.newChat');
   // The talk going on in this chat is lit as an agent chat's is (chat-row.tsx).
-  const voice = useRowVoice(gptConv(row.id));
+  const voice = useRowVoice(gptConv(row.id, gpt.machine));
   const mascot = useVoiceMascot();
   const menuActions = useMenuActions();
   const [renaming, setRenaming] = useState<{ saving: boolean } | null>(null);
@@ -1552,7 +1553,7 @@ const Sidebar = ({
   const inboxShown =
     inbox === null
       ? []
-      : [INBOX.attention, INBOX.recent, INBOX.older, INBOX.working]
+      : [INBOX.attention, INBOX.recent, INBOX.working, INBOX.older]
           .map((id) => ({
             id,
             chats: inbox.find((section) => section.id === id)?.chats ?? [],
@@ -1563,6 +1564,51 @@ const Sidebar = ({
             ),
           }))
           .filter((section) => section.chats.length > 0 || section.gptRows.length > 0);
+  const inboxGroup = ({ id, chats: ofSection, gptRows }: (typeof inboxShown)[number]) => {
+    const open = inboxChoice.get(id) ?? !INBOX_FOLDED.has(id);
+    const head = cascade;
+    cascade += 1 + ofSection.length;
+    return (
+      <section
+        key={id}
+        className="hx-group"
+        data-inbox={id}
+        aria-expanded={open}
+        aria-label={INBOX_LABEL[id]}
+      >
+        <button
+          type="button"
+          className="hx-group__label hx-enter"
+          data-enter="up"
+          data-eb="560"
+          data-i={Math.min(head, 24)}
+          aria-expanded={open}
+          onClick={() => setInboxChoice((current) => new Map(current).set(id, !open))}
+        >
+          {INBOX_LABEL[id]}
+          <span className="hx-group__count">{ofSection.length + gptRows.length}</span>
+          <Icon name="chevron-down" size="sm" className="hx-group__chev" />
+        </button>
+        {!open && id !== INBOX.older && (
+          <div className="hx-nav__peek">
+            {renderRows(
+              ofSection.filter((chat) => chat.id === currentId),
+              ROW_VARIANT.item,
+            )}
+          </div>
+        )}
+        <div className="hx-group__body" inert={!open}>
+          <div>
+            {renderRows(ofSection, ROW_VARIANT.item, (i) => ({ base: '560', index: head + 1 + i }))}
+            {gpt &&
+              gptRows.map((row) => (
+                <GptRow key={row.id} row={row} current={row.id === gpt.current} gpt={gpt} />
+              ))}
+          </div>
+        </div>
+      </section>
+    );
+  };
 
   return (
     <aside
@@ -1733,51 +1779,7 @@ const Sidebar = ({
             {!inboxShown.some((s) => s.id === INBOX.attention || s.id === INBOX.recent) && (
               <div className="hx-inbox-clear">{t('next.sidebar.inbox.clear')}</div>
             )}
-            {inboxShown.map(({ id, chats: ofSection, gptRows }) => {
-              const open = inboxChoice.get(id) ?? !INBOX_FOLDED.has(id);
-              const head = cascade;
-              cascade += 1 + ofSection.length;
-              return (
-                <section
-                  key={id}
-                  className="hx-group"
-                  data-inbox={id}
-                  aria-expanded={open}
-                  aria-label={INBOX_LABEL[id]}
-                >
-                  <button
-                    type="button"
-                    className="hx-group__label hx-enter"
-                    data-enter="up"
-                    data-eb="560"
-                    data-i={Math.min(head, 24)}
-                    aria-expanded={open}
-                    onClick={() => setInboxChoice((current) => new Map(current).set(id, !open))}
-                  >
-                    {INBOX_LABEL[id]}
-                    <span className="hx-group__count">{ofSection.length + gptRows.length}</span>
-                    <Icon name="chevron-down" size="sm" className="hx-group__chev" />
-                  </button>
-                  {!open && id !== INBOX.older && (
-                    <div className="hx-nav__peek">
-                      {renderRows(
-                        ofSection.filter((chat) => chat.id === currentId),
-                        ROW_VARIANT.item,
-                      )}
-                    </div>
-                  )}
-                  <div className="hx-group__body" inert={!open}>
-                    <div>
-                      {renderRows(ofSection, ROW_VARIANT.item, (i) => ({ base: '560', index: head + 1 + i }))}
-                      {gpt &&
-                        gptRows.map((row) => (
-                          <GptRow key={row.id} row={row} current={row.id === gpt.current} gpt={gpt} />
-                        ))}
-                    </div>
-                  </div>
-                </section>
-              );
-            })}
+            {inboxShown.filter((section) => section.id !== INBOX.older).map(inboxGroup)}
           </section>
         )}
         {!inboxMode && sections && sections.apps.length > 0 && (
@@ -1920,6 +1922,8 @@ const Sidebar = ({
             })}
         </div>
         {storedGroup('later')}
+        {/* The older ones are the least likely to be needed: under what is put off, over what is done with. */}
+        {inboxShown.filter((section) => section.id === INBOX.older).map(inboxGroup)}
         {storedGroup('archived')}
       </div>
 

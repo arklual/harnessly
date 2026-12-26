@@ -4,27 +4,31 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/share/redact"
 )
 
 // TargetSuggestion is a precomputed, ready-to-show Tab prompt candidate (HRN-2242).
 type TargetSuggestion struct {
-	ID          string  `json:"id"`
-	Text        string  `json:"text"`
-	Surface     string  `json:"surface"` // new_chat | chat_return
-	Source      string  `json:"source"`  // metis_case | metis_alert | metis_trigger
-	SourceRef   string  `json:"sourceRef"`
-	Confidence  float64 `json:"confidence"`
-	SafetyClass string  `json:"safetyClass"`
-	ProjectHint string  `json:"projectHint,omitempty"`
-	Reason      string  `json:"reason,omitempty"`
-	UpdatedAt   int64   `json:"updatedAt"`
+	ID             string  `json:"id"`
+	Text           string  `json:"text"`
+	Surface        string  `json:"surface"` // new_chat | chat_return
+	Source         string  `json:"source"`  // metis_case | metis_alert | metis_trigger
+	SourceRef      string  `json:"sourceRef"`
+	ConversationID string  `json:"conversationId,omitempty"`
+	Confidence     float64 `json:"confidence"`
+	SafetyClass    string  `json:"safetyClass"`
+	ProjectHint    string  `json:"-"` // local ranking only, never expose unfiltered source titles
+	Reason         string  `json:"reason,omitempty"`
+	UpdatedAt      int64   `json:"updatedAt"`
 }
 
 // TargetQuery scopes target suggestion lookup.
@@ -36,15 +40,14 @@ type TargetQuery struct {
 }
 
 const (
-	targetCacheTTL           = 2 * time.Minute
-	targetSettledWindow      = 12 * time.Hour
-	targetCalibrationWindow  = 30 * 24 * time.Hour
-	defaultPromptConfidence  = 0.65
-	minCalibratedConfidence  = 0.55
-	maxCalibratedConfidence  = 0.78
-	minCalibrationSamples    = 15
-	maxTargetPromptRunes     = 160
-	maxPreferenceSummaryRune = 400
+	targetCacheTTL          = 2 * time.Minute
+	targetSettledWindow     = 12 * time.Hour
+	targetCalibrationWindow = 30 * 24 * time.Hour
+	defaultPromptConfidence = 0.65
+	minCalibratedConfidence = 0.55
+	maxCalibratedConfidence = 0.78
+	minCalibrationSamples   = 15
+	maxTargetPromptRunes    = 160
 )
 
 type targetCacheEntry struct {
@@ -190,7 +193,7 @@ func (s *Service) computeGlobalTargets(ctx context.Context, userID string, now t
 		reason := "next_step"
 		base := 0.72 + float64(min(f.Importance, 5))*0.03
 		if f.Overdue {
-			prefix = "Закрой просроченное"
+			prefix = "Разбери просроченную задачу"
 			reason = "blocker"
 			base += 0.12
 		} else if f.Due > 0 {
@@ -232,7 +235,13 @@ func (s *Service) computeGlobalTargets(ctx context.Context, userID string, now t
 	})
 
 	out := make([]TargetSuggestion, 0, min(len(candidates), 5))
+	texts := make(map[string]bool)
 	for _, c := range candidates {
+		key := strings.ToLower(c.item.Text)
+		if texts[key] {
+			continue
+		}
+		texts[key] = true
 		out = append(out, c.item)
 		if len(out) >= 5 {
 			break
@@ -261,24 +270,25 @@ func (s *Service) chatReturnSuggestions(ctx context.Context, userID, conversatio
 			continue
 		}
 		ref := "case:" + c.ID
-		if settled[ref] == store.PromptOutcomeDismissedEsc {
+		if settled[ref] != "" {
 			continue
 		}
-		text := buildTargetPrompt("Продолжи по делу", c.Title, c.State.AttentionWhy)
+		text := buildTargetPrompt("Проверь, что изменилось по делу", c.Title, c.State.AttentionWhy)
 		if text == "" {
 			continue
 		}
 		out = append(out, TargetSuggestion{
-			ID:          fmt.Sprintf("ret:%s:%d", c.ID, c.State.UpdatedAt),
-			Text:        text,
-			Surface:     store.PromptSurfaceChatReturn,
-			Source:      "metis_case",
-			SourceRef:   ref,
-			Confidence:  0.78,
-			SafetyClass: "read_only",
-			ProjectHint: c.Title,
-			Reason:      "next_step",
-			UpdatedAt:   c.State.UpdatedAt,
+			ID:             fmt.Sprintf("ret:%s:%d", c.ID, c.State.UpdatedAt),
+			Text:           text,
+			Surface:        store.PromptSurfaceChatReturn,
+			ConversationID: conversationID,
+			Source:         "metis_case",
+			SourceRef:      ref,
+			Confidence:     0.78,
+			SafetyClass:    "read_only",
+			ProjectHint:    c.Title,
+			Reason:         "next_step",
+			UpdatedAt:      c.State.UpdatedAt,
 		})
 		if len(out) >= limit {
 			break
@@ -287,7 +297,23 @@ func (s *Service) chatReturnSuggestions(ctx context.Context, userID, conversatio
 	return out, nil
 }
 
+var sensitiveTarget = regexp.MustCompile(`(?i)://|(?:bearer|password|token|secret|api[_-]?key)\s*[:= ]\s*\S{6,}|-----BEGIN |[\w.+-]+@[\w.-]+\.[a-z]{2,}`)
+
 func buildTargetPrompt(prefix, title, detail string) string {
+	// Case titles and details originate outside the composer. Validate before
+	// clipping a credential or collapsing a hidden bidi/control character.
+	if len(title)+len(detail) > 16<<10 {
+		return ""
+	}
+	raw := title + " " + detail
+	if sensitiveTarget.MatchString(raw) || strings.ContainsFunc(raw, func(r rune) bool {
+		return unicode.Is(unicode.Cf, r) && r != '\u200d' || r == unicode.ReplacementChar || unicode.IsControl(r) && !unicode.IsSpace(r)
+	}) {
+		return ""
+	}
+	if redact.NewRedactor(redact.RedactorConfig{}).Redact(raw) != raw {
+		return ""
+	}
 	title = cleanOneLine(title)
 	detail = cleanOneLine(detail)
 	if title == "" && detail == "" {
@@ -407,50 +433,22 @@ func SourceAffinity(ctx context.Context, db store.Store, userID string, sinceMs 
 	return out, nil
 }
 
-// BuildPreferenceSummary creates a compact (<=400 runes) summary of accepted/edited/overridden prompt patterns for Metis/suggester.
+// PromptPreferenceSummary is safe to show even on installations with
+// historical free-text rows. Preferences only need aggregate outcomes.
+func PromptPreferenceSummary(stats store.PromptSuggestionStats) string {
+	accepted := stats.AcceptedExact + stats.AcceptedEdited
+	if accepted+stats.Overridden+stats.DismissedEsc == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Принято %d, из них с правками %d. Свой вариант %d, отклонено %d.",
+		accepted, stats.AcceptedEdited, stats.Overridden, stats.DismissedEsc)
+}
+
+// BuildPreferenceSummary returns aggregate feedback without reading any chat text.
 func BuildPreferenceSummary(ctx context.Context, db store.Store, userID string, sinceMs int64) (string, error) {
-	rows, err := db.ListPromptSuggestions(ctx, userID, "", "", sinceMs, 100)
+	stats, err := db.PromptSuggestionStatsFor(ctx, userID, sinceMs)
 	if err != nil {
 		return "", err
 	}
-	var accepted, overridden []string
-	for _, r := range rows {
-		switch r.Outcome {
-		case store.PromptOutcomeAcceptedExact, store.PromptOutcomeAcceptedEdited:
-			if len(accepted) < 3 {
-				text := r.ActualText
-				if text == "" {
-					text = r.SuggestedText
-				}
-				if text = clipRunes(cleanOneLine(text), 70); text != "" {
-					accepted = append(accepted, text)
-				}
-			}
-		case store.PromptOutcomeOverridden:
-			if len(overridden) < 2 && r.ActualText != "" {
-				if text := clipRunes(cleanOneLine(r.ActualText), 70); text != "" {
-					overridden = append(overridden, text)
-				}
-			}
-		}
-		if len(accepted) >= 3 && len(overridden) >= 2 {
-			break
-		}
-	}
-	if len(accepted) == 0 && len(overridden) == 0 {
-		return "", nil
-	}
-	var b strings.Builder
-	if len(accepted) > 0 {
-		b.WriteString("Часто принимает: ")
-		b.WriteString(strings.Join(accepted, "; "))
-	}
-	if len(overridden) > 0 {
-		if b.Len() > 0 {
-			b.WriteString(". ")
-		}
-		b.WriteString("Часто пишет сам: ")
-		b.WriteString(strings.Join(overridden, "; "))
-	}
-	return clipRunes(b.String(), maxPreferenceSummaryRune), nil
+	return PromptPreferenceSummary(stats), nil
 }

@@ -2587,10 +2587,23 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hx-deck *:not(.hx-deck-toast),
-  .hx-deck {
+  .hx-deck,
+  .hx-deck *,
+  .hx-deck *::before,
+  .hx-deck *::after {
     transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  .hx-deck .hx-deck__spin {
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+  /* The notice has its own timer. A one-frame fade-out would hide the message immediately. */
+  .hx-deck-toast {
+    animation: none !important;
   }
 }
 

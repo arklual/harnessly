@@ -186,6 +186,20 @@ describe('DeckStage', () => {
     expect(onReady).toHaveBeenCalledWith({ w: 1920, h: 1080, steps: 2 });
   });
 
+  it('sends live again when turning back before a cold slide finishes loading', () => {
+    const view = open([B]);
+    fireEvent.load(frameOf(B)!);
+    drawn(B);
+    view.rerender(ui(B, [A]));
+    const retained = frameOf(B);
+    view.rerender(ui(C, [A, B]));
+    expect(onAway).toHaveBeenCalledWith(retained, B);
+    onLoad.mockClear();
+    view.rerender(ui(B, [A, C]));
+    expect(frameOf(B)).toBe(retained);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+  });
+
   it('starts no new frame while warming is off, and keeps those it has', () => {
     const view = open([B]);
     fireEvent.load(frameOf(B)!);

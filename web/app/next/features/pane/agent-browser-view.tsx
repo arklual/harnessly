@@ -9,7 +9,11 @@ import { pagePoint, type IBrowserTab, type IViewport } from './agent-browser-fra
 import { useBrowserSocket } from './agent-browser-socket';
 import { LoginBanner } from '@/next/features/browser/login-banner';
 import { useChatPaneView } from '@/next/stores/pane-state';
-import { OPEN_URL_VIEW, type IOpenUrlAsk } from '@/next/features/browser/open-in-agent-browser';
+import {
+  MANAGE_TABS_VIEW,
+  OPEN_URL_VIEW,
+  type IOpenUrlAsk,
+} from '@/next/features/browser/open-in-agent-browser';
 
 const presets: IViewport[] = [
   { mode: 'fixed', w: 1280, h: 800, dpr: 1 },
@@ -223,6 +227,13 @@ export default function AgentBrowserView({
     firstOption !== undefined && firstOption >= 0
       ? firstOption
       : menu?.options.findIndex((option) => !option.disabled);
+  const [manage, setManage] = useChatPaneView(conv ?? null, MANAGE_TABS_VIEW, false);
+  const otherTabs = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!manage || !tabs.tabs.length) return;
+    if (otherTabs.current) otherTabs.current.open = true;
+    setManage(false);
+  }, [manage, tabs.tabs, setManage]);
   const others = tabs.tabs.filter((tab) => tab.owner === 'other');
   return (
     <div className="hx-tv" data-tool="agent-browser">
@@ -303,7 +314,7 @@ export default function AgentBrowserView({
           </button>
         </div>
         {others.length > 0 && (
-          <details className="hx-agent-browser__others">
+          <details ref={otherTabs} className="hx-agent-browser__others">
             <summary>
               {label('otherChats')} ({others.length})
             </summary>

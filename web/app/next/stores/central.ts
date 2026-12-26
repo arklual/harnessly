@@ -2,6 +2,7 @@
 // here, and a chat of such a machine is read from here, read-only. A machine that is live answers for itself; this
 // copy never overrides it.
 import { batch, createStore, useStore } from '@/next/core/store';
+import { forgetResume } from '@/next/core/realtime/cursors';
 import { gatewayPath } from '@/next/core/net/machine';
 import { getPage, getPageIfChanged, type PageOutcome } from '@/next/core/net/http';
 import { connectionStore } from '@/next/stores/connection';
@@ -86,11 +87,14 @@ let held: { tag: string; includeTests: boolean; value: CentralList } | null = nu
 
 /** The number of the last request for the list: only its answer is applied. */
 let asked = 0;
+let session = 0;
 /** A merge anew was asked by a request whose answer was not applied; the next applied answer owes it. */
 let remergeOwed = false;
 
 /** Forgets the held list: the next request asks for the whole one. */
 export function forgetCentralList(): void {
+  // A request of the previous fleet or session may still be in flight.
+  asked += 1;
   held = null;
   remergeOwed = false;
 }
@@ -98,6 +102,8 @@ export function forgetCentralList(): void {
 /** A new session starts from nothing: the copy is on again only by the cluster's word to it. */
 export function resetCentral(): void {
   answered = false;
+  session += 1;
+  newestInFlight.clear();
   forgetCentralList();
   centralStore.set(NONE);
 }
@@ -184,13 +190,16 @@ function applyCentral(list: CentralList): void {
     for (const [machine, list] of byMachine) {
       // Stopped only where nothing can run them; a machine that is starting or live keeps the copy's look until its list.
       const stopped = off.has(machine) && connectionStore.get(machine)?.k !== 'live';
+      // A replay of convs can be empty, with no trailing snapshot. The machine must undo the stopped
+      // state (and restore the queue and gate) even when no events were missed.
+      if (stopped) forgetResume(machine, 'convs');
       for (const c of list) {
         // The copy only draws the chat until the machine speaks: by the rule of the merge any word of the machine
         // replaces it, and the copy does not replace what the machine said unless it knows of later activity. It is
         // kept at rev 0, since the rev the cluster holds is not one the machine's next word is compared with.
         const shown = mergeConversation({ ...c, rev: 0 }, FROM_CENTRAL);
         // With nothing to run it the chat is drawn stopped, whichever record stood; that look is the page's, so the
-        // machine's list replaces it when the machine is back, at whatever rev.
+        // machine's list replaces it when the machine is back, even at the same rev.
         if (stopped && shown.machineId === machine)
           veilConversation(c.id, (have) => (looksOffline(have) ? have : asOffline(have)));
       }
@@ -214,17 +223,23 @@ export function loadCentralChat(
 ): Promise<PageOutcome<CentralChat>> {
   const q = new URLSearchParams({ limit: String(limit) });
   if (before) q.set('before', before);
-  const read = () =>
-    getPage(
+  const mine = session;
+  const read = async (): Promise<PageOutcome<CentralChat>> => {
+    const result = await getPage(
       gatewayPath(`/history/conversations/${encodeURIComponent(conv)}?${q}&${CAPS_QUERY}`),
       parseCentral.chat,
       TIMEOUT_MS,
     );
+    // A reply from the previous session cannot seed the new feed or its resume position.
+    return mine === session ? result : { r: 'failed', code: 'network', status: null };
+  };
   if (before || limit !== 33) return read();
   // The chat's newest page is asked by its feed and by its machine channel at once (HRN-879): one request serves both.
   const have = newestInFlight.get(conv);
   if (have) return have;
-  const p = read().finally(() => newestInFlight.delete(conv));
+  const p = read().finally(() => {
+    if (newestInFlight.get(conv) === p) newestInFlight.delete(conv);
+  });
   newestInFlight.set(conv, p);
   return p;
 }

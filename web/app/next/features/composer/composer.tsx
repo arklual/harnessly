@@ -612,6 +612,7 @@ const Composer = (props: IComposerProps) => {
   // The hint of the next message: in an empty field nothing else speaks from, at rest or in a new chat (never while working, HRN-2243).
   const offered =
     props.suggestion &&
+    props.suggestion.text.length <= maxText &&
     value === '' &&
     !hasContent &&
     attachments.length === 0 &&
@@ -711,7 +712,7 @@ const Composer = (props: IComposerProps) => {
   // The voice's wave, or the hint of the next message, stands where the placeholder would.
   if (voice || offered) placeholder = '';
   // A recording's own words (getting ready, listen) come at once: they tell a state, not a kind of chat.
-  const hint = useHintSwap(placeholder, calm || !!bar || voice !== null);
+  const hint = useHintSwap(placeholder, calm || !!bar || voice !== null || !!offered);
 
   return (
     <div
@@ -991,6 +992,15 @@ const Composer = (props: IComposerProps) => {
               <Tuck tucked={tucked}>
                 <span className="hx-composer__held" inert={shownPicker.held || undefined}>
                   <ModelPicker
+                    key={
+                      shownPicker.value.locked
+                        ? JSON.stringify([
+                            shownPicker.value.inPlace?.chat,
+                            shownPicker.value.value.provider,
+                            shownPicker.value.value.profile,
+                          ])
+                        : undefined
+                    }
                     {...shownPicker.value}
                     onMediaPick={(row) => {
                       const header = mediaBrief(row) + '\n\n';

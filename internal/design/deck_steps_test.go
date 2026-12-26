@@ -50,6 +50,14 @@ func TestParseSlideMetaNoStepsOrInvalidTransition(t *testing.T) {
 	}
 }
 
+func TestSlideStepsMatchPlayerAndExport(t *testing.T) {
+	steps, _ := ParseSlideMeta(`<p data-step="7.5">A</p><p data-step=7>B</p><p data-step="240">C</p>
+		<p data-step="200">D</p><p data-step=12x>E</p><p data-step="NaN">F</p><p data-step="Infinity">G</p>`)
+	if len(steps) != 2 || steps[0].N != 7 || steps[0].Count != 2 || steps[1].N != 200 || steps[1].Count != 2 {
+		t.Errorf("inconsistent click groups: %+v", steps)
+	}
+}
+
 func TestClientDeckStepMotionRules(t *testing.T) {
 	for _, name := range []string{"client.js", "client.ru.js"} {
 		data, err := os.ReadFile(filepath.Join("texts", name))

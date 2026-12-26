@@ -546,7 +546,7 @@ func (m *Managed) startLocked(b hubproto.Binding) {
 		c.done.Add(1)
 		go func() {
 			defer c.done.Done()
-			m.refreshTools(ctx, b)
+			m.refreshTools(ctx, c)
 		}()
 	}
 	m.kickLocked()

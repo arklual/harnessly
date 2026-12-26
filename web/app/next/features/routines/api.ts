@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { platformPath } from '@/next/core/net/machine';
 import { runtimeJson } from '@/next/core/net/runtime-json';
+import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
 import { keepRead, keptRead } from '@/next/stores/kept-reads';
 
@@ -162,7 +163,7 @@ const json = (body: unknown): RequestInit => ({
 const normalizeList = (list: IRoutinesList): IRoutinesList => ({
   ...list,
   defaultModel: list.defaultModel ?? '',
-  routines: (list.routines ?? []).map((r) => ({
+  routines: list.routines.map((r) => ({
     ...r,
     trigger: r.trigger ?? {},
     routine: r.routine ?? { delivery: {} },
@@ -171,10 +172,43 @@ const normalizeList = (list: IRoutinesList): IRoutinesList => ({
   })),
 });
 
-export const listRoutines = (m: MachineId) => runtimeJson<IRoutinesList>(m, base()).then(normalizeList);
+const validRun = (run: IRunDot | IRun, at: string) =>
+  typeof run?.id === 'string' &&
+  !!run.id &&
+  typeof run.status === 'string' &&
+  !!run.status &&
+  typeof at === 'string' &&
+  Number.isFinite(Date.parse(at));
 
-export const routineRuns = (m: MachineId, id: string, limit = 60) =>
-  runtimeJson<{ runs: IRun[] }>(m, `${base()}/${encodeURIComponent(id)}/runs?limit=${limit}` as `/${string}`);
+const validSummary = (r: IRoutine) =>
+  typeof r?.id === 'string' &&
+  !!r.id &&
+  typeof r.name === 'string' &&
+  typeof r.enabled === 'boolean' &&
+  (r.last == null || (Array.isArray(r.last) && r.last.every((run) => validRun(run, run?.at)))) &&
+  (r.next == null || Array.isArray(r.next));
+
+export const listRoutines = async (m: MachineId, signal?: AbortSignal) => {
+  const list = await runtimeJson<IRoutinesList>(m, base(), { signal });
+  // Even an empty list has an explicit array. A different envelope is not a successful empty read.
+  if (!Array.isArray(list?.routines) || !list.routines.every(validSummary)) {
+    throw new Error(t('next.routines.offTitle'));
+  }
+  return normalizeList(list);
+};
+
+export const routineRuns = async (m: MachineId, id: string, limit = 60, signal?: AbortSignal) => {
+  const history = await runtimeJson<{ runs: IRun[] }>(
+    m,
+    `${base()}/${encodeURIComponent(id)}/runs?limit=${limit}` as `/${string}`,
+    { signal },
+  );
+  if (!Array.isArray(history?.runs)) throw new Error(t('next.routines.historyFailed'));
+  // Only the scoped endpoint can supply a missing ruleId. Never reassign a different rule's report.
+  const runs = history.runs.filter((run) => !run?.ruleId || run.ruleId === id);
+  if (!runs.every((run) => validRun(run, run?.createdAt))) throw new Error(t('next.routines.historyFailed'));
+  return { runs: runs.map((run) => (run.ruleId ? run : { ...run, ruleId: id })) };
+};
 
 export interface IRoutinePatch {
   modelChain?: IModelChoice[];
@@ -268,7 +302,7 @@ export const useRunHistory = (m: MachineId, id: string | null, tick: unknown) =>
         setGot({
           machine: m,
           id,
-          runs: (v.runs ?? []).filter((run) => !run.ruleId || run.ruleId === id),
+          runs: v.runs,
           failed: false,
         }),
       () =>

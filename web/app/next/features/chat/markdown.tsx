@@ -244,10 +244,14 @@ const PLAIN = [remarkRefs];
 // came made two long chats push each other out, and every switch between them parsed the whole feed again (~130 ms at
 // CPU ×4). The last used stay (a hit goes to the end).
 const KEPT = 3000;
+// Cap the retained text as well. A streamed report can otherwise leave
+// thousands of successively longer trees alive after a conversation switch.
+const CHAR_BUDGET = 4_000_000;
+let retainedChars = 0;
 const parsed = new Map<string, ReactElement>();
 
 const render = (md: string, paths: boolean): ReactElement => {
-  const keyOf = paths ? `paths:${md}` : md;
+  const keyOf = paths ? `paths:${md}` : `text:${md}`;
   const kept = parsed.get(keyOf);
   if (kept) {
     parsed.delete(keyOf);
@@ -260,7 +264,14 @@ const render = (md: string, paths: boolean): ReactElement => {
     components: paths ? withPaths : components,
     skipHtml: true,
   });
-  if (parsed.size >= KEPT) parsed.delete(parsed.keys().next().value ?? '');
+  if (keyOf.length > CHAR_BUDGET) return tree;
+  while (parsed.size >= KEPT || retainedChars + keyOf.length > CHAR_BUDGET) {
+    const oldest = parsed.keys().next().value;
+    if (oldest === undefined) break;
+    parsed.delete(oldest);
+    retainedChars -= oldest.length;
+  }
+  retainedChars += keyOf.length;
   parsed.set(keyOf, tree);
   return tree;
 };

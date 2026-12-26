@@ -324,6 +324,14 @@ var leveled = regexp.MustCompile(`^(.+)-(low|medium|high|xhigh)$`)
 // configure sets the model, the effort and the mode; "" leaves one as it is. The model goes first: a model has its
 // own efforts.
 func (b *Bridge) configure(ctx context.Context, model, effort, mode string) error {
+	err := b.configureOptions(ctx, model, effort, mode)
+	b.redraw()
+	b.broadcastState()
+	return err
+}
+
+// configureOptions also serves ephemeral sessions without a terminal.
+func (b *Bridge) configureOptions(ctx context.Context, model, effort, mode string) error {
 	var errs []error
 	set := func(id, want string) {
 		b.mu.Lock()
@@ -389,8 +397,6 @@ func (b *Bridge) configure(ctx context.Context, model, effort, mode string) erro
 			b.mu.Unlock()
 		}
 	}
-	b.redraw()
-	b.broadcastState()
 	return errors.Join(errs...)
 }
 

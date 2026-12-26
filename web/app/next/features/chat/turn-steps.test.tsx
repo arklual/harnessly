@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // HRN-905: a folded turn unfolds to what the agent did and wrote, a stopped one stays in view.
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import TurnView, { openByDefault, type ITurnHandlers } from '@/next/features/chat/turn';
 import type { Entry, TurnItem } from '@/next/features/chat/types';
@@ -49,6 +49,50 @@ const turnItem = (over: Partial<TurnItem>, stepCount: number, status = 'done'): 
   }) as unknown as TurnItem;
 
 describe('a folded turn', () => {
+  it('rechecks a partial live page on reconnect, not on each streaming step', async () => {
+    const load = vi.fn(() => Promise.resolve(true));
+    const view = (version: string, count: number, status = 'live') => (
+      <TurnView
+        item={turnItem({ steps: [say('c:3#0', 'tail')], partial: true }, count, status)}
+        open
+        machineName="vm"
+        handlers={{ ...handlers(load), stepsVersion: version }}
+      />
+    );
+    const { rerender } = render(view('offline', 3));
+    await act(async () => {});
+    rerender(view('offline', 4));
+    expect(load).toHaveBeenCalledTimes(1);
+    rerender(view('online', 4));
+    await act(async () => {});
+    rerender(view('online', 5));
+    expect(load).toHaveBeenCalledTimes(2);
+    rerender(view('online', 5, 'done'));
+    await act(async () => {});
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('ignores a completion from the previous branch of the same turn', async () => {
+    let finish!: (ok: boolean) => void;
+    const old = new Promise<boolean>((resolve) => (finish = resolve));
+    const load = vi.fn(() => old);
+    const view = (at: number) => {
+      const item = turnItem({ steps: null }, 3);
+      return (
+        <TurnView
+          item={{ ...item, turn: { ...item.turn, startedAt: at } }}
+          open
+          machineName="vm"
+          handlers={handlers(load)}
+        />
+      );
+    };
+    const { rerender } = render(view(1));
+    rerender(view(2));
+    await act(async () => finish(true));
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('that holds part of its steps loads the rest when it unfolds', async () => {
     const load = vi.fn(() => Promise.resolve(true));
     render(

@@ -47,7 +47,7 @@ func TestPromptSuggestionsAPIAndRedaction(t *testing.T) {
 		t.Fatalf("expected bob stats total 0, got %d", bobBody.Stats.Total)
 	}
 
-	// Alice sees her stat and redacted text in storage.
+	// Only the outcome metrics are stored, even for an older page.
 	ra := alice.Do("GET", "/api/prompt-suggestions/stats", nil)
 	if ra.Code != http.StatusOK {
 		t.Fatalf("alice stats: %d %s", ra.Code, ra.String())
@@ -76,8 +76,8 @@ func TestPromptSuggestionsAPIAndRedaction(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("list rows: err=%v len=%d", err, len(rows))
 	}
-	if strings.Contains(rows[0].ActualText, fakeTok) {
-		t.Fatalf("secret was not redacted: %q", rows[0].ActualText)
+	if rows[0].ActualText != "" || rows[0].SuggestedText != "" {
+		t.Fatal("prompt text persisted in telemetry")
 	}
 
 	// Target endpoint works even without Dot cases and returns an empty list.

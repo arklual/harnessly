@@ -2,7 +2,7 @@ import { formatWhen } from '@/next/i18n/format';
 import { archiveAction, changeMark, Snooze, wakeLabel } from './inbox-actions';
 import ChatOffline from '@/next/features/sidebar/chat-offline';
 import type { ConvId } from '@/next/protocol/v2';
-import { memo, useState, type KeyboardEvent } from 'react';
+import { memo, useRef, useState, type KeyboardEvent } from 'react';
 import { openLookEditor } from '@/next/features/looks/store';
 import Icon from '@/next/ui/icon';
 import { menuPointOf, wantsSystemMenu, type IMenuPoint } from '@/next/ui/context-menu';
@@ -55,19 +55,26 @@ export const RenameField = ({
   label?: string;
   onDone: (title: string | null) => void;
 }) => {
+  const [original] = useState(title);
   const [value, setValue] = useState(title);
-  const commit = () => {
+  const finished = useRef(false);
+  const commit = (cancel = false) => {
+    // Disabling or removing a focused field can blur it in the same turn as Enter or Escape.
+    if (finished.current || saving) return;
+    finished.current = true;
     const next = value.trim();
-    onDone(next && next !== title ? next : null);
+    // An untouched field must not undo another device's rename while it was open.
+    onDone(!cancel && next && next !== original && next !== title ? next : null);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       commit();
     }
     if (event.key === 'Escape') {
       event.preventDefault();
-      onDone(null);
+      commit(true);
     }
   };
   return (
@@ -83,9 +90,7 @@ export const RenameField = ({
       onFocus={(event) => event.currentTarget.select()}
       onChange={(event) => setValue(event.target.value)}
       onKeyDown={onKeyDown}
-      onBlur={() => {
-        if (!saving) commit();
-      }}
+      onBlur={() => commit()}
     />
   );
 };
@@ -200,6 +205,7 @@ const ChatRow = ({
   const label = pending === PENDING.slow ? t('next.chatRow.slow') : (chat.waitsFor ?? look?.label);
   const { copyLink, openInNewTab, terminal, stopTerminal, fork, continueIn, moveVm, connect } = handlers;
   const showMenu = !busy && rename === RENAME.off;
+  const rowTitle = chat.launch && !chat.launch.named ? chat.launch.model : chat.title;
   const rowClass = enter ? `${ROW_CLASS[variant]} hx-enter` : ROW_CLASS[variant];
   const voice = useRowVoice(chat.id);
   const mascot = useVoiceMascot();
@@ -272,7 +278,7 @@ const ChatRow = ({
           {inbox ? (
             <span className="hx-inbox-copy">
               <span className="hx-inbox-line">
-                <span className="hx-item__title">{chat.launch?.model ?? chat.title}</span>
+                <span className="hx-item__title">{rowTitle}</span>
                 <span className="hx-inbox-time">
                   {formatWhen(Math.max(chat.lastActivityAt, chat.lastPromptAt), inboxNow)}
                 </span>
@@ -291,7 +297,7 @@ const ChatRow = ({
             </span>
           ) : (
             <>
-              <span className="hx-item__title">{chat.launch?.model ?? chat.title}</span>
+              <span className="hx-item__title">{rowTitle}</span>
               {chat.hub && <span className="hx-item__hub">{chat.hub}</span>}
             </>
           )}

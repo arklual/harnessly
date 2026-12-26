@@ -575,7 +575,7 @@ func TestPages(t *testing.T) {
 	}
 	for _, c := range u.Pages.Offer {
 		pu, _ := weburl.Parse(c.URL)
-		if g := offerPage(pu, deref2(c.Parent), "NONCE"); g != c.Out {
+		if g := offerPage(pu, deref2(c.Parent), "NONCE", ""); g != c.Out {
 			t.Errorf("offer page:\n%s\n%s", g, c.Out)
 		}
 	}
@@ -671,3 +671,12 @@ func TestPortsParsing(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+func TestPathOfferPage(t *testing.T) {
+	u, _ := weburl.Parse("https://id.example.org/login")
+	slot := "https://hub.example.org/m/a/__pv/7-key"
+	body := offerPage(u, "https://hub.example.org", "nonce", slot)
+	if !strings.Contains(body, `data-slot="`+slot+`"`) || strings.Count(body, "slot: button.getAttribute('data-slot')") != 2 {
+		t.Fatal("automatic redirect and click must both identify the path slot")
+	}
+}

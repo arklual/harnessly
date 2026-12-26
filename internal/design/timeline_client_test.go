@@ -24,6 +24,7 @@ function run(guest) {
   const win = { devicePixelRatio: 2, addEventListener: (n, f) => { (handlers['w:' + n] = handlers['w:' + n] || []).push(f); } };
   const stubs = { document: doc, window: win, location: { pathname: '/a/x/p/Main.dc.html', search: '?v=Desktop', href: 'http://h/a/x/p/Main.dc.html', origin: 'http://h' },
     history: {}, innerWidth: 1440, innerHeight: 900, console: { error() {}, warn() {} },
+    realDate: Date.now, realPerf: () => 1000,
     performance: { now: () => 1000, timeOrigin: 0 }, PerformanceObserver: function () { throw new Error('no'); },
     requestAnimationFrame: () => 0, requestIdleCallback: undefined, XMLHttpRequest: undefined,
     fetch: (u, o) => { calls.push(u); return Promise.resolve({ ok: true, status: 200 }); }, URL };
