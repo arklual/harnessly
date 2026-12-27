@@ -2,6 +2,7 @@
 // draft. A failed one stays with its reason and a retry until it is removed; nothing uploads for ever (the upload ends
 // on silence).
 import { useCallback, useEffect, useEffectEvent, useMemo } from 'react';
+import { savingData } from '@/next/core/net/data-saver';
 import { createKeyedStore, flush, useKey } from '@/next/core/store';
 import { onReadsForgotten } from '@/next/stores/kept-reads';
 import {
@@ -203,6 +204,7 @@ export function useUploads(
       const central = appConfig().centralUploads;
       const intoHub =
         central &&
+        session.id === null &&
         (connectionStore.get(machine)?.k !== 'live' || (toHub && file.size <= HUB_ATTACH_MAX_BYTES));
       const toMachine = () =>
         uploadFile(machine, file, (sent, total) => progressOf(id, sent, total, mark), abort.signal, session);
@@ -282,9 +284,12 @@ export function useUploads(
             return;
           }
           contents.set(id, content);
-          void start(row).catch(() => {
+          const transfer = start(row).catch(() => {
             if (!abort.signal.aborted) fail(id, t('next.upload.network'), true);
           });
+          // The rows and local previews already exist. On a constrained uplink, let
+          // this photo finish before decoding and uploading the next one.
+          if (savingData() && row.kind === 'image') await transfer;
         } catch {
           if (!abort.signal.aborted) fail(id, t('next.upload.network'), true);
         }
@@ -390,6 +395,7 @@ export function useUploads(
       id: a.id,
       name: a.name,
       kind: a.kind,
+      mime: a.mime,
       status: 'ready',
       error: null,
     })),

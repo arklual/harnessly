@@ -17,12 +17,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -62,12 +62,7 @@ func (sp localSpec) key() string {
 		h.Write([]byte(c))
 		h.Write([]byte{0})
 	}
-	names := make([]string, 0, len(sp.env))
-	for k := range sp.env {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	for _, k := range names {
+	for _, k := range slices.Sorted(maps.Keys(sp.env)) {
 		h.Write([]byte(k + "=" + sp.env[k]))
 		h.Write([]byte{0})
 		// File-backed keys keep the same path after rotation.

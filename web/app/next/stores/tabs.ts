@@ -11,7 +11,7 @@
 import { uuidv7 } from '@/next/core/ids';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { notePrefWrite } from '@/next/core/pref-write';
+import { followStorage, notePrefWrite } from '@/next/core/pref-write';
 import { tabChatOf } from '@/next/features/shell/tab-tidy';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
@@ -649,18 +649,18 @@ export const useTopTabs = (): boolean =>
   useSyncExternalStore(
     (listener) => {
       prefListeners.add(listener);
-      // The person's settings brought another device's choice (stores/synced-prefs.ts).
-      const onStorage = (event: StorageEvent) => {
-        if (event.key !== TOP_TABS_KEY) return;
-        topTabs = null;
-        listener();
-      };
-      window.addEventListener('storage', onStorage);
       return () => {
         prefListeners.delete(listener);
-        window.removeEventListener('storage', onStorage);
       };
     },
     topTabsSnapshot,
     () => true,
   );
+
+followStorage(
+  (key) => key === TOP_TABS_KEY,
+  () => {
+    topTabs = null;
+    for (const listener of [...prefListeners]) listener();
+  },
+);

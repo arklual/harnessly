@@ -3,12 +3,13 @@ package design
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -995,12 +996,7 @@ func (b *dcBoard) patchStyle(e *dcElem, set map[string]*string) (string, error) 
 // mergeStyle is a style attribute's text with the declarations in set put in (a nil value takes the property out).
 func mergeStyle(current string, set map[string]*string) string {
 	decls := parseStyle(current)
-	keys := make([]string, 0, len(set))
-	for p := range set {
-		keys = append(keys, p)
-	}
-	sort.Strings(keys)
-	for _, p := range keys {
+	for _, p := range slices.Sorted(maps.Keys(set)) {
 		v := set[p]
 		key := cssProp(p)
 		kept := decls[:0:0]

@@ -317,6 +317,9 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(s.Limits.CmdBudgetMs)*time.Millisecond)
 	defer cancel()
+	if r.Method == http.MethodGet && r.Header.Get(ReplicaReadHeader) == "1" {
+		ctx = context.WithValue(ctx, replicaReadKey{}, true)
+	}
 	var v interface{ Validate() error }
 	var err error
 	switch {
@@ -692,6 +695,42 @@ func FitConvs(s ConvsSnapshot) ConvsSnapshot {
 		}
 	}
 	return out
+}
+
+// compactSnapshot mirrors the data saver page from the hub. Only a fresh snapshot can
+// move the pagination boundary. A delta may be the only copy of a step the page missed.
+func compactSnapshot(s ConvSnapshot) ConvSnapshot {
+	const window = 8
+	if len(s.Turns) < 2 {
+		return s
+	}
+	start := max(0, len(s.Turns)-window)
+	if start > 0 {
+		s.Turns = s.Turns[start:]
+		before := s.Turns[0].ID
+		s.BeforeTurnID = &before
+	}
+	kept := make(map[string]Turn, len(s.Turns))
+	for _, turn := range s.Turns {
+		kept[turn.ID] = turn
+	}
+	last := s.Turns[len(s.Turns)-1].ID
+	entries := make([]Entry, 0, len(s.Entries))
+	for _, e := range s.Entries {
+		if e.TurnID == nil {
+			if start == 0 || e.At >= s.Turns[0].StartedAt {
+				entries = append(entries, e)
+			}
+			continue
+		}
+		t, ok := kept[*e.TurnID]
+		if ok && (t.ID == last || t.Status == TurnLive || e.ID == t.ID || e.T == EntryUser ||
+			(t.AnswerEntryID != nil && e.ID == *t.AnswerEntryID)) {
+			entries = append(entries, e)
+		}
+	}
+	s.Entries = entries
+	return s
 }
 
 // FitConv keeps a conv snapshot within ConvBudget. Step by step, until it fits: tool outputs are cut to

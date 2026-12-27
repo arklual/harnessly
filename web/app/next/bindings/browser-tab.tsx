@@ -40,6 +40,7 @@ import { performVaultLogin, VAULT_OUTCOME, type TVaultOutcome } from '@/next/fea
 import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
 import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
 import { openInAgentBrowser } from '@/next/features/browser/open-in-agent-browser';
+import { writeClipboard } from '@/next/core/clipboard';
 
 /** How long the marks fade before the list is cleared by «Отправить». */
 const SEND_FADE_MS = 220;
@@ -581,7 +582,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
                   return;
                 }
                 // No chat to tell: the words are copied for the person to take where they want.
-                void navigator.clipboard.writeText(words).then(
+                void writeClipboard(words).then(
                   () => toast(t('next.fileMenu.copied'), { tone: 'success' }),
                   () => toast(t('next.fileMenu.copyFailed'), { tone: 'error' }),
                 );

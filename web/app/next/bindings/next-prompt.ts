@@ -187,7 +187,7 @@ const useTurnPrompt = (turn: IHintTurn | null, free: boolean, agent: boolean): I
     return {
       key: promptKey([key, by, item?.id, text]),
       text,
-      source: t(`next.composer.hintSource.${by}`),
+      source: by === 'model' ? undefined : t(`next.composer.hintSource.${by}`),
       onShow: () => {
         if (generation !== readGeneration()) return () => {};
         if (displayed.get(key) !== by) {

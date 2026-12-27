@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1137,5 +1138,9 @@ func (t *tail) Write(p []byte) (int, error) {
 func (t *tail) String() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	// The last words of a process that died may have no line end.
+	if len(t.part) > 0 {
+		return strings.Join(append(slices.Clone(t.lines), string(t.part)), "\n")
+	}
 	return strings.Join(t.lines, "\n")
 }

@@ -140,3 +140,40 @@ describe('a stopped turn', () => {
     expect(openByDefault(turnItem({}, 2, 'done'), 'full')).toBe(true);
   });
 });
+
+describe('text arriving in an existing turn', () => {
+  it('animates each new reply once, never a restored reply, token update or folded history', () => {
+    const animate = vi.fn();
+    const previous = Object.getOwnPropertyDescriptor(Element.prototype, 'animate');
+    Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: animate });
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const ui = (id: string, md: string, status = 'live') => (
+      <TurnView
+        item={turnItem({ answer: say(id, md) as TurnItem['answer'] }, 1, status)}
+        open
+        machineName="vm"
+        handlers={handlers(undefined)}
+      />
+    );
+    try {
+      const view = render(ui('a', 'Restored'));
+      expect(animate).not.toHaveBeenCalled();
+      view.rerender(ui('b', 'First words'));
+      expect(animate).toHaveBeenCalledTimes(1);
+      expect(animate.mock.instances[0]).toBe(view.container.querySelector('.hx-answer .hx-md'));
+      view.rerender(ui('b', 'First words and more'));
+      view.rerender(ui('b', 'First words and more', 'done'));
+      expect(animate).toHaveBeenCalledTimes(1);
+      view.rerender(ui('c', 'Earlier history', 'done'));
+      expect(animate).toHaveBeenCalledTimes(1);
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      view.rerender(ui('c', 'Earlier history'));
+      view.rerender(ui('d', 'No motion'));
+      expect(animate).toHaveBeenCalledTimes(1);
+    } finally {
+      if (previous) Object.defineProperty(Element.prototype, 'animate', previous);
+      else Reflect.deleteProperty(Element.prototype, 'animate');
+      vi.unstubAllGlobals();
+    }
+  });
+});

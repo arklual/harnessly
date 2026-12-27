@@ -30,8 +30,6 @@ import type {
   DailySpend,
   Effect,
   EffChannel,
-  EffPulse,
-  EffPulseMarks,
   DeltaKind,
   Kpi,
   KpiChart,
@@ -357,21 +355,6 @@ interface DailyApi {
   cmpTotalUsd: number | null;
 }
 
-interface PulseApi {
-  week: string;
-  answered: boolean;
-  answers: { week: string; speed: number; quality: number; friction: number }[];
-}
-
-const pulseOf = (r: PulseApi): EffPulse => {
-  const a = r.answers.find((x) => x.week === r.week);
-  return {
-    week: r.week,
-    answered: r.answered,
-    current: a ? { speed: a.speed, quality: a.quality, friction: a.friction } : null,
-  };
-};
-
 const scopeParam = (c: AnalyticsCtx, teamId?: string | null): string =>
   teamId ? `team:${teamId}` : `${c.scope.kind}:${c.scope.id}`;
 
@@ -533,16 +516,6 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
       throw e;
     }
   },
-  efficiencyPulse: async (): Promise<EffPulse | null> => {
-    try {
-      return pulseOf(await contractGet<PulseApi>(orgPath(ctx().org, '/efficiency/pulse')));
-    } catch (e) {
-      if (e instanceof OrgApiError && e.code === 'not_ready') return null;
-      throw e;
-    }
-  },
-  savePulse: async (marks: EffPulseMarks): Promise<EffPulse> =>
-    pulseOf(await http.post<PulseApi>(orgPath(ctx().org, '/efficiency/pulse'), marks)),
   analyticsChart: async ({ period, compare, teamId }, kpi): Promise<KpiChart> => {
     const c = ctx();
     if (c.role === 'member') throw new OrgApiError('not_ready', 'no daily KPI for a person yet');

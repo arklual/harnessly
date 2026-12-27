@@ -138,6 +138,7 @@ afterEach(() => {
   connectionStore.delete(machine);
   netStore.set({ online: true, since: 0 });
   resetChatPanes();
+  localStorage.clear();
   flush();
 });
 

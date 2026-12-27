@@ -452,12 +452,12 @@ const HomeComposer = ({
       send(on, where);
 
       // The apps picked in «+» go on in the chats the machine has made; a refusal is told, the chat itself is there.
-      function turnOnApps(target: MachineId, ids: readonly ConvId[]) {
+      function turnOnApps(chats: readonly { machine: MachineId; id: ConvId }[]) {
         if (apps.length === 0) return;
         const list = [...apps];
         setApps([]);
-        ids.forEach((id) => {
-          settled(setConversationApps(target, id, list)).catch((e: unknown) =>
+        chats.forEach(({ machine: on, id }) => {
+          settled(setConversationApps(on, id, list)).catch((e: unknown) =>
             toast(t('next.chatapps.failed'), {
               tone: 'error',
               description: e instanceof Error ? e.message : undefined,
@@ -477,38 +477,38 @@ const HomeComposer = ({
         if (choice && companions.length > 0 && !talk) {
           // One chat on each model, each in a worktree of its own, grouped under the prompt.
           const launch = { id: uuidv7(), prompt: launchPrompt(written) };
-          const started = [choice, ...companions].map((pick) =>
-            createConversation(machineFor(pick) ?? target, {
+          const started = [choice, ...companions].map((pick) => {
+            const on = machineFor(pick) ?? target;
+            const one = createConversation(on, {
               where: place,
               provider: pick.provider,
               ...(pick.profile ? { profile: pick.profile } : {}),
               model: pick.model
                 ? launchModel({ ...pick, model: pick.model, permission: choice.permission ?? null })
                 : null,
-              first: firstOut,
+              first: first.text.trim() ? { ...first, ...withLocalBrowser(on, null, first.text) } : first,
               launch,
               worktree: true,
-            }),
-          );
+            });
+            return { on, one };
+          });
           void Promise.all(
-            started.map(async (one) => {
+            started.map(async ({ on, one }) => {
               const [st, id] = await Promise.all([one.done, one.conversation]);
               if (owner.current() && st.k === 'failed') createFailed(st.failure, place);
-              return id;
+              return id ? [{ machine: on, id }] : [];
             }),
-          ).then((ids) => {
+          ).then((all) => {
             if (!owner.current()) return;
-            const made = ids.find((id): id is ConvId => !!id);
+            const chats = all.flat();
+            const made = chats[0]?.id;
             if (!made) {
               failed();
               return;
             }
             reportNewChatPromptSent(targetScope, written, made);
             owner.clear(uploads.reset);
-            turnOnApps(
-              target,
-              ids.filter((id): id is ConvId => !!id),
-            );
+            turnOnApps(chats);
             setMore([]);
             setCreating(false);
             opened(made);
@@ -532,7 +532,7 @@ const HomeComposer = ({
           if (!id || !owner.current()) return;
           reportNewChatPromptSent(targetScope, written, id);
           owner.clear(uploads.reset);
-          turnOnApps(target, [id]);
+          turnOnApps([{ machine: target, id }]);
           setCreating(false);
           // The new chat's field takes the ask as it comes on screen (voice-live.tsx).
           if (talk) askVoiceStart();

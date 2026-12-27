@@ -20,7 +20,7 @@ import type { FakeRuntime } from '@/next/core/testing/fake-runtime';
 import { bootFake, settle, useFakeTime } from '@/next/core/testing/setup';
 import { t } from '@/next/i18n';
 import { machineNow } from '@/next/core/clock';
-import { patchBundleRuntime } from '@/next/stores/settings-bundle';
+import { patchBundle } from '@/next/stores/settings-bundle';
 import { forgetReads } from '@/next/stores/kept-reads';
 import { useTargetPrompt } from '@/next/bindings/target-prompt';
 import {
@@ -107,6 +107,8 @@ describe('the hint of a chat', () => {
 
     put(chat({ lastTurn: initial.lastTurn, nextPrompt: { text: TEXT, turnId: TURN, by: 'model' } }));
     expect(shown()).toBe(TEXT);
+    expect(document.querySelector('.hx-composer__nextsource')).toBeNull();
+    expect(document.querySelector('.hx-composer__next kbd')?.textContent).toBe('Tab');
     fireEvent.keyDown(field(), { key: 'Tab' });
     expect(draftText(CONV)).toBe(TEXT);
     expect(rt.commands.some((c) => c.op === 'send')).toBe(false);
@@ -214,7 +216,7 @@ describe('the hint of a chat', () => {
 describe('prompt sources and ownership', () => {
   const localAnswer = 'Tests failed. See the report';
   const mode = (nextPrompt: 'off' | 'native' | 'everywhere') =>
-    patchBundleRuntime(machine, { idleStop: '2h', nextPrompt });
+    patchBundle(machine, { runtimeSettings: { idleStop: '2h', nextPrompt } });
 
   it.each(['claude', 'codex', 'antigravity'] as const)(
     'uses the same local source for %s without asking a model',

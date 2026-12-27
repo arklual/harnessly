@@ -75,6 +75,7 @@ the turbo is the more exact of the two at about the same speed.
 | `RUNTIME_VOICE_MODEL=tiny\|base\|small\|medium\|large-v3-turbo` | the model size (a choice in Settings wins) |
 | `RUNTIME_VOICE_MODEL_FILE`, `RUNTIME_VOICE_WHISPER_BIN` | your own model file or server (no download, no checksum) |
 | `RUNTIME_VOICE_DOWNLOAD=off` | air-gapped: use only the files that are already there |
+| `RUNTIME_VOICE_MODEL_BASE`, `RUNTIME_VOICE_BINARY_BASE` | folders of your own to download the model and `whisper-server` from; the files keep their names and checksums |
 | `RUNTIME_VOICE_PREFETCH=1` | download at start instead of at the first dictation |
 | `RUNTIME_VOICE_THREADS=N` | processors the recognition may use (up to 4 by default) |
 | `RUNTIME_VOICE_SOCKET` | use a recognition service of your own over a Unix socket instead (the built-in engine stays out of the way) |

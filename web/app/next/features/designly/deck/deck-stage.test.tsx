@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { setDataSaver } from '@/next/core/net/data-saver';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { createRef, type RefObject } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,6 +85,25 @@ describe('DeckStage', () => {
     view.rerender(ui(A, ahead));
     return view;
   };
+
+  it('in data saver opens slides on demand and keeps a visited frame for the way back', () => {
+    setDataSaver(true);
+    try {
+      const view = open([B, C]);
+      expect(srcs()).toEqual([A]);
+      const first = frameOf(A);
+      view.rerender(ui(B, [A, C]));
+      expect(srcs()).toEqual([A, B]);
+      fireEvent.load(frameOf(B)!);
+      painted++;
+      view.rerender(ui(B, [A, C]));
+      view.rerender(ui(A, [B, C]));
+      expect(frameOf(A)).toBe(first);
+      expect(frameOf(C)).toBeUndefined();
+    } finally {
+      setDataSaver(false);
+    }
+  });
 
   it('loads the neighbours out of sight only once the slide on screen is drawn', () => {
     const view = render(ui(A, [B]));

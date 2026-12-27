@@ -2,7 +2,7 @@
 
 - Ship straight to `main`, no merge request needed: rebase on `origin/main`, run the checks of what you changed, then
   `git push origin HEAD:main`. Rejected push: fetch, rebase, push again. Never force-push main. The whole flow and what
-  the pipeline does with a push: [docs/hub/deploy-main-push.md](docs/hub/deploy-main-push.md).
+  the pipeline does with a push: [ops/deploy-main-push.md](ops/deploy-main-push.md).
 - By default, take each deployable Harnessly change straight through the standard release pipeline to production
   unless the user explicitly asks to stop earlier. Start the release as soon as the change is ready, without waiting
   for a separate release request. Keep all required checks and release gates.

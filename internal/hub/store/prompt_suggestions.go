@@ -20,8 +20,6 @@ const (
 	PromptOutcomeAcceptedAbandoned = "accepted_abandoned"
 	PromptOutcomeDismissedEsc      = "dismissed_esc"
 	PromptOutcomeOverridden        = "overridden"
-	PromptOutcomeIgnoredNavigated  = "ignored_navigated"
-	PromptOutcomeExpired           = "expired"
 	PromptOutcomeSuppressedDone    = "suppressed_done"
 	PromptOutcomeSuppressedLowConf = "suppressed_low_conf"
 	PromptOutcomeSkipped           = "skipped"

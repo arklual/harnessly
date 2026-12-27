@@ -43,7 +43,7 @@ func Ask(ctx context.Context, o OneShot, onText func(string)) error {
 	if err != nil {
 		return err
 	}
-	errs := &tail{}
+	errs := &tail{max: 40}
 	cmd.Stderr = errs
 	if err := cmd.Start(); err != nil {
 		return err

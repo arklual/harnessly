@@ -188,8 +188,20 @@ func (m *Managed) keepStream(callID string, res []byte) (*hubproto.CallStream, e
 		m.streams = map[string]streamMemo{}
 	}
 	m.streams[callID] = streamMemo{token: st.Token, at: m.now()}
+	m.sweepStreams()
 	m.mu.Unlock()
 	return st, nil
+}
+
+// sweepStreams removes the answers older than CallMemory; m.mu is held.
+func (m *Managed) sweepStreams() {
+	now := m.now()
+	for id, x := range m.streams {
+		if now.Sub(x.at) > hubproto.CallMemory {
+			delete(m.streams, id)
+			_ = os.Remove(m.streamFile(id))
+		}
+	}
 }
 
 // streamMemo is a kept large answer: its token and when it was kept.
@@ -216,14 +228,8 @@ func (m *Managed) OpenStream(callID, token string) (*os.File, int64, error) {
 	if !validCallID(callID) {
 		return nil, 0, os.ErrNotExist
 	}
-	now := m.now()
 	m.mu.Lock()
-	for id, x := range m.streams {
-		if now.Sub(x.at) > hubproto.CallMemory {
-			delete(m.streams, id)
-			_ = os.Remove(m.streamFile(id))
-		}
-	}
+	m.sweepStreams()
 	x, ok := m.streams[callID]
 	m.mu.Unlock()
 	if !ok || subtle.ConstantTimeCompare([]byte(x.token), []byte(token)) != 1 {

@@ -2,8 +2,19 @@
 // work folds into «Worked 4 min · 12 actions» with the answer below, and what it made stays at the bottom. A turn
 // that ended without an answer says how: «Turn interrupted» with the reason and Continue / Retry turn, «Stopped by
 // you», or that it stopped on the usage limit.
-import { Fragment, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { keepsWork } from '@/next/ui/flight';
+import {
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { canAnimate, FLIGHT_EASE, keepsWork } from '@/next/ui/flight';
+import { lastWords } from '@/next/features/chat/feed-updates';
 import { useSeen } from '@/next/ui/presence';
 import Md from '@/next/features/chat/md';
 import NowBlock from '@/next/features/chat/now';
@@ -260,8 +271,51 @@ interface ITurnViewProps {
   handlers: ITurnHandlers;
 }
 
+// A new reply usually lands inside an existing row. Animate only its text: translating the row
+// would move the reading anchor and replay the prompt, controls and cards. Learn the first paint
+// without motion, including a virtual row remount or an older turn opened to read its steps.
+const useReplyEntrance = (item: TurnItem) => {
+  const block = useRef<HTMLDivElement>(null);
+  const words = lastWords(item);
+  const previous = useRef<{ key: string; live: boolean; words: typeof words; at: number } | null>(null);
+  const at = item.answer?.at ?? item.steps?.at(-1)?.at ?? item.turn.startedAt;
+  const live = item.turn.status === 'live';
+  const key = item.key;
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { key, live, words, at };
+    if (
+      !before?.live ||
+      before.key !== key ||
+      !words ||
+      before.words?.id === words.id ||
+      words.at < before.at
+    )
+      return;
+    if (words.t === 'say' && before.words?.t === 'say' && before.words.md === words.md) return;
+    const root = block.current;
+    if (!root || document.hidden || !canAnimate(root)) return;
+    const text =
+      words.t === 'user'
+        ? root.previousElementSibling?.querySelector('.hx-bubble')
+        : words.t === 'say'
+          ? (root.querySelector('.hx-answer > .hx-md') ??
+            [...root.querySelectorAll('.hx-work__inner > .hx-md')].at(-1))
+          : null;
+    text?.animate(
+      [
+        { opacity: 0, transform: 'translateY(7px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      { duration: 300, easing: FLIGHT_EASE },
+    );
+  }, [key, live, words, at]);
+  return block;
+};
+
 const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
   const { turn, steps } = item;
+  const replyBlock = useReplyEntrance(item);
   const live = turn.status === 'live' && !item.settled;
   // The messages steered into the turn are messages of the feed, as any: the work is cut where each of them stands.
   const { parts, messages: steered } = useMemo(() => splitAtMessages(steps ?? []), [steps]);
@@ -377,7 +431,7 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
           {/* With the block «Сделано за ход» a link alone in its paragraph stays a link: its card is at the end. */}
           <LinkCardsInline value={outputs.shown.made}>
             <BigPictures value={outputs.shown.made && outputs.shown.bigShots}>
-              <Md md={item.answer.md} />
+              <Md md={item.answer.md} streaming={live} />
             </BigPictures>
           </LinkCardsInline>
         </div>
@@ -401,7 +455,7 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
   );
   return (
     <>
-      <div className="hx-msg" data-kind="turn">
+      <div className="hx-msg" data-kind="turn" ref={steered.length === 0 ? replyBlock : undefined}>
         {turn.author.role && (
           <div className="hx-author">
             <span className="hx-author__name">{t(`next.agent.${turn.author.provider}`)}</span>
@@ -426,7 +480,11 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
             onResend={handlers.onResendMessage}
             onDelete={handlers.onDeleteMessage}
           />
-          <div className="hx-msg" data-kind="turn">
+          <div
+            className="hx-msg"
+            data-kind="turn"
+            ref={index === steered.length - 1 ? replyBlock : undefined}
+          >
             {work(parts[index + 1], index + 1)}
             {index === steered.length - 1 && ends}
           </div>

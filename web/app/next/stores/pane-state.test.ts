@@ -9,6 +9,7 @@ import {
   markUsed,
   MAX_PENDING,
   PANE_STATE_KEY,
+  paneKeyOf,
   parseKept,
   pruneKept,
   queueRequest,
@@ -108,6 +109,15 @@ describe('saved panes', () => {
 });
 
 describe('updating a chat', () => {
+  it('does not reassign the previous machine’s files with the first edit', () => {
+    chatPanes.update('chat', 'old', (p) => ({ ...p, open: true, tabs: [FILES, SHELL], active: FILES.id }));
+    expect(chatPaneOf('chat', 'new')).toBe(EMPTY_PANE);
+    expect(chatPaneOf('chat', 'old').tabs).toHaveLength(2);
+    chatPanes.update('chat', 'new', (p) => ({ ...p, width: 480 }));
+    expect(chatPaneOf('chat', 'new')).toMatchObject({ width: 480, tabs: [], active: '', open: false });
+    expect(chatPaneOf('chat', 'old')).toBe(EMPTY_PANE);
+  });
+
   it('touches only that chat and makes it the most recent', () => {
     const start: TKept = new Map([['c1', kept('m1', 1, { open: true, tabs: [FILES], active: 'p2' })]]);
     const next = updateKept(
@@ -231,4 +241,24 @@ describe('the tools opened in a chat', () => {
     const raw = JSON.stringify({ v: 1, chats: { c3: { tabs: [], at: 1, used: { plan: 'x', files: 7 } } } });
     expect(parseKept(raw).get('c3')?.used).toEqual({ files: 7 });
   });
+});
+
+it('restores visibility, size and active tab per chat and design, including after reload', () => {
+  resetChatPanes();
+  localStorage.clear();
+  const chat = paneKeyOf('tab-1', null)!;
+  const design = paneKeyOf('tab-1', 'site:one')!;
+  const other = paneKeyOf('tab-2', 'site:one')!;
+  const kept = { open: true, maxed: true, width: 523, tabs: [BROWSER], active: BROWSER.id };
+  chatPanes.update(chat, 'a', (p) => ({ ...p, open: true }));
+  expect(chatPaneOf(design).open).toBe(false);
+  chatPanes.update(design, 'a', (p) => ({ ...p, ...kept }));
+  chatPanes.update(chat, 'a', (p) => ({ ...p, open: false }));
+  chatPanes.flush();
+  resetChatPanes();
+  expect(chatPaneOf(other)).toMatchObject({ open: false, maxed: false, tabs: [] });
+  expect(chatPaneOf(chat).open).toBe(false);
+  expect(chatPaneOf(design)).toMatchObject(kept);
+  resetChatPanes();
+  localStorage.clear();
 });

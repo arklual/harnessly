@@ -54,6 +54,7 @@ import { DotResultCard } from '@/next/features/dot/result-card';
 import { WatchResult } from '@/next/features/dot/watch-result';
 import { DotThreadPanel, ThreadLine } from '@/next/features/dot/dot-thread';
 import '@/next/features/dot/dot.css';
+import { writeClipboard } from '@/next/core/clipboard';
 
 /** The marks a card takes, in the order its menu shows them. */
 const DOT_FEEDBACK: { key: TDotFeedback; label: string }[] = [
@@ -641,16 +642,20 @@ const DotView = ({ onOpenDrawer, machine = null, person }: IDotPageProps & { per
     try {
       await dismissCaseFocus(caseId, 'not_alert');
       setRail((prev) => (prev ? { ...prev, alerts: prev.alerts.filter((a) => a.caseId !== caseId) } : prev));
+      return true;
     } catch {
       setActionError('Не удалось убрать алерт');
+      return false;
     }
   };
   const snoozeRailAlert = async (caseId: string, until: number) => {
     try {
       await snoozeCaseAlert(caseId, until);
       setRail((prev) => (prev ? { ...prev, alerts: prev.alerts.filter((a) => a.caseId !== caseId) } : prev));
+      return true;
     } catch {
       setActionError('Не удалось отложить алерт');
+      return false;
     }
   };
   const openRailMessage = (messageId: string) => {
@@ -1109,7 +1114,7 @@ const DotView = ({ onOpenDrawer, machine = null, person }: IDotPageProps & { per
             <button
               type="button"
               onClick={() => {
-                void navigator.clipboard?.writeText(
+                void writeClipboard(
                   visible
                     .filter((m) => selection.includes(m.id))
                     .map((m) => m.body)
@@ -1784,7 +1789,7 @@ const DotView = ({ onOpenDrawer, machine = null, person }: IDotPageProps & { per
                         <button
                           type="button"
                           onClick={() => {
-                            void navigator.clipboard?.writeText(m.body);
+                            void writeClipboard(m.body);
                             setMenu(null);
                           }}
                         >

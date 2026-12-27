@@ -1,5 +1,6 @@
 import { formatWhen } from '@/next/i18n/format';
 import { archiveAction, changeMark, Snooze, wakeLabel } from './inbox-actions';
+import { isGone } from './inbox-state';
 import ChatOffline from '@/next/features/sidebar/chat-offline';
 import type { ConvId } from '@/next/protocol/v2';
 import { memo, useRef, useState, type KeyboardEvent } from 'react';
@@ -195,14 +196,17 @@ const ChatRow = ({
 }: IChatRowProps) => {
   const [snooze, setSnooze] = useState(0);
   const inbox = inboxNow !== undefined;
-  const archive = archiveAction(chat, inbox, !!stored);
+  // A chat that cannot go on is in the archive by itself: there is no bringing it back.
+  const gone = isGone(chat) && stored !== 'later' && !due;
+  const archive = gone ? null : archiveAction(chat, inbox, !!stored);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuMount, setMenuMount] = useState<TMenuMount>(MENU_MOUNT.none);
   /** A right click opened the menu at this point; null when «…» did. */
   const [menuAt, setMenuAt] = useState<IMenuPoint | null>(null);
   const look = chat.status === CHAT_STATUS.none ? null : statusLookOf(chat.status, chat);
   const busy = pending !== undefined;
-  const label = pending === PENDING.slow ? t('next.chatRow.slow') : (chat.waitsFor ?? look?.label);
+  const said = gone ? t('next.sidebar.inbox.gone') : (chat.waitsFor ?? look?.label);
+  const label = pending === PENDING.slow ? t('next.chatRow.slow') : said;
   const { copyLink, openInNewTab, terminal, stopTerminal, fork, continueIn, moveVm, connect } = handlers;
   const showMenu = !busy && rename === RENAME.off;
   const rowTitle = chat.launch && !chat.launch.named ? chat.launch.model : chat.title;
@@ -323,7 +327,7 @@ const ChatRow = ({
       )}
       {/* In the folders the archive is an item of «…»: a button of its own came up under the pointer and took clicks
           meant for the chat. The inbox keeps its quick «settle» and «snooze», an archived row its «restore». */}
-      {showMenu && variant !== ROW_VARIANT.delegated && (inbox || stored) && (
+      {showMenu && archive && variant !== ROW_VARIANT.delegated && (inbox || stored) && (
         <span className="hx-inbox-actions">
           {inbox && !stored && <Snooze id={chat.id} open={snooze} setOpen={setSnooze} />}
           <button
@@ -376,7 +380,7 @@ const ChatRow = ({
               setMenuAt(null);
               handlers.renameStart(chat.id);
             }}
-            extras={variant === ROW_VARIANT.delegated ? undefined : [archive]}
+            extras={variant === ROW_VARIANT.delegated || !archive ? undefined : [archive]}
             onPin={() => handlers.pin(chat)}
             onLook={() => openLookEditor({ k: 'chat', id: chat.id })}
             onPlace={(groupId) => handlers.place(chat, groupId)}

@@ -117,11 +117,3 @@
   line-height: 20px;
   color: var(--hx-fg-2);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .hx-err__fold,
-  .hx-err__raw,
-  .hx-err__more > .hx-icon {
-    transition: none;
-  }
-}

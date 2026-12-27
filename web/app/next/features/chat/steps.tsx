@@ -340,11 +340,11 @@ const ToolGroup = memo(
     before.tools.every((tool, index) => tool === after.tools[index]),
 );
 
-const Think = ({ entry }: { entry: ThinkEntry }) => (
+const Think = ({ entry, streaming }: { entry: ThinkEntry; streaming: boolean }) => (
   <div className="hx-think">
     <Icon name="lightbulb" size="sm" />
     <div className="hx-think__body">
-      <Md md={entry.text} />
+      <Md md={entry.text} streaming={streaming} />
     </div>
   </div>
 );
@@ -613,12 +613,20 @@ const ToolOrImages = ({ entry }: { entry: ToolEntry }) => {
 
 /** One step of the work, by kind; answers and the messages steered into the turn are drawn by the turn (see splitAtMessages). */
 const Step = memo(
-  ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId: string) => ReactNode }) => {
+  ({
+    entry,
+    renderGate,
+    streaming,
+  }: {
+    entry: Entry;
+    streaming: boolean;
+    renderGate?: (permissionId: string) => ReactNode;
+  }) => {
     switch (entry.t) {
       case 'say':
-        return <Md md={entry.md} />;
+        return <Md md={entry.md} streaming={streaming} />;
       case 'think':
-        return <Think entry={entry} />;
+        return <Think entry={entry} streaming={streaming} />;
       case 'tool': {
         const out = peerOutOf(entry);
         if (out) return <PeerOutStep out={out} />;
@@ -680,25 +688,25 @@ const Step = memo(
 
 const Steps = ({ steps, live, renderGate }: IStepsProps) => {
   const nodes = groupSteps(steps, live);
-  let lastBrowser = -1;
-  for (let i = nodes.length - 1; i >= 0; i--) {
-    if (nodes[i].kind === 'browser') {
-      lastBrowser = i;
-      break;
-    }
-  }
+  const lastBrowser = nodes.findLastIndex((node) => node.kind === 'browser');
   return (
     <>
       {nodes.map((node, index) => {
         if (node.kind === 'tools') return <ToolGroup key={node.tools[0].id} tools={node.tools} />;
         if (node.kind === 'browser') {
-          const active =
-            live && (index === lastBrowser || node.tools.some((entry) => entry.ok === undefined));
+          const active = live && (index === lastBrowser || node.tools.some((entry) => entry.ok === null));
           return <BrowserCard key={node.tools[0].id} tools={node.tools} live={active} />;
         }
         if (node.kind === 'subs') return <SubsBlock key={node.agents[0].id} agents={node.agents} />;
         if (node.kind === 'workflow') return <WorkflowCard key={node.entry.id} entry={node.entry} />;
-        return <Step key={node.entry.id} entry={node.entry} renderGate={renderGate} />;
+        return (
+          <Step
+            streaming={live && index === nodes.length - 1}
+            key={node.entry.id}
+            entry={node.entry}
+            renderGate={renderGate}
+          />
+        );
       })}
     </>
   );

@@ -1740,6 +1740,7 @@
         "bgWait": {"$ref": "#/$defs/BgWait"},
         "terminalStop": {"$ref": "#/$defs/TerminalStop"},
         "notSavedSince": {"type": "integer", "minimum": 1},
+        "historyGone": {"type": "boolean"},
         "terminalFailure": {"$ref": "#/$defs/TerminalFailure"},
         "rewinds": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/RewindMark"}},
         "origin": {"$ref": "#/$defs/Origin"},

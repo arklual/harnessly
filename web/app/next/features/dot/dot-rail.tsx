@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 import type {
@@ -21,6 +22,18 @@ import type {
 import { runKind, safeHref as safeReportUrl } from '@/next/features/routines/presentation';
 import Icon from '@/next/ui/icon';
 import '@/next/features/dot/dot-rail.css';
+
+/** A row that is pressed like a button and holds buttons of its own: their clicks and keys are not the row's. */
+const PRESSABLE = {
+  role: 'button',
+  tabIndex: 0,
+  onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if ((e.target as Element).closest('button, a, [role="button"]') !== e.currentTarget) return;
+    e.preventDefault();
+    e.currentTarget.click();
+  },
+};
 
 const FOLD_STORAGE_KEY = 'hx-dot-rail-fold';
 const CRON_READ_STORAGE_KEY = 'hx-dot-cron-read';
@@ -95,8 +108,9 @@ export interface IDotRailProps {
   onOpenMessage: (messageId: string) => void;
   onOpenRunChat?: (machineId: string, conversationId: string) => boolean | void;
   onOpenRoutine?: (id: string, run?: string) => void;
-  onDismissAlert: (caseId: string) => Promise<void> | void;
-  onSnoozeAlert: (caseId: string, until: number) => Promise<void> | void;
+  /** Resolves with whether it was done; the page has said why not. */
+  onDismissAlert: (caseId: string) => Promise<boolean>;
+  onSnoozeAlert: (caseId: string, until: number) => Promise<boolean>;
 }
 
 const KIND_META: Record<TTipKind, { label: string; tone: string }> = {
@@ -301,7 +315,6 @@ export function DotRail({
   const readKey = storageScope ? `${CRON_READ_STORAGE_KEY}:${storageScope}` : CRON_READ_STORAGE_KEY;
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [folded, setFolded] = useState<Record<string, boolean>>(() => readJsonRecord<boolean>(foldKey));
-  const [alOff, setAlOff] = useState<Record<string, boolean>>({});
   const [crHist, setCrHist] = useState(false);
   const [crRead, setCrRead] = useState<Record<string, boolean>>(() => readJsonRecord<boolean>(readKey));
   const [tip, setTip] = useState<IActiveTip | null>(null);
@@ -670,9 +683,9 @@ export function DotRail({
     (alert: IRailAlert, ev: MouseEvent) => {
       ev.stopPropagation();
       tipClose(true);
-      setAlOff((prev) => ({ ...prev, [alert.caseId]: true }));
-      flash('Убрал из алертов — Метис запомнит, что такое не горит');
-      void onDismissAlert(alert.caseId);
+      void onDismissAlert(alert.caseId).then((ok) => {
+        if (ok) flash('Убрал из алертов — Метис запомнит, что такое не горит');
+      });
     },
     [flash, onDismissAlert, tipClose],
   );
@@ -683,9 +696,9 @@ export function DotRail({
       const until = minutes > 0 ? now + minutes * 60_000 : nextMorningMoscowMs(now);
       const label = minutes > 0 ? `в ${mskTimeFmt.format(until)}` : 'завтра в 09:00';
       tipClose(true);
-      setAlOff((prev) => ({ ...prev, [caseId]: true }));
-      flash(`Напомню ${label}, если ещё будет гореть`);
-      void onSnoozeAlert(caseId, until);
+      void onSnoozeAlert(caseId, until).then((ok) => {
+        if (ok) flash(`Напомню ${label}, если ещё будет гореть`);
+      });
     },
     [flash, onSnoozeAlert, tipClose],
   );
@@ -755,18 +768,15 @@ export function DotRail({
     [activeDayKey, onChangeDate, todayDayKey],
   );
 
-  const visibleAlertsCount = alerts.filter((a) => !alOff[a.caseId]).length;
-  const showAlerts = alerts.length > 0 && visibleAlertsCount > 0;
-
   return (
     <>
       <aside className="hx-dot__rail" aria-label="Фокус" data-testid="dot-rail">
-        {showAlerts && (
+        {alerts.length > 0 && (
           <section className="hx-dot-rw hx-dot-al" aria-label="Алерты">
             <div className="hx-dot-al__h">
               <i className="hx-dot-al__p" aria-hidden="true" />
               <b>Алерты</b>
-              <span className="hx-dot-rw__n">{visibleAlertsCount}</span>
+              <span className="hx-dot-rw__n">{alerts.length}</span>
             </div>
             <div className="hx-dot-rw__b">
               {alerts.map((al) => {
@@ -784,18 +794,10 @@ export function DotRail({
                   <div
                     key={al.caseId}
                     className="hx-dot-al__r"
-                    data-off={alOff[al.caseId] || undefined}
-                    role="button"
-                    tabIndex={0}
+                    {...PRESSABLE}
                     onClick={() => {
                       tipClose(true);
                       if (al.cardMessageId) onOpenMessage(al.cardMessageId);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        if (al.cardMessageId) onOpenMessage(al.cardMessageId);
-                      }
                     }}
                     onMouseEnter={(e) => tipOpen(tipData, e)}
                     onMouseLeave={() => tipClose(false)}
@@ -922,8 +924,7 @@ export function DotRail({
                         data-k={item.kind}
                         data-past={item.past || undefined}
                         data-done={item.done || undefined}
-                        role="button"
-                        tabIndex={0}
+                        {...PRESSABLE}
                         onClick={() => {
                           tipClose(true);
                           if (item.messageId) {
@@ -931,12 +932,6 @@ export function DotRail({
                           } else if (item.link) {
                             const href = safeHref(item.link.url);
                             if (href) window.open(href, '_blank', 'noopener,noreferrer');
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            if (item.messageId) onOpenMessage(item.messageId);
                           }
                         }}
                         onMouseEnter={(e) => tipOpen(tipData, e)}
@@ -996,15 +991,8 @@ export function DotRail({
                           data-id={c.ruleId}
                           data-k={c.warn ? 'warn' : undefined}
                           data-read={c.read || undefined}
-                          role="button"
-                          tabIndex={0}
+                          {...PRESSABLE}
                           onClick={() => handleCronClick(c)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              handleCronClick(c);
-                            }
-                          }}
                           onMouseEnter={(e) => tipOpen(tipData, e)}
                           onMouseLeave={() => tipClose(false)}
                         >
@@ -1069,15 +1057,8 @@ export function DotRail({
                               data-history-id={r.id}
                               data-k={r.warn ? 'warn' : undefined}
                               data-read={r.read || undefined}
-                              role="button"
-                              tabIndex={0}
+                              {...PRESSABLE}
                               onClick={() => handleCronClick(r)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  handleCronClick(r);
-                                }
-                              }}
                               onMouseEnter={(e) => tipOpen(r.tip, e)}
                               onMouseLeave={() => tipClose(false)}
                             >

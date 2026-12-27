@@ -32,7 +32,6 @@ import {
   type ConvContext,
   type HandoffDraft,
   type HandoffDraftRequest,
-  type ChatDigest,
   type ChatGlance,
   type MessageSearch,
   type OutputPage,
@@ -98,7 +97,8 @@ export async function loadOlderTurns(
     const pastCopy = 'ok' in central && central.value.turns.length === 0 && central.value.complete === false;
     const matches =
       'ok' in central && central.value.machineId === m && central.value.conversation.id === conv;
-    if (matches && !(pastCopy && !isMachineOff(m))) {
+    // A repeated cursor would keep the top-of-feed loader requesting the same page forever.
+    if (matches && central.value.beforeTurnId !== before && !(pastCopy && !isMachineOff(m))) {
       const { turns, entries, beforeTurnId } = central.value;
       batch(() => applyOlderTurns(conv, turns, entries, beforeTurnId));
       return { ok: true, value: true };
@@ -111,6 +111,7 @@ export async function loadOlderTurns(
   const res = await getPage(url, parsePage.turns, limitsOf(m).cmdTimeoutMs);
   if (!valid()) return superseded;
   if (!('ok' in res)) return res;
+  if (res.value.beforeTurnId === before) return wrongPage;
   batch(() => applyOlderTurns(conv, res.value.turns, res.value.entries, res.value.beforeTurnId));
   return { ok: true, value: true };
 }
@@ -295,14 +296,6 @@ export async function searchMessages(
     limitsOf(m).cmdTimeoutMs,
   );
 }
-
-/** A chat cut to the size of a context block for another agent, and the whole of it written to a file on the machine. */
-export const loadChatDigest = (m: MachineId, conv: ConvId): Promise<PageOutcome<ChatDigest>> =>
-  getPage(
-    machineApi(m).http(`/conversations/${enc(conv)}/digest`),
-    parsePage.digest,
-    limitsOf(m).cmdTimeoutMs * 3,
-  );
 
 /** What a chat said last, for the search's preview; nothing is written on the machine. */
 export const loadChatGlance = (m: MachineId, conv: ConvId): Promise<PageOutcome<ChatGlance>> =>

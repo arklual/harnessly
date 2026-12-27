@@ -4,6 +4,7 @@
 // screen, the panel's mode and tab, the selected and hovered block, the open popover or sheet — and talks to the board
 // on screen through the deck bridge: it turns the board's deck mode on, writes hand edits (text, style, move) into the
 // board's source through the patch route, and shows the frame, grip and guides of the blocks.
+import { useDataSaver } from '@/next/core/net/data-saver';
 import { offlineDownload } from '../offline-download';
 import { useLiveHint, useLiveMark } from '@/next/features/voice-live/live-mark';
 import { tourSignal } from '@/next/stores/tour';
@@ -1092,6 +1093,7 @@ const DeckView = (props: IDeckViewProps) => {
       return address === null ? [] : [address];
     })
     .slice(0, phone ? DECK_KEEP_PHONE : DECK_KEEP_MAX);
+  const saving = useDataSaver();
   const warmAhead = hold === null && screen !== DECK_SCREEN.rec;
   const tellAhead = (frame: HTMLIFrameElement, address: string) => {
     if (mode !== null) postDeck(frame, address, { type: 'tk:deck', on: true, mode });
@@ -1329,7 +1331,7 @@ const DeckView = (props: IDeckViewProps) => {
             const of = slideOfBoard(slides, board);
             // A slide's picture is keyed on its file's version: a picture of the empty board is never kept.
             if (of === null || of.blank) return null;
-            return thumbPath(machine, id, board, `${of.version}.${edits}`, true);
+            return thumbPath(machine, id, board, `${of.version}.${edits}`, true, saving);
           }}
           making={(board) => busy && slideOfBoard(slides, board)?.blank === true}
           pending={busy && total === 0 ? DECK_PENDING_THUMBS : 0}
@@ -1544,7 +1546,7 @@ const DeckView = (props: IDeckViewProps) => {
           thumb={(board) => {
             const of = slideOfBoard(slides, board);
             if (of === null || of.blank) return null;
-            return thumbPath(machine, id, board, `${of.version}.${edits}`, true);
+            return thumbPath(machine, id, board, `${of.version}.${edits}`, true, saving);
           }}
           onGo={go}
           onStep={step}

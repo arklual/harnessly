@@ -12,9 +12,6 @@ export type TWhen = 'changed' | 'always' | 'failure' | 'never';
 export type TAutonomy = 'read' | 'draft' | 'act';
 export type TChannel = 'notice' | 'telegram' | 'messenger' | 'mail' | 'file' | 'doc';
 
-export const CHANNELS: readonly TChannel[] = ['notice', 'telegram', 'messenger', 'mail', 'file', 'doc'];
-export const WHENS: readonly TWhen[] = ['changed', 'always', 'failure', 'never'];
-export const AUTONOMIES: readonly TAutonomy[] = ['read', 'draft', 'act'];
 export const MODELS = ['', 'sonnet', 'haiku', 'opus'] as const;
 
 export interface ICheck {
@@ -234,11 +231,6 @@ export const runRoutine = (m: MachineId, id: string) =>
     },
   );
 
-export const deleteRoutine = (m: MachineId, id: string) =>
-  runtimeJson<{ deleted: boolean }>(m, `${base()}/${encodeURIComponent(id)}` as `/${string}`, {
-    method: 'DELETE',
-  });
-
 type TLoad<T> = { k: 'loading' } | { k: 'ready'; v: T } | { k: 'failed'; error: string };
 
 // A cached snapshot may be used for reading, never to authorize a write.
@@ -320,6 +312,3 @@ export const useRunHistory = (m: MachineId, id: string | null, tick: unknown) =>
   }, [m, id, tick]);
   return got && got.id === id && got.machine === m ? got : null;
 };
-
-export const useRuns = (m: MachineId, id: string | null, tick: unknown) =>
-  useRunHistory(m, id, tick)?.runs ?? null;

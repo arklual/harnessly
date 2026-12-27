@@ -266,6 +266,10 @@ type Conversation struct {
 	// disk), several writes in a row: what the person sends is held in memory only and a restart of the runtime loses
 	// it. The runtime goes on trying; absent while the conversation is saved.
 	NotSavedSince Ms `json:"notSavedSince,omitempty"`
+	// HistoryGone says the agent's own record of the session is no longer on the machine (Claude Code erases it after
+	// cleanupPeriodDays), so the agent has nothing to go on from: the sidebar files such a chat under the archive by
+	// itself. The runtime looks for it now and then; absent while the record is there, and again once the agent starts.
+	HistoryGone bool `json:"historyGone,omitempty"`
 	// TerminalFailure is a provider-neutral, non-retryable failure of the last turn. NeedsTarget means the runtime
 	// will not retry or move the conversation itself: the person must choose where to continue.
 	TerminalFailure *TerminalFailure `json:"terminalFailure,omitempty"`

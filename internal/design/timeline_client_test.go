@@ -68,23 +68,21 @@ func TestTimelineClient(t *testing.T) {
 	if err != nil {
 		t.Skip("no node on this machine")
 	}
-	for _, file := range []string{"texts/client.js", "texts/client.ru.js"} {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		src := string(raw)
-		start := strings.Index(src, "  if (!guest) (function () {\n    var FLUSH_MS")
-		end := strings.Index(src, "\n  var current = null;")
-		if start < 0 || end < start {
-			t.Fatalf("%s: the timeline block is not where the test looks", file)
-		}
-		block, _ := json.Marshal(src[start:end])
-		script := strings.Replace(timelineClientDriver, "BLOCK", string(block), 1)
-		cmd := exec.Command(node, "-e", script)
-		out, err := cmd.CombinedOutput()
-		if err != nil || strings.TrimSpace(string(out)) != "ok" {
-			t.Fatalf("%s: %v\n%s", file, err, out)
-		}
+	raw, err := os.ReadFile("texts/client.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	start := strings.Index(src, "  if (!guest) (function () {\n    var FLUSH_MS")
+	end := strings.Index(src, "\n  var current = null;")
+	if start < 0 || end < start {
+		t.Fatalf("the timeline block is not where the test looks")
+	}
+	block, _ := json.Marshal(src[start:end])
+	script := strings.Replace(timelineClientDriver, "BLOCK", string(block), 1)
+	cmd := exec.Command(node, "-e", script)
+	out, err := cmd.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "ok" {
+		t.Fatalf("%v\n%s", err, out)
 	}
 }

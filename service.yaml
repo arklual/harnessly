@@ -17,7 +17,7 @@ notes:
   - "одна копия, выкат остановкой: связи агентов и открытые потоки живут в памяти процесса"
   - "SSH-установка машин в проде выключена (HUB_SSH=off), тома у хаба нет: всё состояние в Postgres harnessly-hub-postgres"
   - "образ — цель hub Dockerfile; сертификаты app.harnessly.ru и *.run.harnessly.ru выпускает ClusterIssuer letsencrypt-dns (DNS-01, Selectel)"
-  - "порядок запуска, записи DNS, секреты OpenBao и что предоставляют люди — docs/hub/deploy-ticksly.md"
+  - "порядок запуска, записи DNS, секреты OpenBao и что предоставляют люди — ops/deploy-ticksly.md"
   - "Postgres, тег образа и ингресс описаны в k8s-infra: environments/harnessly-hub/prod/values.yaml"
 
 calls: {}

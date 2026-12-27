@@ -839,7 +839,6 @@ const Composer = (props: IComposerProps) => {
               </button>
             </span>
           ))}
-          {/* The hint cut short is whole in the tooltip: the row's, for a title of the field's own is read at every focus. */}
           <div
             className="hx-composer__field"
             data-next={offered ? 'true' : undefined}

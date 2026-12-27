@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"os"
 	"reflect"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/preview/weburl"
 )
 
-// units.json holds the previous runtime's preview functions run on generated inputs (testdata/gen/gen-units.mjs); every
+// units.json holds the previous runtime's preview functions run on generated inputs; every
 // case must come out the same here.
 
 type units struct {
@@ -271,12 +272,7 @@ func claimJSON(c *Claim) []byte {
 	target, _ := jsvalue.Parse(nodejson.Marshal(c.Target))
 	o := jsvalue.NewObject("sub", c.Sub, "target", target, "slotOrigin", c.SlotOrigin)
 	slots := jsvalue.NewObject()
-	keys := make([]string, 0, len(c.PortSlots))
-	for k := range c.PortSlots {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(c.PortSlots)) {
 		slots.Set(k, c.PortSlots[k])
 	}
 	o.Set("portSlots", slots)

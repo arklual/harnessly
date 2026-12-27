@@ -163,50 +163,53 @@ function storeBundle(machine: MachineId, next: ISettingsBundle): void {
   emit();
 }
 
-function updateBundle(machine: MachineId, mutate: (cur: ISettingsBundle) => ISettingsBundle): void {
-  const cur = getSettingsBundle(machine) ?? EMPTY(machine);
-  const next = mutate(cur);
-  next.updatedAt = Date.now();
-  storeBundle(machine, next);
-}
+/** Which write put a slice here, by number: an answer asked for before it must not put the old value back. */
+const patchedAt = new Map<string, number>();
+let writes = 0;
+const sliceKey = (machine: MachineId, slice: string) => `${machine}:${slice}`;
+
+type TBundlePatch = Partial<Omit<ISettingsBundle, 'machineId' | 'updatedAt' | 'agents'>>;
+
+const write = (machine: MachineId, slices: string[], patch: Partial<ISettingsBundle>): void => {
+  writes += 1;
+  for (const slice of slices) patchedAt.set(sliceKey(machine, slice), writes);
+  storeBundle(machine, {
+    ...(getSettingsBundle(machine) ?? EMPTY(machine)),
+    ...patch,
+    updatedAt: Date.now(),
+  });
+};
+
+export const patchBundle = (machine: MachineId, patch: TBundlePatch): void =>
+  write(machine, Object.keys(patch), patch);
 
 export const patchBundleAgent = (machine: MachineId, provider: Provider, value: AgentSettings): void =>
-  updateBundle(machine, (cur) => ({ ...cur, agents: { ...cur.agents, [provider]: value } }));
+  write(machine, [provider], { agents: { ...getSettingsBundle(machine)?.agents, [provider]: value } });
 
-export const patchBundleExtProviders = (machine: MachineId, value: IExtRegistry): void =>
-  updateBundle(machine, (cur) => ({ ...cur, extProviders: value }));
-
-export const patchBundleRuntime = (machine: MachineId, value: RuntimeSettings): void =>
-  updateBundle(machine, (cur) => ({ ...cur, runtimeSettings: value }));
-
-export const patchBundleSmart = (machine: MachineId, value: ISmartView): void =>
-  updateBundle(machine, (cur) => ({ ...cur, smart: value }));
-
-export const patchBundleChecks = (machine: MachineId, value: readonly IMachineCheck[]): void =>
-  updateBundle(machine, (cur) => ({ ...cur, checks: value }));
-
-export const patchBundleUpdate = (machine: MachineId, value: TUpdateInfo): void =>
-  updateBundle(machine, (cur) => ({ ...cur, update: value }));
-
-export const patchBundleDesign = (machine: MachineId, value: IDesignEngine): void =>
-  updateBundle(machine, (cur) => ({ ...cur, designEngine: value }));
+/** The answer without the slices written here since it was asked for. */
+const withoutPatched = (next: ISettingsBundle, askedAt: number): ISettingsBundle => {
+  const stale = (slice: string) => (patchedAt.get(sliceKey(next.machineId, slice)) ?? 0) > askedAt;
+  const agents = Object.fromEntries(Object.entries(next.agents).filter(([provider]) => !stale(provider)));
+  const slices = Object.entries(next).map(([slice, value]) => [slice, stale(slice) ? null : value]);
+  return { ...(Object.fromEntries(slices) as ISettingsBundle), agents };
+};
 
 /** Fetches GET /api/v2/settings/bundle?machine=<id> once and merges into memory + IndexedDB. */
 export function prefetchSettingsBundle(
   machine: MachineId,
-  opts: { force?: boolean; refresh?: boolean } = {},
+  opts: { force?: boolean } = {},
 ): Promise<ISettingsBundle | null> {
   if (!machine) return Promise.resolve(null);
   const existing = inflight.get(machine);
-  if (existing && !opts.refresh) return existing;
+  if (existing) return existing;
   const last = fetchedAt.get(machine) ?? 0;
-  if (!opts.force && !opts.refresh && Date.now() - last < STALE_MS && getSettingsBundle(machine)) {
+  if (!opts.force && Date.now() - last < STALE_MS && getSettingsBundle(machine)) {
     return Promise.resolve(getSettingsBundle(machine));
   }
 
-  const path = opts.refresh ? '/settings/bundle?refresh=1' : '/settings/bundle';
+  const askedAt = writes;
   const version = readGeneration();
-  const req: Promise<ISettingsBundle | null> = fetch(machineApi(machine).http(path), {
+  const req: Promise<ISettingsBundle | null> = fetch(machineApi(machine).http('/settings/bundle'), {
     credentials: 'same-origin',
     headers: { Accept: 'application/json' },
   })
@@ -216,7 +219,7 @@ export function prefetchSettingsBundle(
       const parsed = parseSettingsBundle(machine, body);
       if (!parsed || version !== readGeneration() || inflight.get(machine) !== req) return null;
       fetchedAt.set(machine, Date.now());
-      const merged = mergeBundle(getSettingsBundle(machine) ?? undefined, parsed);
+      const merged = mergeBundle(getSettingsBundle(machine) ?? undefined, withoutPatched(parsed, askedAt));
       storeBundle(machine, merged);
       return merged;
     })
@@ -236,16 +239,16 @@ const subscribe = (listener: () => void) => {
 
 onReadsRestored(() => emit());
 
-/** Subscribes to a machine's hub-cached Settings bundle and triggers a background refresh when stale. */
-export function useSettingsBundle(machine: MachineId | null): ISettingsBundle | null {
+/** Subscribe to the shared cache. A caller that loads a single slice can opt out of refreshing the whole bundle. */
+export function useSettingsBundle(machine: MachineId | null, refresh = true): ISettingsBundle | null {
   const snap = useSyncExternalStore(
     subscribe,
     () => (machine ? getSettingsBundle(machine) : null),
     () => null,
   );
   useEffect(() => {
-    if (machine) void prefetchSettingsBundle(machine);
-  }, [machine]);
+    if (refresh && machine) void prefetchSettingsBundle(machine);
+  }, [machine, refresh]);
   return snap;
 }
 
@@ -272,7 +275,7 @@ export function usePromptMode(machine: MachineId | null, needed = true) {
           res.value.nextPrompt &&
           !getSettingsBundle(machine)?.runtimeSettings?.nextPrompt
         )
-          patchBundleRuntime(machine, res.value);
+          patchBundle(machine, { runtimeSettings: res.value });
       })
       .finally(() => {
         if (version === readGeneration()) readingMode.delete(machine);
@@ -286,6 +289,7 @@ function resetSettingsBundles(): void {
   bundles.clear();
   fetchedAt.clear();
   inflight.clear();
+  patchedAt.clear();
 }
 
 onReadsForgotten(() => {

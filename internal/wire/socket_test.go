@@ -1793,3 +1793,28 @@ func TestAntigravityChatNotFoundForAnOlderPage(t *testing.T) {
 	knows.send(wire.SubFrame{Ch: ch})
 	knows.snapshot(ch)
 }
+
+func TestDataSaverSocketKeepsTheWholeDelta(t *testing.T) {
+	g := newRig(t, time.Hour)
+	ch := wire.ConvChannel("tab-k3Jx9QmZ")
+	read := func(query string) (*wire.ConvSnapshot, *wire.ConvSnapshot) {
+		s := g.dialWith(query)
+		s.hello()
+		s.send(wire.SubFrame{Ch: ch})
+		first := s.snapshot(ch).Conv
+		s.send(wire.SubFrame{Ch: ch, AfterEntryID: first.Entries[0].ID})
+		delta := s.snapshot(ch)
+		if delta.Mode != wire.SnapshotAfter {
+			t.Fatalf("want delta, got %s", delta.Mode)
+		}
+		return first, delta.Conv
+	}
+	normal, delta := read("")
+	saver, after := read("&saveData=1")
+	if len(saver.Entries) >= len(normal.Entries) || len(saver.Turns) != len(normal.Turns) || saver.Now == nil {
+		t.Fatalf("expected fewer entries with the same turns and live state: %d / %d", len(saver.Entries), len(normal.Entries))
+	}
+	if len(delta.Entries) == 0 || !slices.EqualFunc(delta.Entries, after.Entries, func(a, b wire.Entry) bool { return a.ID == b.ID }) {
+		t.Fatal("lost steps in a delta")
+	}
+}

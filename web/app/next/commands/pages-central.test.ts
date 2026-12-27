@@ -45,6 +45,15 @@ describe('a chat history from the cluster copy', () => {
     for (const m of [...connectionStore.keys()]) connectionStore.delete(m);
   });
 
+  it('falls back to the machine on a repeated cursor and stops if neither source advances', async () => {
+    keep();
+    connectionStore.set('a', { k: 'live' } as never);
+    net.getPage.mockResolvedValue({ ok: true, value: { ...page, beforeTurnId: 't5' } });
+    expect(await loadOlderTurns('a', 'tab-1', 't5')).toMatchObject({ r: 'failed' });
+    expect(urls()).toHaveLength(2);
+    expect(feedStore.get('tab-1')).toBeUndefined();
+  });
+
   it('reads older turns from the copy while the cluster still calls the machine online', async () => {
     keep();
     connectionStore.set('a', { k: 'stale' } as never);
@@ -52,7 +61,7 @@ describe('a chat history from the cluster copy', () => {
     const res = await loadOlderTurns('a', 'tab-1', 't5');
     expect('ok' in res).toBe(true);
     expect(urls()).toEqual([
-      '/gw/history/conversations/tab-1?limit=20&before=t5&caps=delegation,workflows,profiles,msgstatus,links,appssync,machineinfo,antigravity,runsin,designkey,projectremoved,nextprompt,gatereasons,modelswitch',
+      '/gw/history/conversations/tab-1?limit=20&before=t5&caps=delegation,workflows,profiles,msgstatus,links,appssync,machineinfo,antigravity,runsin,designkey,projectremoved,nextprompt,gatereasons,modelswitch,historygone',
     ]);
   });
 
@@ -65,7 +74,7 @@ describe('a chat history from the cluster copy', () => {
     const res = await loadOlderTurns('a', 'tab-1', 't5');
     expect('ok' in res).toBe(true);
     expect(urls()[1]).toBe(
-      '/m/a/conversations/tab-1/turns?before=t5&limit=20&caps=delegation,workflows,profiles,msgstatus,links,appssync,machineinfo,antigravity,runsin,designkey,projectremoved,nextprompt,gatereasons,modelswitch',
+      '/m/a/conversations/tab-1/turns?before=t5&limit=20&caps=delegation,workflows,profiles,msgstatus,links,appssync,machineinfo,antigravity,runsin,designkey,projectremoved,nextprompt,gatereasons,modelswitch,historygone',
     );
   });
 
@@ -235,7 +244,7 @@ describe('a chat history from the cluster copy', () => {
     net.getPage.mockResolvedValue({ ok: true, value: { turns: [], entries: [], beforeTurnId: null } });
     await loadOlderTurns('a', 'tab-1', 't5');
     expect(urls()).toEqual([
-      '/m/a/conversations/tab-1/turns?before=t5&limit=20&caps=delegation,workflows,profiles,msgstatus,links,appssync,machineinfo,antigravity,runsin,designkey,projectremoved,nextprompt,gatereasons,modelswitch',
+      '/m/a/conversations/tab-1/turns?before=t5&limit=20&caps=delegation,workflows,profiles,msgstatus,links,appssync,machineinfo,antigravity,runsin,designkey,projectremoved,nextprompt,gatereasons,modelswitch,historygone',
     ]);
   });
 
@@ -247,7 +256,7 @@ describe('a chat history from the cluster copy', () => {
       .mockResolvedValueOnce({ ok: true, value: { turns: [], entries: [], beforeTurnId: null } });
     await loadOlderTurns('a', 'tab-1', 't0');
     expect(urls()[1]).toBe(
-      '/m/a/conversations/tab-1/turns?before=t0&limit=20&caps=delegation,workflows,profiles,msgstatus,links,appssync,machineinfo,antigravity,runsin,designkey,projectremoved,nextprompt,gatereasons,modelswitch',
+      '/m/a/conversations/tab-1/turns?before=t0&limit=20&caps=delegation,workflows,profiles,msgstatus,links,appssync,machineinfo,antigravity,runsin,designkey,projectremoved,nextprompt,gatereasons,modelswitch,historygone',
     );
   });
 
@@ -318,7 +327,7 @@ describe('a chat history from the cluster copy', () => {
     });
     await loadRewound('a', 'tab-1', 0);
     expect(urls()).toEqual([
-      '/gw/history/conversations/tab-1/rewinds/0/turns?caps=delegation,workflows,profiles,msgstatus,links,appssync,machineinfo,antigravity,runsin,designkey,projectremoved,nextprompt,gatereasons,modelswitch',
+      '/gw/history/conversations/tab-1/rewinds/0/turns?caps=delegation,workflows,profiles,msgstatus,links,appssync,machineinfo,antigravity,runsin,designkey,projectremoved,nextprompt,gatereasons,modelswitch,historygone',
     ]);
   });
 });

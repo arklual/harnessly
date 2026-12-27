@@ -69,12 +69,7 @@
 .hx-deleg__list-in > .hx-outputs {
   padding-top: var(--hx-space-1);
 }
-@media (prefers-reduced-motion: reduce) {
-  .hx-deleg__list,
-  .hx-deleg__made-ic {
-    transition: none;
-  }
-}
+
 .hx-deleg {
   width: min(100%, 560px);
   min-width: 0;
@@ -188,11 +183,6 @@
 @media (max-width: 600px) {
   .hx-deleg__model {
     display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hx-deleg[data-tone='run'] .hx-deleg__dot {
-    animation: none;
   }
 }
 

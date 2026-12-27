@@ -613,6 +613,7 @@ func (s *Service) setHeader(ctx context.Context, id, name, value, safeName strin
 	if err != nil {
 		return Server{}, err
 	}
+	id = srv.ID // an alias answers too; what is kept goes by the server's own id
 	hname, hvalue, err := headerOf(name, value)
 	if err != nil {
 		return Server{}, err

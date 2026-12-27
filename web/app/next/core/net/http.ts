@@ -1,6 +1,8 @@
 // HTTP of v2: commands end in a CmdOutcome — the runtime's result, or failed{timeout|network|http} — never a throw,
 // never a localized string. Every request carries the device header.
 
+import { noteAnswer } from '@/next/offline/net';
+import { readGeneration } from '@/next/stores/kept-reads';
 import { deviceId } from '@/next/core/device';
 import { pageClock } from '@/next/core/clock';
 import {
@@ -76,12 +78,20 @@ export async function held(
   timeoutMs: number,
 ): Promise<Response | 'timeout' | 'network'> {
   const clock = pageClock();
+  const owner = readGeneration();
   const start = clock.now();
   const budget = Math.min(HOLD_MAX_MS, Math.max(timeoutMs, 10_000));
   for (;;) {
     const res = await send();
-    if (!hold || !(await isGap(method, res))) return res;
-    if (!(await hold(clock.now() - start, budget))) return res;
+    // Includes legacy runtime and design JSON. A gateway error can mean a machine is down,
+    // but an actual HTTP response still proves that this device can reach the site.
+    if (typeof res !== 'string' && res.status > 0) noteAnswer();
+    const wait = hold;
+    if (!wait || owner !== readGeneration() || !(await isGap(method, res))) return res;
+    // Both reading the gateway error and waiting for a replacement can
+    // outlive this login. Never replay a command with the next login's cookies.
+    if (hold !== wait || owner !== readGeneration()) return res;
+    if (!(await wait(clock.now() - start, budget)) || hold !== wait || owner !== readGeneration()) return res;
   }
 }
 
@@ -110,7 +120,10 @@ async function timedOnce(
   });
   try {
     return await Promise.race([
-      fetcher(url, { ...init, signal: ctl.signal }).catch(() => 'network' as const),
+      fetcher(url, {
+        ...init,
+        signal: init.signal ? AbortSignal.any([ctl.signal, init.signal]) : ctl.signal,
+      }).catch(() => 'network' as const),
       timeout,
     ]);
   } finally {
@@ -146,8 +159,8 @@ export type PageOutcome<T, R extends { r: 'refused' } = Refusal> =
   | { r: 'failed'; code: 'http'; status: number };
 
 /** GET of a v2 page through its strict reader. */
-export const getPage = <T>(url: string, read: (v: unknown) => T, timeoutMs: number) =>
-  sendPage('GET', url, read, timeoutMs);
+export const getPage = <T>(url: string, read: (v: unknown) => T, timeoutMs: number, signal?: AbortSignal) =>
+  sendPage('GET', url, read, timeoutMs, signal);
 
 /** What a conditional GET brings: the page with its entity tag, or word that the copy the caller holds still stands. */
 export type FreshOutcome<T> =
@@ -183,8 +196,9 @@ export async function sendPage<T>(
   url: string,
   read: (v: unknown) => T,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<PageOutcome<T>> {
-  return answerPage(await timed(url, { method, headers: headers(false) }, timeoutMs), read);
+  return answerPage(await timed(url, { method, headers: headers(false), signal }, timeoutMs), read);
 }
 
 /**

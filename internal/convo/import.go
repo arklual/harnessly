@@ -2,10 +2,6 @@ package convo
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"io/fs"
-	"os"
 	"path"
 	"strings"
 	"time"
@@ -175,62 +171,6 @@ func (r *Runtime) RetitleImported(t ImportTab) {
 	_ = r.call(context.Background(), t.ID, retitle)
 }
 
-// LegacyQueue reads Legacy's prompt-queue.json: tab id → its messages, oldest first. An entry that does not have its
-// fields' types is skipped, as Legacy's own loader does; a missing file is no queue.
-func LegacyQueue(file string) (map[string][]outbox.LegacyItem, error) {
-	raw, err := os.ReadFile(file)
-	if errors.Is(err, fs.ErrNotExist) {
-		return map[string][]outbox.LegacyItem{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var byTab map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &byTab); err != nil {
-		return nil, err
-	}
-	out := map[string][]outbox.LegacyItem{}
-	for tab, list := range byTab {
-		var entries []json.RawMessage
-		if json.Unmarshal(list, &entries) != nil {
-			continue
-		}
-		for _, e := range entries {
-			if it, ok := legacyItem(e); ok {
-				out[tab] = append(out[tab], it)
-			}
-		}
-	}
-	return out, nil
-}
-
-func legacyItem(raw json.RawMessage) (outbox.LegacyItem, bool) {
-	var e struct {
-		ID        *string          `json:"id"`
-		Text      *string          `json:"text"`
-		CreatedAt *float64         `json:"createdAt"`
-		Images    *[]string        `json:"images"`
-		Status    *json.RawMessage `json:"status"`
-		RetriedAt *json.RawMessage `json:"retriedAt"`
-	}
-	if json.Unmarshal(raw, &e) != nil || e.ID == nil || e.Text == nil || e.CreatedAt == nil || e.Images == nil {
-		return outbox.LegacyItem{}, false
-	}
-	it := outbox.LegacyItem{ID: *e.ID, Text: *e.Text, Images: *e.Images, CreatedAt: wire.Ms(*e.CreatedAt)}
-	if e.Status != nil {
-		var s string
-		it.Failed = json.Unmarshal(*e.Status, &s) == nil && s == "failed"
-	}
-	if e.RetriedAt != nil {
-		// A message the person asked for again lives from then.
-		var at float64
-		if json.Unmarshal(*e.RetriedAt, &at) == nil && wire.Ms(at) > it.CreatedAt {
-			it.CreatedAt = wire.Ms(at)
-		}
-	}
-	return it, true
-}
-
 // Import takes Legacy's tabs and their queues: each tab not known yet becomes a conversation, unknown until its
 // probes say more, its queue in order. Importing twice changes nothing.
 func (r *Runtime) Import(tabs []ImportTab, queues map[string][]outbox.LegacyItem) int {
@@ -267,7 +207,9 @@ func (r *Runtime) Import(tabs []ImportTab, queues map[string][]outbox.LegacyItem
 		c.metisThreadContext = t.MetisThreadContext
 		c.dirty = true
 		c.launchUltracode = t.LaunchUltracode
-		r.add(c)
+		if r.add(c, importedActor) == nil {
+			continue
+		}
 		items := queues[t.ID]
 		// The conversation was added a line above, so only a stop of its actor fails this call; it is then gone.
 		_ = r.call(context.Background(), t.ID, func(c *conv, now time.Time) {

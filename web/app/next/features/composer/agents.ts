@@ -13,7 +13,7 @@ import {
   type Provider,
 } from '@/next/protocol/v2';
 import type { Vendor } from '@/next/features/providers/model';
-import { t } from '@/next/i18n';
+import { locale, t } from '@/next/i18n';
 
 export interface IPickerAgent {
   provider: Provider;
@@ -100,7 +100,7 @@ export const catalogNote = (agent: Pick<IPickerAgent, 'provider' | 'profile' | '
   if (c.source === 'models-cache') {
     const at = c.fetchedAt ? new Date(c.fetchedAt) : null;
     return at && !Number.isNaN(at.getTime())
-      ? t('next.picker.catalog.cached', { when: at.toLocaleDateString() })
+      ? t('next.picker.catalog.cached', { when: at.toLocaleDateString(locale()) })
       : t('next.picker.catalog.cachedUnknown');
   }
   if (agent.provider !== 'codex' && c.warnings.length === 0) return null;

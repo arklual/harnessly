@@ -187,6 +187,7 @@ func (s *Service) setEnv(ctx context.Context, id string, in, safeRefs map[string
 	if srv.Transport != Stdio && srv.Transport != API {
 		return Server{}, fmt.Errorf("%w: not a keyed server", ErrBadRequest)
 	}
+	id = srv.ID
 	old, _ := s.localEnvOf(srv)
 	oldCred, _ := s.readCred(id)
 	merged := map[string]string{}
@@ -642,7 +643,7 @@ func (s *Service) callAPI(ctx context.Context, id string, in APIRequest, lookup 
 		// The keys worked and now are refused: the session ran out. The connection asks to sign in again (its page
 		// and the agent's connections list say so) until the person pastes a new key and it checks out.
 		expired := fmt.Errorf("%w: HTTP 401", ErrSignInExpired)
-		_, _ = s.update(id, func(x *Server) error {
+		_, _ = s.update(srv.ID, func(x *Server) error {
 			x.State, x.Problem, x.CheckedAt = StateSignIn, problemOf(expired), s.now().UTC()
 			return nil
 		})

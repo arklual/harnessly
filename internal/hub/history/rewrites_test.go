@@ -124,7 +124,7 @@ func TestTheSameHistorySentTwiceWritesNothing(t *testing.T) {
 		}
 	}
 	send()
-	version, _ := ListVersion(ctx, db, "u-sergey")
+	version, _ := ListVersionFiltered(ctx, db, "u-sergey", true)
 	page := func() string {
 		t.Helper()
 		p, err := Read(ctx, db, "u-sergey", "tab-a", []string{"m-1"}, "", 33)
@@ -161,7 +161,7 @@ func TestTheSameHistorySentTwiceWritesNothing(t *testing.T) {
 	if n := writes(); n != 0 {
 		t.Errorf("the same history sent again wrote %d rows", n)
 	}
-	if v, _ := ListVersion(ctx, db, "u-sergey"); v != version {
+	if v, _ := ListVersionFiltered(ctx, db, "u-sergey", true); v != version {
 		t.Errorf("the list changed: %s, was %s", v, version)
 	}
 	if got := page(); got != was {

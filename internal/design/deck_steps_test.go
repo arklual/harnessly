@@ -2,7 +2,6 @@ package design
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -59,24 +58,22 @@ func TestSlideStepsMatchPlayerAndExport(t *testing.T) {
 }
 
 func TestClientDeckStepMotionRules(t *testing.T) {
-	for _, name := range []string{"client.js", "client.ru.js"} {
-		data, err := os.ReadFile(filepath.Join("texts", name))
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-		src := string(data)
-		checks := []string{
-			"function deckStepValues()",
-			"function deckTransition()",
-			"[data-step]:not([data-step-on]){opacity:0 !important;visibility:hidden !important;pointer-events:none !important;animation:none !important",
-			`[data-step][data-step-on][data-motion="fade"]`,
-			`[data-motion="fade"]:not([data-step])`,
-			"[data-motion]:not([data-step]){opacity:1 !important}",
-		}
-		for _, want := range checks {
-			if !strings.Contains(src, want) {
-				t.Errorf("%s missing expected rule %q", name, want)
-			}
+	data, err := os.ReadFile("texts/client.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(data)
+	checks := []string{
+		"function deckStepValues()",
+		"function deckTransition()",
+		"[data-step]:not([data-step-on]){opacity:0 !important;visibility:hidden !important;pointer-events:none !important;animation:none !important",
+		`[data-step][data-step-on][data-motion="fade"]`,
+		`[data-motion="fade"]:not([data-step])`,
+		"[data-motion]:not([data-step]){opacity:1 !important}",
+	}
+	for _, want := range checks {
+		if !strings.Contains(src, want) {
+			t.Errorf("client.js misses the rule %q", want)
 		}
 	}
 }

@@ -9,7 +9,8 @@
 // an explicit union with the moment of the next try, for the banner «Нет связи · через N с · Сейчас».
 
 import { batch } from '@/next/core/store';
-import { noteNoAnswer, onBackOnline } from '@/next/offline/net';
+import { savingData } from '@/next/core/net/data-saver';
+import { noteAnswer, noteNoAnswer, onBackOnline } from '@/next/offline/net';
 import type { Clock } from '@/next/core/clock';
 import {
   parseServerFrame,
@@ -194,9 +195,12 @@ export class RealtimeClient {
     this.stopped = false;
     this.unlisten = [
       this.env.on('online', () => {
-        if (this.conn.k !== 'live') this.reconnectNow();
+        // Browser online and an API reply can arrive in either order. Never tear down a handshake in progress.
+        if (this.conn.k === 'offline' && this.conn.cause === 'unauthorized') return;
+        if (this.conn.k === 'offline' || this.conn.k === 'stale') this.reconnectNow();
       }),
       this.env.on('visible', () => {
+        if (this.conn.k === 'offline' && this.conn.cause === 'unauthorized') return;
         if (this.conn.k === 'offline' || this.conn.k === 'stale') this.reconnectNow();
         else if (this.conn.k === 'live') this.ping();
       }),
@@ -331,12 +335,15 @@ export class RealtimeClient {
       else this.fail();
     };
     ws.onerror = () => {};
-    this.timers.connect = this.o.clock.setTimeout(() => {
-      if (this.ws === ws && this.conn.k === 'connecting') {
-        this.drop();
-        this.fail();
-      }
-    }, CONNECT_MS);
+    this.timers.connect = this.o.clock.setTimeout(
+      () => {
+        if (this.ws === ws && this.conn.k === 'connecting') {
+          this.drop();
+          this.fail();
+        }
+      },
+      savingData() ? 20_000 : CONNECT_MS,
+    );
   }
 
   private onData(data: unknown): void {
@@ -360,6 +367,7 @@ export class RealtimeClient {
           return;
         }
         this.onFrame(frame);
+        noteAnswer();
         if (!this.ws) return;
       }
     });
@@ -382,6 +390,7 @@ export class RealtimeClient {
         return;
       case 'error':
         if (frame.ch) {
+          if (!this.subs.has(frame.ch)) return;
           this.o.sink.channelError(this.machine, frame.ch, frame.code);
           if (frame.code === 'bad-channel') this.forget(frame.ch);
           else this.subAgain(frame.ch);
@@ -422,6 +431,9 @@ export class RealtimeClient {
   private onSnapshot(s: SnapshotFrame): void {
     const sub = this.subs.get(s.ch);
     if (!sub || !this.epoch) return;
+    // A snapshot from an earlier subscription must not roll back an event
+    // already applied on this epoch. Equal seq still completes a replay.
+    if (sub.cursor?.epoch === this.epoch && s.seq < sub.cursor.seq) return;
     sub.cursor = { epoch: this.epoch, seq: s.seq };
     sub.resyncing = false;
     sub.refusals = 0;
@@ -535,9 +547,12 @@ export class RealtimeClient {
     const { clock } = this.o;
     clock.clearTimeout(this.timers.stale);
     clock.clearTimeout(this.timers.dead);
-    this.timers.stale = clock.setTimeout(() => {
-      if (this.conn.k === 'live') this.setConn({ k: 'stale', since: clock.now() });
-    }, STALE_MS);
+    this.timers.stale = clock.setTimeout(
+      () => {
+        if (this.conn.k === 'live') this.setConn({ k: 'stale', since: clock.now() });
+      },
+      savingData() ? 30_000 : STALE_MS,
+    );
     this.timers.dead = clock.setTimeout(() => {
       // Silence past 35 s: this socket is gone even if the browser has not noticed. A new one at once.
       this.drop();
@@ -608,6 +623,12 @@ export class RealtimeClient {
     const { clock } = this.o;
     for (const t of Object.values(this.timers)) clock.clearTimeout(t);
     this.timers = {};
+    // Retries belong to the old socket. The next welcome subscribes all
+    // held channels itself, and a stopped client should retain no timers.
+    for (const sub of this.subs.values()) {
+      clock.clearTimeout(sub.retry);
+      sub.retry = undefined;
+    }
   }
 
   private setConn(c: Connection): void {

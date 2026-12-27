@@ -19,8 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ly-solutions/harnessly/internal/designkit"
 	"golang.org/x/image/webp"
+
+	"github.com/ly-solutions/harnessly/internal/designkit"
 )
 
 // Media resolution for PPTX export: local asset paths (including /a/<id>/p/... and /kit/...),

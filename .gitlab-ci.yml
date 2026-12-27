@@ -750,6 +750,12 @@ oss-leak-check:
     # The runner keeps its clone between jobs, and the branch of the last run with it: the export refuses one that exists.
     - git branch -D oss/ci-check 2>/dev/null || true
     - OSS_BASE=HEAD OSS_BRANCH=oss/ci-check OSS_AUTHOR_NAME=ci OSS_AUTHOR_EMAIL=ci@example.com GITLEAKS=/tmp/gitleaks tools/oss-export.sh HEAD
+    # A link can resolve in this checkout but point to a page excluded from GitHub (HRN-2268).
+    - |
+      public=$(mktemp -d)
+      git worktree add --quiet --detach "$public" oss/ci-check
+      trap 'git worktree remove "$public"' EXIT
+      (cd "$public/docs" && go test -count=1 -run '^TestPagesNamedInTheSourceExist$' names_test.go)
 
 agent-surface-docs:
   extends: .hl-go

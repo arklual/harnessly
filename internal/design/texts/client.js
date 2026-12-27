@@ -1,5 +1,9 @@
 (function () {
   'use strict';
+  // The words a person reads are written here in English; the server puts their Russian (client.ru.json) in on a Russian
+  // deployment.
+  var TEXTS = {}/*texts*/;
+  function T(text) { return TEXTS[text] || text; }
   var script = document.currentScript;
   var id = script && script.getAttribute('data-artifact');
   // A guest link's board (data-guest): the owner's tools — the live log, the live reload, the board bar, the state the agent reads — stay off; the bridge to the framing page stays.
@@ -189,7 +193,7 @@
   }
   window.addEventListener('error', function (event) {
     var error = event.error || {};
-    var message = String(error.message || event.message || 'Script error');
+    var message = String(error.message || event.message || T('Script error'));
     errors.push({ message: message, stack: String(error.stack || '') });
     report('error', (error.stack || message) + (event.filename ? ' @ ' + event.filename + ':' + event.lineno : ''));
     if (onError) onError();
@@ -202,7 +206,7 @@
   });
   try {
     new PerformanceObserver(function (list) {
-      list.getEntries().forEach(function (entry) { if (entry.duration >= 200) report('longtask', 'Main thread busy ' + Math.round(entry.duration) + ' ms'); });
+      list.getEntries().forEach(function (entry) { if (entry.duration >= 200) report('longtask', T('Main thread busy ') + Math.round(entry.duration) + T(' ms')); });
     }).observe({ type: 'longtask', buffered: true });
   } catch (e) {}
   window.addEventListener('load', function () {
@@ -210,8 +214,8 @@
       var nav = performance.getEntriesByType('navigation')[0];
       if (nav && nav.loadEventStart >= 3000) {
         var heavy = performance.getEntriesByType('resource').sort(function (a, b) { return b.duration - a.duration; }).slice(0, 3)
-          .map(function (r) { return r.name.split('/').pop() + ' ' + Math.round(r.duration) + ' ms'; }).join(', ');
-        report('slow', 'Load ' + Math.round(nav.loadEventStart) + ' ms; slowest: ' + heavy);
+          .map(function (r) { return r.name.split('/').pop() + ' ' + Math.round(r.duration) + T(' ms'); }).join(', ');
+        report('slow', T('Load ') + Math.round(nav.loadEventStart) + T(' ms; slowest: ') + heavy);
       }
     }, 0);
   });
@@ -716,11 +720,11 @@
   }
 
   var LABELS = {
-    Desktop: 'Screen', Mobile: 'Screen', Empty: 'Empty', Loading: 'Loading', ErrorState: 'Error', History: 'History', Blank: 'Blank',
-    Description: 'Description', Cover: 'Cover', Venue: 'Venue', SalesSettings: 'Sales', PageContent: 'Page', Media: 'Media',
-    EventLinks: 'Links', Waves: 'Waves', PromoCodes: 'Promo codes', Blocks: 'Blocks', BlocksLoading: 'Blocks · loading',
-    Highlights: 'Highlights', HighlightsEmpty: 'Highlights · empty', HighlightsLoading: 'Highlights · loading', HighlightsError: 'Highlights · error',
-    Albums: 'Albums', AlbumsEmpty: 'Albums · empty'
+    Desktop: T('Screen'), Mobile: T('Screen'), Empty: T('Empty'), Loading: T('Loading'), ErrorState: T('Error'), History: T('History'), Blank: T('Blank'),
+    Description: T('Description'), Cover: T('Cover'), Venue: T('Venue'), SalesSettings: T('Sales'), PageContent: T('Page'), Media: T('Media'),
+    EventLinks: T('Links'), Waves: T('Waves'), PromoCodes: T('Promo codes'), Blocks: T('Blocks'), BlocksLoading: T('Blocks · loading'),
+    Highlights: T('Highlights'), HighlightsEmpty: T('Highlights · empty'), HighlightsLoading: T('Highlights · loading'), HighlightsError: T('Highlights · error'),
+    Albums: T('Albums'), AlbumsEmpty: T('Albums · empty')
   };
   var ICONS = {"search":"<svg viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-3.5-3.5\"/></svg>","check":"<svg viewBox=\"0 0 24 24\"><path d=\"M5 12.5l4.5 4.5L19 7\"/></svg>","desktop":"<svg viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\"/><path d=\"M8 20h8M12 16v4\"/></svg>","phone":"<svg viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"/><path d=\"M11 18.5h2\"/></svg>","prev":"<svg viewBox=\"0 0 24 24\"><path d=\"M15 18l-6-6 6-6\"/></svg>","next":"<svg viewBox=\"0 0 24 24\"><path d=\"M9 18l6-6-6-6\"/></svg>","down":"<svg viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\"/></svg>","sun":"<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg>","moon":"<svg viewBox=\"0 0 24 24\"><path d=\"M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z\"/></svg>","hide":"<svg viewBox=\"0 0 24 24\"><path d=\"M5 12h14\"/></svg>","close":"<svg viewBox=\"0 0 24 24\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg>","sliders":"<svg viewBox=\"0 0 24 24\"><path d=\"M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0\"/><circle cx=\"16\" cy=\"6\" r=\"2\"/><circle cx=\"10\" cy=\"12\" r=\"2\"/><circle cx=\"18\" cy=\"18\" r=\"2\"/></svg>","boards":"<svg viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.5\"/></svg>"};
   var COLLAPSED = 'tk-lib-bar-collapsed';
@@ -791,7 +795,7 @@
   root.appendChild(toast);
   var toastTimer = 0;
   applied = function () {
-    toast.textContent = 'Updated';
+    toast.textContent = T('Updated');
     toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toast.hidden = true; }, 1200);
@@ -900,31 +904,31 @@
     card.removeAttribute('data-closing');
     var focused = root.activeElement && card.contains(root.activeElement) ? root.activeElement.getAttribute('data-act') : null;
     card.textContent = '';
-    card.appendChild(make('h2', {}, 'The board did not render'));
-    card.appendChild(make('p', {}, state === 'sent' ? 'The error is sent to the chat: the agent is looking into it.' : state === 'local' ? 'The error is in the design\'s own code, not in the panel: it fails the same way in Claude Design.' : 'The error is in the design\'s code. Send it to the chat, and the agent will find the cause and fix it.'));
+    card.appendChild(make('h2', {}, T('The board did not render')));
+    card.appendChild(make('p', {}, state === 'sent' ? T('The error is sent to the chat: the agent is looking into it.') : state === 'local' ? T('The error is in the design\'s own code, not in the panel: it fails the same way in Claude Design.') : T('The error is in the design\'s code. Send it to the chat, and the agent will find the cause and fix it.')));
     card.appendChild(make('pre', {}, first.message + (first.stack ? '\n\n' + first.stack.split('\n').slice(0, 6).join('\n') : '')));
     var actions = make('div', { class: 'actions' });
-    if (state === 'sent') actions.appendChild(make('span', { class: 'done', role: 'status' }, 'In the chat ✓'));
+    if (state === 'sent') actions.appendChild(make('span', { class: 'done', role: 'status' }, T('In the chat ✓')));
     else if (withChat) {
-      var chat = make('button', { type: 'button', class: 'primary', 'data-act': 'chat' }, state === 'pending' ? 'Sending…' : 'Send to the chat');
+      var chat = make('button', { type: 'button', class: 'primary', 'data-act': 'chat' }, state === 'pending' ? T('Sending…') : T('Send to the chat'));
       if (state === 'pending') chat.setAttribute('aria-disabled', 'true');
       chat.addEventListener('click', function () { if (sentErrors[key] !== 'pending') sendToChat(first, key); });
       actions.appendChild(chat);
     }
-    var copy = make('button', { type: 'button', 'data-act': 'copy' }, 'Copy');
+    var copy = make('button', { type: 'button', 'data-act': 'copy' }, T('Copy'));
     copy.addEventListener('click', function () {
       copyText(location.href + '\n' + first.message + '\n' + first.stack, function (ok) {
-        copy.textContent = ok ? 'Copied' : 'Could not copy';
+        copy.textContent = ok ? T('Copied') : T('Could not copy');
         copy.focus();
       });
     });
     actions.appendChild(copy);
     if (boards.length > 1) {
-      var skip = make('button', { type: 'button', 'data-act': 'skip' }, 'Next board');
+      var skip = make('button', { type: 'button', 'data-act': 'skip' }, T('Next board'));
       skip.addEventListener('click', function () { step(1); });
       actions.appendChild(skip);
     }
-    var hide = make('button', { type: 'button', 'data-act': 'hide' }, 'Hide');
+    var hide = make('button', { type: 'button', 'data-act': 'hide' }, T('Hide'));
     hide.addEventListener('click', function () { dismissed[key] = true; drawn = ''; hideCard(); });
     actions.appendChild(hide);
     card.appendChild(actions);
@@ -973,11 +977,11 @@
   var PANEL_POS = 'tk-lib-tweaks-pos';
   var PANEL_OPEN = 'tk-lib-tweaks-open';
   var PANEL_FOLDED = 'tk-lib-tweaks-folded';
-  var THEMES = [{ value: 'dark', text: 'Dark' }, { value: 'light', text: 'Light' }];
+  var THEMES = [{ value: 'dark', text: T('Dark') }, { value: 'light', text: T('Light') }];
   // The suffix of a phone board's title in the projects this panel serves: compared with titles, so it stays Russian.
   var MOBILE_SUFFIX = ' · Мобильная';
-  var PROP_LABELS = { variant: 'State', theme: 'Theme', loading: 'Loading', skeleton: 'Skeleton', empty: 'Empty', error: 'Error' };
-  var tweaks = make('section', { class: 'tweaks', 'aria-label': 'Board states', hidden: '' });
+  var PROP_LABELS = { variant: T('State'), theme: T('Theme'), loading: T('Loading'), skeleton: T('Skeleton'), empty: T('Empty'), error: T('Error') };
+  var tweaks = make('section', { class: 'tweaks', 'aria-label': T('Board states'), hidden: '' });
   root.appendChild(tweaks);
   var tweaksOpen = stored(PANEL_OPEN) === '1';
   var tweaksFolded = stored(PANEL_FOLDED) === '1';
@@ -1004,7 +1008,7 @@
         items.push({
           name: key,
           label: item.label || PROP_LABELS[key] || key,
-          section: item.section || 'Properties',
+          section: item.section || T('Properties'),
           editor: item.editor || typeof item.default,
           options: (item.options || []).map(function (option) { return { value: option, text: label(String(option)) }; }),
           value: Object.prototype.hasOwnProperty.call(overrides, key) ? overrides[key] : item.default,
@@ -1018,10 +1022,10 @@
     var board = currentBoard();
     var tweak = board && board.tweaks;
     if (tweak && tweak.variants && tweak.variants.length > 1) {
-      items.push({ name: 'variant', label: 'State', section: 'Screen', editor: 'enum', value: here().searchParams.get('v') || tweak.variants[0], def: tweak.variants[0],
+      items.push({ name: 'variant', label: T('State'), section: T('Screen'), editor: 'enum', value: here().searchParams.get('v') || tweak.variants[0], def: tweak.variants[0],
         options: tweak.variants.map(function (variant) { return { value: variant, text: label(variant) }; }) });
     }
-    if (tweak && tweak.themes) items.push({ name: 'theme', label: 'Theme', section: 'Screen', editor: 'enum', value: here().searchParams.get('theme') || 'dark', def: 'dark', options: THEMES });
+    if (tweak && tweak.themes) items.push({ name: 'theme', label: T('Theme'), section: T('Screen'), editor: 'enum', value: here().searchParams.get('theme') || 'dark', def: 'dark', options: THEMES });
     return items;
   }
   function setControl(item, value) {
@@ -1073,10 +1077,10 @@
     tweaks.textContent = '';
     tweaks.toggleAttribute('data-folded', tweaksFolded);
     var head = make('header', { class: 'tweaks-head' });
-    head.appendChild(make('span', { class: 'tweaks-title' }, 'States'));
-    var fold = iconButton(tweaksFolded ? 'down' : 'hide', tweaksFolded ? 'Expand' : 'Collapse');
+    head.appendChild(make('span', { class: 'tweaks-title' }, T('States')));
+    var fold = iconButton(tweaksFolded ? 'down' : 'hide', tweaksFolded ? T('Expand') : T('Collapse'));
     fold.addEventListener('click', function () { tweaksFolded = !tweaksFolded; store(PANEL_FOLDED, tweaksFolded ? '1' : ''); renderTweaks(); reportState(); });
-    var close = iconButton('close', 'Close');
+    var close = iconButton('close', T('Close'));
     close.addEventListener('click', function () { showTweaks(false); });
     head.appendChild(fold);
     head.appendChild(close);
@@ -1089,9 +1093,9 @@
     var phone = siblingOf(board, true);
     if (board && desktop && phone) {
       var view = make('div', { class: 'section' });
-      view.appendChild(make('h3', {}, 'View'));
+      view.appendChild(make('h3', {}, T('View')));
       var onPhone = board === phone;
-      view.appendChild(chips([{ value: 'desktop', text: 'Desktop' }, { value: 'phone', text: 'Phone' }],
+      view.appendChild(chips([{ value: 'desktop', text: T('Desktop') }, { value: 'phone', text: T('Phone') }],
         function (option) { return (option.value === 'phone') === onPhone; },
         function (option) { var target = option.value === 'phone' ? phone : desktop; if (target !== board) go(target.href); }));
       body.appendChild(view);
@@ -1108,7 +1112,7 @@
       sections[name].forEach(function (item) { section.appendChild(controlRow(item)); });
       body.appendChild(section);
     });
-    if (!order.length && !(desktop && phone)) body.appendChild(make('p', { class: 'muted' }, 'This board has no settings: ask the agent to add properties to data-props.'));
+    if (!order.length && !(desktop && phone)) body.appendChild(make('p', { class: 'muted' }, T('This board has no settings: ask the agent to add properties to data-props.')));
     tweaks.appendChild(body);
     placeTweaks();
   }
@@ -3735,7 +3739,7 @@
   // tells the host (`tk:image-act`) which block, what it holds and where it is; the host opens the editor or the generator.
   // A picture whose source is filled in by {{ }} says nothing: a write into it would be refused. A remote picture
   // (another site's) offers only «Generate», which replaces it. The button keeps inside the block and off its text.
-  var IMG_TEXT = { edit: 'Edit', gen: 'Generate', hide: 'Do not show these buttons again' };
+  var IMG_TEXT = { edit: T('Edit'), gen: T('Generate'), hide: T('Do not show these buttons again') };
   var IMG_PATHS = {
     hide: 'M6 6l12 12M18 6L6 18',
     edit: 'M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3zM13.5 8.5l3 3',
@@ -4161,7 +4165,7 @@
       var base = item.title.split(MOBILE_SUFFIX).join('');
       var cut = base.indexOf(' - ');
       var section = cut < 0 ? base : base.slice(0, cut);
-      var screen = cut < 0 ? 'Main' : base.slice(cut + 3);
+      var screen = cut < 0 ? T('Main') : base.slice(cut + 3);
       if (!bySection[section]) { bySection[section] = { name: section, screens: [], byScreen: {} }; groups.push(bySection[section]); }
       var group = bySection[section];
       if (!group.byScreen[screen]) { group.byScreen[screen] = { name: screen, desktop: null, phone: null }; group.screens.push(group.byScreen[screen]); }
@@ -4188,15 +4192,15 @@
       location.href = carryTheme(page);
     });
 
-    var bar = make('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Boards of the Sinopia Studio project' });
+    var bar = make('div', { class: 'bar', role: 'toolbar', 'aria-label': T('Boards of the Sinopia Studio project') });
     var pill = make('div', { class: 'pill' });
-    var expand = iconButton('boards', 'Show the boards bar');
+    var expand = iconButton('boards', T('Show the boards bar'));
     pill.appendChild(expand);
     var panels = [];
     var closeAll = function () { panels.forEach(function (item) { item.close(); }); };
     var popover = function (trigger, title, searchable, items) {
       var panel = make('div', { class: 'panel', role: 'dialog', 'aria-label': title, hidden: '' });
-      var search = searchable ? make('input', { type: 'search', placeholder: 'Find a board', 'aria-label': 'Find a board', autocomplete: 'off' }) : null;
+      var search = searchable ? make('input', { type: 'search', placeholder: T('Find a board'), 'aria-label': T('Find a board'), autocomplete: 'off' }) : null;
       var rows = make('div', { class: 'list' });
       if (search) panel.appendChild(search);
       panel.appendChild(rows);
@@ -4211,7 +4215,7 @@
           row.addEventListener('click', function () { closeAll(); item.pick(); });
           rows.appendChild(row);
         });
-        if (!found) rows.appendChild(make('div', { class: 'empty' }, 'No such board'));
+        if (!found) rows.appendChild(make('div', { class: 'empty' }, T('No such board')));
       };
       var entry = {
         close: function () { panel.hidden = true; trigger.setAttribute('aria-expanded', 'false'); },
@@ -4240,14 +4244,14 @@
     };
 
     var boardFinder = function (trigger, board) {
-      var panel = make('div', { class: 'panel finder', role: 'dialog', 'aria-label': 'Boards of the project', hidden: '' });
+      var panel = make('div', { class: 'panel finder', role: 'dialog', 'aria-label': T('Boards of the project'), hidden: '' });
       var searchable = boards.length > 6;
       var search = null;
       var rows = make('div', { class: 'list' });
       if (searchable) {
         var box = make('div', { class: 'search' });
         box.innerHTML = ICONS.search;
-        search = make('input', { type: 'search', placeholder: 'Find a board', 'aria-label': 'Find a board', autocomplete: 'off', spellcheck: 'false' });
+        search = make('input', { type: 'search', placeholder: T('Find a board'), 'aria-label': T('Find a board'), autocomplete: 'off', spellcheck: 'false' });
         box.appendChild(search);
         panel.appendChild(box);
       }
@@ -4262,7 +4266,7 @@
           rows.appendChild(make('div', { class: 'group' }, group.name));
           group.screens.forEach(function (screen) {
             var both = !!(screen.desktop && screen.phone);
-            [['desktop', 'Desktop'], ['phone', 'Phone']].forEach(function (pair) {
+            [['desktop', T('Desktop')], ['phone', T('Phone')]].forEach(function (pair) {
               var item = screen[pair[0]];
               if (!item) return;
               var row = make('button', { type: 'button', class: 'item', title: item.title, 'aria-current': String(item === board) });
@@ -4281,7 +4285,7 @@
             });
           });
         });
-        if (!groups.length) rows.appendChild(make('div', { class: 'empty' }, 'No such board'));
+        if (!groups.length) rows.appendChild(make('div', { class: 'empty' }, T('No such board')));
       };
       var entry = {
         close: function () {
@@ -4351,15 +4355,15 @@
       for (var i = 0; i < boards.length; i += 1) if (isBoard(boards[i].href)) { index = i; break; }
       var board = index >= 0 ? boards[index] : null;
 
-      var prev = iconButton('prev', 'Previous board · [');
+      var prev = iconButton('prev', T('Previous board · ['));
       prev.addEventListener('click', function () { step(-1); });
-      var pick = make('button', { type: 'button', title: 'All boards' });
-      pick.appendChild(make('span', { class: 'board' }, board ? board.title : 'Boards'));
+      var pick = make('button', { type: 'button', title: T('All boards') });
+      pick.appendChild(make('span', { class: 'board' }, board ? board.title : T('Boards')));
       if (index >= 0) pick.appendChild(make('span', { class: 'count' }, index + 1 + '/' + boards.length));
       var caret = make('span', {});
       caret.innerHTML = ICONS.down;
       pick.appendChild(caret);
-      var next = iconButton('next', 'Next board · ]');
+      var next = iconButton('next', T('Next board · ]'));
       next.addEventListener('click', function () { step(1); });
       bar.appendChild(prev);
       bar.appendChild(pick);
@@ -4367,12 +4371,12 @@
       boardFinder(pick, board);
 
       bar.appendChild(make('span', { class: 'sep' }));
-      var gear = iconButton('sliders', tweaksOpen ? 'Hide states' : 'Board states: screen, theme, properties');
+      var gear = iconButton('sliders', tweaksOpen ? T('Hide states') : T('Board states: screen, theme, properties'));
       gear.setAttribute('aria-pressed', String(tweaksOpen));
       gear.addEventListener('click', function () { showTweaks(!tweaksOpen); });
       bar.appendChild(gear);
       bar.appendChild(make('span', { class: 'sep' }));
-      var collapse = iconButton('hide', 'Collapse the boards bar');
+      var collapse = iconButton('hide', T('Collapse the boards bar'));
       collapse.addEventListener('click', function () { setCollapsed(true); expand.focus(); });
       bar.appendChild(collapse);
       renderTweaks();
@@ -4403,7 +4407,7 @@
     showError();
   }
 
-  var LINK_MISSING = 'No such page in the project: ';
+  var LINK_MISSING = T('No such page in the project: ');
   // Links between pages (HRN-1378). A plain link to another board of the project — `<a href="./Checkout.dc.html">`, with
   // the target's props in its query (`?variant=Mobile&loading=true`) and a block in its hash (`#pay`) — or one that
   // names the page by its title or file (`sinopia:page/Checkout?variant=Mobile#pay`). Framed by the platform, the frame

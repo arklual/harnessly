@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -186,10 +188,6 @@ func validateDeckVars(vars map[string]string) error {
 	return nil
 }
 
-// DeckThemeCSS is the stylesheet the boards link: the theme's variables and the font, sorted so the same settings give
-// the same bytes.
-func DeckThemeCSSOf(s DeckSettings) string { return deckThemeCSS(s, "", DeckFonts[s.Font]) }
-
 // deckThemeCSS is DeckThemeCSSOf with the font's @font-face rules (a kit font's) in front and its stack.
 func deckThemeCSS(s DeckSettings, faces, stack string) string {
 	vars := map[string]string{}
@@ -205,11 +203,7 @@ func deckThemeCSS(s DeckSettings, faces, stack string) string {
 	for k, v := range theme { // a theme may name its own
 		vars[k] = v
 	}
-	keys := make([]string, 0, len(vars))
-	for k := range vars {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(vars))
 	var b strings.Builder
 	b.WriteString("/* Written by the runtime from meta/deck.json: change the deck's theme and font in its settings. */\n" + faces + ":root{")
 	for _, k := range keys {

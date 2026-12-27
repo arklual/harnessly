@@ -18,8 +18,7 @@ import (
 // value that is already a placeholder. Regular expressions are the previous runtime's, read with JavaScript's meaning
 // of \s, ".", ^ and $.
 
-// Placeholder is what replaces a hidden value, in the runtime's language. The web page builds the same text
-// (hl-share-redact.ts), so the two stay byte for byte equal per language.
+// Placeholder is what replaces a hidden value, in the runtime's language.
 func Placeholder(rule string) string {
 	return locale.Pick("[hidden: "+rule+"]", "[скрыто: "+rule+"]")
 }

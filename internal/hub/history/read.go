@@ -84,15 +84,8 @@ func isTestRecord(record string) bool {
 	return json.Unmarshal([]byte(record), &head) == nil && head.Test
 }
 
-// ListVersion tells one state of the person's chat list from another without reading a record: how many rows the
-// person has and how many of them are deleted, when the newest of them changed, and the sums of their revisions and
-// sequence numbers (two changes within one millisecond still differ). Every write that changes what List returns
-// moves at least one of them.
-func ListVersion(ctx context.Context, db *store.DB, userID string) (string, error) {
-	return ListVersionFiltered(ctx, db, userID, true)
-}
-
-// ListVersionFiltered is ListVersion scoped to the same visibility as ListFiltered so updates to hidden test chats do
+// ListVersionFiltered tells one state of the person's chat list from another without reading a record: how many rows
+// the person has, how many are deleted and when they last changed. It has the same visibility as ListFiltered, so updates to hidden test chats do
 // not invalidate the ETag of the default chat list (HRN-2235).
 func ListVersionFiltered(ctx context.Context, db *store.DB, userID string, includeTests bool) (string, error) {
 	var rows, deleted, changed, revs, seqs int64
@@ -161,6 +154,16 @@ func head(ctx context.Context, db *store.DB, userID, conv string, machines []str
 
 // Read is a page of a chat: up to limit turns ending right before the turn `before` ("" for the newest).
 func Read(ctx context.Context, db *store.DB, userID, conv string, machines []string, before string, limit int) (Page, error) {
+	return readPage(ctx, db, userID, conv, machines, before, limit, FullTurns)
+}
+
+// ReadCompact returns the same cursors and answers. Only the newest turn's work travels
+// with the page. Unfolding any other turn reads it in full through TurnEntries as usual.
+func ReadCompact(ctx context.Context, db *store.DB, userID, conv string, machines []string, before string, limit int) (Page, error) {
+	return readPage(ctx, db, userID, conv, machines, before, limit, 1)
+}
+
+func readPage(ctx context.Context, db *store.DB, userID, conv string, machines []string, before string, limit, fullTurns int) (Page, error) {
 	machine, record, complete, err := head(ctx, db, userID, conv, machines)
 	if err != nil {
 		return Page{}, err
@@ -168,6 +171,7 @@ func Read(ctx context.Context, db *store.DB, userID, conv string, machines []str
 	limit = min(max(limit, 1), PageTurnsMax)
 	q := `SELECT body, started_ms, turn_id FROM history_turns WHERE machine_id = ? AND conv_id = ? AND left_after IS NULL`
 	args := []any{machine, conv}
+	var until *int64
 	if before != "" {
 		var started int64
 		err := db.QueryRow(ctx, `SELECT started_ms FROM history_turns WHERE machine_id = ? AND conv_id = ? AND turn_id = ?`,
@@ -180,6 +184,7 @@ func Read(ctx context.Context, db *store.DB, userID, conv string, machines []str
 		}
 		q += ` AND (started_ms < ? OR (started_ms = ? AND turn_id < ?))`
 		args = append(args, started, started, before)
+		until = &started
 	}
 	q += ` ORDER BY started_ms DESC, turn_id DESC LIMIT ?`
 	args = append(args, limit+1)
@@ -192,7 +197,7 @@ func Read(ctx context.Context, db *store.DB, userID, conv string, machines []str
 		started int64
 		id      string
 	}
-	var found []turn
+	found := make([]turn, 0, limit+1)
 	for rows.Next() {
 		var t turn
 		var body string
@@ -219,25 +224,29 @@ func Read(ctx context.Context, db *store.DB, userID, conv string, machines []str
 		id := found[len(found)-1].id
 		page.BeforeTurnID = &id
 	}
-	if len(found) == 0 {
+	if len(found) == 0 && before != "" {
 		return page, nil
 	}
-	// found is newest first: the newest FullTurns come whole, the rest by their face.
+	// found is newest first: the newest fullTurns come whole, the rest by their face.
 	var full, faces []string
-	first := found[len(found)-1].started
+	var first *int64
+	if page.BeforeTurnID != nil {
+		first = &found[len(found)-1].started
+	}
 	for i, t := range found {
-		if i < FullTurns {
+		if i < fullTurns {
 			full = append(full, t.id)
 			continue
 		}
 		faces = append(faces, t.id)
-		if b, ok := object(t.body); ok {
-			if answer, ok := str(b["answerEntryId"]); ok && answer != "" {
-				faces = append(faces, answer)
-			}
+		var face struct {
+			Answer string `json:"answerEntryId"`
+		}
+		if json.Unmarshal(t.body, &face) == nil && face.Answer != "" {
+			faces = append(faces, face.Answer)
 		}
 	}
-	page.Entries, err = entries(ctx, db, machine, conv, full, faces, first)
+	page.Entries, err = entries(ctx, db, machine, conv, full, faces, first, until)
 	return page, err
 }
 
@@ -248,7 +257,7 @@ func placeholders(n int) string {
 	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
 }
 
-func entries(ctx context.Context, db *store.DB, machine, conv string, full, faces []string, first int64) ([]json.RawMessage, error) {
+func entries(ctx context.Context, db *store.DB, machine, conv string, full, faces []string, first, until *int64) ([]json.RawMessage, error) {
 	args := []any{machine, conv}
 	for _, id := range full {
 		args = append(args, id)
@@ -256,9 +265,20 @@ func entries(ctx context.Context, db *store.DB, machine, conv string, full, face
 	for _, id := range faces {
 		args = append(args, id)
 	}
-	args = append(args, first)
+	// As in feed.page, loose entries belong to just one page. Include the
+	// preamble on the first page of a complete chat, and assign ties at the
+	// cursor to the newer page. Older hubs stored a null turnId as ''.
+	loose := `(turn_id IS NULL OR turn_id = '')`
+	if first != nil {
+		loose += ` AND at_ms >= ?`
+		args = append(args, *first)
+	}
+	if until != nil {
+		loose += ` AND at_ms < ?`
+		args = append(args, *until)
+	}
 	rows, err := db.Query(ctx, `SELECT body FROM history_entries WHERE machine_id = ? AND conv_id = ?
-		AND (turn_id IN (`+placeholders(len(full))+`) OR entry_id IN (`+placeholders(len(faces))+`) OR (turn_id IS NULL AND at_ms >= ?))
+		AND (turn_id IN (`+placeholders(len(full))+`) OR entry_id IN (`+placeholders(len(faces))+`) OR (`+loose+`))
 		ORDER BY at_ms, ord`, args...)
 	if err != nil {
 		return nil, err

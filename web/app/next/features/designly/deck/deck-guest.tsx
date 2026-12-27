@@ -5,6 +5,7 @@
 // owner's stage does since HRN-994/HRN-1238): the guest's frames have an opaque origin and no HTTP cache, so a frame
 // dropped at a turn loaded everything anew behind a white slot. A turn shows the next frame once its board says it is
 // drawn; until then the slide that was on screen stays.
+import { useDataSaver } from '@/next/core/net/data-saver';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import DeckVideo, { type IDeckVideoChapter } from '@/next/features/designly/deck/deck-video';
 import { readDeckMessage, readPickedPoint } from '@/next/features/designly/deck/bridge';
@@ -140,6 +141,7 @@ const DeckGuest = ({
   onShown,
   actions,
 }: IDeckGuestProps) => {
+  const saving = useDataSaver();
   const touch = useTouch();
   const root = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
@@ -180,7 +182,7 @@ const DeckGuest = ({
   if (slide && !cur) setFrames([...frames, freshFrame(slide.src)]);
   else if (slide && onTop === slide.src) {
     const kept = frames.filter((f) => f.src === slide.src || ahead.includes(f.src));
-    const missing = nextToWarm(ahead, kept, slide.src);
+    const missing = saving ? [] : nextToWarm(ahead, kept, slide.src);
     if (kept.length !== frames.length || missing.length > 0) setFrames([...kept, ...missing.map(freshFrame)]);
   }
   if (cur?.drawn && shownSrc !== cur.src) setShownSrc(cur.src);

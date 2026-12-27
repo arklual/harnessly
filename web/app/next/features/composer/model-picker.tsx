@@ -457,10 +457,10 @@ const LimitRingChip = ({
   const out = minLeft <= 0;
   const warn = !out && minLeft <= 10;
   const reset = top.window.resetUnknown ? '' : formatReset(top.window.resetsAt, nowSec);
-  const label = out ? (reset ? `до ${reset}` : '0%') : `${minLeft}%`;
+  const label = out ? (reset ? t('next.picker.limitsUntil', { time: reset }) : '0%') : `${minLeft}%`;
   const tipParts = windows.map((w) => `${windowName(w.kind)}: ${left(w.window)}%`);
   const tipLabel = `${name} · ${tipParts.join(' · ')}`;
-  const updatedStr = formatTimeHHMM(updatedAt ?? nowSec);
+  const updatedStr = updatedAt === undefined ? '' : formatTimeHHMM(updatedAt);
   const footParts = [
     accountLabel,
     updatedStr ? t('next.picker.limitsUpdatedAt', { time: updatedStr }) : '',

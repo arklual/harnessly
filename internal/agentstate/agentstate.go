@@ -16,7 +16,7 @@ import (
 type InputKind string
 
 const (
-	// The launch (internal/launch, prompts.LaunchPhase).
+	// The launch (internal/launch).
 	LaunchRequested InputKind = "launch-requested"
 	LaunchStep      InputKind = "launch-step"
 	LaunchReady     InputKind = "launch-ready"

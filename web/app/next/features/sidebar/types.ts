@@ -33,6 +33,8 @@ export interface ISidebarChat {
   pinned: boolean;
   /** An agent made the chat to check something: the sidebar and the search leave it out unless the person shows test chats. */
   test?: boolean;
+  /** The agent's transcript is erased, so the chat cannot go on: the sidebar files it under the archive by itself. */
+  gone?: boolean;
   /** An app started the chat for the person: it sits in the app's folder until the person moves or pins it. */
   from?: { app: string; label: string };
   projectId: string | null;

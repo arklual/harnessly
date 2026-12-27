@@ -184,6 +184,21 @@ it('keeps the older chats folded between what is put off and what is done with',
   expect(at('[data-inbox="older"]').getAttribute('aria-expanded')).toBe('true');
 });
 
+it('puts a chat that cannot go on into the archive with the chats it delegated, and says why', () => {
+  const gone = { ...chat('erased', 1000, CHAT_STATUS.none), gone: true };
+  const kid = { ...chat('kid', 900, CHAT_STATUS.none), parentId: 'erased' };
+  const view = render(draw([...CHATS, gone, kid]));
+  const at = (selector: string) => view.container.querySelector<HTMLElement>(selector);
+  expect(rowsOf('recent')).toBe('quiet');
+  expect(at('[data-chat="erased"]')).toBeNull();
+  expect(at('[data-inbox="archived"] .hx-group__count')?.textContent).toBe('1');
+  fireEvent.click(at('[data-inbox="archived"] button')!);
+  expect(at('[data-chat="erased"]')?.textContent).toMatch(/^.*(Нельзя продолжить|Can't continue)/);
+  // Nothing brings it back, so nothing offers to.
+  expect(at('[data-chat="erased"] [data-settle]')).toBeNull();
+  expect(at('.hx-tree__kids [data-chat="kid"]')).toBeTruthy();
+});
+
 it('filters a long project list and picks the first match on Enter', async () => {
   const pick = vi.fn();
   const projects = Array.from({ length: 100 }, (_, i) => ({ id: String(i), name: 'Project ' + i }));

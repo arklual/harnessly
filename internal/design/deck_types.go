@@ -21,7 +21,6 @@ const (
 	DeckCommentsDir  = "meta/comments"
 	// DeckThemeCSS is written on every theme or font change; the boards link it.
 	DeckThemeCSS     = "project/deck-theme.css"
-	DeckMediaDir     = ".media"
 	DeckRecDir       = ".media/rec"
 	DeckExportsDir   = ".media/exports"
 	DeckPublishedDir = ".media/published"
@@ -540,17 +539,4 @@ func DeckExporterOf(f DeckExportFormat) (DeckExporter, bool) {
 	defer deckExportersMu.Unlock()
 	e, ok := deckExporters[f]
 	return e, ok
-}
-
-// DeckExportersRegistered are the formats that have an exporter, in DeckExportFormats' order.
-func DeckExportersRegistered() []DeckExportFormat {
-	deckExportersMu.Lock()
-	defer deckExportersMu.Unlock()
-	out := []DeckExportFormat{}
-	for _, f := range DeckExportFormats {
-		if _, ok := deckExporters[f]; ok {
-			out = append(out, f)
-		}
-	}
-	return out
 }

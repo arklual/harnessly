@@ -14,6 +14,7 @@ import {
   OPEN_URL_VIEW,
   type IOpenUrlAsk,
 } from '@/next/features/browser/open-in-agent-browser';
+import { writeClipboard } from '@/next/core/clipboard';
 
 const presets: IViewport[] = [
   { mode: 'fixed', w: 1280, h: 800, dpr: 1 },
@@ -543,11 +544,9 @@ export default function AgentBrowserView({
                       <button
                         type="button"
                         onClick={() => {
-                          void navigator.clipboard
-                            .writeText(status.command!)
-                            .catch((error: unknown) =>
-                              console.warn('Could not copy browser setup command:', error),
-                            );
+                          void writeClipboard(status.command!).catch((error: unknown) =>
+                            console.warn('Could not copy browser setup command:', error),
+                          );
                         }}
                       >
                         {label('copy')}

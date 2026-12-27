@@ -568,13 +568,16 @@ export class ItemsBuilder {
     const turn = view.turn!;
     const promptEntry = entryStore.get(key(this.conv, id));
     const prompt = promptEntry ? userOf(promptEntry) : this.sentPrompt(id);
-    const answerEntry = turn.answerEntryId ? entryStore.get(key(this.conv, turn.answerEntryId)) : undefined;
+    // A snapshot names the last reply at the time it was taken. Live steps update the counts
+    // but not that id. Only a reply at the actual tail may sit below the work while the turn runs.
+    const answerId = turn.status === 'live' ? view.entryIds.at(-1) : turn.answerEntryId;
+    const answerEntry = answerId ? entryStore.get(key(this.conv, answerId)) : undefined;
     const answer = answerEntry?.t === 'say' ? answerEntry : null;
     const woke = promptEntry?.t === 'subagent' ? promptEntry : null;
     const peer = promptEntry?.t === 'peer' ? promptEntry : null;
     const note = promptEntry?.t === 'notice' ? promptEntry : null;
     const held = view.entryIds
-      .filter((x) => x !== id && x !== turn.answerEntryId)
+      .filter((x) => x !== id && x !== answer?.id)
       .map((x) => entryStore.get(key(this.conv, x)))
       .filter((e): e is Entry => e !== undefined);
     // The steps the turn counts that the page holds: its opener when an agent's return woke it, its answer, the rest

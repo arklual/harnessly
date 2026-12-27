@@ -83,6 +83,22 @@ describe('the hint of the next message', () => {
     expect(fireEvent.keyDown(field(), { key: 'Tab' })).toBe(true);
   });
 
+  it('shows and accepts all lines of a long hint without adding its source or sending it', () => {
+    const text = 'Check the failing browser scenario.\n' + 'LongIdentifier'.repeat(20);
+    const onSubmit = vi.fn();
+    const onDone = vi.fn();
+    render(
+      <Host onSubmit={onSubmit} over={{ suggestion: { key: 'long', text, source: 'Model', onDone } }} />,
+    );
+    expect(shown()?.querySelector('.hx-composer__nexttext')?.textContent).toBe(text);
+    expect(field().value).toBe('');
+    fireEvent.keyDown(field(), { key: 'Tab' });
+    expect(field().value).toBe(text);
+    expect(onDone).toHaveBeenCalledOnce();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(shown()).toBeNull();
+  });
+
   it('leaves Tab alone with a modifier, inside an IME composition and with no hint', () => {
     const { unmount } = render(<Host />);
     expect(fireEvent.keyDown(field(), { key: 'Tab', shiftKey: true })).toBe(true);

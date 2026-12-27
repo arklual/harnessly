@@ -83,8 +83,8 @@ const runs: IDotRoutineRun[] = [
 describe('DotRail (HRN-2065)', () => {
   it('renders alerts, today timeline, and routines islands with actions', () => {
     const onOpenMessage = vi.fn();
-    const onDismissAlert = vi.fn();
-    const onSnoozeAlert = vi.fn();
+    const onDismissAlert = vi.fn().mockResolvedValue(true);
+    const onSnoozeAlert = vi.fn().mockResolvedValue(true);
     const onOpenRunChat = vi.fn();
 
     render(
@@ -123,7 +123,7 @@ describe('DotRail (HRN-2065)', () => {
 
   it('shows hover Hint tooltip and snoozes an alert', () => {
     vi.useFakeTimers();
-    const onSnoozeAlert = vi.fn();
+    const onSnoozeAlert = vi.fn().mockResolvedValue(true);
     render(
       <DotRail
         rail={baseRail}

@@ -60,6 +60,8 @@ import { bootNext, bootStore, refreshFleet, shutdownNext, useBoot } from '@/next
 import { interrupt, resumeConversation, setGoal } from '@/next/commands';
 import { useReadWhileVisible } from '@/next/bindings/read-while-visible';
 import { connectionStore } from '@/next/stores/connection';
+import { onBackOnline } from '@/next/offline/net';
+import { savingData, useDataSaver } from '@/next/core/net/data-saver';
 import { prefetchSettingsBundle } from '@/next/stores/settings-bundle';
 import { useAll } from '@/next/core/store';
 import { hub } from '@/next/core/realtime/hub';
@@ -103,15 +105,7 @@ import {
 import { revealMessage } from '@/next/stores/reveal';
 import type { ISearchRow } from '@/next/features/search/search-dialog';
 import AppFrame, { type IAppFrameProps } from '@/next/features/shell/app-frame';
-import {
-  RAIL_MODE,
-  foldRailForPane,
-  toggleRail,
-  useRail,
-  useRailFull,
-  useRailMode,
-} from '@/next/bindings/rail';
-import { usePaneOpen } from '@/next/bindings/pane-open';
+import { toggleRail, useRail } from '@/next/bindings/rail';
 import { useChatScreen } from '@/next/bindings/use-chat-screen';
 import { useChatViewSync } from '@/next/bindings/use-chat-view-sync';
 import ChatStage from '@/next/features/shell/chat-stage';
@@ -235,7 +229,7 @@ import usePaneEdgeSwipe from '@/next/features/shell/use-pane-edge-swipe';
 import { linkReason, useConnection } from '@/next/stores/connection';
 import { patchSettings, useMe, type NavSettings } from '@/next/stores/me';
 import { useHomeMachine, useMachineLoad } from '@/next/stores/machines';
-import { useCentral } from '@/next/stores/central';
+import { refreshCentral, useCentral } from '@/next/stores/central';
 import { useFeed } from '@/next/stores/conversation';
 import {
   newChatMachineStore,
@@ -287,21 +281,7 @@ const CHAT_WAIT_MS = 15_000;
 const CLOCK_MS = 60_000;
 
 /** The frame with the rail read here, so that folding the sidebar draws the frame and not the shell around it. */
-const RailFrame = (props: Omit<IAppFrameProps, 'rail' | 'full'>) => (
-  <AppFrame {...props} rail={useRail()} full={useRailFull()} />
-);
-
-/**
- * The right pane opening on a narrow window folds the open sidebar (HRN-674); its shutting leaves it folded: only the
- * person opens the sidebar. Its own component, so that the pane's opening draws nothing of the shell.
- */
-const RailFollowsPane = () => {
-  const paneOpen = usePaneOpen();
-  useEffect(() => {
-    if (paneOpen && !window.matchMedia(PHONE_QUERY).matches) foldRailForPane(window.innerWidth);
-  }, [paneOpen]);
-  return null;
-};
+const RailFrame = (props: Omit<IAppFrameProps, 'rail'>) => <AppFrame {...props} rail={useRail()} />;
 
 /** The Designly site's stage, which gives its room back to the page when the sidebar is folded. */
 const RailSite = (props: Omit<ComponentProps<typeof DesignlySite>, 'maxed'>) => (
@@ -639,8 +619,10 @@ const IDLE_PAGES: readonly TWarmPage[] = ['settings', 'designly'];
  * when the person points at the item (hover, a touch, focus). A phone fetches only on such an intent: in idle time its
  * parse would cost the frames of whatever moves next.
  */
-const useWarmPages = () => {
+const useWarmPages = (saving: boolean) => {
   useEffect(() => {
+    if (saving) return;
+    let cancelled = false;
     const onIntent = (event: Event) => {
       const name = (event.target as Element | null)?.closest?.<HTMLElement>('[data-warm]')?.dataset.warm;
       if (isWarmPage(name)) warmPage(name);
@@ -657,6 +639,7 @@ const useWarmPages = () => {
         const next = (at: number) => {
           if (at >= IDLE_PAGES.length) return;
           idle(() => {
+            if (cancelled || savingData()) return;
             warmPage(IDLE_PAGES[at]);
             next(at + 1);
           });
@@ -664,10 +647,11 @@ const useWarmPages = () => {
         next(0);
       }, WARM_IDLE_MS);
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
       for (const type of events) document.removeEventListener(type, onIntent, { capture: true });
     };
-  }, []);
+  }, [saving]);
 };
 
 interface IKeptChat {
@@ -733,10 +717,6 @@ const KeptChat = memo(
       onShowBackground={(...args) => calls.current?.showBackground?.(...args)}
       turnTerminal={terminal}
       onOpenTerminal={terminal?.kind === 'agent' ? terminal.open : null}
-      onRetryLoad={() => {
-        // The channel is asked again: the feed's own error is cleared by the next snapshot.
-        hub.client(machine)?.reconnectNow();
-      }}
     />
   ),
 );
@@ -762,15 +742,12 @@ const paneViewOf = (route: TRoute): string | null => {
   return null;
 };
 
-/** The screens that take the whole window, where the sidebar starts folded. */
-const railModeOf = (route: TRoute) =>
+const isFullScreen = (route: TRoute) =>
   route.kind === ROUTE.app ||
   (route.kind === ROUTE.review && route.url !== undefined) ||
   route.kind === ROUTE.site ||
   route.kind === ROUTE.appDoc ||
-  route.kind === ROUTE.kit
-    ? RAIL_MODE.full
-    : RAIL_MODE.screen;
+  route.kind === ROUTE.kit;
 
 /** Which of the sidebar's screens is on: Designly and its designs, Settings, or the chats. */
 const sidebarView = (route: TRoute) => {
@@ -831,7 +808,8 @@ const Shell = ({ owner }: IShellProps) => {
   // chat with the sidebar flashes, and the address follows.
   // useRoute keeps the object while the address is the same: the address is what moves these.
   const route = useMemo(() => designPlaceOf(asked), [asked]);
-  useWarmPages();
+  const saving = useDataSaver();
+  useWarmPages(saving);
   useEffect(() => {
     if (route !== asked) goTo(route, { replace: true });
   }, [asked, route]);
@@ -848,9 +826,6 @@ const Shell = ({ owner }: IShellProps) => {
   // A new chat the machine is still making opens at once on a screen of its own (starting-chats.ts).
   const startingOpen = currentId === null ? null : startingKeyOf(currentId);
   const placeholder = queuedOpen !== null || startingOpen !== null;
-  // An app, a design, an app's document and a kit take the whole window: the sidebar there keeps its own choice,
-  // folded until the person opens it (rail.ts).
-  useRailMode(railModeOf(route));
   // A chat opens on the full screen it was left on.
   useChatScreen(route);
   // …and keeps its view on the machine, for the person's other devices.
@@ -1318,20 +1293,34 @@ const Shell = ({ owner }: IShellProps) => {
     }
     await refreshFleet();
     const current = bootStore.get();
-    if (current.k === 'ready') for (const id of current.machines) hub.reconnectNow(id);
+    if (current.k === 'ready') {
+      for (const id of current.machines) {
+        const link = hub.client(id)?.connection;
+        if (link?.k === 'offline' || link?.k === 'stale') hub.reconnectNow(id);
+      }
+    }
   }, []);
+  // No cached machines on a cold start: a restored network should also recover the workspace itself.
+  useEffect(() => {
+    if (boot.k !== 'failed' || boot.code === 'http') return;
+    return onBackOnline(() => {
+      if (bootStore.get().k === 'failed') void retryWorkspace();
+    });
+  }, [boot, retryWorkspace]);
   const designMachineId: MachineId | null = model.active ?? (noMachines ? HUB_MACHINE : null);
   const machineName = model.machine?.name ?? '';
   // A list that does not come says so, with a retry, instead of a skeleton for ever; the chats already listed stay
   // whatever the link does.
   const connection = useConnection(model.active);
   useEffect(() => {
-    if (model.active) void prefetchSettingsBundle(model.active);
+    if (model.active && !savingData()) void prefetchSettingsBundle(model.active);
   }, [model.active]);
   const chatsWait = useDeadline(model.chats === null && boot.k === 'ready' && !noMachines);
   const retryChats = () => {
     if (boot.k === 'failed') return shutdownNext().then(() => bootNext());
+    void refreshCentral(true);
     if (model.active) hub.reconnectNow(model.active);
+    else void refreshFleet();
     chatsWait.restart();
   };
   let listFailed: { reason: string; onRetry: () => void | Promise<unknown> } | null = null;
@@ -1426,7 +1415,7 @@ const Shell = ({ owner }: IShellProps) => {
   // HRN-1036: none of the person's machines answers now: a new chat waits in the hub for its machine.
   const noneAnswers = model.startCandidates.length > 0 && model.startCandidates.every((c) => !c.answers);
   const allMachinesOff = model.startMachines.length > 0 && model.startMachines.every((m) => m.off);
-  const silent = useDeadline(noneAnswers, 3000);
+  const silent = useDeadline(noneAnswers, saving ? 12_000 : 3000);
   const offline = boot.k === 'ready' && !noMachines && (allMachinesOff || silent.expired);
   const needsMachine = !(
     [
@@ -1886,7 +1875,7 @@ const Shell = ({ owner }: IShellProps) => {
         onOpenChat={openChat}
         onOpenMachine={() => setMachineReveal((n) => n + 1)}
         onOpenSettings={() => openScreen({ kind: ROUTE.settings, section: 'notifications' })}
-        quiet={noticeQuiet(railModeOf(route) === RAIL_MODE.full, phone && drawerOpen)}
+        quiet={noticeQuiet(isFullScreen(route), phone && drawerOpen)}
         onOpenCenter={() => {
           // The bell over the chat, or the one of the side menu when no chat is open.
           const header = document.querySelector<HTMLElement>('.hx-header__bell');
@@ -1978,6 +1967,7 @@ const Shell = ({ owner }: IShellProps) => {
 
   const frame = (
     <RailFrame
+      full={isFullScreen(route)}
       drawerOpen={drawerOpen}
       onDrawerChange={setDrawerOpen}
       sidebar={sharedSidebar ? null : sidebar}
@@ -2152,7 +2142,7 @@ const Shell = ({ owner }: IShellProps) => {
               />
             </Activity>
           ))}
-          {!placeholder && !onStage && !chatMissing && <QuietChat />}
+          {!placeholder && !onStage && !chatMissing && <QuietChat key={stageId} onRetry={retryChats} />}
         </ChatStage>
       )}
       {boot.k !== 'failed' && route.kind === ROUTE.chat && (
@@ -2295,7 +2285,6 @@ const Shell = ({ owner }: IShellProps) => {
         (route.kind === ROUTE.site || route.kind === ROUTE.app) &&
         termSlot &&
         createPortal(term.panel, termSlot)}
-      <RailFollowsPane />
     </RailFrame>
   );
   return <OpenTabContext value={tabs.enabled ? openInNewTab : null}>{frame}</OpenTabContext>;

@@ -346,6 +346,7 @@ export const CLIENT_CAPS = [
   'nextprompt',
   'gatereasons',
   'modelswitch',
+  'historygone',
 ] as const;
 /** CLIENT_CAPS as a query: `caps=…`. */
 export const CAPS_QUERY = `caps=${CLIENT_CAPS.join(',')}`;
@@ -1580,6 +1581,7 @@ export interface Conversation {
   gateLog?: GateAnswer[]; // what the chats above answered in the person's place, oldest first (the last 50); absent when there was nothing
   terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
   notSavedSince?: number; // since when the runtime fails to write the chat to its disk (ms); absent while it is saved
+  historyGone?: boolean; // the transcript the agent resumes from is erased: it has nothing to go on from; absent while it is there
   terminalFailure?: TerminalFailure; // the last turn cannot be retried on this target; the person chooses another
   rewinds?: RewindMark[]; // the rewinds to an earlier message, oldest first (the last 10); absent when there were none
   origin?: Origin; // the conversation this one was forked or handed off from; absent for one started anew
@@ -3297,6 +3299,7 @@ const conversation: Decoder<Conversation> = object(
     bgWait,
     terminalStop,
     notSavedSince: ms,
+    historyGone: bool,
     terminalFailure,
     rewinds: array(rewindMark),
     origin,

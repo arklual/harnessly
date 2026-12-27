@@ -7,6 +7,7 @@ vi.mock('@/next/core/net/machine', () => ({ gatewayPath: (p: string) => `/agents
 
 import {
   asOffline,
+  cancelCentralChatRead,
   centralStore,
   forgetCentralList,
   isMachineOff,
@@ -384,4 +385,58 @@ describe('central history', () => {
       toggleShowTestChats();
     }
   });
+});
+
+it('cancels the shared transfer only when the last screen leaves, allowing an immediate remount', async () => {
+  resetCentral();
+  page.getPage.mockReset();
+  let finish!: (value: unknown) => void;
+  page.getPage.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  const start = () => {
+    const reader = new AbortController();
+    return { reader, read: loadCentralChat('tab-shared', undefined, undefined, reader.signal) };
+  };
+  const a = start();
+  const b = start();
+  expect(a.read).toBe(b.read);
+  const request = page.getPage.mock.calls[0][3] as AbortSignal;
+  a.reader.abort();
+  await Promise.resolve();
+  expect(request.aborted).toBe(false);
+  b.reader.abort();
+  const c = start();
+  await Promise.resolve();
+  expect(request.aborted).toBe(false);
+  expect(c.read).toBe(a.read);
+  c.reader.abort();
+  await Promise.resolve();
+  expect(request.aborted).toBe(true);
+  expect(page.getPage).toHaveBeenCalledTimes(1);
+  finish({ ok: true, value: {} });
+  expect(await c.read).toMatchObject({ r: 'failed' });
+});
+
+it('retries a stalled chat read without reusing it or letting it clear the replacement', async () => {
+  let finish!: (value: unknown) => void;
+  page.getPage.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const old = loadCentralChat('tab-reload');
+  const signal = page.getPage.mock.calls.at(-1)?.[3] as AbortSignal;
+  cancelCentralChatRead('tab-reload');
+  expect(signal.aborted).toBe(true);
+  let resolveNew!: (value: unknown) => void;
+  page.getPage.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveNew = resolve;
+    }),
+  );
+  const next = loadCentralChat('tab-reload');
+  finish({ ok: true, value: {} });
+  expect(await old).toMatchObject({ r: 'failed' });
+  expect(loadCentralChat('tab-reload')).toBe(next);
+  resolveNew({ ok: true, value: {} });
+  expect(await next).toMatchObject({ ok: true });
 });

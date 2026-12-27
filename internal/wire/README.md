@@ -888,3 +888,10 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     `askUserQuestionTimeout`, a Codex question that does not block). Any other page gets `agent-moved-on` for both, as
     before. A gate answered over a channel that dropped before the answer stays open: the agent still asks in its
     terminal, and the answer goes there.
+83. **A chat whose agent has nothing left to go on from.** `Conversation.historyGone` is true when the transcript the
+    agent resumes from is no longer on the machine: Claude Code erases one untouched for `cleanupPeriodDays`, 30 by
+    default. The runtime looks about once an hour, at the chats nobody runs and nobody touched for a day, and names a
+    chat whose file is neither where it was nor anywhere the agent's CLI keeps its sessions. It is what the disk says,
+    not a mark of the person's: a file that comes back, or an agent that starts anew, takes it away. The chat, its title
+    and its place in the search stay; the sidebar files it under the archive by itself. Only a page that names the cap
+    (`?caps=historygone`) gets the field.

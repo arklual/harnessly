@@ -1,3 +1,4 @@
+import { RailPeekContext } from '@/next/features/shell/use-rail-peek';
 import { Menu } from '@base-ui/react/menu';
 import { openLookEditor } from '@/next/features/looks/store';
 import {
@@ -20,6 +21,7 @@ import {
   cloneElement,
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -799,6 +801,28 @@ const ProfileButton = ({
   );
 };
 
+const RailButton = ({ onToggleRail, railKey }: { onToggleRail: () => void; railKey: string | null }) => {
+  const peek = useContext(RailPeekContext);
+  const label = peek ? t('next.sidebar.pinOpen') : t('next.sidebar.collapse');
+  return (
+    <button
+      type="button"
+      className="hx-btn hx-tipped hx-brand__close"
+      data-variant="ghost"
+      data-size="sm"
+      data-shape="icon"
+      aria-label={label}
+      onClick={onToggleRail}
+    >
+      <Icon name={peek ? 'pin' : 'panel-left'} />
+      <span className="hx-tip" data-pos="below" data-align="end">
+        {label}
+        {railKey && <kbd>{railKey}</kbd>}
+      </span>
+    </button>
+  );
+};
+
 /**
  * The left column: actions (new chat, search, Designly, notifications, more), the pinned chats, projects with their
  * chats and the rest by day, and the person with their machine at the bottom. Data comes in through the props only;
@@ -1039,10 +1063,13 @@ const Sidebar = ({
   );
   const projectIds = useMemo(() => orderedProjects.map(({ id }) => id), [orderedProjects]);
   const marks = useInboxMarks();
-  const { active, later, archived, due } = useMemo(
-    () => partitionInbox(chats ?? [], marks, now),
-    [chats, marks, now],
-  );
+  const {
+    active,
+    later,
+    archived,
+    due,
+    kids: storedKids,
+  } = useMemo(() => partitionInbox(chats ?? [], marks, now), [chats, marks, now]);
   const [expanded, setExpanded] = useState({ later: false, archived: false });
   const natural = useMemo(
     () => (chats === null ? null : sectionsOf(active, orderedProjects, now)),
@@ -1139,8 +1166,10 @@ const Sidebar = ({
   };
 
   // Whether a chat's delegated chats show: undefined for a chat that delegated none.
+  const kidsOf = (id: string): readonly ISidebarChat[] =>
+    storedKids.get(id) ?? (sections ? childrenOf(sections, id) : []);
   const kidsOpen = (id: string): boolean | undefined => {
-    const kids = sections ? childrenOf(sections, id) : [];
+    const kids = kidsOf(id);
     if (kids.length === 0) return undefined;
     return kidsChoice.get(id) ?? kids.some((kid) => KIDS_SHOWN_BY.has(kid.status));
   };
@@ -1244,14 +1273,19 @@ const Sidebar = ({
   );
 
   // A chat with the chats it delegated under it, folded or shown; a delegated chat that delegated in turn the same.
-  const renderTree = (chat: ISidebarChat, variant: TRowVariant, enter?: IRowEnter): ReactNode => {
+  const renderTree = (
+    chat: ISidebarChat,
+    variant: TRowVariant,
+    enter?: IRowEnter,
+    stored?: 'later' | 'archived',
+  ): ReactNode => {
     const open = kidsOpen(chat.id);
-    if (open === undefined || !sections) return renderRow(chat, variant, enter);
+    if (open === undefined) return renderRow(chat, variant, enter, undefined, stored);
     return (
       <div key={chat.id} className="hx-tree" aria-expanded={open}>
-        {renderRow(chat, variant, enter, open)}
+        {renderRow(chat, variant, enter, open, stored)}
         <div className="hx-tree__kids" inert={!open}>
-          <div>{childrenOf(sections, chat.id).map((kid) => renderTree(kid, ROW_VARIANT.delegated))}</div>
+          <div>{kidsOf(chat.id).map((kid) => renderTree(kid, ROW_VARIANT.delegated))}</div>
         </div>
       </div>
     );
@@ -1506,7 +1540,7 @@ const Sidebar = ({
         </button>
         {open && (
           <div className="hx-group__body">
-            <div>{rows.map((chat) => renderRow(chat, ROW_VARIANT.item, undefined, undefined, kind))}</div>
+            <div>{rows.map((chat) => renderTree(chat, ROW_VARIANT.item, undefined, kind))}</div>
           </div>
         )}
       </section>
@@ -1648,21 +1682,7 @@ const Sidebar = ({
         <RolloutMark />
         <LocalMark />
         <span className="hx-spacer" />
-        <button
-          type="button"
-          className="hx-btn hx-tipped hx-brand__close"
-          data-variant="ghost"
-          data-size="sm"
-          data-shape="icon"
-          aria-label={t('next.sidebar.collapse')}
-          onClick={onToggleRail}
-        >
-          <Icon name="panel-left" />
-          <span className="hx-tip" data-pos="below" data-align="end">
-            {t('next.sidebar.collapse')}
-            {railKey && <kbd>{railKey}</kbd>}
-          </span>
-        </button>
+        <RailButton onToggleRail={onToggleRail} railKey={railKey} />
         <button
           type="button"
           className="hx-btn hx-brand__drawer"

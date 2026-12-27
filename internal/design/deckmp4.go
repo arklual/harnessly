@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -416,11 +418,7 @@ func (l *Library) drawBoards(ctx context.Context, run DeckExportRun, id string, 
 	if err != nil {
 		return nil, err
 	}
-	order := make([]string, 0, len(want))
-	for p := range want {
-		order = append(order, p)
-	}
-	sort.Strings(order)
+	order := slices.Sorted(maps.Keys(want))
 	files := map[string]string{}
 	var count int
 	for _, pid := range order {

@@ -59,7 +59,6 @@ import { opensOutside, openOutside } from '@/next/features/chat/pane-sites';
 import { useSubagents } from '@/next/bindings/subagents';
 import { AutomationPane, syncAutomationIntents } from '@/next/bindings/automation-chat';
 import { setPaneOpen } from '@/next/bindings/pane-open';
-import { usePaneOpenBeside } from '@/next/bindings/pane-beside';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
 import { useFileLook } from '@/next/features/pane/use-file-changes';
 import {
@@ -131,6 +130,7 @@ import { claimedBySpace } from '@/next/features/pane/space-claim';
 import { objectPlaceOf } from '@/next/features/pane/doc-link';
 import {
   liftedTitle,
+  endsHidden,
   requestOf,
   requestsOf,
   type IPaneIntent,
@@ -155,6 +155,7 @@ import {
 } from '@/next/stores/pane-state';
 import { conversationsStore, convsLoadedStore } from '@/next/stores/conversations';
 import { useAppsDebug } from '@/next/features/app-views/debug-mode';
+import { OPEN_PANE_TAB_EVENT, type IPaneTabRequest } from '@/next/legacy/handed';
 
 // The views a tab shows come in their own chunk the first time that tab opens, not with the page (a shell is xterm).
 const later =
@@ -1380,21 +1381,14 @@ export const useRightPane = (
   const placeOf = (target: string) => objectPlaceOf(target, apps.list?.apps, window.location.origin);
   // The chat's pane is read as the chat is: the first frame of another chat already draws its own pane.
   const paneKey = paneKeyOf(convId, view);
-  const state = useShownChatPane(paneKey);
-  // Beside a design the pane opens at its side, never over it: the chat's own «wide» is for the chat's page (a pane
-  // widened there must not cover the design opened from it). Widened here, it stays so only while the design is open.
-  const [wideBeside, setWideBeside] = useState(false);
-  const maxed = besideDesign ? wideBeside : state.maxed;
+  const state = useShownChatPane(paneKey, machineId);
+  // The key already isolates each design from its chat. Read visibility and size alongside its tabs,
+  // so switching views neither resets an open design pane nor carries a maximised pane into another chat.
+  const { open, maxed } = state;
   const setState = (change: (pane: IChatPane) => IChatPane) => {
     if (paneKey) chatPanes.update(paneKey, machineId, change);
   };
-  // Beside a design the pane is out only once it is opened there (pane-beside).
-  const [open, setOpen] = usePaneOpenBeside(
-    state.open,
-    (next) => setState((s) => (s.open === next ? s : { ...s, open: next })),
-    besideDesign,
-    paneKey,
-  );
+  const setOpen = (next: boolean) => setState((s) => (s.open === next ? s : { ...s, open: next }));
   // The chat on screen now, for what answers after the person went to another one.
   const shownConv = useRef(convId);
   useEffect(() => {
@@ -1495,10 +1489,7 @@ export const useRightPane = (
   };
 
   const setTabs = (change: (list: TTab[]) => TTab[]) => setState((s) => ({ ...s, tabs: change(s.tabs) }));
-  const setMaxed = (next: boolean) => {
-    if (besideDesign) setWideBeside(next);
-    else setState((s) => (s.maxed === next ? s : { ...s, maxed: next }));
-  };
+  const setMaxed = (next: boolean) => setState((s) => (s.maxed === next ? s : { ...s, maxed: next }));
   const setActive = (id: string) =>
     setState((s) => ({ ...s, active: id, unread: s.unread.filter((x) => x !== id) }));
 
@@ -1766,6 +1757,7 @@ export const useRightPane = (
     markIntents(intents);
     const { asked, quiet } = requestsOf(intents, besideDesign && !open);
     applyRequests([...quiet, ...asked], false, new Set(quiet), true);
+    if (endsHidden(intents)) setOpen(false);
   };
   // The designs the chat's agent works on (HRN-1501): with the person's words asking to edit one, it opens full screen.
   const [works, setWorks] = useState<{ conv: string | null; works: readonly IDesignWork[] }>(NO_WORKS);
@@ -1828,6 +1820,22 @@ export const useRightPane = (
     applyRequests([{ k: 'browser', target: address, reload: false }], true),
   );
   useEffect(() => onOpenAddressTab(showAddress), []);
+
+  // A plain click on a document, a task or a merge request inside an old tool's content (lib/hl-pane-link.ts): taken
+  // here, else the link opens a tab of the browser.
+  const showLinked = useEffectEvent((event: Event) => {
+    const { kind, target = null } = (event as CustomEvent<IPaneTabRequest>).detail;
+    if (!conv) return;
+    if (kind === 'browser') applyRequests([{ k: 'browser', target, reload: false }], true);
+    else if (legacy.on && (kind === 'artifacts' || kind === 'gitlab' || kind === 'task'))
+      applyRequests([{ k: 'legacy', kind, target, reload: false }], true);
+    else return;
+    event.preventDefault();
+  });
+  useEffect(() => {
+    window.addEventListener(OPEN_PANE_TAB_EVENT, showLinked);
+    return () => window.removeEventListener(OPEN_PANE_TAB_EVENT, showLinked);
+  }, []);
 
   // A sent note's chip opens its design in the pane's Designly tab; the viewer turns to the note's page itself.
   const showNotePage = useEffectEvent((design: string) => {

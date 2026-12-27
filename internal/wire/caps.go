@@ -50,6 +50,9 @@ const (
 	// CapModelSwitch: this build recognizes the model-switch feature and the
 	// destination fields on pending changes and their final log entry.
 	CapModelSwitch Cap = "modelswitch"
+	// CapHistoryGone: the page reads that a chat's agent has nothing left to go on from (Conversation.HistoryGone,
+	// README 83).
+	CapHistoryGone Cap = "historygone"
 )
 
 // Caps is what a page reads.
@@ -68,6 +71,7 @@ type Caps struct {
 	NextPrompt     bool
 	GateReasons    bool
 	ModelSwitch    bool
+	HistoryGone    bool
 }
 
 // CapsOf reads the caps a page named in its request's address; an unknown one is ignored.
@@ -82,12 +86,13 @@ func CapsOf(r *http.Request) Caps {
 		MachineInfo: slices.Contains(names, string(CapMachineInfo)), Antigravity: slices.Contains(names, string(CapAntigravity)),
 		RunsIn: slices.Contains(names, string(CapRunsIn)), DesignKey: slices.Contains(names, string(CapDesignKey)),
 		ProjectRemoved: slices.Contains(names, string(CapProjectRemoved)), NextPrompt: slices.Contains(names, string(CapNextPrompt)),
-		GateReasons: slices.Contains(names, string(CapGateReasons)), ModelSwitch: slices.Contains(names, string(CapModelSwitch))}
+		GateReasons: slices.Contains(names, string(CapGateReasons)), ModelSwitch: slices.Contains(names, string(CapModelSwitch)),
+		HistoryGone: slices.Contains(names, string(CapHistoryGone))}
 }
 
 // AllCaps reads every optional part.
 var AllCaps = Caps{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, AppsSync: true, MachineInfo: true, Antigravity: true,
-	RunsIn: true, DesignKey: true, ProjectRemoved: true, NextPrompt: true, GateReasons: true, ModelSwitch: true}
+	RunsIn: true, DesignKey: true, ProjectRemoved: true, NextPrompt: true, GateReasons: true, ModelSwitch: true, HistoryGone: true}
 
 // olderCaps is every Caps short of AllCaps that a page may have: the forms an event can go out in besides its own.
 // Each cap came with a build of the page that read the ones before it.
@@ -100,7 +105,8 @@ var olderCaps = []Caps{{}, {Delegation: true}, {Delegation: true, Workflows: tru
 	{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, AppsSync: true, MachineInfo: true, Antigravity: true, RunsIn: true, DesignKey: true},
 	{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, AppsSync: true, MachineInfo: true, Antigravity: true, RunsIn: true, DesignKey: true, ProjectRemoved: true},
 	{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, AppsSync: true, MachineInfo: true, Antigravity: true, RunsIn: true, DesignKey: true, ProjectRemoved: true, NextPrompt: true},
-	{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, AppsSync: true, MachineInfo: true, Antigravity: true, RunsIn: true, DesignKey: true, ProjectRemoved: true, NextPrompt: true, GateReasons: true}}
+	{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, AppsSync: true, MachineInfo: true, Antigravity: true, RunsIn: true, DesignKey: true, ProjectRemoved: true, NextPrompt: true, GateReasons: true},
+	{Delegation: true, Workflows: true, Profiles: true, MsgStatus: true, Links: true, AppsSync: true, MachineInfo: true, Antigravity: true, RunsIn: true, DesignKey: true, ProjectRemoved: true, NextPrompt: true, GateReasons: true, ModelSwitch: true}}
 
 // eventFor is e as a page with caps gets it, and whether it differs from e.
 func eventFor(e Event, caps Caps) (Event, bool) {
@@ -161,6 +167,12 @@ func eventFor(e Event, caps Caps) (Event, bool) {
 	if !caps.NextPrompt {
 		if up, ok := e.(ConversationUpsertEv); ok && up.Conv.NextPrompt != nil {
 			up.Conv.NextPrompt = nil
+			e, changed = up, true
+		}
+	}
+	if !caps.HistoryGone {
+		if up, ok := e.(ConversationUpsertEv); ok && up.Conv.HistoryGone {
+			up.Conv.HistoryGone = false
 			e, changed = up, true
 		}
 	}
@@ -628,6 +640,14 @@ func snapshotFor(f SnapshotFrame, caps Caps) SnapshotFrame {
 		cs.Conversations = slices.Clone(cs.Conversations)
 		for i := range cs.Conversations {
 			cs.Conversations[i].NextPrompt = nil
+		}
+		f.Convs = &cs
+	}
+	if !caps.HistoryGone && f.Convs != nil && slices.ContainsFunc(f.Convs.Conversations, func(c Conversation) bool { return c.HistoryGone }) {
+		cs := *f.Convs
+		cs.Conversations = slices.Clone(cs.Conversations)
+		for i := range cs.Conversations {
+			cs.Conversations[i].HistoryGone = false
 		}
 		f.Convs = &cs
 	}
