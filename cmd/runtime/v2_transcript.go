@@ -141,6 +141,20 @@ func lookFor(ctx context.Context, find func() (string, bool), pauses []time.Dura
 	}
 }
 
+// transcriptsOf are the transcripts of every agent a chat has had, the one it has now last. read is the runtime's
+// (convo.Runtime.TranscriptsOf); without it only the transcript on the record is known.
+func transcriptsOf(read func(conv string) []string, rec wire.Conversation) []string {
+	if read != nil {
+		if all := read(rec.ID); len(all) > 0 {
+			return all
+		}
+	}
+	if rec.TranscriptPath == "" {
+		return nil
+	}
+	return []string{rec.TranscriptPath}
+}
+
 // followed says the conversation already reads the transcript of that agent session: the file the hook named, or,
 // when it named none, a file called by the session's id (Claude and Codex name their transcripts so) or one in the
 // session's own folder (Antigravity keeps transcript.jsonl and transcript_full.jsonl under brain/<id>). Without the

@@ -120,15 +120,15 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 			return wire.Refused(wire.RefuseAgentWorking)
 		}
 		c.deletedAt, c.dirty = ms(now), true
-		c.cancelPendingPreparation()
 		seq := c.emitConvs(wire.ConversationRemovedEv{ID: c.rec.ID})
 		c.closePane()
+		c.abandonMove(now)
 		c.forget(c.rec.Session == "" || c.d.Closer == nil)
 		return wire.Accepted(wire.ChannelConvs, seq)
 	case wire.ConversationRestoreCmd:
 		return wire.Refused(wire.RefuseNotFound)
 	case wire.ConversationResumeCmd:
-		if c.rec.State.K != wire.StateStopped || !c.rec.State.Resumable || c.d.Launcher == nil {
+		if c.rec.State.K != wire.StateStopped || !c.rec.State.Resumable || c.d.Launcher == nil || c.transferring() {
 			return wire.Refused(wire.RefuseAgentGone)
 		}
 		c.resume(now)

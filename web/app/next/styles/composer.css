@@ -907,6 +907,35 @@ button.hx-composer__next {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A change of agent says what it waits for: the whole sentence shows, and the buttons go under it in a narrow chat. */
+.hx-dockstat__line:has(.hx-dockstat__acts) {
+  flex-wrap: wrap;
+}
+.hx-dockstat__line:has(.hx-dockstat__acts) > span:not(.hx-dockstat__acts) {
+  flex: 1 1 200px;
+  white-space: normal;
+}
+.hx-dockstat__line > .hx-dockstat__acts {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+  overflow: visible;
+}
+.hx-dockstat__act {
+  padding: 1px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-weight: var(--hx-weight-medium);
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.hx-dockstat__act:hover {
+  background: var(--hx-bg-active);
+}
 .hx-dockstat__step {
   display: inline-flex;
   align-items: center;

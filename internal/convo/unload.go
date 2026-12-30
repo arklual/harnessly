@@ -73,7 +73,7 @@ func (c *conv) pendingAtRest(now time.Time) string {
 		return "typing"
 	case len(c.gates) > 0 || c.rec.Gate != nil:
 		return "gate"
-	case c.rec.PendingModel != nil || c.rec.State.Wait != nil:
+	case c.rec.PendingModel != nil || c.mv != nil || c.rec.State.Wait != nil:
 		return "waiting"
 	case !c.limitWake().IsZero() || !c.restartWake().IsZero() || !c.throttle.Wake().IsZero() || c.restartCut:
 		return "timer"
@@ -144,7 +144,7 @@ func (r *Runtime) canStayCold(c *conv, f convFile, atRest bool) bool {
 		rec.State.K != wire.StateStopped || !rec.State.Resumable || rec.State.Since <= 0 ||
 		rec.Session == "" || rec.AgentSessionID == "" || rec.TranscriptPath == "" ||
 		rec.Rev <= 0 || f.Conv.SeenAt <= 0 || rec.LastTurn == nil || rec.LastTurn.EndedAt == nil ||
-		c.dirty || c.deletedAt != 0 || c.bgAtStop != 0 || len(c.previous) != 0 ||
+		c.dirty || c.deletedAt != 0 || c.bgAtStop != 0 || len(c.legs) != 0 || c.mv != nil || c.needsTab ||
 		rec.Queue.Paused != nil || len(f.Outbox.Items) != 0 || len(f.Outbox.Records) != 0 ||
 		f.Outbox.Flight != "" || f.Outbox.Paused != nil || len(f.Questions) != 0 || len(f.Permissions) != 0 {
 		return false

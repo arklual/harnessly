@@ -115,12 +115,12 @@ type recView struct {
 	left    []string
 	// titled: harnessly named the conversation or looks after its name (titleMemo.At).
 	titled bool
-	// previous are the transcripts of the agents the conversation had before it was switched to the one it has.
-	previous []previousTranscript
+	// past is where the words of the agents the conversation had before this one are.
+	past history
 }
 
 func (c *conv) recordView() *recView {
-	return &recView{rec: c.rec, deleted: c.deletedAt != 0, left: c.left, titled: c.titles.At != 0, previous: c.previous}
+	return &recView{rec: c.rec, deleted: c.deletedAt != 0, left: c.left, titled: c.titles.At != 0, past: c.history()}
 }
 
 func (a *actor) publish() { a.last.Store(a.c.recordView()) }
@@ -189,6 +189,14 @@ func (r *Runtime) Start(ctx context.Context) error {
 		if n := s.sweepTemps(time.Now()); n > 0 {
 			r.d.Log.Info("temporary files of unfinished writes removed", "files", n)
 		}
+		s.sweepLegs(files, r.d.Clock.Now())
+		if r.d.Handoffs != nil {
+			for _, f := range files {
+				if f.DeletedAt != 0 && r.d.Clock.Now().Sub(time.UnixMilli(f.DeletedAt)) > DeletedKept {
+					errs = append(errs, r.d.Handoffs.Forget(f.Conv.ID))
+				}
+			}
+		}
 		ops, err := s.loadOps()
 		errs = append(errs, err)
 		ps, err := s.loadProjects()
@@ -255,7 +263,6 @@ func (r *Runtime) shutdown() {
 	if r.inline {
 		for _, a := range actors {
 			a.c.save(r.d.Clock.Now(), true)
-			a.c.cancelPendingPreparation()
 			a.c.fd.Close()
 		}
 		r.saveOps()
@@ -310,11 +317,10 @@ func (r *Runtime) wake(f convFile, origin actorOrigin) *actor {
 		rec.SeenAt = rec.LastActivityAt
 	}
 	c := newConv(&r.d, rec)
-	if p := rec.PendingModel; p != nil && p.Provider != "" {
-		c.switchTo = &switchTarget{Provider: p.Provider, Model: wire.Model{ID: p.ID, Profile: p.Profile, Effort: p.Effort, Fast: p.Fast, Ultracode: p.Ultracode, Permission: p.Permission}}
-	}
-	if len(f.Previous) > 0 {
-		c.previous = f.Previous
+	c.restoreMove(f.Move)
+	c.needsTab = f.NeedsTab
+	if len(f.Previous) > 0 || f.LegFrom > 0 {
+		c.legs, c.from = f.Previous, f.LegFrom
 		c.openFeed()
 	}
 	if upgradedTranscript {
@@ -378,7 +384,7 @@ func (c *conv) restarted(now time.Time, keepStopped bool) {
 		// or a look at the terminal of a deleted conversation.
 		defer c.forget(false)
 	}
-	if p := c.rec.PendingModel; p != nil && p.Applying {
+	if p := c.rec.PendingModel; p != nil && p.Applying && c.mv == nil {
 		// What was being typed when the runtime went down was not seen taken: it is asked of the agent again.
 		again := *p
 		again.Applying = false
@@ -412,6 +418,7 @@ func (c *conv) restarted(now time.Time, keepStopped bool) {
 	}
 	inBox := func(text string) bool { return look != nil && typist.StillInBox(*look, c.rec.Provider, text) }
 	c.change(c.box.Restarted(c.fd.FindUser, inBox, now), now)
+	c.transferRestarted(now)
 	c.observe(now)
 	c.pump(now)
 }
@@ -509,7 +516,6 @@ var (
 func (r *Runtime) supervise(a *actor) {
 	defer r.wg.Done()
 	defer func() {
-		a.c.cancelPendingPreparation()
 		if !a.gone {
 			a.c.fd.Close()
 		}
@@ -1166,11 +1172,9 @@ func (r *Runtime) attach(ctx context.Context, id, session, transcriptPath, agent
 			c.rec.TranscriptPath != source.TranscriptPath && c.rec.TranscriptPath != transcriptPath) {
 			return
 		}
-		// A lookup started before the cutover may return after its process exited.
-		for _, past := range c.previous {
-			if agentSessionID != "" && agentSessionID == past.SessionID || transcriptPath != "" && transcriptPath == past.Path {
-				return
-			}
+		// A lookup started before the chat took another agent may return after its process exited.
+		if c.ofPastLeg(transcriptPath, agentSessionID) {
+			return
 		}
 		if session != "" {
 			// Serialize the routing change with the actor. A refused enqueue or
@@ -1197,11 +1201,18 @@ func (r *Runtime) attach(ctx context.Context, id, session, transcriptPath, agent
 				r.mu.Unlock()
 			}
 			if old != session {
+				c.needsTab = false
 				c.lookSeq++
 				c.looking, c.lookAgain, c.look = false, false, nil
 				c.terminalFailures = nil
 				c.markDesktop()
 			}
+		}
+		// The CLI moved the session's file (Claude Code does, to the project of another folder): the leg goes on in it at
+		// the byte it began at.
+		from := int64(0)
+		if c.from > 0 && c.sameSession(transcriptPath, agentSessionID) && lineStartsAt(transcriptPath, c.from) {
+			from = c.from
 		}
 		if agentSessionID != "" {
 			c.rec.AgentSessionID = agentSessionID
@@ -1219,12 +1230,12 @@ func (r *Runtime) attach(ctx context.Context, id, session, transcriptPath, agent
 			// before the agent writes it) is no different: the page has seen none of the new file's lines.
 			first := c.rec.TranscriptPath == "" || c.fd == nil || c.fd.Size() == 0
 			c.forgetReaders(c.rec)
-			c.rec.TranscriptPath = transcriptPath
+			c.rec.TranscriptPath, c.from = transcriptPath, from // 0 is a file of its own: this agent's leg is all of it
 			c.openFeed()
 			update := c.fd.Load()
 			// A just-created empty file exposes only the retained history.
 			// None of those old entries may acknowledge this launch's first job.
-			if len(c.previous) == 0 || c.fd.Size() > previousBytes(c.previous) {
+			if c.fd.Size() > c.history().bytes() || len(c.legs) == 0 {
 				c.feedUpdateOf(update, first, true, now)
 			}
 		}
@@ -1254,7 +1265,7 @@ func (r *Runtime) attach(ctx context.Context, id, session, transcriptPath, agent
 func (c *conv) file() convFile {
 	rec := c.rec
 	rec.NotSavedSince = 0 // says what the disk does now, never what it did before a restart
-	return convFile{Previous: c.previous, Conv: rec, Session: c.rec.Session, TranscriptPath: c.rec.TranscriptPath,
+	return convFile{Previous: c.legs, LegFrom: c.from, Move: c.mv, NeedsTab: c.needsTab, Conv: rec, Session: c.rec.Session, TranscriptPath: c.rec.TranscriptPath,
 		AgentSessionID: c.rec.AgentSessionID, Person: c.rec.Person, HandoffArtifact: c.handoffArtifact,
 		HandoffArtifactClientID: c.handoffArtifactClientID, MetisThreadContext: c.metisThreadContext, Outbox: c.box.State(), Questions: c.questions(), Permissions: c.permissions(),
 		DeletedAt: c.deletedAt, Rewinds: c.rewinds, Left: c.left, Rest: c.rest(), LostAtWork: c.lostAtWork, Titles: c.titles}
@@ -1537,6 +1548,22 @@ func (r *Runtime) TurnsWithSteps(ctx context.Context, id, beforeTurnID string, l
 		}
 		return p, nil
 	})
+}
+
+// EntriesBefore is a page of a chat read whole (feed.EntriesBefore): the entries before one ("" from the end), and
+// whether there are more before them. ErrNotFound when the chat, or the entry in it, is not there.
+func (r *Runtime) EntriesBefore(ctx context.Context, id, beforeEntryID string, limit int) (entries []wire.Entry, more bool, err error) {
+	entries, err = live(r, ctx, id, func(c *conv, now time.Time) ([]wire.Entry, error) {
+		// A stopped chat is not polled: its transcript may have moved with its agent's session.
+		c.relocateTranscript(now, true)
+		es, older, ok := c.fd.EntriesBefore(beforeEntryID, limit)
+		if !ok {
+			return nil, ErrNotFound
+		}
+		more = older
+		return es, nil
+	})
+	return entries, more, err
 }
 
 func (r *Runtime) TurnEntries(ctx context.Context, id, turnID string) (wire.EntriesPage, error) {
@@ -2359,11 +2386,20 @@ func ResolveProfileModel(profiles Profiles, p wire.Provider, profile string, mod
 // given) waits in the queue as queued{launching} and goes with the launch, or one resumed on a session it kept, whose
 // history the feed shows at once.
 func (r *Runtime) openConv(rec wire.Conversation, req LaunchRequest, first *wire.FirstMessage, requireCarry bool, handoffArtifact string) wire.CmdResult {
+	return r.openBranch(rec, history{}, req, first, requireCarry, handoffArtifact)
+}
+
+// openBranch is openConv of a chat that begins with the history of the one it branched off.
+func (r *Runtime) openBranch(rec wire.Conversation, past history, req LaunchRequest, first *wire.FirstMessage, requireCarry bool, handoffArtifact string) wire.CmdResult {
 	if requireCarry && (first == nil || strings.TrimSpace(first.Text) == "" || jscompat.Len(first.Text) > outbox.MaxCarriedText ||
 		len(first.AttachmentIDs) > 0) {
 		return wire.Refused(wire.RefuseInternal)
 	}
 	c := newConv(&r.d, rec)
+	if len(past.legs) > 0 {
+		c.legs, c.from = past.legs, past.from
+		c.openFeed()
+	}
 	if handoffArtifact != "" && first != nil {
 		c.handoffArtifact, c.handoffArtifactClientID = handoffArtifact, first.ClientID
 	}
@@ -2380,7 +2416,7 @@ func (r *Runtime) openConv(rec wire.Conversation, req LaunchRequest, first *wire
 	_ = r.call(context.Background(), id, func(c *conv, now time.Time) {
 		c.mark, c.markConvs = 0, 0
 		c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
-		if rec.TranscriptPath != "" {
+		if rec.TranscriptPath != "" || len(c.legs) > 0 {
 			c.feedUpdate(c.fd.Load(), false, now)
 		}
 		c.recDirty = true
@@ -2416,9 +2452,36 @@ func (r *Runtime) openConv(rec wire.Conversation, req LaunchRequest, first *wire
 func (r *Runtime) Transcripts() []string {
 	var out []string
 	for _, v := range r.views() {
-		if !v.deleted && v.rec.TranscriptPath != "" {
-			out = append(out, v.rec.TranscriptPath)
+		if !v.deleted {
+			out = append(out, v.transcripts()...)
 		}
+	}
+	return out
+}
+
+// TranscriptsOf are the transcripts of one conversation, as Transcripts reads them: of the agents it had before, the
+// oldest first, and of the one it has now last. Each is named once.
+func (r *Runtime) TranscriptsOf(id string) []string {
+	v := r.view(id)
+	if v == nil || v.deleted {
+		return nil
+	}
+	return v.transcripts()
+}
+
+func (v *recView) transcripts() []string {
+	var out []string
+	for _, l := range v.past.legs {
+		path, _ := l.file()
+		if path == "" {
+			path = l.Path
+		}
+		if path != "" && path != v.rec.TranscriptPath && !slices.Contains(out, path) {
+			out = append(out, path)
+		}
+	}
+	if v.rec.TranscriptPath != "" {
+		out = append(out, v.rec.TranscriptPath)
 	}
 	return out
 }
@@ -2429,6 +2492,13 @@ func (r *Runtime) AttachedSessions() map[string]string {
 	for _, v := range r.views() {
 		if v.deleted {
 			continue
+		}
+		// A session an agent left in the conversation is the conversation's too: opened again, it is not another chat.
+		for _, l := range v.past.legs {
+			if l.SessionID != "" {
+				out[l.SessionID] = v.rec.ID
+				out[strings.TrimSuffix(filepath.Base(l.Path), ".jsonl")] = v.rec.ID
+			}
 		}
 		if v.rec.AgentSessionID != "" {
 			out[v.rec.AgentSessionID] = v.rec.ID

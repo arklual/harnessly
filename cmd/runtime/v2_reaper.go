@@ -53,6 +53,11 @@ func (s *v2Stopper) Owned(session string) bool {
 	return pane > 0 && !s.self[pane]
 }
 
+var _ convo.SessionFinder = (*v2Stopper)(nil)
+
+// HasSession asks tmux itself: the panes a look reads (v2Tmux) may be a moment old.
+func (s *v2Stopper) HasSession(session string) bool { return s.tm.HasSession(session) }
+
 func (s *v2Stopper) Sample(session string) (convo.PaneSample, bool) {
 	pane := s.tm.PanePID(session)
 	if pane <= 0 {

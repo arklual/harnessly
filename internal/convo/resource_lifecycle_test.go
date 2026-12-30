@@ -115,39 +115,3 @@ func TestConcurrentImportAndStopKeepOneOwner(t *testing.T) {
 		t.Fatal("actor added after shutdown")
 	}
 }
-
-type abandonedCandidate struct{ aborted chan struct{} }
-
-func (*abandonedCandidate) Commit() error { return nil }
-func (c *abandonedCandidate) Abort()      { close(c.aborted) }
-
-func TestPreparedSwitchIsReleasedIfMailboxCloses(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	c := &abandonedCandidate{aborted: make(chan struct{})}
-	result := preparedSwitch{candidate: c}
-	result.guard(ctx, nil, "tab-test")
-	cancel()
-	select {
-	case <-c.aborted:
-	case <-time.After(time.Second):
-		t.Fatal("the unclaimed terminal survived its actor")
-	}
-	if result.claim() {
-		t.Fatal("the cancelled result could still be committed")
-	}
-
-	ctx, cancel = context.WithCancel(context.Background())
-	defer cancel()
-	c = &abandonedCandidate{aborted: make(chan struct{})}
-	result = preparedSwitch{candidate: c}
-	result.guard(ctx, nil, "tab-test")
-	if !result.claim() {
-		t.Fatal("the actor could not claim a ready terminal")
-	}
-	cancel()
-	select {
-	case <-c.aborted:
-		t.Fatal("the live terminal was aborted")
-	default:
-	}
-}

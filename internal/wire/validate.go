@@ -350,6 +350,15 @@ func (c Conversation) Validate() error {
 		if p.Effort != nil {
 			errs = append(errs, in("pendingModel.effort", *p.Effort, Efforts))
 		}
+		if p.Phase != "" {
+			errs = append(errs, in("pendingModel.phase", p.Phase, TransferPhases))
+		}
+		if p.Wait != "" {
+			errs = append(errs, in("pendingModel.wait", p.Wait, TransferWaits))
+		}
+		if p.Carry != "" {
+			errs = append(errs, in("pendingModel.carry", p.Carry, ModelCarries))
+		}
 	}
 	if len(c.ModelLog) > ModelLogMax {
 		errs = append(errs, errors.New("modelLog: too many"))
@@ -1304,6 +1313,12 @@ func (c ModelCmd) Validate() error {
 	}
 	if c.Effort != nil {
 		errs = append(errs, in("effort", *c.Effort, Efforts))
+	}
+	if c.Carry != "" {
+		errs = append(errs, in("carry", c.Carry, ModelCarries))
+	}
+	if (c.Carry != "" || c.Now) && c.Provider == "" {
+		errs = append(errs, errors.New("provider: carry and now are of a change of the agent"))
 	}
 	return errors.Join(errs...)
 }

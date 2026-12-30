@@ -144,6 +144,13 @@ type SessionEnder interface {
 	EndSession(session string)
 }
 
+// SeatChecker is a Launcher that says whether a chat may be given another agent, before its own is stopped for it: the
+// tab may be one that cannot change (a check's, one limited to a plan), the CLI not installed or not signed in, the
+// profile without a key, its budget spent. "" for a move that may go on. It may read the disk, so it runs off the actor.
+type SeatChecker interface {
+	CheckSeat(conv wire.Conversation, provider wire.Provider, model wire.Model) wire.RefuseCode
+}
+
 // ModeKeeper is a Launcher that keeps the fast and permission modes a chat last ran in on its tab (HRN-945), so the
 // next start of its agent, the runtime's own resume at startup too, starts in them again.
 type ModeKeeper interface {
@@ -226,6 +233,11 @@ type Terminals interface {
 	// Stop ends the agent and everything under the pane, then the tmux session, and returns once they are gone, with
 	// the resident memory they held (0 when unknown).
 	Stop(session string) (freedBytes int64, err error)
+}
+
+// SessionFinder is a Terminals that says whether a tmux session is there now, not as the last list of the panes had it.
+type SessionFinder interface {
+	HasSession(session string) bool
 }
 
 // PaneSample is the process tree under a pane at one moment.

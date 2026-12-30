@@ -578,6 +578,7 @@ const ChatView = ({
                                         clock={machineClock}
                                         controls={machineView?.features.includes('auto-continue') ?? false}
                                         onDecide={(action) => settled(decideLimit(machine, conv, action))}
+                                        onChooseTarget={handoff.handoff ? () => requestContinue(conv) : null}
                                       />
                                     }
                                     terminalFailure={

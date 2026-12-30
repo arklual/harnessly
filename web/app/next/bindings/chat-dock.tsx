@@ -43,7 +43,6 @@ import {
   sendMessage,
   setGoal,
   setModel,
-  switchModelHere,
 } from '@/next/commands';
 import { deviceId } from '@/next/core/device';
 import { openConnectProvider } from '@/next/bindings/connect-provider';
@@ -65,7 +64,6 @@ import { useCentral } from '@/next/stores/central';
 import ConnectionBanner from '@/next/features/connection/banner';
 import {
   chatAgent,
-  pickerAgents,
   modelOf,
   supportedEffort,
   removedKeyOf,
@@ -95,10 +93,12 @@ import {
 } from '@/next/features/pane/file-selection';
 import { dismissFileSelection } from '@/next/features/pane/report-selection';
 import DockBar from '@/next/features/composer/dock-bar';
+import { isTakeover } from '@/next/features/chat/handoff';
 import { refusalReason } from '@/next/features/chat/model-switch';
 import GoalBar from '@/next/features/composer/goal-bar';
 import DockStatus from '@/next/features/composer/dock-status';
 import { useDockStatus } from '@/next/bindings/use-dock-status';
+import { outOfLimit, useSeatSwitch } from '@/next/bindings/seat-switch';
 import Queue from '@/next/features/composer/queue';
 import { inQueueOrder } from '@/next/features/composer/queue-order';
 import type { ComposerMode, DockNotice, QueueRow } from '@/next/features/composer/types';
@@ -242,6 +242,7 @@ const dockView = (c: Conversation) => [
   c.lastTurn === null,
   c.cwd,
   c.limited,
+  outOfLimit(c),
   c.goal,
   c.state.k,
   hintView(c),
@@ -421,7 +422,9 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   const rows = useMemo(
     () =>
       inQueueOrder(
-        pending.filter((m) => waitsInQueue(m, agentState) && !fed.has(m.clientId)).map(rowOf),
+        pending
+          .filter((m) => waitsInQueue(m, agentState) && !fed.has(m.clientId) && !isTakeover(m.clientId))
+          .map(rowOf),
         line,
       ),
     [pending, agentState, fed, line],
@@ -817,54 +820,15 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     await switchModel(choice, choice.model).finally(() => setModelBusy(false));
   };
 
-  const canApplyHere =
-    machineView?.features.includes('model-switch') &&
-    record &&
-    record.provider !== 'antigravity' &&
-    agent?.canSwitch;
-  const destinations =
-    canApplyHere && record
-      ? pickerAgents(machineView?.machine.agents ?? []).filter(
-          (a) =>
-            a.provider !== 'antigravity' &&
-            a.available &&
-            a.canSwitch &&
-            (a.provider !== record.provider || (a.profile ?? null) !== (record.model?.profile ?? null)),
-        )
-      : [];
-  const applyHere = async (target: IPickerAgent, model: string, effort: IModelChoice['effort']) => {
-    const current = conversationsStore.get(conv);
-    const live = destinations.find(
-      (a) => a.provider === target.provider && a.profile === target.profile && a.name === target.name,
+  const seat = useSeatSwitch(machine, conv, record);
+  const spent = outOfLimit(record);
+  const onSwitchAction = (action: (() => Promise<void>) | null) => {
+    void action?.().catch((failure: unknown) =>
+      toast(t('next.picker.failed'), {
+        tone: 'error',
+        description: failure instanceof Error ? failure.message : undefined,
+      }),
     );
-    const offer = live?.models.find((m) => m.id === model);
-    if (
-      !current ||
-      !record ||
-      current.pendingModel ||
-      current.provider !== record.provider ||
-      current.model?.profile !== record.model?.profile ||
-      !offer ||
-      target.provider === 'antigravity' ||
-      (effort && !offer.efforts.includes(effort)) ||
-      connection?.k !== 'live' ||
-      modelBusy
-    )
-      throw new Error(t('next.picker.switchUnavailable'));
-    setModelBusy(true);
-    const result = await switchModelHere(
-      machine,
-      conv,
-      target.provider,
-      target.profile ?? null,
-      model,
-      effort,
-    ).done.finally(() => setModelBusy(false));
-    if (result.k === 'failed') {
-      throw new Error(
-        result.failure.r === 'refused' ? refusalReason(result.failure.code) : failureText(result.failure),
-      );
-    }
   };
 
   const waitingLine = useMemo(() => {
@@ -947,6 +911,8 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       <DockStatus
         pending={status.pending ?? waitingLine}
         steps={status.steps}
+        now={seat?.now ? () => onSwitchAction(seat.now) : null}
+        cancel={seat?.cancel ? () => onSwitchAction(seat.cancel) : null}
         background={machineOff ? undefined : background}
       />
       <GoalBar
@@ -1010,20 +976,22 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
                 fastAsked,
                 permissionAsked,
                 runsIn: record.runsIn ?? null,
-                busy: modelBusy,
+                busy: modelBusy || !!seat?.busy,
                 blocked: status.switching ? status.pending : modelBlocked(agent),
                 agents: [agent],
                 mediaMachine: machine,
                 locked: true,
                 handoff,
-                inPlace: canApplyHere
+                inPlace: seat
                   ? {
                       chat: conv,
-                      agents: destinations,
-                      disabled: !!record.pendingModel || connection?.k !== 'live',
-                      onConfirm: applyHere,
+                      agents: seat.agents,
+                      disabled: seat.disabled,
+                      carries: seat.carries,
+                      onConfirm: seat.apply,
                     }
                   : undefined,
+                spent,
                 accounts,
                 allLimits,
                 onConnectProvider: openConnectProvider,

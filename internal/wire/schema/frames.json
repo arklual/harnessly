@@ -15,7 +15,7 @@
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
         "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop", "rewind", "fork", "handoff",
-        "auto-continue", "made", "agent-browser", "snapshot-after", "chat-view", "desktop-origin", "model-switch"
+        "auto-continue", "made", "agent-browser", "snapshot-after", "chat-view", "desktop-origin", "model-switch", "model-transfer"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -1458,9 +1458,15 @@
         "fast": {"type": "boolean"},
         "permission": {"$ref": "#/$defs/PermissionMode"},
         "since": {"type": "integer", "minimum": 0},
-        "applying": {"type": "boolean"}
+        "applying": {"type": "boolean"},
+        "phase": {"$ref": "#/$defs/TransferPhase"},
+        "wait": {"$ref": "#/$defs/TransferWait"},
+        "carry": {"$ref": "#/$defs/ModelCarry"}
       }
     },
+    "TransferPhase": {"enum": ["waiting", "closing", "starting"]},
+    "TransferWait": {"enum": ["turn", "question", "permission", "background", "input", "message", "agent"]},
+    "ModelCarry": {"enum": ["history", "link"]},
     "GateDecision": {"enum": ["allow", "deny", "pick"]},
     "GateAnswer": {
       "type": "object",
@@ -3324,7 +3330,9 @@
         "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
         "ultracode": {"type": "boolean"},
         "fast": {"type": "boolean"},
-        "permission": {"$ref": "#/$defs/PermissionMode"}
+        "permission": {"$ref": "#/$defs/PermissionMode"},
+        "carry": {"$ref": "#/$defs/ModelCarry"},
+        "now": {"type": "boolean"}
       }
     },
     "Cmd_bg_stop": {

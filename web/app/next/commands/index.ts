@@ -22,6 +22,7 @@ import type {
   MessageRef,
   DesktopOrigin,
   Model,
+  ModelCarry,
   PermissionMode,
   ProfileId,
   ProjectChats,
@@ -162,15 +163,26 @@ export const setModel = (
     fast: modes.fast,
     ...(modes.permission ? { permission: modes.permission } : {}),
   });
-/** An explicit account change keeps the conversation and its permissions. */
+/** Another agent, account or vendor in the same chat, with its permissions kept. How it gets the conversation (carry) and
+ *  whether it waits for the running turn (now) are said only to a runtime with the feature model-transfer. */
 export const switchModelHere = (
   machine: MachineId,
   id: ConvId,
-  provider: 'claude' | 'codex',
+  provider: Provider,
   profile: ProfileId | null,
   model: string,
   effort: Effort | null,
-) => runCommand(machine, 'model', { id, provider, ...(profile ? { profile } : {}), model, effort });
+  how: { carry?: ModelCarry; now?: boolean } = {},
+) =>
+  runCommand(machine, 'model', {
+    id,
+    provider,
+    ...(profile ? { profile } : {}),
+    model,
+    effort,
+    ...(how.carry ? { carry: how.carry } : {}),
+    ...(how.now ? { now: true } : {}),
+  });
 
 export const stopBackground = (m: MachineId, conversationId: ConvId, taskId: string) =>
   runCommand(m, 'bg.stop', { conversationId, taskId });

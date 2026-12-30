@@ -41,8 +41,8 @@ func (r *Runtime) historyGone(v *recView, now time.Time) bool {
 		ms(now)-touched < HistoryQuiet.Milliseconds() || !missing(c.TranscriptPath) {
 		return false
 	}
-	for _, p := range v.previous {
-		if !missing(p.Path) {
+	for _, l := range v.past.legs {
+		if path, _ := l.file(); path != "" {
 			return false // the part before a switch of the agent is there: the next one starts from it
 		}
 	}

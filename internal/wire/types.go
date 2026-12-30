@@ -733,7 +733,57 @@ type PendingModel struct {
 	Permission PermissionMode `json:"permission,omitempty"`
 	Since      Ms             `json:"since"`
 	Applying   bool           `json:"applying"`
+	// Phase, Wait and Carry are of a change of the agent itself (another provider, account or profile): where it is,
+	// what it waits for while the agent the chat has is not at rest, and how the new one gets the conversation.
+	Phase TransferPhase `json:"phase,omitempty"`
+	Wait  TransferWait  `json:"wait,omitempty"`
+	Carry ModelCarry    `json:"carry,omitempty"`
 }
+
+// TransferPhase is where a chat's move to another agent is.
+type TransferPhase string
+
+const (
+	// TransferWaiting: the agent the chat has is not at rest yet.
+	TransferWaiting TransferPhase = "waiting"
+	// TransferClosing: it is being stopped, its part of the history kept.
+	TransferClosing TransferPhase = "closing"
+	// TransferStarting: the new agent is starting; the record names it already.
+	TransferStarting TransferPhase = "starting"
+)
+
+// TransferPhases is every TransferPhase, in the schema's order.
+var TransferPhases = []TransferPhase{TransferWaiting, TransferClosing, TransferStarting}
+
+// TransferWait is what a waiting move waits for.
+type TransferWait string
+
+const (
+	TransferWaitTurn       TransferWait = "turn"       // the running turn
+	TransferWaitQuestion   TransferWait = "question"   // the person's answer
+	TransferWaitPermission TransferWait = "permission" // the person's decision
+	TransferWaitBackground TransferWait = "background" // the agent's background work
+	TransferWaitInput      TransferWait = "input"      // text somebody left in the agent's own input box
+	TransferWaitMessage    TransferWait = "message"    // a message on its way to the agent
+	TransferWaitAgent      TransferWait = "agent"      // the agent itself: it is starting, or was not looked at yet
+)
+
+// TransferWaits is every TransferWait, in the schema's order.
+var TransferWaits = []TransferWait{TransferWaitTurn, TransferWaitQuestion, TransferWaitPermission, TransferWaitBackground,
+	TransferWaitInput, TransferWaitMessage, TransferWaitAgent}
+
+// ModelCarry is how the agent a chat moves to gets what was said before it.
+type ModelCarry string
+
+const (
+	// CarryHistory: a private file with the whole conversation.
+	CarryHistory ModelCarry = "history"
+	// CarryLink: the chat's own id; the agent reads the whole conversation itself, as much of it as it needs.
+	CarryLink ModelCarry = "link"
+)
+
+// ModelCarries is every ModelCarry, in the schema's order.
+var ModelCarries = []ModelCarry{CarryHistory, CarryLink}
 
 // ModelSwitch is a change of model the runtime applied: From is nil when the conversation had no model on record.
 // Refused, when set, says the agent did not take the change To asked for (the record kept From): why, in the words of
@@ -2389,6 +2439,12 @@ type ModelCmd struct {
 	// Fast and Permission turn the fast mode and the permission mode with the change; absent keeps what runs.
 	Fast       *bool           `json:"fast,omitempty"`
 	Permission *PermissionMode `json:"permission,omitempty"`
+	// Carry is how another agent gets the conversation; absent, the runtime takes the link when the agent the chat
+	// has ran out of its limit, else the whole history. An agent the chat had before goes on in its own session and
+	// gets only what was said since, either way.
+	Carry ModelCarry `json:"carry,omitempty"`
+	// Now moves the chat to another agent without waiting for the running turn: the turn is interrupted.
+	Now bool `json:"now,omitempty"`
 }
 
 // BgStopCmd stops a background task.
@@ -2636,6 +2692,9 @@ const (
 	FeatureDesktopOrigin Feature = "desktop-origin"
 	// FeatureModelSwitch: model accepts an explicit provider and optional profile.
 	FeatureModelSwitch Feature = "model-switch"
+	// FeatureModelTransfer: model takes carry and now, moves a chat whose agent is stopped, out of its limit or did not
+	// start, takes Antigravity on either side, and is called off by naming the agent the chat has.
+	FeatureModelTransfer Feature = "model-transfer"
 	// FeatureRewind: rewind and rewind.undo go on from before one of the person's messages, GET .../rewind?entryId=
 	// says what that would do and GET .../rewinds/{n}/turns shows what a rewind left behind.
 	FeatureRewind Feature = "rewind"
@@ -2659,7 +2718,7 @@ const (
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue, FeatureMade, FeatureAgentBrowser, FeatureSnapshotAfter, FeatureChatView, FeatureDesktopOrigin, FeatureModelSwitch}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue, FeatureMade, FeatureAgentBrowser, FeatureSnapshotAfter, FeatureChatView, FeatureDesktopOrigin, FeatureModelSwitch, FeatureModelTransfer}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string

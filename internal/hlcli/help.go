@@ -44,7 +44,7 @@ TABS OF THIS WORKSPACE
                                     the person's sidebar leaves out (use it for a chat made only to check something).
                                     Run from a plain terminal
                                     (no chat), it makes a separate tab and says why. Prints the new id.
-  harnessly chat read ID|URL [--before TURN] [-n N]
+  harnessly chat read ID|URL [--before CURSOR] [-n N]
                                                   read the owner's central copy, including another machine's offline chat
   harnessly chat test ID|current [--off]
                                     mark a chat (current: the one this tab runs) as a test chat, hidden from the sidebar
@@ -362,11 +362,12 @@ Exit codes: 0 done, 1 refused or failed (the reason is printed), 2 wrong usage.
 
 var commandHelp = map[string]string{
 	"media": mediaHelp,
-	"chat": `harnessly chat read ID|URL [--before TURN] [-n N]
-    Read another chat of the person's as a transcript, by its id (tab-…) or the link they dropped into this chat
+	"chat": `harnessly chat read ID|URL [--before CURSOR] [-n N]
+    Read a chat of the person's as a transcript, by its id (tab-…) or the link they dropped into this chat
     (https://<hub>/agents/c/tab-…, …/c/tab-…, …?chat=tab-…): any chat of this machine, without the page's sign-in; a
-    chat of another machine from the hub's history. -n is how many entries (1–100, 40 by default); --before reads
-    the older page of a hub history. MCP: read_conversation with the same id or link.
+    chat of another machine from the hub's history. It gives the newest part: -n is how many entries at most (1–200, 40
+    by default), and --before CURSOR the part before it, with the cursor the last part ended on («older»). Read so, part
+    by part, until it says it is the start of the chat. MCP: read_conversation with the same id or link.
 
 harnessly chat test ID|current [--off]
 harnessly chat delete ID
