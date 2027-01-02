@@ -135,6 +135,8 @@ type Record struct {
 	// background for it.
 	Agent bool `json:"agent,omitempty"`
 	Soft  bool `json:"soft,omitempty"`
+	// Keep an independently delivered task intact even if another agent steers while it waits.
+	Separate bool `json:"separate,omitempty"`
 	// Carried: the message goes with the launch of the agent as its first prompt, never typed.
 	Carried bool `json:"carried"`
 	// First: the launch chose this message as its first prompt, or the agent must have it first (Draft.First). If that
@@ -397,7 +399,7 @@ func (b *Box) Send(d Draft, agent wire.AgentState, now time.Time) (Change, wire.
 	r := &Record{Message: wire.Message{
 		ClientID: d.ClientID, ConversationID: b.conv, Text: d.Text, Attachments: nonNil(d.Attachments), Refs: d.Refs,
 		Mode: d.Mode, Kind: d.Kind, Auto: d.Auto, CreatedAt: ms, State: wire.MessageState{K: wire.MsgQueued, Position: 1, Reason: wire.QueuedBehind}, Rev: 1,
-	}, Images: d.Images, WaitSince: ms, Agent: d.Agent, Soft: d.Soft, First: d.First, Lead: d.First}
+	}, Images: d.Images, WaitSince: ms, Agent: d.Agent, Soft: d.Soft, Separate: d.Agent && d.KeepQueue, First: d.First, Lead: d.First}
 	b.recs[d.ClientID] = r
 	if d.First {
 		if len(b.items) > 0 {
@@ -648,7 +650,7 @@ func (b *Box) Promote(clientID string, to wire.PromoteTo, agent wire.AgentState,
 // gatherable: a message of the line that may go inside another — the person's words waiting their turn (one sent «now»
 // or into the turn is on its way already, in its own order); not a command
 // («/compact», «! ls» is typed alone), not one the runtime wrote itself, not the launch's first prompt, not one stalled
-// (the person decides on it), not an agent's (a routine's run waits in the line as a turn of its own, HRN-1656).
+// (the person decides on it), not an agent's.
 func (b *Box) gatherable(r *Record) bool {
 	return r.Message.State.K == wire.MsgQueued && r.Message.Mode == wire.ModeQueue && r.Message.Kind != wire.KindCommand &&
 		r.Message.Auto == "" && !r.First && !r.Carried && !r.Stalled && !r.Agent
@@ -660,7 +662,7 @@ func (b *Box) gatherable(r *Record) bool {
 // running turn by an agent — the person chose to wait for its end.
 func (b *Box) joins(into, r *Record) bool {
 	if into.Agent && into.Message.Mode == wire.ModeSteer {
-		return r.Agent && r.Message.Mode == wire.ModeSteer && r.Message.State.K == wire.MsgQueued &&
+		return r.Agent && !r.Separate && !into.Separate && r.Message.Mode == wire.ModeSteer && r.Message.State.K == wire.MsgQueued &&
 			r.Message.Kind != wire.KindCommand && !r.First && !r.Carried && !r.Stalled
 	}
 	return b.gatherable(r)

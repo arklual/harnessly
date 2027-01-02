@@ -38,7 +38,7 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		if c.d.Moves != nil && c.d.Moves.Blocked(c.rec.ID) {
 			return wire.Refused(wire.RefuseConflict)
 		}
-		return c.send(m, now)
+		return c.sendPrompt(m, now, device == RoutineDevice && IsRoutineClientID(m.ClientID))
 	case wire.CancelCmd:
 		ch, code := c.box.Cancel(m.ClientID, now)
 		if code == wire.RefuseNotFound {
@@ -100,6 +100,12 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		if m.Pinned {
 			c.rec.From = nil // pinned, the chat is the person's own (HRN-1393)
 		}
+		return c.recResult(now)
+	case wire.ConversationAutomationResultsCmd:
+		c.rec.AutomationResults = m.AutomationResults
+		return c.recResult(now)
+	case wire.ConversationKeepAwakeCmd:
+		c.rec.KeepAwake = m.KeepAwake
 		return c.recResult(now)
 	case wire.ConversationTestCmd:
 		c.rec.Test = m.Test
@@ -280,6 +286,17 @@ func (c *conv) terminalOff() bool { return c.d.TerminalOff != nil && c.d.Termina
 var longTextName = locale.Pick("whole-message.md", "сообщение-целиком.md")
 
 func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
+	return c.sendPrompt(m, now, false)
+}
+
+func (c *conv) sendPrompt(m wire.SendCmd, now time.Time, routine bool) wire.CmdResult {
+	if routine {
+		m.Mode, m.KeepQueue = wire.ModeSteer, true
+		if c.rec.Provider == wire.ProviderAntigravity && c.d.Input == nil {
+			// This adapter cannot steer. Send alone as soon as the agent is free.
+			m.Mode = wire.ModeNow
+		}
+	}
 	if c.rec.Provider == wire.ProviderAntigravity && c.d.Input == nil && (len(m.AttachmentIDs) > 0 || m.Mode == wire.ModeSteer) {
 		return wire.Refused(wire.RefuseUnsupported)
 	}
@@ -294,7 +311,7 @@ func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
 	d.Agent = IsPeerClientID(m.ClientID) || IsRoutineClientID(m.ClientID)
 	_, atOnce := c.peerAtOnce[m.ClientID]
 	delete(c.peerAtOnce, m.ClientID)
-	d.Soft = d.Agent && !atOnce
+	d.Soft = d.Agent && !atOnce && !routine
 	if ch, ok := c.box.TakenBack(d, now); ok {
 		// The person took the message back before it came: it is shown as cancelled, and the agent is not woken for it.
 		return c.result(ch, "", wire.ResultAccepted, now)

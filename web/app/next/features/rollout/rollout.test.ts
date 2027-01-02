@@ -151,6 +151,16 @@ describe('a request across the gap', () => {
     const b = held(offline, 'POST', 20_000);
     await flush(HOLD_STEP_MS * 2);
     expect(((await b) as Response).status).toBe(200);
+
+    const gwUnreachable = answers(json({ error: 'server_unreachable' }, 502), json({ ok: true }));
+    const c = held(gwUnreachable, 'GET', 20_000);
+    await flush(HOLD_STEP_MS * 2);
+    expect(((await c) as Response).status).toBe(200);
+
+    const gwStarting = answers(json({ error: 'server_starting' }, 503), json({ ok: true }));
+    const d = held(gwStarting, 'POST', 20_000);
+    await flush(HOLD_STEP_MS * 2);
+    expect(((await d) as Response).status).toBe(200);
   });
 });
 

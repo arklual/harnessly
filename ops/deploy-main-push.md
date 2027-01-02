@@ -83,9 +83,14 @@ button on main and on a merge request.
 The nightly schedule runs every test whatever `HL_CI_TESTS` says (it holds no release); a red night sends one line to
 the team's alert chat (`nightly-alert`, alerter), a green one closes it (`nightly-ok`).
 
-`publish-linux` of a runtime tag runs on the cluster runner, not the release runner: the release runner takes one job
-at a time, and the tag's publish waited behind the next main pipeline's `release-web` + `release-build` (4.7 min for
-0.4 min of work). It still takes only the binaries `release-build` made on the release runner, checked as before.
+The release now uses the Kubernetes runner pool `ticksly-general-k8s` (INFRA-544). Each build and publish job runs
+in a fresh pod with the shared cache disabled. Only a protected default branch push can prepare binaries and cut
+the runtime tag. Only a protected version tag publishes packages and triggers the fleet. `publish-linux` checks the
+source SHA, version, originating pipeline and build job before reuse. It builds from the tag if reuse fails.
+
+When a release stalls, check that `release-web` and `release-build` were assigned a pod, then check `main-checks`,
+`runtime-tag`, `publish-linux`, `acceptance-pack` and `llm-platform-machines`. The hub and the fleet can have
+different versions. Confirm both the fleet pin and the machine's answer to `harnessly doctor update`.
 
 ## The page apart from the runtime (HRN-1448, in progress)
 

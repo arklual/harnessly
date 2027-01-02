@@ -123,6 +123,12 @@ export const renameConversation = (m: MachineId, id: ConvId, title: string) =>
   runCommand(m, 'conversation.rename', { id, title });
 export const pinConversation = (m: MachineId, id: ConvId, pinned: boolean) =>
   runCommand(m, 'conversation.pin', { id, pinned });
+export const setConversationAutomationResults = (m: MachineId, id: ConvId, automationResults: boolean) =>
+  runCommand(m, 'conversation.automationResults', { id, automationResults });
+
+export const setConversationKeepAwake = (m: MachineId, id: ConvId, keepAwake: boolean) =>
+  runCommand(m, 'conversation.keepAwake', { id, keepAwake });
+
 /** Marks a chat as a test chat (the sidebar leaves it out), or takes the mark off. */
 export const setConversationTest = (m: MachineId, id: ConvId, test: boolean) =>
   runCommand(m, 'conversation.test', { id, test });

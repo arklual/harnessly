@@ -48,6 +48,7 @@ import { deviceId } from '@/next/core/device';
 import { openConnectProvider } from '@/next/bindings/connect-provider';
 import { HOME, ROUTE, goTo } from '@/next/routes/routes';
 import { UI_REQUEST, requestContinue, requestUi } from '@/next/stores/ui-requests';
+import type { IMoveLine } from '@/next/bindings/chat-move';
 import { useSlashSource } from '@/next/bindings/slash-source';
 import { VoiceSlot } from '@/next/features/voice-live/voice-layer';
 import type { IAppObject } from '@/next/features/voice-live/api';
@@ -155,7 +156,7 @@ import { takeBackMessage } from '@/next/bindings/take-back';
 import { useDelayed } from '@/next/ui/skeleton';
 import { countRender } from '@/next/core/perf-journal';
 import { nothingToSend } from '@/next/features/composer/nothing-to-send';
-import { useLocalBrowserAhead, withLocalBrowser } from '@/next/lib/native/local-browser';
+import { useLocalBrowserAhead, plainPrompt } from '@/next/lib/native/local-browser';
 import { useLiveSessionAhead } from '@/next/features/chat/live-session-ahead';
 
 const rowOf = (m: MessageView): QueueRow => ({
@@ -211,6 +212,8 @@ interface IChatDockProps {
   extra?: IDockExtra | null;
   /** The other agents the picker hands the chat's context to (a new chat); null where it cannot. */
   handoff?: IModelPickerProps['handoff'];
+  /** The chat's move to another machine that waits for the agent: it says so over the field. */
+  moving?: IMoveLine | null;
 }
 
 /**
@@ -248,7 +251,7 @@ const dockView = (c: Conversation) => [
   hintView(c),
 ];
 
-const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProps) => {
+const ChatDock = ({ conv, machine, extra = null, handoff = null, moving = null }: IChatDockProps) => {
   countRender('dock');
   const enterSends = useEnterSends();
   const record = useConversationOn(conv, dockView);
@@ -262,7 +265,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     machine,
   });
   const bridged = agyBridgedOf(machineView);
-  useLocalBrowserAhead(machine);
+  const attachBrowser = useLocalBrowserAhead(machine, conv, conv);
   useLiveSessionAhead(machine, conv);
   const connection = useConnection(machine);
   const queue = useQueue(conv);
@@ -566,7 +569,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   const [agyModes, setAgyModes] = useState<Record<string, AgyMode | null>>({});
   const agyMode = agyModes[conv] ?? null;
   const onSubmit = useCallback(
-    (sendMode: TSendMode, keepQueue = false) => {
+    async (sendMode: TSendMode, keepQueue = false) => {
       if (provider === 'antigravity' && !bridged && working && sendMode === 'now') {
         toast(t('next.agents.noSteering'), { tone: 'info' });
         return;
@@ -602,6 +605,9 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         (extra?.notes?.notes.length ?? 0) +
         (fileChip ? 1 : 0);
       if (nothingToSend({ text, attached })) return;
+      const request = attachBrowser(text);
+      const attach = request ? await request : plainPrompt;
+      if (!attach) return;
       reportChatPromptSent(
         machine,
         conv,
@@ -617,7 +623,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
           : undefined;
       // Harnessly Desktop: the browser of this computer goes with the prompt (lib/native/local-browser.ts), aside
       // where the machine takes it, under the text where it does not.
-      const hinted = (out: string) => (out.trim() ? withLocalBrowser(machine, conv, out) : { text: out });
+      const hinted = (out: string) => (out.trim() ? attach(out) : { text: out });
       const send = (wrap: (text: string) => string, design: typeof designNotes) =>
         sendMessage(machine, {
           conversationId: conv,
@@ -682,6 +688,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       record?.lastTurn?.id,
       record?.lastTurn?.startedAt,
       promptContext,
+      attachBrowser,
       intent,
       read,
       refs,
@@ -909,10 +916,18 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       <DockBar notice={moveNotice} />
       <DockBar notice={voiceNotice} />
       <DockStatus
-        pending={status.pending ?? waitingLine}
-        steps={status.steps}
-        now={seat?.now ? () => onSwitchAction(seat.now) : null}
-        cancel={seat?.cancel ? () => onSwitchAction(seat.cancel) : null}
+        pending={moving?.text ?? status.pending ?? waitingLine}
+        steps={moving ? null : status.steps}
+        now={moving ? moving.again : seat?.now ? () => onSwitchAction(seat.now) : null}
+        cancel={moving ? moving.drop : seat?.cancel ? () => onSwitchAction(seat.cancel) : null}
+        words={
+          moving
+            ? {
+                now: t('next.moveVm.again'),
+                cancel: t(moving.again ? 'next.moveVm.dismiss' : 'next.modelSwitch.cancel'),
+              }
+            : undefined
+        }
         background={machineOff ? undefined : background}
       />
       <GoalBar

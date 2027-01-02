@@ -67,8 +67,8 @@ export async function isGap(method: string, res: Response | 'timeout' | 'network
     .catch(() => undefined);
   if (body === undefined) return safe || res.status === 503;
   const code = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;
-  if (code === 'machine_offline') return true;
-  return safe && code === 'machine_error';
+  if (code === 'machine_offline' || code === 'server_starting') return true;
+  return safe && (code === 'machine_error' || code === 'server_unreachable');
 }
 
 /** A request, sent again across the gap of a rollout while the hold says so. */

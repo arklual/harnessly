@@ -10,8 +10,8 @@
 #                  the older pipeline (`main-supersede`), so only the newest commit is checked and released, except the
 #                  release anchor: the oldest one with HL_RELEASE_EVERY unreleased commits runs to the end and releases. `merge-queue-kick` has the fleet project's merge queue bring the next merge request up to
 #                  main at once, not on the next tick of its schedule (HRN-912). `release-web` + `release-build` build
-#                  the linux-amd64 binaries of the release runtime-tag is about to cut, on the release runner with the
-#                  protected caches, and runtime-tag names that job in the tag (HRN-912). `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
+#                  the linux-amd64 binaries of the release runtime-tag is about to cut, in fresh pods on the protected
+#                  default branch, and runtime-tag names that job in the tag (HRN-912). `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
 #                  last one, and only for a SHA whose checks passed: its MR pipeline, or `main-checks` of this
 #                  pipeline (a direct push, HRN-1372). Full security scans for the baseline.
 #   tag vX.Y.Z  -> only the release: `publish-linux` publishes the linux-amd64 agent / harnessly / runtime the main
@@ -193,6 +193,9 @@ include:
   # Сканеры безопасности GitLab Free: SAST, секреты, IaC, образ кандидата (OPS-228).
   - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/security@1.0.0-rc.44'
     inputs:
+      # The VM tagged ticksly-security is offline. Use the Moscow pods
+      # so scans stay off the database replicas in the other cluster.
+      runner_tags: [ticksly-general-k8s]
       toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.44
       container_image_repository: registry.ticksly.ru/harnessly/harnessly/hub
       container_needs_job: harnessly-hub-candidate-image-finalize
@@ -387,8 +390,8 @@ web-build:
 
 # The binaries the machines run, built on the merge request as a release builds them (HRN-912): linux-amd64 agent, harnessly
 # and runtime with the page compiled in, -trimpath, stripped. The browser smoke below runs them. Never published: what
-# reaches the machines is built by the main pipeline of the merged commit (release-build), on the release runner with the
-# protected caches; a merge request pipeline and its caches are anybody's with a branch.
+# reaches the machines is built by the main pipeline of the merged commit (release-build), in an isolated pod. Release jobs
+# never read caches populated by a branch pipeline.
 release-linux:
   extends: .hl-go
   stage: verify
@@ -485,6 +488,9 @@ test:
     - !reference [.hl-job, rules]
   extends: .hl-go
   stage: verify
+  # Full race shards can still be running tests after 15 min on a cold pod.
+  # Keep the cache download limit and the retry policy unchanged.
+  timeout: 25m
   parallel: 4
   needs: [*hl-area-needs]
   script:
@@ -685,7 +691,8 @@ vault-compat:
 native-test:
   extends: .hl-job
   stage: verify
-  image: docker.io/rust:1.98-bookworm
+  # 1.98.1 panics in rustc_ast::util::literal while compiling the locked libc.
+  image: docker.io/rust:1.100.1-bookworm
   timeout: 30m # a cold build of the Tauri tree takes 5-8 min
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -1010,22 +1017,30 @@ harnessly-hub-semantic-release-tag:
     - job: main-checks
       optional: true
 
+# INFRA-544: use the same ephemeral Kubernetes executor as publish-linux.
+# Every release job requires a protected ref and ignores branch caches.
+# Keep these keys on the job itself so they override .hl-web and .hl-go.
+.hl-release-pod: &hl-release-pod
+  tags: [ticksly-general-k8s]
+  cache: []
+
 # HRN-912. The release build on main, before the tag: the page, then the linux-amd64 agent, harnessly and runtime with the
-# version runtime-tag is about to cut (tools/ci/next-runtime-version.sh: the same rule), on the release runner (protected
-# refs only) with the protected caches, as the tag build always was. runtime-tag waits for it and writes its job into the
+# version runtime-tag is about to cut (tools/ci/next-runtime-version.sh: the same rule), in an isolated pod for a protected
+# ref, without a shared cache. runtime-tag waits for it and writes its job into the
 # tag (Build-Job), so the tag pipeline publishes these files instead of building them again (publish-linux). Nothing to
 # release: no build. A failed build holds nothing back (allow_failure): runtime-tag cuts the tag anyway and the tag
 # builds them itself.
 release-web:
   extends: .hl-web
+  timeout: 25m
   stage: build
-  tags: [ticksly-release]
+  <<: *hl-release-pod
   # HRN-1372: a newer push to main builds its own release; an older build is cancelled with its pipeline.
   interruptible: true
   allow_failure: true
   needs: []
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   # HRN-1448: nothing to release (documents, CI, no runtime path since the last tag): no page, before the install.
   # release-build sees the same (next-runtime-version.sh) and builds nothing.
   variables:
@@ -1045,14 +1060,15 @@ release-web:
 
 release-build:
   extends: .hl-go
+  timeout: 25m # native binaries and the embedded page from a cold cache
   stage: build
-  tags: [ticksly-release]
+  <<: *hl-release-pod
   # HRN-1372: a newer push to main builds its own release; an older build is cancelled with its pipeline.
   interruptible: true
   allow_failure: true
   needs: [release-web]
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   variables:
     GIT_DEPTH: "0" # the version is counted from the newest release tag
   script:
@@ -1080,24 +1096,17 @@ release-build:
 # On a version tag the binaries are published (HRN-912): the linux-amd64 ones the machines run first and at once
 # (publish-linux: the main pipeline of this commit built them with this version, release-build; tools/ci/publish-linux.sh
 # checks that and builds them here only when it is not so), then the other systems beside them, off the machines' path
-# (release-cross, with the page from web-dist). All on the release runner (runner-5, protected refs only, TCK-3219): on the
-# project runner a release build queued behind every merge request's checks, 35 minutes and more on 28.10. Neither waits
-# for acceptance-pack (it ran in front of them as a stage, 1.5 to 19 minutes): the bridge to the machines does.
+# (release-cross, with the page from web-dist). The bridge to the machines waits for acceptance-pack.
 publish-linux:
   extends: .hl-go
   stage: build
-  # HRN-1448: on the cluster runner (fresh pod per job, no cache, as runtime-tag and the hub's semantic-release), not the
-  # release runner: that one takes one job at a time, and the tag's publish waited for the next main pipeline's
-  # release-web and release-build (21115: 4.7 min in the queue for 0.4 min of work). It takes the binaries release-build
-  # made on the release runner and checks their origin (publish-linux.sh); a rebuild, rare, is cold here too.
-  tags: [ticksly-general-k8s]
+  # Verify the source pipeline and the binaries before reuse, otherwise rebuild from the protected tag.
+  <<: *hl-release-pod
   interruptible: false
   needs: []
-  # No Go cache: taking the merge request's binaries needs none, and a rebuild (rare) is better cold than late.
-  cache: []
   timeout: 20m # a rebuild installs node and builds the page first
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   script:
     - tools/ci/publish-linux.sh
     - echo "RUNTIME_VERSION=${CI_COMMIT_TAG#v}" > release.env
@@ -1109,17 +1118,14 @@ publish-linux:
 
 web-dist:
   extends: .hl-job
+  timeout: 25m
   stage: build
-  tags: [ticksly-release]
+  <<: *hl-release-pod
   interruptible: false
   needs: []
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   image: docker.io/node:22-bookworm
-  cache:
-    key: web-pnpm
-    paths: [.cache/pnpm/]
-    policy: pull
   script:
     - corepack enable
     - cd web
@@ -1137,13 +1143,13 @@ web-dist:
 publish-web:
   stage: build
   image: docker.io/node:22-bookworm
-  tags: [ticksly-release]
+  <<: *hl-release-pod
   interruptible: false
   allow_failure: true
   needs: [web-dist]
   timeout: 5m
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   script:
     - tools/ci/publish-web.sh
 
@@ -1151,11 +1157,12 @@ publish-web:
 # linux-amd64 list the machines take, and nothing waits for this job.
 release-cross:
   extends: .hl-go
+  timeout: 35m # two target architectures from a cold cache
   stage: build
-  tags: [ticksly-release]
+  <<: *hl-release-pod
   interruptible: false
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   needs: [web-dist]
   script:
     - test -f web/dist/index.html
@@ -1265,7 +1272,7 @@ runtime-tag:
   variables:
     GIT_DEPTH: "0"
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     # On a merge request the same steps without the tag: the next version it would cut and the API it needs.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       variables:
@@ -1412,7 +1419,7 @@ llm-platform-machines:
       artifacts: false
       optional: true
   rules:
-    - if: '$LLM_PLATFORM_TRIGGER == "true" && $CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $LLM_PLATFORM_TRIGGER == "true" && $CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   variables:
     HARNESSLY_VERSION: $CI_COMMIT_TAG
     HARNESSLY_PIPELINE_ID: $CI_PIPELINE_ID

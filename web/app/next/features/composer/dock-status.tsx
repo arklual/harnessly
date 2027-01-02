@@ -27,6 +27,8 @@ export interface IDockStatusProps {
   /** Of a change that waits: do it without waiting, call it off; null where it cannot be done. */
   now?: (() => void) | null;
   cancel?: (() => void) | null;
+  /** The words of the two, where the change is not one of the model. */
+  words?: { now: string; cancel: string };
 }
 
 type TContent = { kind: 'steps'; steps: ILaunchStep[] } | { kind: 'pending'; text: string };
@@ -39,7 +41,7 @@ const STEP_ICON: Record<TStepState, string> = {
 
 const stepLabel = (id: TStep): string => t(`next.launch.step.${id}`);
 
-const DockStatus = ({ pending, steps, background, now = null, cancel = null }: IDockStatusProps) => {
+const DockStatus = ({ pending, steps, background, now = null, cancel = null, words }: IDockStatusProps) => {
   let content: TContent | null = null;
   let key = '';
   if (steps) {
@@ -72,15 +74,15 @@ const DockStatus = ({ pending, steps, background, now = null, cancel = null }: I
                   <button
                     type="button"
                     className="hx-dockstat__act"
-                    title={t('next.modelSwitch.nowHint')}
+                    title={words ? undefined : t('next.modelSwitch.nowHint')}
                     onClick={now}
                   >
-                    {t('next.modelSwitch.now')}
+                    {words?.now ?? t('next.modelSwitch.now')}
                   </button>
                 )}
                 {cancel && (
                   <button type="button" className="hx-dockstat__act" onClick={cancel}>
-                    {t('next.modelSwitch.cancel')}
+                    {words?.cancel ?? t('next.modelSwitch.cancel')}
                   </button>
                 )}
               </span>

@@ -1130,8 +1130,10 @@ func (c ConversationSummarizeCmd) Validate() error {
 func (c ConversationSuggestCmd) Validate() error {
 	return errors.Join(byID(c.OpID, c.ID), turnID("turnId", c.TurnID))
 }
-func (c ConversationPinCmd) Validate() error  { return byID(c.OpID, c.ID) }
-func (c ConversationTestCmd) Validate() error { return byID(c.OpID, c.ID) }
+func (c ConversationPinCmd) Validate() error               { return byID(c.OpID, c.ID) }
+func (c ConversationAutomationResultsCmd) Validate() error { return byID(c.OpID, c.ID) }
+func (c ConversationKeepAwakeCmd) Validate() error         { return byID(c.OpID, c.ID) }
+func (c ConversationTestCmd) Validate() error              { return byID(c.OpID, c.ID) }
 
 // MaxConversationView is the most a chat's kept view may take, in bytes of JSON.
 const MaxConversationView = 16 << 10

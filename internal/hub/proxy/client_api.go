@@ -48,13 +48,25 @@ const (
 )
 
 func (s *Service) mountClientAPI(mux *http.ServeMux) {
+	s.clientRoutes(mux, s.auth.TokenPrincipal)
+}
+
+// ClientAPI builds a private dispatcher with the same scope, ownership and
+// delivery checks as the HTTP API. Only the caller supplies the identity.
+func (s *Service) ClientAPI(identify func(*http.Request) (*auth.Principal, error)) http.Handler {
+	mux := http.NewServeMux()
+	s.clientRoutes(mux, identify)
+	return mux
+}
+
+func (s *Service) clientRoutes(mux *http.ServeMux, identify func(*http.Request) (*auth.Principal, error)) {
 	h := func(scope string, f func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error) http.Handler {
 		return httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
-			p, err := s.auth.TokenPrincipal(r)
+			p, err := identify(r)
 			if err != nil {
 				return err
 			}
-			if p == nil {
+			if p == nil || p.Token == nil {
 				return httpx.New(http.StatusUnauthorized, "token_invalid", "Токен не подходит: подключите приложение заново")
 			}
 			if !p.Can(scope) {

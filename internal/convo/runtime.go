@@ -1989,6 +1989,10 @@ func convOf(cmd wire.Command) string {
 		return m.ID
 	case wire.ConversationPinCmd:
 		return m.ID
+	case wire.ConversationAutomationResultsCmd:
+		return m.ID
+	case wire.ConversationKeepAwakeCmd:
+		return m.ID
 	case wire.ConversationTestCmd:
 		return m.ID
 	case wire.ConversationViewCmd:

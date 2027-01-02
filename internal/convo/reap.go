@@ -192,6 +192,8 @@ func (c *conv) notIdle(now time.Time) string {
 		return "no terminal"
 	case c.rec.State.K != wire.StateIdle && c.rec.State.K != wire.StateReady:
 		return "agent " + string(c.rec.State.K)
+	case c.rec.KeepAwake:
+		return "keep awake"
 	case c.rec.Gate != nil:
 		return "gate"
 	case c.rec.Queue.Count > 0 || c.rec.Queue.Paused != nil || c.typing || c.switching || c.busyGate || c.interrupting:

@@ -427,6 +427,8 @@ export const OPS = [
   'conversation.rename',
   'conversation.pin',
   'conversation.apps',
+  'conversation.automationResults',
+  'conversation.keepAwake',
   'conversation.test',
   'conversation.view',
   'conversation.move',
@@ -1613,6 +1615,8 @@ export interface Conversation {
   limited?: LimitHold; // the last turn ended on the usage limit and the chat waits for its reset; absent otherwise
   autoContinues?: AutoContinue[]; // the times the runtime went on by itself, oldest first (the last 20); absent when none
   parentId?: ConvId; // the chat whose agent delegated this one; absent for a chat the person started
+  automationResults?: boolean;
+  keepAwake?: boolean;
   test?: boolean; // a chat an agent made to check something: the sidebar leaves it out unless the person shows test chats
   from?: ChatFrom; // an app started the chat for the person: it sits in the app's folder until the person moves it
   rev: number;
@@ -2297,6 +2301,8 @@ export interface CommandBodies {
   'conversation.suggest': OpBody & { id: ConvId; turnId: TurnId };
   'conversation.pin': OpBody & { id: ConvId; pinned: boolean };
   'conversation.apps': OpBody & { id: ConvId; apps: string[] };
+  'conversation.automationResults': OpBody & { id: ConvId; automationResults: boolean };
+  'conversation.keepAwake': OpBody & { id: ConvId; keepAwake: boolean };
   'conversation.test': OpBody & { id: ConvId; test: boolean };
   'conversation.view': OpBody & { id: ConvId; view: Record<string, unknown> };
   'conversation.move': OpBody & { id: ConvId; projectId: string | null };
@@ -3345,6 +3351,8 @@ const conversation: Decoder<Conversation> = object(
     limited: limitHold,
     autoContinues: array(autoContinue),
     parentId: convId,
+    automationResults: bool,
+    keepAwake: bool,
     test: bool,
     from: chatFrom,
   },
@@ -3845,6 +3853,8 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   'conversation.suggest': object({ opId: id, id: convId, turnId }),
   'conversation.pin': object({ opId: id, id: convId, pinned: bool }),
   'conversation.apps': object({ opId: id, id: convId, apps: array(id) }),
+  'conversation.automationResults': object({ opId: id, id: convId, automationResults: bool }),
+  'conversation.keepAwake': object({ opId: id, id: convId, keepAwake: bool }),
   'conversation.test': object({ opId: id, id: convId, test: bool }),
   'conversation.view': object({ opId: id, id: convId, view: record }),
   'conversation.move': object({ opId: id, id: convId, projectId: nullable(id) }),

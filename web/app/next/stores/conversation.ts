@@ -193,12 +193,33 @@ function mergeRows(have: FeedRow[], incoming: FeedRow[], drop: (r: FeedRow) => b
   return sameItems(sorted, have) ? have : sorted;
 }
 
+// Codex appends a memory footer. Some transcripts retain only its inner tags.
+// Match the suffix only, so a quoted example or prose following a block survives.
+function visibleReply(md: string): string {
+  const wrapper = '<oai-mem-citation>';
+  const outer = md.lastIndexOf(wrapper);
+  const inner = md.lastIndexOf('<citation_entries>');
+  if (outer < 0 && inner < 0) return md;
+
+  const wrapped = outer >= 0 && /^\s*(?:<citation_entries>|<[^>]*$|$)/.test(md.slice(outer + wrapper.length));
+  const start = wrapped ? outer : inner;
+  if (start < 0 || (start > 0 && md[start - 1] === '`')) return md;
+  const tail = md.slice(start);
+  if (!wrapped && !/^<citation_entries>\s*(?:MEMORY\.md|rollout_summaries\/)/.test(tail)) return md;
+  const end = wrapped ? '</oai-mem-citation>' : '</rollout_ids>';
+  if (tail.includes(end) && !tail.trimEnd().endsWith(end)) return md;
+  const before = md.slice(0, start);
+  if ((before.match(/^ {0,3}(?:`{3,}|~{3,})/gm)?.length ?? 0) % 2) return md;
+  return before.trimEnd();
+}
+
 /** Writes an entry unless the page already has it at this rev or later. */
 function putEntry(conv: ConvId, e: Entry): boolean {
   const k = key(conv, e.id);
   const have = entryStore.get(k);
   if (have && have.rev >= e.rev) return false;
-  entryStore.set(k, e);
+  const md = e.t === 'say' && typeof e.md === 'string' ? visibleReply(e.md) : null;
+  entryStore.set(k, e.t === 'say' && md !== null && md !== e.md ? { ...e, md } : e);
   if (e.t === 'user' && e.clientId) {
     const id = e.clientId;
     fedStore.patch(conv, (set) => (set?.has(id) ? set : new Set([...(set ?? []), id])));

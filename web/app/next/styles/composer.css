@@ -1355,6 +1355,18 @@ button.hx-composer__next {
     display: none;
   }
 }
+/* Compact a split chat before abbreviating its model. Keep the action
+   buttons at their normal hit sizes, including on touch screens. */
+@container hx-field (max-width: 360px) {
+  .hx-dock .hx-composer__bar:not(.hx-recbar) {
+    gap: 2px;
+  }
+  .hx-composer__bar .hx-model {
+    min-width: 0;
+    gap: 4px;
+    padding-inline: 3px;
+  }
+}
 @media (pointer: coarse) {
   .hx-plus__item {
     min-height: 44px;
